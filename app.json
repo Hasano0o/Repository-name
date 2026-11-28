@@ -150,6 +150,12 @@
         }
       ],
       "expo-notifications",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Bandly يستخدم موقعك وقت تضغط «المسافة الحقيقية» بس، عشان يحسب كم يبعد برجك عنك وبأي اتجاه. موقعك ما ينحفظ ولا ينرسل لأي سيرفر."
+        }
+      ],
       "./plugins/withNetworkSecurity",
       [
         "expo-audio",

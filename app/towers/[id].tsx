@@ -37,6 +37,9 @@ import { TowerRadar } from '../../src/ui/TowerRadar';
 import { QuickTile, QuickGrid } from '../../src/ui/QuickTile';
 import { mergeScan, fingerprint, estimateKm, fmtDistance, scanKey, ScanHit, SeenLite } from '../../src/utils/cellScan';
 import { ScanBlip } from '../../src/utils/scanBlip';
+import { towerDistance, dirName, WHY_TEXT } from '../../src/services/towerLoc';
+import { carrierOf } from '../../src/utils/recharge';
+import { SaCarrier } from '../../src/utils/towerMap';
 
 /** عنوان قسم (تصميم ٢٨ نوفمبر) */
 function SectionHead({ title, side }: { title: string; side?: string }) {
@@ -272,6 +275,7 @@ export default function TowersScreen() {
   const [cellScan, setCellScan] = useState<{ left: number } | null>(null);
   const [scanRes, setScanRes] = useState<{ total: number; fresh: Set<string>; gone: SeenLite[]; strongerKey?: string; gain?: number } | null>(null);
   const seenBefore = useRef<SeenCell[] | null>(null);
+  const [realDist, setRealDist] = useState<{ km: number; dir: string; range: number } | 'busy' | null>(null);
 
   const lockOf = (g: TowerGroup) => locks.find(l => !!g.pci && l.pci === g.pci && (!l.tech || l.tech === g.tech));
 
@@ -710,6 +714,20 @@ export default function TowersScreen() {
     setScanRes({ total: gs.length, fresh: fp.fresh, gone: fp.gone, strongerKey: stronger ? cand!.key : undefined, gain });
     setCellScan(null);
   };
+  /** المسافة الحقيقية لبرجك: موقع البرج (OpenCelliD عبر الرسيفر) + GPS الجوال — الحساب بالجوال */
+  const findRealDist = async () => {
+    if (!info || realDist === 'busy') return;
+    setRealDist('busy');
+    const net = await withSession(info, async d => (d.getNetworkInfo ? d.getNetworkInfo() : null)).catch(() => null);
+    const r = await towerDistance(sigNow, carrierOf(net?.operator) as SaCarrier | null);
+    if (!alive.current) return;
+    if (!r.ok) { setRealDist(null); Alert.alert('المسافة الحقيقية', WHY_TEXT[r.why]); return; }
+    setRealDist({ km: r.km, dir: dirName(r.bearing), range: r.range });
+    Alert.alert(
+      `برجك على بعد ${r.km < 1 ? `${Math.round(r.km * 1000)} متر` : `${r.km.toFixed(1)} كم`}`,
+      `جهة ${dirName(r.bearing)} منك (${Math.round(r.bearing)}°).\n\nموقع البرج من قاعدة OpenCelliD — يجمعها المستخدمين، فممكن يختلف${r.range ? ` بحدود ${r.range >= 1000 ? `${(r.range / 1000).toFixed(1)} كم` : `${r.range} متر`}` : ''}.${r.sector ? ' (لقيناه من خلية ثانية على نفس البرج)' : ''}\n\n💡 وجّه الأنتنا الخارجية جهة ${dirName(r.bearing)}.`,
+    );
+  };
   const isFresh = (g: TowerGroup) => !!scanRes && g.cells.some(c => !!c.pci && !!c.arfcn && scanRes.fresh.has(`${c.tech}:${c.pci}:${c.arfcn}`));
 
   const groups = groupTowers(cells, confirmed, enbOf(sigNow));
@@ -796,6 +814,12 @@ export default function TowersScreen() {
               {trialCount > 0 && (
                 <QuickTile icon="⭐" color={HP.amber} title="وش نجح عندي" sub="تجارب تثبيت سابقة" value={trialCount}
                   onPress={() => router.push(`/trials/${info.id}` as Href)} />
+              )}
+              {!!sigNow?.cellId && (
+                <QuickTile icon="📍" color={HP.green} title="المسافة الحقيقية"
+                  sub={realDist === 'busy' ? 'نحسب…' : realDist ? `جهة ${realDist.dir}` : 'لبرجك — اضغط واحسب'}
+                  value={realDist && realDist !== 'busy' ? (realDist.km < 1 ? `${Math.round(realDist.km * 1000)}م` : `${realDist.km.toFixed(1)}كم`) : undefined}
+                  onPress={findRealDist} />
               )}
               <QuickTile icon="📶" color={HP.violet} title="النواقل المدموجة" sub="كل ناقل وجودته بالتفصيل"
                 onPress={() => router.push(`/carriers/${info.id}` as Href)} />

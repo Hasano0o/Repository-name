@@ -305,6 +305,8 @@ from autoprog import router as autoprog_router  # noqa: E402 — «برمج لي
 app.include_router(autoprog_router)
 from labfix import router as labfix_router  # noqa: E402 — الإصلاح الذاتي للمزايا التجريبية (٢٨ نوفمبر)
 app.include_router(labfix_router)
+from towerloc import router as towerloc_router  # noqa: E402 — المسافة الحقيقية لبرجك (٢٨ نوفمبر)
+app.include_router(towerloc_router)
 
 
 @app.on_event("startup")

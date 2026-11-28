@@ -691,6 +691,8 @@ export class ZteDriver implements RouterDriver {
       'nr5g_cqi', 'nr_cqi', 'Z5g_dl_mcs', 'nr5g_dl_mcs', 'nr5g_mcs', 'nr_mcs',
       // MC888/MC889 (مرجع zte-advanced-router-panel): تردد 5G بوضع NSA + عرضه + قوة الإرسال
       'nr5g_action_nsa_band', 'nr5g_nsa_bandwidth', 'nr_ca_pcell_band', 'tx_power',
+      // رقم المنطقة (TAC) — نفس اسم صفحة ZTE (service.js: network_lac_code) — للمسافة الحقيقية للبرج (٢٨ نوفمبر)
+      'network_lac_code', 'lac_code',
     ]);
     // نأخذ أول قيمة غير فاضية من قائمة بدائل (5G SA يسمي الحقول بشكل مختلف)
     const pickAny = (...keys: string[]): string | undefined => pick(r, ...keys);
@@ -709,6 +711,7 @@ export class ZteDriver implements RouterDriver {
       band: caBandString(r),
       nrAvailable: !nrOn && nsa ? 3 : undefined,
       cellId: pciDec(pick(r, 'cell_id')),
+      tac: pick(r, 'network_lac_code', 'lac_code') || undefined,
       pci: hexPci(pick(r, 'lte_pci')),
       earfcn: pick(r, 'wan_active_channel', 'lte_ca_pcell_freq'),
       dlBandwidth: pick(r, 'lte_ca_pcell_bandwidth'),
