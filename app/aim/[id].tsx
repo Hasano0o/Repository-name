@@ -191,7 +191,7 @@ function DirStat({ icon, label, value, color, bg }: { icon: IconName; label: str
 
 // ═══ الشاشة ═══
 export default function AimScreen() {
-  const { id, share: autoShare, wa: shareTo, tname } = useLocalSearchParams<{ id: string; share?: string; wa?: string; tname?: string }>();
+  const { id, share: autoShare, wa: shareTo, tname, tpci } = useLocalSearchParams<{ id: string; share?: string; wa?: string; tname?: string; tpci?: string }>();
   const nav = useRouter();
   const insets = useSafeAreaInsets();
   const [info, setInfo] = useState<SavedRouter | null>(null);
@@ -321,8 +321,10 @@ export default function AimScreen() {
 
   // رقم البرج المحفوظ لهالراوتر
   useEffect(() => {
+    // جاي من «الأبراج الحقيقية» ← «🎯 صيد» على خلية معيّنة
+    if (tpci && /^\d{1,4}$/.test(tpci)) { setTargetPci(tpci); return; }
     AsyncStorage.getItem(`bandly.aimPci.${id}`).then(v => { if (v) setTargetPci(v); }).catch(() => {});
-  }, [id]);
+  }, [id, tpci]);
   useEffect(() => {
     const t = normPci(targetPci);
     targetRef.current = t;

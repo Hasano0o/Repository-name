@@ -307,6 +307,8 @@ from labfix import router as labfix_router  # noqa: E402 — الإصلاح ال
 app.include_router(labfix_router)
 from towerloc import router as towerloc_router  # noqa: E402 — المسافة الحقيقية لبرجك (٢٨ نوفمبر)
 app.include_router(towerloc_router)
+from towerdb import router as towerdb_router  # noqa: E402 — قاعدة أبراج Bandly من قراءات الأعضاء (٢٩ نوفمبر)
+app.include_router(towerdb_router)
 
 
 @app.on_event("startup")

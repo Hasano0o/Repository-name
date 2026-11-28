@@ -1,6 +1,6 @@
 /**
  * «المسافة الحقيقية لبرجك» (٢٨ نوفمبر): موقع البرج من OpenCelliD عبر الرسيفر (أرقام البرج بس)،
- * وموقع الجوال من GPS — المسافة والاتجاه تنحسب في الجوال، وموقعه ما ينرسل لأي مكان.
+ * وموقع الجوال من GPS — المسافة والاتجاه تنحسب في الجوال، وموقعه ما ينرسل في هالميزة.
  * expo-location مكتبة أصلية: النسخ القديمة (قبل البناء الجاي) ترجع 'old' بدل ما تطيح.
  */
 import { requireOptionalNativeModule } from 'expo-modules-core';
@@ -15,12 +15,13 @@ export type TowerDistance =
 
 export const hasLocation = () => !!requireOptionalNativeModule('ExpoLocation');
 
-async function phonePos(): Promise<{ lat: number; lon: number } | 'old' | 'perm' | 'gps'> {
+/** موقع الجوال — ask=false: بدون نافذة إذن (يرجع 'perm' لو ما انعطى قبل) */
+export async function phonePos(ask = true): Promise<{ lat: number; lon: number } | 'old' | 'perm' | 'gps'> {
   if (!hasLocation()) return 'old';
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const L = require('expo-location') as typeof import('expo-location');
   try {
-    const p = await L.requestForegroundPermissionsAsync();
+    const p = ask ? await L.requestForegroundPermissionsAsync() : await L.getForegroundPermissionsAsync();
     if (p.status !== 'granted') return 'perm';
     const pos = await L.getCurrentPositionAsync({ accuracy: L.Accuracy.Balanced });
     return { lat: pos.coords.latitude, lon: pos.coords.longitude };
@@ -53,7 +54,7 @@ export const dirName = (deg: number) => DIRS[Math.round(((deg % 360) + 360) % 36
 
 export const WHY_TEXT: Record<Exclude<TowerDistance, { ok: true }>['why'], string> = {
   old: 'هالميزة تحتاج آخر نسخة من Bandly من المتجر (فيها صلاحية الموقع).',
-  perm: 'نحتاج إذن الموقع عشان نحسب المسافة بينك وبين البرج. موقعك ما ينحفظ ولا ينرسل.',
+  perm: 'نحتاج إذن الموقع عشان نحسب المسافة بينك وبين الأبراج. موقعك ما ينحفظ.',
   gps: 'ما قدرنا نجيب موقعك — شغّل الموقع (GPS) وجرّب مرة ثانية.',
   ids: 'راوترك ما يعطينا رقم البرج كامل (Cell ID + TAC)، فما نقدر ندوّر موقعه.',
   nokey: 'الميزة لسا ما تفعّلت على السيرفر — جرّب بعدين.',

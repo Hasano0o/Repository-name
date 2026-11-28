@@ -40,6 +40,8 @@ import { ScanBlip } from '../../src/utils/scanBlip';
 import { towerDistance, dirName, WHY_TEXT } from '../../src/services/towerLoc';
 import { carrierOf } from '../../src/utils/recharge';
 import { SaCarrier } from '../../src/utils/towerMap';
+import { RealTowers } from '../../src/ui/RealTowers';
+import { contributeTowers } from '../../src/services/towerDb';
 
 /** عنوان قسم (تصميم ٢٨ نوفمبر) */
 function SectionHead({ title, side }: { title: string; side?: string }) {
@@ -275,6 +277,7 @@ export default function TowersScreen() {
   const [cellScan, setCellScan] = useState<{ left: number } | null>(null);
   const [scanRes, setScanRes] = useState<{ total: number; fresh: Set<string>; gone: SeenLite[]; strongerKey?: string; gain?: number } | null>(null);
   const seenBefore = useRef<SeenCell[] | null>(null);
+  const [carrier, setCarrier] = useState<SaCarrier | null>(null);
   const [realDist, setRealDist] = useState<{ km: number; dir: string; range: number } | 'busy' | null>(null);
 
   const lockOf = (g: TowerGroup) => locks.find(l => !!g.pci && l.pci === g.pci && (!l.tech || l.tech === g.tech));
@@ -718,8 +721,7 @@ export default function TowersScreen() {
   const findRealDist = async () => {
     if (!info || realDist === 'busy') return;
     setRealDist('busy');
-    const net = await withSession(info, async d => (d.getNetworkInfo ? d.getNetworkInfo() : null)).catch(() => null);
-    const r = await towerDistance(sigNow, carrierOf(net?.operator) as SaCarrier | null);
+    const r = await towerDistance(sigNow, carrier);
     if (!alive.current) return;
     if (!r.ok) { setRealDist(null); Alert.alert('المسافة الحقيقية', WHY_TEXT[r.why]); return; }
     setRealDist({ km: r.km, dir: dirName(r.bearing), range: r.range });
@@ -727,6 +729,21 @@ export default function TowersScreen() {
       `برجك على بعد ${r.km < 1 ? `${Math.round(r.km * 1000)} متر` : `${r.km.toFixed(1)} كم`}`,
       `جهة ${dirName(r.bearing)} منك (${Math.round(r.bearing)}°).\n\nموقع البرج من قاعدة OpenCelliD — يجمعها المستخدمين، فممكن يختلف${r.range ? ` بحدود ${r.range >= 1000 ? `${(r.range / 1000).toFixed(1)} كم` : `${r.range} متر`}` : ''}.${r.sector ? ' (لقيناه من خلية ثانية على نفس البرج)' : ''}\n\n💡 وجّه الأنتنا الخارجية جهة ${dirName(r.bearing)}.`,
     );
+  };
+  // الشركة من الراوتر (مرة) — للأبراج الحقيقية والمسافة
+  useEffect(() => {
+    if (!info || carrier) return;
+    withSession(info, async d => (d.getNetworkInfo ? d.getNetworkInfo() : null))
+      .then(n => { if (alive.current) setCarrier(carrierOf(n?.operator) as SaCarrier | null); })
+      .catch(() => {});
+  }, [info, carrier]);
+  // ساهم في خريطة الأبراج (لو العضو مفعّلها — مرة كل ٣٠ دقيقة)
+  useEffect(() => {
+    if (info && carrier && cells.length && !cellScan) contributeTowers(info.id, sigNow, cells, carrier).catch(() => {});
+  }, [info, carrier, cells, sigNow, cellScan]);
+  const lockByPci = (pci: string, tech: 'LTE' | 'NR') => {
+    const g = groupTowers(cells, confirmed, enbOf(sigNow)).find(x => x.tech === tech && x.cells.some(c => c.pci === pci));
+    if (g) onLock(g);
   };
   const isFresh = (g: TowerGroup) => !!scanRes && g.cells.some(c => !!c.pci && !!c.arfcn && scanRes.fresh.has(`${c.tech}:${c.pci}:${c.arfcn}`));
 
@@ -1078,6 +1095,15 @@ export default function TowersScreen() {
             )}
           </View>
           </View>
+        )}
+
+        {!loading && !!info && cells.length > 0 && (
+          <RealTowers
+            carrier={carrier} cells={cells} canPin={canPin} busy={busy}
+            onLock={lockByPci}
+            onHunt={pci => router.push(`/aim/${info.id}?tpci=${pci}` as Href)}
+            onShareOn={() => contributeTowers(info.id, sigNow, cells, carrier, true).catch(() => {})}
+          />
         )}
 
         {!loading && canLock && (

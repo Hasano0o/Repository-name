@@ -2741,6 +2741,18 @@ export const EN: Record<string, string> = {
   'الميزة لسا ما تفعّلت على السيرفر — جرّب بعدين.': "This feature isn't enabled on the server yet — try later.",
   'برجك مو مسجّل في قاعدة الأبراج المفتوحة (OpenCelliD) للحين.': "Your tower isn't in the open tower database (OpenCelliD) yet.",
   'ما قدرنا نوصل للسيرفر — تأكد من النت وجرّب مرة ثانية.': "Couldn't reach the server — check the internet and try again.",
+  '🌍 الأبراج الحقيقية حولك': '🌍 Real towers around you',
+  'اعرض': 'Show',
+  'يوصل راوترك': 'Reaches your router',
+  'ما يوصل للحين': "Doesn't reach yet",
+  'ما عندنا أبراج مسجلة بهالمدى للحين. فعّل «ساهم في خريطة الأبراج» تحت — كل عضو يفتح هالشاشة من مكان مختلف يكمّل الخريطة.': 'No towers recorded in this range yet. Turn on “Contribute to the tower map” below — every member opening this screen from a different place fills in the map.',
+  '· قيست من مكان واحد، موقعها غير محدد': '· measured from one place only, location unknown',
+  '· موقع تقريبي': '· approximate location',
+  '📡 ما يوصل راوترك الحين': "📡 Doesn't reach your router now",
+  '🎯 صيد': '🎯 Hunt',
+  'ساهم في خريطة الأبراج': 'Contribute to the tower map',
+  'يرسل أرقام خلايا راوترك وقوتها مع موقع تقريبي (حدود ٢٠٠ متر) — بدون اسمك ولا رقمك. كل ما زاد المساهمين صارت المواقع أدق.': "Sends your router's cell IDs and strength with an approximate location (~200 m) — no name or number. The more contributors, the more accurate the locations.",
+  'نحتاج إذن الموقع عشان نحسب المسافة بينك وبين الأبراج. موقعك ما ينحفظ.': "We need location permission to calculate the distance to the towers. Your location isn't saved.",
 };
 
 export const EN_PATTERNS: Record<string, string> = {
@@ -3399,4 +3411,13 @@ export const EN_PATTERNS: Record<string, string> = {
   '{0}م': '{0} m',
   '{0}كم': '{0} km',
   'جهة {0} منك ({1}°). موقع البرج من قاعدة OpenCelliD — يجمعها المستخدمين، فممكن يختلف{2}.{3} 💡 وجّه الأنتنا الخارجية جهة {4}.': 'To the {0} of you ({1}°). The tower location is from OpenCelliD — crowd-sourced, so it may be off{2}.{3} 💡 Point your outdoor antenna toward the {4}.',
+  'Bandly · {0} مكان': 'Bandly · {0} places',
+  '· خلايا {0}': '· cells {0}',
+  '✅ يوصل راوترك الحين — خلية {0} ({1} dBm)': '✅ Reaches your router now — cell {0} ({1} dBm)',
+  '📡 ما يوصل — وجّه الأنتنا جهة {0}': "📡 Doesn't reach — point the antenna toward the {0}",
+  'البرج {0}{1}': 'Tower {0}{1}',
+  'خلية {0}{1}': 'Cell {0}{1}',
+  '· {0} · {1}': '· {0} · {1}',
+  'OpenCelliD{0}{1}': 'OpenCelliD{0}{1}',
+  'Bandly · {0} مكان{1}{2}': 'Bandly · {0} places{1}{2}',
 };
