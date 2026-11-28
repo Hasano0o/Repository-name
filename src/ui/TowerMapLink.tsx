@@ -12,8 +12,10 @@ import { carrierOf } from '../utils/recharge';
 import { enbOf, cellMapperUrl, SaCarrier, CARRIER_NAME } from '../utils/towerMap';
 import { C, tBd, tBg, tFg } from './theme';
 import { sheet } from '../i18n';
+import { QuickTile } from './QuickTile';
+import { HP } from './TowersHero';
 
-export function TowerMapLink({ router, signal }: { router: SavedRouter; signal: Signal | null }) {
+export function TowerMapLink({ router, signal, tile }: { router: SavedRouter; signal: Signal | null; tile?: boolean }) {
   const enb = enbOf(signal);
   if (!enb) return null;
 
@@ -44,6 +46,8 @@ export function TowerMapLink({ router, signal }: { router: SavedRouter; signal: 
       { text: 'زين', onPress: () => open('zain', city) },
     ]);
   };
+
+  if (tile) return <QuickTile icon="🗺️" color={HP.cyan} title="برجك على الخريطة" sub={`eNB ${enb}`} onPress={press} />;
 
   return (
     <Pressable onPress={press} style={({ pressed }) => [s.row, pressed && { opacity: 0.85 }]}>

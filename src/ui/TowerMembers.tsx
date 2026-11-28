@@ -3,15 +3,18 @@
  * ⚠️ عدد مستخدمي Bandly بس — جزء صغير من كل المتصلين؛ عدد كل الأجهزة على البرج ما يعرفه إلا شركة الاتصال.
  */
 import { useEffect, useState } from 'react';
+import { Alert } from 'react-native';
 import { View, Text } from '../i18n/rn';
 import { Signal } from '../drivers/types';
 import { SavedRouter } from '../store/routers';
 import { withSession } from '../store/sessions';
 import { fetchMembers, TowerMembers } from '../services/community';
 import { C, tBd, tBg, tFg } from './theme';
-import { sheet } from '../i18n';
+import { sheet, tr } from '../i18n';
+import { QuickTile } from './QuickTile';
+import { HP } from './TowersHero';
 
-export function TowerMembersCard({ router, signal }: { router: SavedRouter; signal: Signal | null }) {
+export function TowerMembersCard({ router, signal, tile }: { router: SavedRouter; signal: Signal | null; tile?: boolean }) {
   const tower = signal?.enodebId || signal?.cellId;
   const [m, setM] = useState<TowerMembers | null>(null);
 
@@ -29,6 +32,20 @@ export function TowerMembersCard({ router, signal }: { router: SavedRouter; sign
   if (!tower || !m) return null;
   const others = Math.max(0, m.users - (m.mine ? 1 : 0));
   const busyNight = m.night_ping != null && m.day_ping != null && m.night_ping > m.day_ping * 1.3 && m.night_ping - m.day_ping >= 15;
+
+  if (tile) {
+    const more = () => Alert.alert(
+      'أعضاء Bandly على برجك',
+      [
+        others > 0 ? `آخر ٣٠ يوم: ${m.users} عضو — منهم ${m.users7} هالأسبوع.` : 'للحين ما شفنا أعضاء غيرك على هالبرج.',
+        m.enough && m.ping != null ? `بنقهم: ${m.ping}ms` : '',
+        m.enough && m.night_ping != null && m.day_ping != null ? `الليل ${m.night_ping}ms · النهار ${m.day_ping}ms` : '',
+        busyNight ? '🌙 بنق الأعضاء بالليل أعلى بوضوح — البرج يزحم وقت الذروة (٨م–١ص).' : '',
+        'هذا عدد مستخدمي Bandly بس — جزء صغير من كل المتصلين على البرج.',
+      ].filter(Boolean).map(x => tr(x)).join('\n\n'),
+    );
+    return <QuickTile icon="👥" color={HP.b4} title="أعضاء Bandly" sub="على نفس برجك" value={m.users} onPress={more} />;
+  }
 
   return (
     <View style={s.card}>

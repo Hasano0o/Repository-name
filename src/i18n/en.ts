@@ -2696,6 +2696,25 @@ export const EN: Record<string, string> = {
   'يهمها البنق جداً': 'Ping matters a lot',
   'البنق يهمها': 'Ping matters',
   'البنق ما يفرق كثير': 'Ping barely matters',
+  'تفاصيلها وزر التجربة تحت ↓': 'Details and a try button below ↓',
+  'أنت على أفضل برج متاح': "You're on the best available tower",
+  'حسب القوة والجودة معاً — التثبيت على غيره ما بيحسّن شي': 'By strength and quality together — locking another one won’t improve anything',
+  'نظرة سريعة': 'At a glance',
+  'تجارب تثبيت سابقة': 'Past lock trials',
+  'النواقل المدموجة': 'Aggregated carriers',
+  'كل ناقل وجودته بالتفصيل': 'Each carrier and its quality in detail',
+  'الخلايا المتصلة': 'Connected cells',
+  'خليتك الحالية': 'Your current cell',
+  'رادار الأبراج حولك': 'Towers radar around you',
+  'مرتّبة حسب الجودة الفعلية (القوة + الجودة + نوع التردد)، مو القوة لحالها. ◻️ الأبراج اللي ظهرت على تردد واحد غالباً ما تدمج. اتجاه النقاط في الرادار للتوضيح بس.': 'Sorted by real quality (strength + quality + band type), not strength alone. ◻️ Towers seen on a single band usually don’t aggregate. Dot directions on the radar are illustrative only.',
+  'المرساة': 'Anchor',
+  'خليتك': 'Your cell',
+  'مجاورة': 'Neighbor',
+  'الأقرب للمركز = أقوى': 'Closer to center = stronger',
+  'أعضاء Bandly على برجك': 'Bandly members on your tower',
+  'أعضاء Bandly': 'Bandly members',
+  'على نفس برجك': 'On your tower',
+  'برجك على الخريطة': 'Your tower on the map',
 };
 
 export const EN_PATTERNS: Record<string, string> = {
@@ -3331,4 +3350,7 @@ export const EN_PATTERNS: Record<string, string> = {
   '{0} ضعيف — ممكن ينزّل سرعة الدمج': '{0} is weak — it may slow down CA',
   'المنفذ {0} موصول': 'Port {0} connected',
   'المنفذ {0} مو موصول': 'Port {0} not connected',
+  'فيه خلية أحسن من خليتك: {0}': 'There’s a better cell than yours: {0}',
+  '· البرج {0}': '· Tower {0}',
+  'آخر ٣٠ يوم: {0} عضو — منهم {1} هالأسبوع.': 'Last 30 days: {0} members — {1} of them this week.',
 };

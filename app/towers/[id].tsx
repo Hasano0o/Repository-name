@@ -14,7 +14,7 @@ import {
   TowerGroup, groupTowers, loadConfirmed, rememberActive, rankScore, cellGrade, cellQuality,
   GRADE_LABEL, GRADE_COLOR, BADGE_LABEL, isLowBand, bandName, freqName,
 } from '../../src/utils/towers';
-import { C, tBd, tBg, tFg } from '../../src/ui/theme';
+import { C, tBd, tBg, tFg, isDark } from '../../src/ui/theme';
 import { GlassCard } from '../../src/ui/GlassCard';
 import { CongestionCard } from '../../src/ui/Congestion';
 import { TowerMapLink } from '../../src/ui/TowerMapLink';
@@ -32,6 +32,31 @@ import { quickDownload } from '../../src/utils/speedtest';
 
 import { sheet } from '../../src/i18n';
 import { enbOf } from '../../src/utils/towerMap';
+import { TowersHero, HP } from '../../src/ui/TowersHero';
+import { TowerRadar } from '../../src/ui/TowerRadar';
+import { QuickTile, QuickGrid } from '../../src/ui/QuickTile';
+
+/** عنوان قسم (تصميم ٢٨ نوفمبر) */
+function SectionHead({ title, side }: { title: string; side?: string }) {
+  return (
+    <View style={s.secHead}>
+      <Text style={s.secTitle}>{title}</Text>
+      {!!side && <Text style={s.secSide}>{side}</Text>}
+    </View>
+  );
+}
+
+/** أعمدة الإشارة الأربعة حسب التقييم */
+function Bars({ level, color }: { level: number; color: string }) {
+  return (
+    <View style={s.bars}>
+      {[6, 10, 14, 18].map((h, i) => (
+        <View key={h} style={[s.bar, { height: h, backgroundColor: i < level ? color : HP.track }]} />
+      ))}
+    </View>
+  );
+}
+const GRADE_BARS: Record<string, number> = { excellent: 4, good: 3, fair: 2, poor: 1, unknown: 0 };
 const BADGE_BG: Record<TowerGroup['badge'], string> = {
   active: tBg('#e8f8f0'), confirmed: tBg('#e8f8f0'), likely: tBg('#eaf0ff'), single: tBg('#f3f4fb'),
 };
@@ -98,6 +123,7 @@ function TowerGroupCard({ g, rank, lockedHere, canPin, busy, onLock, onCopy, not
             {bands}{g.site ? ` · على البرج ${g.site}` : ''}{g.role !== 'neighbor' ? ` · ${ROLE_LABEL[g.role]}` : ''}{isLowBand(g.best) ? ' · تردد بعيد المدى' : ''}
           </Text>
         </View>
+        <Bars level={GRADE_BARS[gr] ?? 0} color={color} />
         <View style={s.rsrpBox}>
           <Text style={[s.rsrpVal, { color }]}>{g.best.rsrp ?? '—'}</Text>
           <Text style={[s.rsrpUnit, { color }]}>{GRADE_LABEL[gr]}</Text>
@@ -684,10 +710,31 @@ export default function TowersScreen() {
           </View>
         )}
 
+        {!loading && primary && (
+          <TowersHero
+            primary={primary}
+            anchor={inUse.find(g => g.tech !== primary.tech) ?? pinnedGroups.find(g => g.inUse && g.tech !== primary.tech)}
+            ping={pingOf(primary)}
+            verdict={!canPin ? null : worthIt && bestOther
+              ? { ok: false, title: `فيه خلية أحسن من خليتك: ${bestOther.pci}`, sub: 'تفاصيلها وزر التجربة تحت ↓' }
+              : { ok: true, title: 'أنت على أفضل برج متاح', sub: 'حسب القوة والجودة معاً — التثبيت على غيره ما بيحسّن شي' }}
+          />
+        )}
+
         {!loading && info && (
-          <Pressable style={s.carrLink} onPress={() => router.push(`/carriers/${info.id}` as Href)}>
-            <Text style={s.carrLinkText}>📶 النواقل المدموجة بالتفصيل (عرض كل ناقل وجودته) ‹</Text>
-          </Pressable>
+          <>
+            <SectionHead title="نظرة سريعة" />
+            <QuickGrid>
+              {!!sigNow && <TowerMapLink router={info} signal={sigNow} tile />}
+              {!!sigNow && <TowerMembersCard router={info} signal={sigNow} tile />}
+              {trialCount > 0 && (
+                <QuickTile icon="⭐" color={HP.amber} title="وش نجح عندي" sub="تجارب تثبيت سابقة" value={trialCount}
+                  onPress={() => router.push(`/trials/${info.id}` as Href)} />
+              )}
+              <QuickTile icon="📶" color={HP.violet} title="النواقل المدموجة" sub="كل ناقل وجودته بالتفصيل"
+                onPress={() => router.push(`/carriers/${info.id}` as Href)} />
+            </QuickGrid>
+          </>
         )}
 
         {/* زحمة البرج الحالي + أوقات الزحمة عبر اليوم (كانت مدفونة في التفاصيل) — وقت الفحص/التثبيت ما نسجّل */}
@@ -695,14 +742,6 @@ export default function TowersScreen() {
           <CongestionCard routerId={info.id} signal={sigNow} downBps={busy ? 1e9 : downNow} router={busy ? undefined : info} />
         )}
 
-        {!loading && info && !!sigNow && <TowerMapLink router={info} signal={sigNow} />}
-        {!loading && info && !!sigNow && <TowerMembersCard router={info} signal={sigNow} />}
-
-        {!loading && info && trialCount > 0 && (
-          <Pressable style={[s.carrLink, { backgroundColor: C.goldSoft }]} onPress={() => router.push(`/trials/${info.id}` as Href)}>
-            <Text style={[s.carrLinkText, { color: tFg('#b76e00') }]}>⭐ وش نجح عندي — نتائج {trialCount} تجربة تثبيت سابقة ‹</Text>
-          </Pressable>
-        )}
 
         {!loading && (pinnedGroups.length > 0 || orphanLocks.length > 0) && (
           <GlassCard
@@ -754,13 +793,9 @@ export default function TowersScreen() {
           </View>
         )}
 
-        {!loading && (canLock || !!bandCfg) && primary && (
+        {!loading && (canLock || !!bandCfg) && primary && worthIt && !!bestOther && (
           <GlassCard title="هل فيه برج أفضل؟" icon="⭐" tint={C.goldSoft} collapsible={false}>
-            {!worthIt || !bestOther ? (
-              <Text style={s.recOk}>
-                ✓ أنت على أفضل برج متاح حسب القوة والجودة معاً — التثبيت على غيره ما بيحسّن شي.
-              </Text>
-            ) : (
+            {(
               <>
                 <Text style={s.recName}>
                   خلية {bestOther.pci} · {bandName(bestOther.best)}
@@ -818,14 +853,12 @@ export default function TowersScreen() {
         )}
 
         {!loading && inUse.length > 0 && (
-          <GlassCard
-            title={inUse.length > 1 ? `الأبراج اللي تستخدمها (${inUse.length})` : 'برجك الحالي'}
-            icon="🗼" tint={C.greenSoft} collapsible={false}
-          >
+          <View style={{ gap: 10 }}>
+            <SectionHead title={inUse.length > 1 ? 'الخلايا المتصلة' : 'خليتك الحالية'} side={inUse.length > 1 ? `${inUse.length}` : undefined} />
             {inUse.map(g => (
               <TowerGroupCard key={g.key} g={g} lockedHere={isPinned(g)} canPin={canPin} busy={busy} onLock={onLock} onCopy={onCopy} ping={pingOf(g)} />
             ))}
-          </GlassCard>
+          </View>
         )}
 
         {!loading && canLock && others.some(g => g.pci && g.cells.some(c => c.arfcn)) && (() => {
@@ -908,7 +941,10 @@ export default function TowersScreen() {
         })()}
 
         {!loading && (
-          <GlassCard title={`الأبراج حولك (${others.length})`} icon="📡" tint={C.blueSoft}>
+          <View style={{ gap: 10 }}>
+          <SectionHead title="رادار الأبراج حولك" side={`${others.length}`} />
+          <View style={s.radarCard}>
+            {others.length > 0 && <TowerRadar current={primary} others={others} />}
             {others.length === 0 && (
               <Text style={s.muted}>
                 ما رجّع الراوتر أبراج مجاورة. بعض الإصدارات ما تدعم هذي القراءة، وبعضها ترجعها فقط وقت البحث عن شبكة.
@@ -918,9 +954,10 @@ export default function TowersScreen() {
               <TowerGroupCard key={g.key} g={g} rank={i + 1} lockedHere={isPinned(g)} canPin={canPin} busy={busy} onLock={onLock} onCopy={onCopy} ping={pingOf(g)} />
             ))}
             {others.length > 0 && (
-              <Text style={s.hint}>مرتّبة حسب الجودة الفعلية (القوة + الجودة + نوع التردد)، مو القوة لحالها. ◻️ الأبراج اللي ظهرت على تردد واحد غالباً ما تدمج.</Text>
+              <Text style={s.hint}>مرتّبة حسب الجودة الفعلية (القوة + الجودة + نوع التردد)، مو القوة لحالها. ◻️ الأبراج اللي ظهرت على تردد واحد غالباً ما تدمج. اتجاه النقاط في الرادار للتوضيح بس.</Text>
             )}
-          </GlassCard>
+          </View>
+          </View>
         )}
 
         {!loading && canLock && (
@@ -967,6 +1004,15 @@ export default function TowersScreen() {
 }
 
 const s = sheet({
+  secHead: { flexDirection: 'row-reverse', alignItems: 'baseline', justifyContent: 'space-between', paddingHorizontal: 2, marginTop: 6 },
+  secTitle: { color: C.text, fontSize: 17.5, fontWeight: '900', textAlign: 'right' },
+  secSide: { color: C.sub, fontSize: 12.5, fontWeight: '700' },
+  radarCard: {
+    backgroundColor: C.card, borderRadius: 24, borderWidth: 1, borderColor: C.cardBorder, padding: 12, gap: 10,
+    shadowColor: C.shadow, shadowOpacity: isDark ? 0 : 0.06, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: isDark ? 0 : 1,
+  },
+  bars: { flexDirection: 'row', alignItems: 'flex-end', gap: 3, height: 18 },
+  bar: { width: 4.5, borderRadius: 2 },
   pingChip: { flexDirection: 'row-reverse', alignItems: 'center', gap: 4, borderWidth: 1.5, borderRadius: 14, paddingHorizontal: 7, paddingVertical: 3, backgroundColor: C.card },
   pingVal: { fontWeight: '900', fontSize: 12 },
   pingAgo: { color: C.sub, fontSize: 9.5, fontWeight: '700' },
@@ -997,13 +1043,13 @@ const s = sheet({
   unlockAll: { alignSelf: 'center', paddingVertical: 10, paddingHorizontal: 16 },
   unlockAllText: { color: C.red, fontWeight: '800', fontSize: 13 },
   tower: {
-    backgroundColor: C.card, borderRadius: 16, borderWidth: 1, borderColor: tBd('#e7eefb'), padding: 12, gap: 9,
+    backgroundColor: C.card, borderRadius: 20, borderWidth: 1, borderColor: C.cardBorder, padding: 12, gap: 9,
     shadowColor: C.shadow, shadowOpacity: 0.05, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 1,
   },
   towerInUse: { borderColor: C.green, borderWidth: 1.5 },
   towerLocked: { borderColor: C.blue, borderWidth: 2, backgroundColor: tBg('#f5f8ff') },
   head: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12 },
-  avatar: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  avatar: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   avatarRank: { fontWeight: '900', fontSize: 13 },
   titleRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6 },
   towerName: { color: C.text, fontWeight: '800', fontSize: 16.5, textAlign: 'right', flexShrink: 1 },
