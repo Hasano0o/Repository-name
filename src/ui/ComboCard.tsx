@@ -10,7 +10,6 @@ import { getWoke, onWoke } from '../services/caWake';
 import { useCaActivate } from './useCaActivate';
 import { bandLabel, friendlyBand } from '../utils/bands';
 import { Icon } from './Icon';
-import Svg, { Path, Circle } from 'react-native-svg';
 import { C, R, tBd, tBg, isDark } from './theme';
 import { carrierRows, hasPerCarrier, weakNote, CqLevel } from '../utils/carrierQuality';
 import { LEVEL_COLOR } from '../utils/signal';
@@ -37,18 +36,6 @@ const secGrad = (c: Carrier): [string, string] => (c.tech === 'NR' ? GRAD_NR_SEC
 const mhzOf = (c: Carrier) => (typeof c.bandwidth === 'number' && c.bandwidth > 0 ? c.bandwidth : undefined);
 /** الثانوي بالترتيب من الأعرض للأضيق (تصميم ٢٨ نوفمبر: حجم المربع على قد عرض النطاق) */
 const byMhz = (l: Carrier[]) => [...l].sort((a, b) => (mhzOf(b) ?? 0) - (mhzOf(a) ?? 0));
-
-/** رسمة البرج في مربع الأساسي */
-function TowerArt({ size = 64 }: { size?: number }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 74 78" fill="none">
-      <Path d="M37 30L25 74M37 30l12 44M29 58h16M27 66h20" stroke="#fff" strokeWidth={2.8} strokeLinecap="round" />
-      <Circle cx={37} cy={26} r={5} fill="#fff" />
-      <Path d="M27 16a14 14 0 000 20M47 16a14 14 0 010 20" stroke="#fff" strokeWidth={3} strokeLinecap="round" opacity={0.9} />
-      <Path d="M19 9a24 24 0 000 34M55 9a24 24 0 010 34" stroke="#fff" strokeWidth={3} strokeLinecap="round" opacity={0.55} />
-    </Svg>
-  );
-}
 
 /** أعمدة الإشارة الخضراء جنب المجموع */
 function TotalBars() {
@@ -101,14 +88,23 @@ export function ComboCard({ r }: { r: SavedRouter }) {
   const chainScc = nsa ? scc.filter(c => c.tech === 'LTE') : scc;
   const anchor = pcc ? bandLabel(pcc.tech, pcc.band) : '';
 
-  const secTiles = (raw: Carrier[]) => { const list = byMhz(raw); return list.slice(0, 4).map((c, i) => (
+  const secTiles = (raw: Carrier[]) => { const list = byMhz(raw); return list.slice(0, 4).map((c, i) => list.length === 2 ? (
+    // ثانويين ← مربع مضغوط بصف واحد: «الثانوي · 4G» + الوصف يمين، والتردد يسار (طلب حسن ٢٩ نوفمبر: أصغر)
+    <LinearGradient key={i} colors={secGrad(c)} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.sec, s.secLine, { flexGrow: 1, flexBasis: 0 }]}>
+      <View style={{ flex: 1, alignItems: 'flex-end', gap: 2 }}>
+        <View style={s.secPill}><Text style={s.secPillTxt} numberOfLines={1}>الثانوي · {c.tech === 'NR' ? '5G' : '4G'}</Text></View>
+        <Text style={s.secNice} numberOfLines={1} adjustsFontSizeToFit>{friendlyBand(c.tech, c.band)}</Text>
+      </View>
+      <Text style={[s.secBand, { fontSize: 20, lineHeight: 24 }]} numberOfLines={1} adjustsFontSizeToFit>{bandLabel(c.tech, c.band)}</Text>
+    </LinearGradient>
+  ) : (
     <LinearGradient key={i} colors={secGrad(c)} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
       style={[s.sec, list.length > 2 ? s.secSmall : { flexGrow: mhzOf(c) ?? 10, flexBasis: 0 }]}>
       <View style={[s.secTop, list.length > 2 && { justifyContent: 'center' }]}>
         <View style={s.secPill}><Text style={s.secPillTxt} numberOfLines={1}>الثانوي</Text></View>
         {list.length <= 2 && <Text style={s.secTech}>{c.tech === 'NR' ? '5G' : '4G'}</Text>}
       </View>
-      <Text style={[s.secBand, list.length > 2 ? { fontSize: 17, lineHeight: 20 } : list.length === 2 && i === 1 ? { fontSize: 19, lineHeight: 22 } : null]} numberOfLines={1} adjustsFontSizeToFit>
+      <Text style={[s.secBand, list.length > 2 ? { fontSize: 17, lineHeight: 20 } : null]} numberOfLines={1} adjustsFontSizeToFit>
         {bandLabel(c.tech, c.band)}
       </Text>
       {list.length <= 2 && (
@@ -218,7 +214,7 @@ export function ComboCard({ r }: { r: SavedRouter }) {
             )}
           </View>
         ) : (
-        <View style={[s.chain2, chainScc.length > 0 && chainScc.length <= 2 && { height: chainScc.length === 2 ? 162 : 108 }]}>
+        <View style={[s.chain2, chainScc.length > 0 && chainScc.length <= 2 && { height: chainScc.length === 2 ? 120 : 84 }]}>
           {/* الأساسي */}
           <LinearGradient colors={GRAD[pcc.tech]} start={{ x: 0.2, y: 0 }} end={{ x: 0.8, y: 1 }} style={s.main2}>
             <View style={s.mainTop}>
@@ -226,7 +222,7 @@ export function ComboCard({ r }: { r: SavedRouter }) {
               <Text style={s.star}>⭐</Text>
             </View>
             <Text style={s.mainBand2} numberOfLines={1} adjustsFontSizeToFit>{bandLabel(pcc.tech, pcc.band)}</Text>
-            {chainScc.length === 2 && <TowerArt size={chainScc.length === 2 ? 34 : 0} />}
+            
             <Text style={s.mainNice2} numberOfLines={1} adjustsFontSizeToFit>
               {friendlyBand(pcc.tech, pcc.band)}{mhzOf(pcc) ? `  ·  ${mhzOf(pcc)}MHz` : ''}
             </Text>
@@ -341,10 +337,10 @@ const s = sheet({
   },
   chain2: { flexDirection: 'row-reverse', alignItems: 'stretch', gap: 12 },
   main2: {
-    flex: 1, borderRadius: 16, padding: 8, justifyContent: 'space-between', alignItems: 'center', minHeight: 96,
+    flex: 1, borderRadius: 14, padding: 7, justifyContent: 'space-between', alignItems: 'center', minHeight: 80,
     borderWidth: 1, borderColor: '#a0c4ff88', shadowColor: '#1e5bff', shadowOpacity: 0.4, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 4,
   },
-  mainBand2: { color: '#ffffff', fontSize: 30, lineHeight: 34, fontFamily: FONT.numHeavy, textAlign: 'center', includeFontPadding: false },
+  mainBand2: { color: '#ffffff', fontSize: 26, lineHeight: 30, fontFamily: FONT.numHeavy, textAlign: 'center', includeFontPadding: false },
   mainNice2: { color: '#ffffffeb', fontSize: 11.5, fontWeight: '800', textAlign: 'center' },
   side2: { flex: 1, gap: 10 },
   plusWrap: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center' },
@@ -382,7 +378,7 @@ const s = sheet({
   plusTxt: { color: '#ffffff', fontSize: 14, fontWeight: '900', marginTop: -2 },
 
   side: { flex: 1.2, gap: 6, flexDirection: 'row-reverse', flexWrap: 'wrap', alignContent: 'stretch' },
-  sec: { flexGrow: 1, flexBasis: '100%', borderRadius: 14, padding: 7, justifyContent: 'space-between', alignItems: 'center', minHeight: 64, borderWidth: 1, borderColor: '#ffd29688' },
+  sec: { flexGrow: 1, flexBasis: '100%', borderRadius: 12, padding: 6, justifyContent: 'space-between', alignItems: 'center', minHeight: 52, borderWidth: 1, borderColor: '#ffd29688' },
   secSmall: { flexBasis: '45%', minHeight: 33, padding: 5, gap: 2, justifyContent: 'center' },
   secEmpty: { backgroundColor: C.rowBg, borderWidth: 1, borderColor: C.cardBorder, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center' },
   secTop: { alignSelf: 'stretch', flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between' },
@@ -390,7 +386,8 @@ const s = sheet({
   secPillTxt: { color: '#ffffff', fontSize: 10.5, fontWeight: '900' },
   secTech: { color: '#ffffff', fontSize: 11.5, fontFamily: FONT.numHeavy, backgroundColor: '#00000024', borderRadius: 7, paddingHorizontal: 6, overflow: 'hidden' },
   secLbl: { color: C.sub, fontSize: 10.5, fontWeight: '800', textAlign: 'right' },
-  secBand: { color: '#ffffff', fontSize: 24, lineHeight: 28, fontFamily: FONT.numHeavy, textAlign: 'center', includeFontPadding: false },
+  secLine: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 50, paddingHorizontal: 10 },
+  secBand: { color: '#ffffff', fontSize: 19, lineHeight: 22, fontFamily: FONT.numHeavy, textAlign: 'center', includeFontPadding: false },
   secNice: { color: '#ffffffeb', fontSize: 11, fontWeight: '800', textAlign: 'center' },
   emptyTxt: { color: C.text, fontSize: 15, fontWeight: '800' },
   emptySub: { color: C.muted, fontSize: 10 },
