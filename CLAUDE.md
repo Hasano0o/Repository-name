@@ -118,6 +118,7 @@ bash /root/router-manager/mobile/live-server/dumps-link.sh <كلمة> [كلمة�
 /root/bandly-update.sh "وصف التعديل"
 ```
 السكربت يسحب من GitHub ويرسل التحديث على قناة `preview`. بعدها يقفل التطبيق ويفتحه مرتين.
+- **لو الـ commit أضاف مكتبة (package.json تغيّر)** السكربت يفشل بـ «update command failed» لأن node_modules على السيرفر قديمة — قبله (٢٩ نوفمبر، expo-location): `cd /root/router-manager/mobile && git checkout -- package-lock.json 2>/dev/null; npm ci --no-audit --no-fund 2>&1 | tail -3 && /root/bandly-update.sh "…"`
 
 ### تعديل أصلي (مكتبة native جديدة، صلاحيات، أيقونة، app.json plugins) ← بناء APK جديد (~20 دقيقة)
 ```
