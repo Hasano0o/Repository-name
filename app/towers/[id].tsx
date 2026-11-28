@@ -22,7 +22,7 @@ import { TowerMembersCard } from '../../src/ui/TowerMembers';
 import { trafficBurst, collectNr, mb } from '../../src/utils/nrprobe';
 import { safeApply, lastTrial, trialNote, trialMessage, loadTrials } from '../../src/utils/safeLock';
 import { driverById } from '../../src/drivers/registry';
-import { SeenCell, rememberSeen, seenKey } from '../../src/store/seenCells';
+import { SeenCell, rememberSeen, seenKey, listSeen } from '../../src/store/seenCells';
 import { ManualLock, ManualTarget } from '../../src/ui/ManualLock';
 import { bandLabel } from '../../src/utils/bands';
 import { TowerPing, loadTowerPings, saveTowerPing, towerPingKey, pingAgo } from '../../src/store/towerPing';
@@ -35,6 +35,8 @@ import { enbOf } from '../../src/utils/towerMap';
 import { TowersHero, HP } from '../../src/ui/TowersHero';
 import { TowerRadar } from '../../src/ui/TowerRadar';
 import { QuickTile, QuickGrid } from '../../src/ui/QuickTile';
+import { mergeScan, fingerprint, estimateKm, fmtDistance, scanKey, ScanHit, SeenLite } from '../../src/utils/cellScan';
+import { ScanBlip } from '../../src/utils/scanBlip';
 
 /** عنوان قسم (تصميم ٢٨ نوفمبر) */
 function SectionHead({ title, side }: { title: string; side?: string }) {
@@ -91,11 +93,12 @@ function Chip({ label, value, color }: { label: string; value?: number; color?: 
 }
 
 /** بطاقة برج واحد — مضغوطة: سطر العنوان + شريط الجودة + سطر القيم وزر التثبيت */
-function TowerGroupCard({ g, rank, lockedHere, canPin, busy, onLock, onCopy, note, ping }: {
+function TowerGroupCard({ g, rank, lockedHere, canPin, busy, onLock, onCopy, note, ping, fresh }: {
   g: TowerGroup; rank?: number; lockedHere: boolean; canPin: boolean; busy: boolean;
   onLock: (g: TowerGroup) => void; onCopy?: (g: TowerGroup) => void; note?: { text: string; ok: boolean };
-  ping?: TowerPing;
+  ping?: TowerPing; fresh?: boolean;
 }) {
+  const dist = estimateKm(g.best.rsrp, g.tech, g.best.band);
   const copyable = !!onCopy && canPin && !!g.pci && g.cells.some(c => !!c.arfcn);
   const gr = cellGrade(g.best);
   const color = GRADE_COLOR[gr];
@@ -118,6 +121,7 @@ function TowerGroupCard({ g, rank, lockedHere, canPin, busy, onLock, onCopy, not
             <View style={[s.techTag, g.tech === 'NR' && { backgroundColor: C.violet }]}>
               <Text style={s.techTagText}>{g.tech === 'NR' ? '5G' : '4G'}</Text>
             </View>
+            {fresh && <View style={s.freshTag}><Text style={s.freshTxt}>✨ جديدة</Text></View>}
           </View>
           <Text style={s.role} numberOfLines={1}>
             {bands}{g.site ? ` · على البرج ${g.site}` : ''}{g.role !== 'neighbor' ? ` · ${ROLE_LABEL[g.role]}` : ''}{isLowBand(g.best) ? ' · تردد بعيد المدى' : ''}
@@ -154,6 +158,12 @@ function TowerGroupCard({ g, rank, lockedHere, canPin, busy, onLock, onCopy, not
           )}
           <Chip label="SINR" value={g.best.sinr} />
           <Chip label="RSRQ" value={g.best.rsrq} />
+          {!!dist && (
+            <View style={s.chip}>
+              <Text style={s.chipLabel}>📏 تقريباً</Text>
+              <Text style={s.chipVal}>{fmtDistance(dist)}</Text>
+            </View>
+          )}
           {(g.badge === 'active' || g.badge === 'confirmed') && (
             <View style={[s.badge, { backgroundColor: BADGE_BG[g.badge] }]}>
               <Text style={[s.badgeText, { color: BADGE_FG[g.badge] }]}>{g.badge === 'active' ? 'مدموج' : 'يدمج'}</Text>
@@ -258,6 +268,10 @@ export default function TowersScreen() {
   const [sheet, setSheet] = useState<{ title: string; sub: string; opts: LockOpt[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
+  // «امسح» جنب الرادار (٢٨ نوفمبر)
+  const [cellScan, setCellScan] = useState<{ left: number } | null>(null);
+  const [scanRes, setScanRes] = useState<{ total: number; fresh: Set<string>; gone: SeenLite[]; strongerKey?: string; gain?: number } | null>(null);
+  const seenBefore = useRef<SeenCell[] | null>(null);
 
   const lockOf = (g: TowerGroup) => locks.find(l => !!g.pci && l.pci === g.pci && (!l.tech || l.tech === g.tech));
 
@@ -304,6 +318,8 @@ export default function TowersScreen() {
       if (!alive) return;
       if (!r) { setError('الراوتر غير موجود'); setLoading(false); return; }
       setInfo(r);
+      // سجل الخلايا قبل ما نفتح الشاشة — عشان «جديدة» تعني ما شفناها قبل أبداً
+      if (!seenBefore.current) seenBefore.current = await listSeen(r.id);
       await load(r);
       if (alive) setLoading(false);
       if (alive) measureCurrent(r);
@@ -646,6 +662,56 @@ export default function TowersScreen() {
     );
   };
 
+  /** المسح: ١٥ ثانية، قراءة الخلايا كل ثانيتين، ونجمع كل خلية تطلع ولو لحظة */
+  const runScan = async () => {
+    if (!info || cellScan || busy) return;
+    const DURATION = 15000;
+    const acc = new Map<string, ScanHit>();
+    mergeScan(acc, cells, Date.now());
+    const before = seenBefore.current ?? seen;
+    const known = new Set(before.map(x => `${x.tech}:${x.pci}:${x.arfcn}`));
+    const blip = new ScanBlip();
+    await blip.start();
+    setScanRes(null);
+    setCellScan({ left: 15 });
+    const t0 = Date.now();
+    let last: CellTower[] = cells;
+    try {
+      while (Date.now() - t0 < DURATION && alive.current) {
+        const list = await withSession(info, async d => (d.getCells ? d.getCells() : [])).catch(() => null);
+        if (list && list.length) {
+          last = list;
+          const fresh = mergeScan(acc, list, Date.now());
+          if (fresh.length) {
+            blip.hit(fresh.some(k => !known.has(k)));
+            setCells([...acc.values()].map(h => h.cell));
+          }
+        }
+        setCellScan({ left: Math.max(0, Math.ceil((DURATION - (Date.now() - t0)) / 1000)) });
+        await new Promise(r => setTimeout(r, 2000));
+      }
+    } finally {
+      blip.stop();
+    }
+    if (!alive.current) return;
+    // الخدمة حسب آخر قراءة بس — الباقي مجاور (لو الراوتر تنقّل وقت المسح ما يطلع أساسيين)
+    const lastKind = new Map(last.map(c => [scanKey(c), c.kind]));
+    const found = [...acc.values()].map(h => ({ ...h.cell, kind: lastKind.get(scanKey(h.cell)) ?? 'neighbor' } as CellTower));
+    setCells(found);
+    const fp = fingerprint(before, found, Date.now());
+    setSeen(await rememberSeen(info.id, found));
+    // تنبيه خلية أقوى: أعلى جودة من خليتك + أقوى بـ ٣ dB على الأقل
+    const gs = groupTowers(found, confirmed, enbOf(sigNow));
+    const prim = gs.find(g => g.role === 'primary');
+    const cand = gs.filter(g => !g.inUse && g.pci).sort((a, b) => b.score - a.score)[0];
+    const gain = prim && cand ? (cand.best.rsrp ?? -999) - (prim.best.rsrp ?? -999) : 0;
+    const stronger = !!prim && !!cand && cand.score > rankScore(prim.best) + 0.08 && gain >= 3;
+    if (stronger) blip.hit(true);
+    setScanRes({ total: gs.length, fresh: fp.fresh, gone: fp.gone, strongerKey: stronger ? cand!.key : undefined, gain });
+    setCellScan(null);
+  };
+  const isFresh = (g: TowerGroup) => !!scanRes && g.cells.some(c => !!c.pci && !!c.arfcn && scanRes.fresh.has(`${c.tech}:${c.pci}:${c.arfcn}`));
+
   const groups = groupTowers(cells, confirmed, enbOf(sigNow));
   const nrNow = cells.find(c => c.tech === 'NR' && (c.kind === 'serving' || c.kind === 'secondary'));
   const primary = groups.find(g => g.role === 'primary');
@@ -944,14 +1010,44 @@ export default function TowersScreen() {
           <View style={{ gap: 10 }}>
           <SectionHead title="رادار الأبراج حولك" side={`${others.length}`} />
           <View style={s.radarCard}>
-            {others.length > 0 && <TowerRadar current={primary} others={others} />}
+            {(others.length > 0 || !!primary) && (
+              <TowerRadar current={primary} others={others} scanning={!!cellScan} scanLeft={cellScan?.left}
+                isFresh={scanRes ? isFresh : undefined} onScan={runScan} canScan={!busy && cells.length > 0} />
+            )}
+            {!!scanRes && (() => {
+              const st = scanRes.strongerKey ? groups.find(g => g.key === scanRes.strongerKey) : undefined;
+              return (
+                <View style={s.scanSum}>
+                  <Text style={s.scanSumTitle}>
+                    نتيجة المسح: {scanRes.total} خلية{scanRes.fresh.size ? ` · ✨ ${scanRes.fresh.size} جديدة` : ''}{scanRes.gone.length ? ` · ${scanRes.gone.length} اختفت` : ''}
+                  </Text>
+                  {scanRes.gone.length > 0 && (
+                    <Text style={s.hint}>
+                      اختفت (كانت تطلع دايماً): {scanRes.gone.slice(0, 4).map(g => `خلية ${g.pci}`).join('، ')} — ممكن البرج طافي أو فيه صيانة، أو الإشارة تغيّرت.
+                    </Text>
+                  )}
+                  {st && !isPinned(st) && (
+                    <View style={s.strong}>
+                      <Text style={s.strongTxt}>⚡ خلية {st.pci} أقوى من خليتك بـ {scanRes.gain} dB · {bandName(st.best)}</Text>
+                      {canPin && (
+                        <Pressable style={[s.scanBtn, busy && { opacity: 0.5 }]} disabled={busy} onPress={() => onLock(st)}>
+                          <Text style={s.scanBtnTxt}>📌 ثبّت عليها</Text>
+                        </Pressable>
+                      )}
+                    </View>
+                  )}
+                  {!st && <Text style={s.hint}>✓ ما لقينا خلية أقوى من خليتك الحالية.</Text>}
+                  <Text style={s.hint}>📏 المسافات تقديرية من قوة الإشارة — الجدران والأنتنا الخارجية تغيّرها.</Text>
+                </View>
+              );
+            })()}
             {others.length === 0 && (
               <Text style={s.muted}>
                 ما رجّع الراوتر أبراج مجاورة. بعض الإصدارات ما تدعم هذي القراءة، وبعضها ترجعها فقط وقت البحث عن شبكة.
               </Text>
             )}
             {others.map((g, i) => (
-              <TowerGroupCard key={g.key} g={g} rank={i + 1} lockedHere={isPinned(g)} canPin={canPin} busy={busy} onLock={onLock} onCopy={onCopy} ping={pingOf(g)} />
+              <TowerGroupCard key={g.key} g={g} rank={i + 1} lockedHere={isPinned(g)} canPin={canPin} busy={busy} onLock={onLock} onCopy={onCopy} ping={pingOf(g)} fresh={isFresh(g)} />
             ))}
             {others.length > 0 && (
               <Text style={s.hint}>مرتّبة حسب الجودة الفعلية (القوة + الجودة + نوع التردد)، مو القوة لحالها. ◻️ الأبراج اللي ظهرت على تردد واحد غالباً ما تدمج. اتجاه النقاط في الرادار للتوضيح بس.</Text>
@@ -1012,6 +1108,12 @@ const s = sheet({
     shadowColor: C.shadow, shadowOpacity: isDark ? 0 : 0.06, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: isDark ? 0 : 1,
   },
   bars: { flexDirection: 'row', alignItems: 'flex-end', gap: 3, height: 18 },
+  freshTag: { backgroundColor: HP.amber + '26', borderRadius: 7, paddingHorizontal: 6, paddingVertical: 1 },
+  freshTxt: { color: HP.amber, fontWeight: '900', fontSize: 10.5 },
+  scanSum: { gap: 8, borderTopWidth: 1, borderTopColor: C.cardBorder, paddingTop: 10 },
+  scanSumTitle: { color: C.text, fontWeight: '900', fontSize: 14, textAlign: 'right' },
+  strong: { gap: 8, backgroundColor: HP.amber + '1a', borderRadius: 14, padding: 10, borderWidth: 1, borderColor: HP.amber + '55' },
+  strongTxt: { color: C.text, fontWeight: '900', fontSize: 13.5, textAlign: 'right' },
   bar: { width: 4.5, borderRadius: 2 },
   pingChip: { flexDirection: 'row-reverse', alignItems: 'center', gap: 4, borderWidth: 1.5, borderRadius: 14, paddingHorizontal: 7, paddingVertical: 3, backgroundColor: C.card },
   pingVal: { fontWeight: '900', fontSize: 12 },

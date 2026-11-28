@@ -2715,6 +2715,13 @@ export const EN: Record<string, string> = {
   'أعضاء Bandly': 'Bandly members',
   'على نفس برجك': 'On your tower',
   'برجك على الخريطة': 'Your tower on the map',
+  '✨ جديدة': '✨ New',
+  '📏 تقريباً': '📏 Approx.',
+  '📌 ثبّت عليها': '📌 Lock on it',
+  '✓ ما لقينا خلية أقوى من خليتك الحالية.': "✓ We didn't find a cell stronger than your current one.",
+  '📏 المسافات تقديرية من قوة الإشارة — الجدران والأنتنا الخارجية تغيّرها.': '📏 Distances are estimates from signal strength — walls and outdoor antennas change them.',
+  '🔍 امسح': '🔍 Scan',
+  'جديدة': 'New',
 };
 
 export const EN_PATTERNS: Record<string, string> = {
@@ -3353,4 +3360,17 @@ export const EN_PATTERNS: Record<string, string> = {
   'فيه خلية أحسن من خليتك: {0}': 'There’s a better cell than yours: {0}',
   '· البرج {0}': '· Tower {0}',
   'آخر ٣٠ يوم: {0} عضو — منهم {1} هالأسبوع.': 'Last 30 days: {0} members — {1} of them this week.',
+  'نتيجة المسح: {0} خلية{1}{2}': 'Scan result: {0} cells{1}{2}',
+  'نتيجة المسح: {0} خلية{1}': 'Scan result: {0} cells{1}',
+  'نتيجة المسح: {0} خلية': 'Scan result: {0} cells',
+  '· ✨ {0} جديدة': '· ✨ {0} new',
+  '· {0} اختفت': '· {0} gone',
+  'اختفت (كانت تطلع دايماً): {0} — ممكن البرج طافي أو فيه صيانة، أو الإشارة تغيّرت.': 'Gone (used to show up): {0} — the tower may be off or under maintenance, or the signal changed.',
+  '⚡ خلية {0} أقوى من خليتك بـ {1} dB · {2}': '⚡ Cell {0} is {1} dB stronger than yours · {2}',
+  'يمسح… {0}': 'Scanning… {0}',
+  '{0} م': '{0} m',
+  '{0} كم': '{0} km',
+  '{0} م – {1} كم': '{0} m – {1} km',
+  '{0} م – {1} م': '{0} m – {1} m',
+  '{0} كم – {1} كم': '{0} km – {1} km',
 };
