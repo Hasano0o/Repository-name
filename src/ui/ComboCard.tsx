@@ -108,7 +108,7 @@ export function ComboCard({ r }: { r: SavedRouter }) {
         <View style={s.secPill}><Text style={s.secPillTxt} numberOfLines={1}>الثانوي</Text></View>
         {list.length <= 2 && <Text style={s.secTech}>{c.tech === 'NR' ? '5G' : '4G'}</Text>}
       </View>
-      <Text style={[s.secBand, list.length > 2 ? { fontSize: 17, lineHeight: 20 } : list.length === 2 && i === 1 ? { fontSize: 26, lineHeight: 30 } : null]} numberOfLines={1} adjustsFontSizeToFit>
+      <Text style={[s.secBand, list.length > 2 ? { fontSize: 17, lineHeight: 20 } : list.length === 2 && i === 1 ? { fontSize: 19, lineHeight: 22 } : null]} numberOfLines={1} adjustsFontSizeToFit>
         {bandLabel(c.tech, c.band)}
       </Text>
       {list.length <= 2 && (
@@ -218,7 +218,7 @@ export function ComboCard({ r }: { r: SavedRouter }) {
             )}
           </View>
         ) : (
-        <View style={[s.chain2, chainScc.length > 0 && chainScc.length <= 2 && { height: chainScc.length === 2 ? 224 : 168 }]}>
+        <View style={[s.chain2, chainScc.length > 0 && chainScc.length <= 2 && { height: chainScc.length === 2 ? 162 : 108 }]}>
           {/* الأساسي */}
           <LinearGradient colors={GRAD[pcc.tech]} start={{ x: 0.2, y: 0 }} end={{ x: 0.8, y: 1 }} style={s.main2}>
             <View style={s.mainTop}>
@@ -226,7 +226,7 @@ export function ComboCard({ r }: { r: SavedRouter }) {
               <Text style={s.star}>⭐</Text>
             </View>
             <Text style={s.mainBand2} numberOfLines={1} adjustsFontSizeToFit>{bandLabel(pcc.tech, pcc.band)}</Text>
-            {chainScc.length > 0 && chainScc.length <= 2 && <TowerArt size={chainScc.length === 2 ? 64 : 44} />}
+            {chainScc.length === 2 && <TowerArt size={chainScc.length === 2 ? 34 : 0} />}
             <Text style={s.mainNice2} numberOfLines={1} adjustsFontSizeToFit>
               {friendlyBand(pcc.tech, pcc.band)}{mhzOf(pcc) ? `  ·  ${mhzOf(pcc)}MHz` : ''}
             </Text>
@@ -341,10 +341,10 @@ const s = sheet({
   },
   chain2: { flexDirection: 'row-reverse', alignItems: 'stretch', gap: 12 },
   main2: {
-    flex: 1, borderRadius: 20, padding: 10, justifyContent: 'space-between', alignItems: 'center', minHeight: 110,
+    flex: 1, borderRadius: 16, padding: 8, justifyContent: 'space-between', alignItems: 'center', minHeight: 96,
     borderWidth: 1, borderColor: '#a0c4ff88', shadowColor: '#1e5bff', shadowOpacity: 0.4, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 4,
   },
-  mainBand2: { color: '#ffffff', fontSize: 42, lineHeight: 48, fontFamily: FONT.numHeavy, textAlign: 'center', includeFontPadding: false },
+  mainBand2: { color: '#ffffff', fontSize: 30, lineHeight: 34, fontFamily: FONT.numHeavy, textAlign: 'center', includeFontPadding: false },
   mainNice2: { color: '#ffffffeb', fontSize: 11.5, fontWeight: '800', textAlign: 'center' },
   side2: { flex: 1, gap: 10 },
   plusWrap: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center' },
@@ -382,7 +382,7 @@ const s = sheet({
   plusTxt: { color: '#ffffff', fontSize: 14, fontWeight: '900', marginTop: -2 },
 
   side: { flex: 1.2, gap: 6, flexDirection: 'row-reverse', flexWrap: 'wrap', alignContent: 'stretch' },
-  sec: { flexGrow: 1, flexBasis: '100%', borderRadius: 18, padding: 9, justifyContent: 'space-between', alignItems: 'center', minHeight: 72, borderWidth: 1, borderColor: '#ffd29688' },
+  sec: { flexGrow: 1, flexBasis: '100%', borderRadius: 14, padding: 7, justifyContent: 'space-between', alignItems: 'center', minHeight: 64, borderWidth: 1, borderColor: '#ffd29688' },
   secSmall: { flexBasis: '45%', minHeight: 33, padding: 5, gap: 2, justifyContent: 'center' },
   secEmpty: { backgroundColor: C.rowBg, borderWidth: 1, borderColor: C.cardBorder, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center' },
   secTop: { alignSelf: 'stretch', flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between' },
@@ -390,7 +390,7 @@ const s = sheet({
   secPillTxt: { color: '#ffffff', fontSize: 10.5, fontWeight: '900' },
   secTech: { color: '#ffffff', fontSize: 11.5, fontFamily: FONT.numHeavy, backgroundColor: '#00000024', borderRadius: 7, paddingHorizontal: 6, overflow: 'hidden' },
   secLbl: { color: C.sub, fontSize: 10.5, fontWeight: '800', textAlign: 'right' },
-  secBand: { color: '#ffffff', fontSize: 32, lineHeight: 36, fontFamily: FONT.numHeavy, textAlign: 'center', includeFontPadding: false },
+  secBand: { color: '#ffffff', fontSize: 24, lineHeight: 28, fontFamily: FONT.numHeavy, textAlign: 'center', includeFontPadding: false },
   secNice: { color: '#ffffffeb', fontSize: 11, fontWeight: '800', textAlign: 'center' },
   emptyTxt: { color: C.text, fontSize: 15, fontWeight: '800' },
   emptySub: { color: C.muted, fontSize: 10 },
