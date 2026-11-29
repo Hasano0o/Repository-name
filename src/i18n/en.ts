@@ -2707,6 +2707,7 @@ export const EN: Record<string, string> = {
   'خليتك الحالية': 'Your current cell',
   'رادار الأبراج حولك': 'Towers radar around you',
   'الخلايا حولك': 'Cells around you',
+  'كل الإعدادات': 'All settings',
   'للسيرفر': 'to server',
   'النقاء': 'clarity',
   'الجودة': 'quality',

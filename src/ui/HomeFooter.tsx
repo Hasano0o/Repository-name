@@ -244,16 +244,30 @@ export function HomeFooter({ onExplore }: { onExplore: () => void }) {
         </View>
       </View>
 
-      {/* الإعدادات: شاشة كاملة من ٢٧ نوفمبر (app/settings.tsx) — هنا مدخل ظاهر دايماً */}
-      <Pressable onPress={() => router.push('/settings' as Href)} accessibilityRole="button"
-        style={({ pressed }) => [s.card, s.contact, { minHeight: 60 }, pressed && s.pressed]}>
-        <View style={[s.rowIcon, { backgroundColor: tBg('#6b7796' + '22') }]}><Icon name="settings" size={17} color={P.sub} stroke={2.2} /></View>
-        <View style={s.rowTxt}>
-          <Text style={s.rowLabel}>الإعدادات</Text>
-          <Text style={s.rowValue} numberOfLines={1}>{`المظهر ${themeLabel} · ${LANG === 'en' ? 'English' : 'العربية'} · سيرفر اللعبة · التشخيص`}</Text>
-        </View>
-        <View style={{ transform: [{ scaleX: -1 }] }}><Icon name="chevron" size={16} color={P.sub} /></View>
-      </Pressable>
+      {/* المظهر واللغة والتحديث ظاهرة في الرئيسية مثل قبل (طلب حسن ٢٩ نوفمبر) — وباقي الخيارات في شاشة الإعدادات */}
+      <View style={s.card}>
+        <Row icon="sun" tint="#f59e0b" label="المظهر" value={themeLabel}>
+          <Seg items={THEMES} value={THEME_PREF} onPick={t => { setThemePref(t); }} />
+        </Row>
+        <View style={s.sep} />
+        <Row icon="globe" tint="#2f6bff" label="اللغة" value={LANG === 'en' ? 'English' : 'العربية'}>
+          <Seg items={LANGS} value={LANG} onPick={l => { setLang(l); }} />
+        </Row>
+        <View style={s.sep} />
+        <DiagRow />
+        {(desktop || Updates.isEnabled) && <View style={s.sep} />}
+        <VersionRow />
+        <View style={s.sep} />
+        <Pressable onPress={() => router.push('/settings' as Href)} accessibilityRole="button"
+          style={({ pressed }) => [s.contact, { minHeight: 48 }, pressed && s.pressed]}>
+          <View style={[s.rowIcon, { backgroundColor: tBg('#6b7796' + '22') }]}><Icon name="settings" size={17} color={P.sub} stroke={2.2} /></View>
+          <View style={s.rowTxt}>
+            <Text style={s.rowLabel}>كل الإعدادات</Text>
+            <Text style={s.rowValue} numberOfLines={1}>سيرفر اللعبة · المراقبة · مدينتي</Text>
+          </View>
+          <View style={{ transform: [{ scaleX: -1 }] }}><Icon name="chevron" size={16} color={P.sub} /></View>
+        </Pressable>
+      </View>
     </View>
   );
 }
