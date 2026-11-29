@@ -465,13 +465,27 @@ export class ZteDriver implements RouterDriver {
     // ═══ اجلب LD و RD طازج ═══
     let ld = '';
     let rd = '';
-    try {
-      const vals = await this.get(['LD', 'RD']);
-      ld = vals.LD || '';
-      rd = vals.RD || '';
-    } catch {}
-    this.log('login: LD=' + (ld ? ld.slice(0, 12) + '..' : '∅'),
+    // طلب LD فشل (مهلة/انقطاع) ≠ «الراوتر ما عنده LD». قبل كنا نكمّل بدون LD ونرش الصيغ اللي بدونه ←
+    // MC888 (تقرير control ٢٩ نوفمبر ٩:٣١ م): LD انتهت مهلته ← ٤ محاولات LOGIN كلها result=3 ← باقي وحدة قبل القفل.
+    let ldFailed = false;
+    for (let i = 0; i < 2; i++) {
+      try {
+        const vals = await this.get(['LD', 'RD']);
+        ld = vals.LD || '';
+        rd = vals.RD || '';
+        ldFailed = false;
+        break;
+      } catch {
+        ldFailed = true;
+        if (i === 0) await new Promise(r => setTimeout(r, 1500));
+      }
+    }
+    this.log('login: LD=' + (ld ? ld.slice(0, 12) + '..' : ldFailed ? '✗ ما رد' : '∅'),
              'RD=' + (rd ? rd.slice(0, 12) + '..' : '∅'));
+    const knownFormula = GOOD_FORMULA.get(host) ?? await loadFormula(host);
+    if (ldFailed || (!ld && knownFormula && /LD/.test(knownFormula))) {
+      throw new Error('تعذر الاتصال بالراوتر وقت الدخول (ما رد على طلب الرمز) — ما جرّبنا كلمة المرور عشان ما تنحرق محاولات. تأكد إنك على شبكته وجرّب بعد شوي.');
+    }
 
     const candidates = this.loginCandidates(password, ld, rd);
 
@@ -484,7 +498,7 @@ export class ZteDriver implements RouterDriver {
 
     // ═══ الصيغة اللي نجحت قبل (محفوظة على الجهاز) — لو نعرفها نجرّبها هي بس ═══
     // لو فشلت والصيغة معروفة = كلمة المرور تغيّرت (مو الصيغة) — ما نرش باقي الصيغ ونحرق المحاولات.
-    const known = GOOD_FORMULA.get(host) ?? await loadFormula(host);
+    const known = knownFormula;
     const list0 = known && candidates.some(c => c.name === known)
       ? candidates.filter(c => c.name === known)
       : candidates;
