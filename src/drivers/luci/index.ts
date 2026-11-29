@@ -10,6 +10,7 @@ import { http } from '../http';
 import { isLanHost } from '../../utils/host';
 import { buildSnapshot } from '../../utils/snapshot';
 import { pro7Signal, pro7Network, Pro7Status } from './pro7';
+import { isSaltedLuci, saltedLoginBody, luciFormAction } from './cudy';
 import { WisInfo, WisConfig, isWisPage, wisSignal, wisNetwork, wisIs5g, wisNeighbours, wisLocked, wisBandPath, wisModePath, WIS_LTE, WIS_NR, WIS_MODES } from './wis';
 
 /**
@@ -91,9 +92,16 @@ export class LuciDriver implements RouterDriver {
     } catch {}
     const users = LuciDriver.userCandidates(username || '', pre);
     for (const user of users) {
-      const body = `luci_username=${encodeURIComponent(user)}&luci_password=${encodeURIComponent(password)}`;
+      // Cudy (WR1200 · LT700): فورم مملّح — token/salt يتغيّرون كل تحميل، فنقرأ الصفحة قبل كل محاولة (cudy.ts)
+      let page = '';
+      try { page = await (await http(`${this.base()}/cgi-bin/luci`, {}, 6000)).text(); } catch {}
+      const salted = isSaltedLuci(page);
+      const body = salted
+        ? saltedLoginBody(page, user, password)
+        : `luci_username=${encodeURIComponent(user)}&luci_password=${encodeURIComponent(password)}`;
+      const action = salted ? luciFormAction(page) : '/cgi-bin/luci';
       // الفورم يرسل لنفس الرابط — نجاح = 302 لصفحة الإدارة (fetch يلحقه) + كوكي sysauth في الجرة
-      const r = await http(`${this.base()}/cgi-bin/luci`, {
+      const r = await http(`${this.base()}${action}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded', Referer: `${this.base()}/cgi-bin/luci` },
         body,

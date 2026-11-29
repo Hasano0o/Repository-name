@@ -122,6 +122,7 @@ const files = [
   'src/drivers/luci/wis.ts',
   'src/drivers/luci/cbi.ts',
   'src/drivers/luci/pro7lock.ts',
+  'src/drivers/luci/cudy.ts',
   'src/drivers/dlink/crypto.ts',
   'src/drivers/dlink/parse.ts',
   'src/drivers/dlink/index.ts',
@@ -191,6 +192,8 @@ for (const rel of files) {
 }
 
 const tests = files.filter(f => f.endsWith('.test.ts')).map(f => path.join(out, f.replace(/\.ts$/, '.js')));
-const r = spawnSync(process.execPath, ['--test', ...tests], { stdio: 'inherit' });
+// مكتبات JS صافية (@noble…) تنحل من node_modules المستودع — الاختبارات تنشغل من مجلد مؤقت (luci/cudy.ts — ٢٩ نوفمبر)
+const env = { ...process.env, NODE_PATH: [path.join(root, 'node_modules'), process.env.NODE_PATH].filter(Boolean).join(path.delimiter) };
+const r = spawnSync(process.execPath, ['--test', ...tests], { stdio: 'inherit', env });
 fs.rmSync(out, { recursive: true, force: true });
 process.exit(r.status ?? 1);
