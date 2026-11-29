@@ -38,6 +38,8 @@ export interface BandTestResult {
 
   pciChanges: number;
   primaryPci?: string;
+  /** 4G فتح معه 5G (NSA) وقت القياس — حسن ٢٩ نوفمبر: B3 أنقى بس B20 يفتح 5G وأسرع */
+  nr5g?: boolean;
 
   durationMs: number;
   samples: BandSample[];
@@ -108,6 +110,7 @@ export async function testBand(
   const sinrs: number[] = [];
   const rsrqs: number[] = [];
   let firstPci: string | undefined;
+  let nrHits = 0;
 
   const report = () => {
     if (!onProgress) return;
@@ -134,6 +137,7 @@ export async function testBand(
 
     const { sig, connected } = await readSignal(r, tech);
     const ext = extract(tech, sig);
+    if (tech === 'LTE' && sig && (sig.nrRsrp !== undefined || sig.nrActiveFromStatus || !!sig.nrBand)) nrHits++;
     const sample: BandSample = {
       t: Date.now() - start,
       connected,
@@ -187,6 +191,7 @@ export async function testBand(
   result.sinrMax = sinrs.length ? Math.max(...sinrs) : undefined;
   result.rsrqAvg = avg(rsrqs);
   result.primaryPci = firstPci;
+  if (tech === 'LTE') result.nr5g = nrHits > 0;
   result.status = 'done';
   report();
   return result;
@@ -195,7 +200,7 @@ export async function testBand(
 /**
  * درجة مقارنة موسّعة (0..1):
  * 35% قوة (RSRP) | 30% نقاء (SINR) | 20% استقرار | 15% سرعة
- * + عقوبة على القطعات وتغيّر البرج.
+ * + عقوبة على القطعات وتغيّر البرج · + دفعة لو الـ4G فتح معه 5G.
  */
 export function scoreResult(res: BandTestResult): number {
   if (res.status !== 'done') return 0;
@@ -210,7 +215,9 @@ export function scoreResult(res: BandTestResult): number {
     ? 0.5
     : Math.max(0, Math.min(1, res.speedMbps / 50));
   const penalty = Math.min(0.35, res.pciChanges * 0.06 + res.disconnectCount * 0.05);
-  const raw = p * 0.35 + s * 0.3 + stability * 0.2 + speed * 0.15 - penalty;
+  // 4G يفتح 5G (NSA): السرعة الحقيقية أعلى بكثير حتى لو نقاء الـ4G أقل — بدون قياس سرعة نعطيه دفعة
+  const nrBonus = res.nr5g ? (res.speedMbps === undefined ? 0.15 : 0.05) : 0;
+  const raw = p * 0.35 + s * 0.3 + stability * 0.2 + speed * 0.15 - penalty + nrBonus;
   return Math.max(0, Math.min(1, raw));
 }
 

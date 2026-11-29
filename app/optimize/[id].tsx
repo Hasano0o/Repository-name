@@ -38,6 +38,7 @@ function rowSummary(r: BandTestResult): string {
   if (r.rsrpAvg !== undefined) parts.push(`RSRP ${r.rsrpAvg.toFixed(0)}`);
   if (r.sinrAvg !== undefined) parts.push(`SINR ${r.sinrAvg.toFixed(1)}`);
   if (r.speedMbps !== undefined) parts.push(`${r.speedMbps.toFixed(1)}Mbps`);
+  if (r.nr5g) parts.push('⚡ يفتح 5G');
   if (r.disconnectCount > 0) parts.push(`${r.disconnectCount} قطعة`);
   if (r.pciChanges > 0) parts.push(`برج متغير`);
   return parts.join(' · ');

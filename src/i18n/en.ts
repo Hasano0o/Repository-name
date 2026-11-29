@@ -2707,6 +2707,7 @@ export const EN: Record<string, string> = {
   'خليتك الحالية': 'Your current cell',
   'رادار الأبراج حولك': 'Towers radar around you',
   'الخلايا حولك': 'Cells around you',
+  '⚡ يفتح 5G': '⚡ Opens 5G',
   'ما قدرنا نقرا الأجهزة من الراوتر — جرّب بعد شوي': "Couldn't read the devices from the router — try again shortly",
   'أقصى عدد أجهزة': 'Max devices',
   'ما تغيّر': 'Not changed',
