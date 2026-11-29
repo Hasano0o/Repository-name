@@ -2847,6 +2847,9 @@ export const EN: Record<string, string> = {
   'راوترك ما رجّع إعداد UPnP — ما غيّرنا شي.': 'Your router didn\'t return its UPnP setting — nothing changed.',
   'راوترك ما فيه شبكة ضيوف — ما غيّرنا شي.': 'Your router has no guest network — nothing changed.',
   'ما لقينا هالـ APN في الراوتر — ما غيّرنا شي.': 'Couldn\'t find this APN on the router — nothing changed.',
+  'لو ملصق راوترك فيه سطر «Login Password» اكتب هذي الكلمة. لو ما فيه، الراوتر يدخل بـ «كلمة الواي فاي» نفسها (في الملصق: WIFI KEY أو Wi-Fi Password) — مو «admin».': 'If your router\'s label has a "Login Password" line, use that. If not, the router logs in with the Wi-Fi password itself (on the label: WIFI KEY or Wi-Fi Password) — not "admin".',
+  '\nadmin بيرفضها الراوتر ويقفل الدخول ٥ دقايق بعد كم محاولة.': '\nThe router will reject admin and lock logins for 5 minutes after a few tries.',
+  'اكتب كلمة الدخول من الملصق': 'Use the login password from the label',
 };
 
 export const EN_PATTERNS: Record<string, string> = {
@@ -3535,4 +3538,5 @@ export const EN_PATTERNS: Record<string, string> = {
   '{0}: الراوتر ما رجّع الإعداد': '{0}: the router didn\'t return the setting',
   '{0} جهاز': '{0} devices',
   'APN {0}{1}': 'APN {0}{1}',
+  'الراوتر رفض الكلمة ({0}). لو ملصق راوترك فيه سطر «Login Password» اكتب هذي الكلمة (مو كلمة الواي فاي). لو ما فيه، كلمة الدخول هي نفسها كلمة الواي فاي (اللي تتصل فيها بالشبكة). جرّب مرة وحدة بس عشان ما يقفل': 'The router rejected the password ({0}). If your router\'s label has a "Login Password" line, use that (not the Wi-Fi password). If not, the login password is the same as the Wi-Fi password (the one you join the network with). Try only once so it doesn\'t lock.',
 };

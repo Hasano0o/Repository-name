@@ -38,11 +38,11 @@ export function confirmLabelMixup(password: string, model: string | null, samePw
   const mix = labelAdvice(password, samePwd);
   if (!mix) return Promise.resolve(true);
   if (mix === 'wifiPwd') {
-    const body = 'راوترك يدخل بـ «كلمة الواي فاي» نفسها — اللي تتصل فيها بشبكته (في الملصق: WIFI KEY أو Wi-Fi Password)، مو «admin».'
-      + '\nالراوتر نفسه يقول كذا، فـ admin بيرفضها ويقفل الدخول ٥ دقايق بعد كم محاولة.'
+    const body = 'لو ملصق راوترك فيه سطر «Login Password» اكتب هذي الكلمة. لو ما فيه، الراوتر يدخل بـ «كلمة الواي فاي» نفسها (في الملصق: WIFI KEY أو Wi-Fi Password) — مو «admin».'
+      + '\nadmin بيرفضها الراوتر ويقفل الدخول ٥ دقايق بعد كم محاولة.'
       + '\nلو أنت غيّرت كلمة الدخول بنفسك لـ admin، اضغط «متأكد، جرّب».'
       + modelLine(model);
-    return new Promise(res => Alert.alert('اكتب كلمة الواي فاي', body, [
+    return new Promise(res => Alert.alert('اكتب كلمة الدخول من الملصق', body, [
       { text: 'أعدّل الكلمة', style: 'cancel', onPress: () => res(false) },
       { text: 'متأكد، جرّب', onPress: () => res(true) },
     ], { cancelable: true, onDismiss: () => res(false) }));
