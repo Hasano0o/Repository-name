@@ -14,7 +14,7 @@ import { MESH_HOST, MESH_TIP } from '../src/utils/meshHint';
 import { huaweiModelNoLogin, huaweiSamePwdNoLogin, confirmLabelMixup, modelLine } from '../src/services/labelHint';
 import { addDemoRouter } from '../src/drivers/demo';
 import { DesktopNetCard, explainDetectFailure, useDesktopNet } from '../src/ui/DesktopNet';
-import { getRouter, saveRouter, updateRouter, deleteRouter, listRouters, SavedRouter, setWifi, SavedWifi, getLabel, setLabel, LabelCreds } from '../src/store/routers';
+import { getRouter, saveRouter, updateRouter, deleteRouter, listRouters, SavedRouter, setWifi, SavedWifi, getLabel, setLabel, LabelCreds, getPassword } from '../src/store/routers';
 import { LabelScannerHost, ensureScanner } from '../src/ui/scanner';
 import type { LabelData } from '../src/utils/routerLabel';
 import { dropSession } from '../src/store/sessions';
@@ -308,6 +308,9 @@ export default function AddRouterScreen() {
         setHost(r.host ?? '192.168.8.1');
         setUsername(r.username ?? 'admin');
         setIsDevice(r.driverId === DEVICE_DRIVER_ID);
+        // كلمة المرور المحفوظة تتعبّى — ما يحتاج يكتبها كل مرة، يعدّلها بس لو تغيّرت
+        const pw = await getPassword(editId).catch(() => null);
+        if (alive && pw) setPassword(pw);
       } catch {
         // نتجاهل: النموذج يبقى فارغاً
       } finally {
