@@ -300,3 +300,15 @@ test('LuCI + QModem: تثبيت خلية 4G وفكها (صيغة زر Unlock)', 
   await assert.rejects(d.lockCell({ tech: 'NR', pci: '5', arfcn: '633984', band: 99 }), /SCS/);
 });
 
+import { bandixRanking } from '../src/drivers/luci/qmodem';
+test('bandix: ترتيب استهلاك الأجهزة (صيغة صفحتهم)', () => {
+  const l = bandixRanking({ r: [
+    { r: 2, host: 'iPhone', ip4: '192.168.50.20', mac: 'aa:bb:cc:dd:ee:01', tx_b: 10, rx_b: 90, t_b: 100, pct: 10 },
+    { r: 1, host: '', ip4: '192.168.50.21', mac: 'aa:bb:cc:dd:ee:02', tx_b: 100, rx_b: 800, t_b: 900, pct: 90 },
+    { mac: 'bad' },
+  ] });
+  assert.equal(l.length, 2);
+  assert.equal(l[0].mac, 'AA:BB:CC:DD:EE:02');
+  assert.equal(l[0].down, 800);
+  assert.equal(l[1].name, 'iPhone');
+});

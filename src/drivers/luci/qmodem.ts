@@ -240,3 +240,17 @@ export function qmScs(band?: number): '0' | '1' | undefined {
   return undefined;
 }
 
+/**
+ * استهلاك كل جهاز من luci.bandix (نفس قائمة «Usage Ranking» في صفحتهم — view/bandix/index.js):
+ * getTrafficUsageRanking {network_type:'wan'} ← {r: [{r, host, ip4, mac, tx_b, rx_b, t_b, pct}], t_tx_b, t_rx_b, t_b}
+ * بالبايت.
+ */
+export function bandixRanking(reply: unknown): { mac: string; name?: string; ip?: string; down: number; up: number; total: number }[] {
+  const list = reply && typeof reply === 'object' ? (reply as any).r : null;
+  if (!Array.isArray(list)) return [];
+  const n = (v: unknown) => { const x = Number(v); return Number.isFinite(x) && x >= 0 ? x : 0; };
+  return list
+    .filter((x: any) => x && typeof x === 'object' && /^[0-9a-f]{2}([:-][0-9a-f]{2}){5}$/i.test(s(x.mac)))
+    .map((x: any) => ({ mac: s(x.mac).toUpperCase(), name: s(x.host) || undefined, ip: s(x.ip4) || undefined, down: n(x.rx_b), up: n(x.tx_b), total: n(x.t_b) || n(x.rx_b) + n(x.tx_b) }))
+    .sort((a, b) => b.total - a.total);
+}

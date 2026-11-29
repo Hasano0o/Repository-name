@@ -1,6 +1,6 @@
 import {
   RouterDriver, Capability, SignalSnapshot, DeviceDetails, Signal, NetworkInfo, BandConfig, CellTower,
-  CellLockTarget, CellLockState, ActiveLock,
+  CellLockTarget, CellLockState, ActiveLock, DeviceUsageReport,
 } from '../types';
 import { LockSnapshot, restoreMismatch } from '../lockSnapshot';
 import { noChange } from '../noChange';
@@ -11,7 +11,7 @@ import { isLanHost } from '../../utils/host';
 import { buildSnapshot } from '../../utils/snapshot';
 import { pro7Signal, pro7Network, Pro7Status } from './pro7';
 import { isSaltedLuci, saltedLoginBody, luciFormAction } from './cudy';
-import { qmSection, qmEntries, qmSignal, qmNetwork, qmOperator, qmNeighbours, qmBands, qmLocked, qmLockArg, qmPrefer, qmModes, qmScs, QmBandList } from './qmodem';
+import { qmSection, qmEntries, qmSignal, qmNetwork, qmOperator, qmNeighbours, qmBands, qmLocked, qmLockArg, qmPrefer, qmModes, qmScs, QmBandList, bandixRanking } from './qmodem';
 import { WisInfo, WisConfig, isWisPage, wisSignal, wisNetwork, wisIs5g, wisNeighbours, wisLocked, wisBandPath, wisModePath, WIS_LTE, WIS_NR, WIS_MODES } from './wis';
 
 /**
@@ -496,6 +496,14 @@ export class LuciDriver implements RouterDriver {
       supported: b.LTE?.avail ?? [], locked: qmLocked(b.LTE), nrSupported: nrAvail, nrLocked,
       mode: pref.on.join(','), modes: qmModes(pref.keys),
     };
+  }
+
+  /** «مين يستهلك أكثر؟» — luci.bandix (OpenWrt الحديث، eSimIRAQ). null = ما فيه bandix */
+  async getDeviceUsage(): Promise<DeviceUsageReport | null> {
+    if (!this.modern) return null;
+    const r = await this.ubus('luci.bandix', 'getTrafficUsageRanking', { network_type: 'wan' }).catch(() => null);
+    if (!r) return null;
+    return { enabled: true, list: bandixRanking(r), canEnable: false };
   }
 
   async getBandConfig(): Promise<BandConfig> {
