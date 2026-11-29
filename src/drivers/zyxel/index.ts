@@ -21,7 +21,7 @@ import { buildSnapshot } from '../../utils/snapshot';
 import { isBadPassword, markBadPassword } from '../zte/formulaStore';
 import { ModelProfile } from '../models';
 import { aesCbcEncrypt, aesCbcDecrypt, b64, unb64, rsaPkcs1Encrypt, utf8, fromUtf8 } from './crypto';
-import { zxCells, zxPcc, zxNrMain } from './ca';
+import { zxCells, zxPcc, zxNrMain, zxTac } from './ca';
 
 const num = (v: unknown): number | undefined => {
   if (v === undefined || v === null || v === '') return undefined;
@@ -205,6 +205,7 @@ export class ZyxelDriver implements RouterDriver {
         network: str(c.INTF_Current_Access_Technology) || undefined,
         band: b ? `B${b}` : undefined,
         cellId: str(c.INTF_Cell_ID) || undefined,
+        tac: zxTac(c),
         pci: pcc?.pci || undefined,
         earfcn: pcc?.arfcn || undefined,
         rsrp: neg(c.INTF_RSRP),
@@ -224,6 +225,7 @@ export class ZyxelDriver implements RouterDriver {
       network: str(c.INTF_Current_Access_Technology) || undefined,
       band: b && !lteIsNr ? `B${b}` : undefined,
       cellId: str(c.INTF_Cell_ID) || undefined,
+      tac: zxTac(c),
       pci: pcc?.pci || undefined,
       earfcn: pcc?.arfcn || undefined,
       rsrp: neg(c.INTF_RSRP),

@@ -47,3 +47,10 @@ export function zxNrMain(c: Record<string, any>): ZxCell | null {
   if (!cells.length || cells[0].tech !== 'LTE') return null;
   return cells.slice(1).find(x => x.tech === 'NR' && x.band) ?? null;
 }
+
+/** TAC من cellwan_status (INTF_TAC — 0 = فاضي) — للمسافة الحقيقية لبرجك (٢٩ نوفمبر، عضو NR5103EV2) */
+export const zxTac = (c: any): string | undefined => {
+  const t = Number(c?.INTF_TAC);
+  return Number.isFinite(t) && t > 0 ? String(Math.round(t)) : undefined;
+};
+
