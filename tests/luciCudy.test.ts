@@ -79,3 +79,34 @@ test('LuCI + Cudy: كلمة غلط ← رسالة الخطأ', async () => {
   (globalThis as any).fetch = async (url: string) => ({ ok: false, status: 403, url, headers: { get: () => 'text/html' }, text: async () => page('s', 't') } as any);
   await assert.rejects(new LuciDriver().login('10.1.1.1', 'admin', 'wrongpass'), /غلط/);
 });
+
+import { luciModernRefs } from '../src/services/routerDump';
+
+test('LuCI الحديث: القائمة JSON ← ملفات الصفحات · require ← ملفات الأدوات (بدون الأساسية)', () => {
+  const menu = JSON.stringify({ children: { admin: { children: {
+    status: { action: { type: 'firstchild' }, children: { overview: { action: { type: 'template', path: 'admin_status/index' } } } },
+    modem: { children: { info: { action: { type: 'view', path: 'qmodem/modem_info' } }, bad: { action: { type: 'view', path: '../../etc/x' } } } },
+  } } } });
+  assert.deepEqual(luciModernRefs('/cgi-bin/luci/admin/menu', menu), ['/luci-static/resources/view/qmodem/modem_info.js']);
+  const js = "'use strict';\n'require view';\n'require rpc';\n'require qmodem.qmodem as qm';\nreturn view.extend({});";
+  assert.deepEqual(luciModernRefs('/luci-static/resources/view/qmodem/modem_info.js', js), ['/luci-static/resources/qmodem/qmodem.js']);
+  assert.deepEqual(luciModernRefs('/cgi-bin/luci/admin/status', menu), []);
+});
+
+test('LuCI: /_bandly/ubus-list.json = JSON-RPC list بـ sessionid الصفحة (قراءة أسماء بس)', async () => {
+  const sent: any[] = [];
+  (globalThis as any).fetch = async (url: string, init?: any) => {
+    const u = new URL(url);
+    const res = (status: number, body: string) => ({ ok: status < 400, status, url, headers: { get: () => 'text/html' }, text: async () => body } as any);
+    if (u.pathname === '/ubus' && init?.method === 'POST') { sent.push(JSON.parse(init.body)); return res(200, '{"jsonrpc":"2.0","id":1,"result":{"qmodem":{"info":{}}}}'); }
+    if (u.pathname.endsWith('/admin/status/overview')) return res(200, 'L = new LuCI({ "ubuspath": "/ubus/", "sessionid": "0123456789abcdef0123456789abcdef" });');
+    return res(404, '');
+  };
+  const d = new LuciDriver();
+  (d as any).host = '192.168.50.1';
+  const r = await d.fetchAuthPage('/_bandly/ubus-list.json');
+  assert.equal(r.ok, true);
+  assert.match(r.text, /qmodem/);
+  assert.equal(sent[0].method, 'list');
+  assert.equal(sent[0].params[0], '0123456789abcdef0123456789abcdef');
+});

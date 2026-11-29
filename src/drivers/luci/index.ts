@@ -135,6 +135,11 @@ export class LuciDriver implements RouterDriver {
     const r = this.root();
     return [
       `${r}/`,
+      // LuCI الحديث (21+): القائمة JSON — الجامع يلحق منها ملفات الصفحات (luciModernRefs) ومنها صفحة المودم
+      `${r}/admin/menu`,
+      '/luci-static/resources/view/status/index.js',
+      // أسماء خدمات ubus (list — قراءة أسماء بس) عشان نعرف خدمة المودم (qmodem / modem / mmcli …)
+      '/_bandly/ubus-list.json',
       // superos (WIS): الحالة JSON + صفحات المودم من قائمته (٧ نوفمبر)
       `${r}?status=1`,
       ...['lte', 'lte/network', 'lte/apn', 'lte/at_command', 'lte_sms/lte_inbox', 'network/network', 'system/system', 'status']
@@ -143,6 +148,28 @@ export class LuciDriver implements RouterDriver {
         'modem/band', 'modem/cell', 'modem/network', 'modem/connect', 'modem/apn',
         'system/device', 'network/setting', 'sms/inbox'].map(x => `${r}/admin/${x}`),
     ];
+  }
+
+  /**
+   * الجامع (FULL/AUTH) يسحب بجلستنا. `/_bandly/ubus-list.json` = JSON-RPC «list» على /ubus بـ sessionid الصفحة —
+   * يرجّع أسماء الخدمات ودوالها بس (ما ينفّذ شي). LuCI 21+ (eSimIRAQ AW1000 · Telstra) يقرأ المودم من خدمة ubus.
+   */
+  async fetchAuthPage(path: string): Promise<{ ok: boolean; status: number; text: string; type: string }> {
+    const get = (url: string, init: RequestInit = {}) =>
+      http(url, init, 12000).then(async x => ({ status: x.status, text: await x.text() })).catch(() => ({ status: 0, text: '' }));
+    if (path === '/_bandly/ubus-list.json') {
+      const page = await get(`${this.base()}${this.root()}/admin/status/overview`);
+      const sid = page.text.match(/"sessionid"\s*:\s*"([0-9a-f]{16,64})"/i)?.[1];
+      if (!sid) return { ok: false, status: page.status || 0, text: 'ما لقينا sessionid (LuCI قديم؟)', type: 'text/plain' };
+      const r = await get(`${this.base()}/ubus`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'list', params: [sid, '*'] }),
+      });
+      return { ok: r.status >= 200 && r.status < 400, status: r.status, text: r.text, type: 'application/json' };
+    }
+    const r = await get(this.base() + path);
+    const type = /\.js(\?|$)/i.test(path) ? 'application/javascript' : /\/admin\/menu$/.test(path) ? 'application/json' : 'text/html';
+    return { ok: r.status >= 200 && r.status < 400, status: r.status, text: r.text, type };
   }
 
   async isConnected(): Promise<boolean> {
@@ -157,10 +184,10 @@ export class LuciDriver implements RouterDriver {
 
   /**
    * software = رقم «نسخة الصفحات اللي نطلبها» — ملفات FULL تنرسل مرة لكل بصمة (الموديل|software)،
-   * فلما نضيف صفحات جديدة للجامع نرفع الرقم ويرجع الكرت مرة وحدة. (2 = صفحات المودم بالاسم، 3 = بعد إصلاح تصادم الأسماء — ١ نوفمبر، 5 = نلحق قائمة LuCI كلها — ٢٠ نوفمبر)
+   * فلما نضيف صفحات جديدة للجامع نرفع الرقم ويرجع الكرت مرة وحدة. (2 = صفحات المودم بالاسم، 3 = بعد إصلاح تصادم الأسماء — ١ نوفمبر، 5 = نلحق قائمة LuCI كلها — ٢٠ نوفمبر، 6 = LuCI الحديث: القائمة JSON + صفحات view + أسماء ubus — ٢٩ نوفمبر)
    */
   async getDeviceDetails(): Promise<DeviceDetails> {
-    return { model: this.name.replace(/ \(OpenWrt\)$/, ''), software: 'luci-pages-5' };
+    return { model: this.name.replace(/ \(OpenWrt\)$/, ''), software: 'luci-pages-6' };
   }
 
   /**

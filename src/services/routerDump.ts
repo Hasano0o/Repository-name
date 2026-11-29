@@ -97,6 +97,38 @@ export function resolvePath(ref: string, fromPath: string): string | null {
 }
 
 /** روابط ملفات .js/.html داخل نص صفحة أو سكربت */
+/**
+ * LuCI الحديث (OpenWrt 21+ — eSimIRAQ / Telstra AW1000، ٢٩ نوفمبر): القائمة ما تجي في الـ HTML — تجي JSON من
+ * `/cgi-bin/luci/admin/menu`، وكل صفحة = ملف JS في `/luci-static/resources/view/<path>.js` (فيه أوامر rpc اللي تقرأ المودم).
+ * - من JSON القائمة: كل عقدة action.type = view ← ملف الصفحة
+ * - من ملف JS: سطور `'require x.y'` ← `/luci-static/resources/x/y.js` (بدون مكتبات LuCI الأساسية)
+ * ملفات كود بس (GET) — ما فيها أي أمر.
+ */
+const LUCI_CORE = new Set(['baseclass', 'dom', 'form', 'fs', 'network', 'poll', 'request', 'rpc', 'ui', 'uci', 'view', 'validation', 'firewall', 'tools.widgets', 'tools.prng', 'tools.views', 'tools.firewall', 'protocol.static', 'cbi', 'luci']);
+export function luciModernRefs(path: string, text: string): string[] {
+  const out = new Set<string>();
+  if (/\/cgi-bin\/luci(\/;stok=[^/]+)?\/admin\/menu$/.test(path)) {
+    let j: any = null;
+    try { j = JSON.parse(text); } catch {}
+    const walk = (n: any, depth: number) => {
+      if (!n || typeof n !== 'object' || depth > 8) return;
+      const a = n.action;
+      if (a && a.type === 'view' && typeof a.path === 'string' && /^[\w./-]{1,80}$/.test(a.path) && !a.path.includes('..')) {
+        out.add(`/luci-static/resources/view/${a.path}.js`);
+      }
+      if (n.children && typeof n.children === 'object') for (const k of Object.keys(n.children)) walk(n.children[k], depth + 1);
+    };
+    walk(j, 0);
+  } else if (/^\/luci-static\/resources\/.+\.js$/.test(path)) {
+    for (const m of text.matchAll(/['"]require ([\w.]{2,60})(?: as \w+)?['"]/g)) {
+      const name = m[1];
+      if (LUCI_CORE.has(name)) continue;
+      out.add(`/luci-static/resources/${name.replace(/\./g, '/')}.js`);
+    }
+  }
+  return [...out];
+}
+
 export function findRefs(text: string): string[] {
   const refs = new Set<string>();
   for (const m of text.matchAll(/<script[^>]+src=["']?([^"'\s>]+)/gi)) refs.add(m[1]);
@@ -352,6 +384,7 @@ export async function collectRouterFiles(host: string, onStep?: (n: number) => v
     // السكربت — كنا نطلب /js/main.html وتضيع صفحة الإعدادات (FiberHome LG6851F). نجرّب الاثنين.
     const isJs = /\.js$/i.test(p);
     if (/\.html?$/i.test(p) && p !== '/' && /<script[^>]+src=/i.test(r.text)) pageDir = p.replace(/[^/]*$/, '');
+    for (const rp of luciModernRefs(p, r.text)) if (!seen.has(rp) && !queue.includes(rp)) queue.push(rp);
     for (const ref of [...findRefs(r.text), ...angularChunks(r.text)]) {
       const cands = [resolvePath(ref, from)];
       if (isJs && !bh && !/^\.{0,2}\//.test(ref)) {
