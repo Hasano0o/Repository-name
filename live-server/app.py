@@ -1201,18 +1201,21 @@ async def app_error(req: Request):
 
 
 REPORT_HITS: dict[str, list[float]] = {}
+PAGE_HITS: dict[str, list[float]] = {}
 
 
 @app.post("/live-api/app/report")
 async def app_report(req: Request):
     """زر «أرسل التفاصيل للدعم» في التطبيق: التقرير يوصل للمالك في البوت كملف نصي."""
     ip = req.headers.get("x-real-ip") or (req.client.host if req.client else "?")
-    if not _limit(REPORT_HITS, ip, 5, 3600):
-        raise HTTPException(429, "أرسلت تقارير كثيرة — جرّب بعد ساعة")
     try:
         b = await req.json()
     except Exception:
         raise HTTPException(400, "bad json")
+    # كود صفحات هواوي (page-*) حدّه لحاله: الجامع يرسل ٩ صفحات مرة وحدة — بحد ٥/ساعة كان الباقي يفشل ويتعاد كل فتحة (٢٩ نوفمبر)
+    _pg = str(b.get("feature") or "").startswith("page-") if isinstance(b, dict) else False
+    if not _limit(PAGE_HITS if _pg else REPORT_HITS, ip, 40 if _pg else 5, 3600):
+        raise HTTPException(429, "أرسلت تقارير كثيرة — جرّب بعد ساعة")
     # السجل يبدأ من الأقدم والخطأ دايم في الآخر — لو كبير نخلي الرأس (الجهاز والنسخة) + الآخر، مو الأول
     raw = str(b.get("text") or "")
     MAXR = 200000
@@ -1222,16 +1225,16 @@ async def app_report(req: Request):
         raise HTTPException(400, "empty")
     cap = (f"📎 تقرير دعم من مستخدم\n• الميزة: {FEATURE_AR.get(feat, feat) or '—'}\n• الراوتر: {rtr or '—'}"
            f"\n• {_cl(b.get('os'), 12) or '?'} · نسخة {_cl(b.get('ver'), 20) or '?'}")
+    # نحفظ نسخة في السيرفر (data/reports) — page-* باسم بصمة المحتوى (ما تتكرر) وحدّها لحاله (reportstore.py)
     name = f"bandly-{feat or 'report'}-{time.strftime('%m%d-%H%M%S')}.txt"
-    # نحفظ نسخة في السيرفر (data/reports) عشان نراجعها من الطرفية بعدين
+    dup = False
     try:
-        rd = DATA / "reports"
-        rd.mkdir(exist_ok=True)
-        (rd / name).write_text(f"{cap}\n\n{text}", encoding="utf-8")
-        for old in sorted(rd.glob("*.txt"), key=lambda x: x.stat().st_mtime)[:-300]:
-            old.unlink()
+        from reportstore import save_report
+        name, dup = save_report(DATA / "reports", feat or "report", cap, text)
     except Exception:
         pass
+    if dup:
+        return {"ok": True, "dup": True}
     owner = _owner() if _router_tg() else 0
     if owner:
         _tg("sendDocument", {"chat_id": owner, "caption": cap}, files={"document": (name, text.encode("utf-8"))})
