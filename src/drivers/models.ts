@@ -30,6 +30,8 @@ export interface ModelProfile {
   writeUnverified?: boolean;
   /** مع writeUnverified: الأوامر اللي ثبتت من كود صفحة الراوتر نفسه — تنرسل، وغيرها يبقى محجوب */
   writeAllow?: string[];
+  /** مع writeUnverified: رسالة الأمر المحجوب لو الصفحة نفسها ما فيها الميزة (بدل «نضيفها قريب») */
+  blockMsg?: string;
   /** ZTE: مجموعة أوامر ترددات خاصة بالموديل (u30 = LTE_BAND_LOCK/NR_BAND_LOCK بقوائم أرقام) */
   cmdSet?: 'u30';
   /**
@@ -89,6 +91,15 @@ export const MODELS = {
   // service.js ما فيه BAND_SELECT ولا قفل برج ولا SET_BEARER_PREFERENCE ← قراءة بس لين تنجرّب الكتابة ميداني.
   vortexM49: P({ id: 'vortex-m49', label: 'VORTEX-3 (M49)', brand: 'zte', tech: '4G', write: 'goform', nrLock: false, writeUnverified: true,
     note: 'جيب 4G — ما يدعم تثبيت الترددات ولا البرج' }),
+  // MF253V (راوتر 4G منزلي — Ooredoo الجزائر، ملف FULL ١٧ نوفمبر + شكوى عضو ٢٩ نوفمبر «ما يدمج ترددات»):
+  // كان ينحسب «ZTE» عام (5G) ← التطبيق يعرض ترددات/دمج 5G ويرسل BAND_SELECT و NR5G_BAND_LOCK — كلها result=failure (١٠٠+ مرة).
+  // service.js حقه ما فيه أي أمر تثبيت ترددات ولا برج (لا BAND_SELECT ولا LOCK) — الموجود: SET_BEARER_PREFERENCE (وضع الشبكة) ·
+  // SCAN/SET_NETWORK · CONNECT/DISCONNECT · REBOOT_DEVICE · الرسائل · UPNP/DMZ · نوم الواي فاي. ولا فيه قراءة دمج (lte_ca_*).
+  mf253v: P({ id: 'mf253v', label: 'ZTE MF253V', brand: 'zte', tech: '4G', write: 'goform', nrLock: false, writeUnverified: true,
+    writeAllow: ['SET_BEARER_PREFERENCE', 'SCAN_NETWORK', 'SET_NETWORK', 'CONNECT_NETWORK', 'DISCONNECT_NETWORK', 'REBOOT_DEVICE',
+      'SEND_SMS', 'DELETE_SMS', 'SET_MSG_READ', 'UPNP_SETTING', 'DMZ_SETTING', 'SET_WIFI_SLEEP_INFO'],
+    blockMsg: 'راوترك ZTE MF253V ما يسمح بتثبيت الترددات أو البرج — صفحته نفسها ما فيها هالميزة، فالراوتر يختار التردد والدمج لحاله مع البرج. اللي تقدر تغيّره: وضع الشبكة، اختيار الشبكة، وإعادة التشغيل.',
+    note: 'راوتر 4G — ما فيه 5G، وصفحته ما فيها تثبيت ترددات ولا برج' }),
   zte: P({ id: 'zte', label: 'ZTE', brand: 'zte', tech: '5G', write: 'goform' }),
   // MU5250 (zwrt): نفس درايفر U60 Pro بس فيرمويره يرفض gwl_bandlock (مو في ACL «web») — لسا ما تأكد ← كرت FULL يطلع
   mu5250: P({ id: 'mu5250', label: 'ZTE MU5250', brand: 'zte', tech: '5G', write: 'ubus', nrLock: true, note: 'تثبيت 5G يسري على وضع SA بس' }),
@@ -112,6 +123,7 @@ export function identifyZte(wa?: string, web?: string, hw?: string): ModelProfil
   if (/U30\s*Pro|MU5358|MU3351/i.test(s)) return MODELS.u30Pro;
   if (/U10S\s*Pro/i.test(s)) return MODELS.u10sPro;
   if (/VORTEX|MF295N|V3\.Mobile/i.test(s)) return MODELS.vortexM49;
+  if (/MF253V/i.test(s)) return MODELS.mf253v;
   if (/MC801A\s*Pro/i.test(s)) return MODELS.mc801aPro;
   // صفحة G5 (WEB_…G5…) = عائلة جديدة: تقرا goform وتكتب ubus
   if (/(^|_)WEB_\w*G5/i.test(web ?? '') || /G5[A-Z]?V\d/i.test(web ?? '')) {

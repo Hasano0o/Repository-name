@@ -322,7 +322,7 @@ export class ZteDriver implements RouterDriver {
     const prof = await this.identify();
     if (!prof?.writeUnverified) return;
     if (prof.writeAllow?.includes(goformId)) return;
-    const e = noChange(`راوترك (${this.profile?.label ?? 'ZTE'}) نقرأ منه كل شي، بس أوامر التغيير فيه بصيغة خاصة لسا نضيفها — ما غيّرنا أي شي. أرسل «جهاز جديد» من الصفحة الرئيسية عشان نضيفها أسرع.`);
+    const e = noChange(prof.blockMsg ?? `راوترك (${this.profile?.label ?? 'ZTE'}) نقرأ منه كل شي، بس أوامر التغيير فيه بصيغة خاصة لسا نضيفها — ما غيّرنا أي شي. أرسل «جهاز جديد» من الصفحة الرئيسية عشان نضيفها أسرع.`);
     (e as any).unsupported = true;
     throw e;
   }

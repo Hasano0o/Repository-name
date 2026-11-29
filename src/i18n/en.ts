@@ -4,6 +4,8 @@
  * نص ما له ترجمة يطلع عربي — فزيد هنا بأي وقت.
  */
 export const EN: Record<string, string> = {
+  "راوترك ZTE MF253V ما يسمح بتثبيت الترددات أو البرج — صفحته نفسها ما فيها هالميزة، فالراوتر يختار التردد والدمج لحاله مع البرج. اللي تقدر تغيّره: وضع الشبكة، اختيار الشبكة، وإعادة التشغيل.": "Your ZTE MF253V doesn't allow band or tower locking — its own web page has no such feature, so the router picks the band and carrier aggregation with the tower by itself. What you can change: network mode, network selection, and restart.",
+  "راوتر 4G — ما فيه 5G، وصفحته ما فيها تثبيت ترددات ولا برج": "4G router — no 5G, and its page has no band or tower locking",
   "الشريحة ما عليها خدمة الحين — جرّب بعد شوي": "The SIM has no service right now — try again shortly",
   "الشبكة ما ردّت على الكود (انتهت المهلة)": "The network didn't answer the code (timed out)",
   "الشبكة مشغولة — جرّب مرة ثانية": "The network is busy — try again",
