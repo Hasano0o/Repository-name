@@ -11,7 +11,7 @@ import { isLanHost } from '../../utils/host';
 import { buildSnapshot } from '../../utils/snapshot';
 import { pro7Signal, pro7Network, Pro7Status } from './pro7';
 import { isSaltedLuci, saltedLoginBody, luciFormAction } from './cudy';
-import { qmSection, qmEntries, qmSignal, qmNetwork, qmOperator } from './qmodem';
+import { qmSection, qmEntries, qmSignal, qmNetwork, qmOperator, qmNeighbours } from './qmodem';
 import { WisInfo, WisConfig, isWisPage, wisSignal, wisNetwork, wisIs5g, wisNeighbours, wisLocked, wisBandPath, wisModePath, WIS_LTE, WIS_NR, WIS_MODES } from './wis';
 
 /**
@@ -402,6 +402,15 @@ export class LuciDriver implements RouterDriver {
   async getCells(): Promise<CellTower[]> {
     const sig = await this.getSignal();
     const out = cellsOf(sig);
+    if (this.modern) {
+      // QModem: المجاورة (أول واحد = الخلية الحالية نفسها — نشيله لو نفس القناة/PCI)
+      const sec = await this.qmodem().catch(() => null);
+      const nb = sec ? await this.ubus('qmodem', 'get_neighborcell', { config_section: sec }).catch(() => null) : null;
+      for (const c of qmNeighbours(nb)) {
+        if (out.some(o => o.tech === c.tech && o.pci === c.pci && (!o.arfcn || !c.arfcn || o.arfcn === c.arfcn))) continue;
+        out.push({ kind: 'neighbor', tech: c.tech, pci: c.pci, arfcn: c.arfcn, band: c.band, rsrp: c.rsrp, rsrq: c.rsrq });
+      }
+    }
     if (this.wis) {
       const li = await this.wisInfo().catch(() => null);
       const nr = li ? wisIs5g(li) : false;

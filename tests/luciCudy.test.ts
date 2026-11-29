@@ -176,3 +176,45 @@ test('LuCI الحديث + QModem: الدخول يكتشف ubus والإشارة 
   assert.equal(s.network, '4G');
   assert.deepEqual(calls.slice(0, 2), ['uci.get', 'qmodem.cell_info']);
 });
+
+import { qmNeighbours, bandOfArfcn } from '../src/drivers/luci/qmodem';
+
+test('QModem: الرد الحقيقي (عدي ٢٩ نوفمبر) — بالأسماء الكاملة، الباند من EARFCN، Cell ID/TAC hex', () => {
+  const e = (full_name: string, value: string, extra_info?: string) => ({ key: 'x', full_name, value, type: 'plain_text', class: 'Cell Information', extra_info });
+  const s = qmSignal(qmEntries({ modem_info: [
+    e('Network Mode', 'LTE Mode'), e('Tracking Area Code', 'B01E', 'LTE'), e('Cell ID', '682440C', 'LTE'),
+    e('Physical Cell ID', '60', 'LTE'), e('E-UTRA Absolute Radio Frequency Channel Number', '1300', 'LTE'),
+    e('DL Bandwidth', '20', 'LTE'), e('Reference Signal Received Power', '-54', 'LTE'),
+    e('Reference Signal Received Quality', '-11', 'LTE'), e('Signal to Interference plus Noise Ratio', '17', 'LTE'),
+    e('Received Signal Strength Indicator', '-23'), e('Channel Quality Indicator', '11'), e('TX Power', '-140'),
+  ] }));
+  assert.equal(s.network, '4G');
+  assert.equal(s.band, 'B3');
+  assert.equal(s.earfcn, '1300');
+  assert.equal(s.pci, '60');
+  assert.equal(s.cellId, String(0x682440C));
+  assert.equal(s.tac, String(0xB01E));
+  assert.equal(s.rsrp, -54);
+  assert.equal(s.rsrq, -11);
+  assert.equal(s.sinr, 17);
+  assert.equal(s.rssi, -23);
+  assert.equal(s.cqi, 11);
+  assert.equal(s.dlBandwidth, '20');
+});
+
+test('QModem: المجاورة + الباند من القناة', () => {
+  const n = qmNeighbours({ neighborcell: { LTE: [
+    { neighbourcell: 'neighbourcell intra', arfcn: '1300', pci: '60', rsrp: '-54', rsrq: '-11' },
+    { neighbourcell: 'neighbourcell inter', arfcn: '500', pci: '60', rsrp: '-73', rsrq: '-12' },
+  ], NR: [] } });
+  assert.equal(n.length, 2);
+  assert.equal(n[1].band, 1);
+  assert.equal(n[0].intra, true);
+  assert.equal(bandOfArfcn('633984', true), 78);
+});
+
+import { qmOperator } from '../src/drivers/luci/qmodem';
+test('QModem: الشركة من MCC/MNC', () => {
+  const l = qmEntries({ modem_info: [{ full_name: 'Mobile Country Code', value: '418' }, { full_name: 'Mobile Network Code', value: '20' }] });
+  assert.equal(qmOperator(l), 'Zain IQ');
+});

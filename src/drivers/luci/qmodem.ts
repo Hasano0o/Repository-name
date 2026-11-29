@@ -81,44 +81,101 @@ const SINR = ['SINR', 'Signal to Interference plus Noise Ratio', 'SNR', 'SS-SINR
 const RSSI = ['RSSI', 'Received Signal Strength Indicator'];
 const PCI = ['Physical Cell ID', 'PCI', 'PhyCellID', 'physical_cell_id'];
 const CELL = ['Cell ID', 'CellID', 'cell_id', 'Global Cell ID'];
-const ARFCN = ['EARFCN', 'ARFCN', 'NR-ARFCN', 'NRARFCN', 'Channel'];
+const ARFCN = ['EARFCN', 'ARFCN', 'NR-ARFCN', 'NRARFCN', 'Channel', 'E-UTRA Absolute Radio Frequency Channel Number', 'NR Absolute Radio Frequency Channel Number', 'Absolute Radio Frequency Channel Number'];
+const CQI = ['CQI', 'Channel Quality Indicator'];
 const TAC = ['TAC', 'Tracking Area Code', 'LAC'];
 const DLBW = ['DL Bandwidth', 'Downlink Bandwidth', 'dl_bandwidth', 'Bandwidth'];
 
 const bandNo = (v: unknown) => s(v).match(/(\d{1,3})/)?.[1];
 
+/** QModem (AT+QENG) يطبع Cell ID و TAC بالـ hex دايماً («682440C» · «B01E») ← عشري مثل باقي الدرايفرات */
+const hexId = (v: unknown) => { const x = okId(v); return x && /^[0-9a-f]{1,10}$/i.test(x) ? String(parseInt(x, 16)) : x; };
+
+/** التردد من رقم القناة — cell_info في QModem ما فيه خانة Band (الحقيقي ٢٩ نوفمبر: EARFCN 1300 بدون باند) */
+const LTE_EARFCN: [number, number, number][] = [
+  [1, 0, 599], [3, 1200, 1949], [5, 2400, 2649], [7, 2750, 3449], [8, 3450, 3799], [18, 5850, 5999], [19, 6000, 6149],
+  [20, 6150, 6449], [26, 8690, 9039], [28, 9210, 9659], [32, 9920, 10359], [34, 36200, 36349], [38, 37750, 38249],
+  [39, 38250, 38649], [40, 38650, 39649], [41, 39650, 41589], [42, 41590, 43589], [43, 43590, 45589],
+];
+const NR_ARFCN: [number, number, number][] = [
+  [28, 151600, 160600], [20, 158200, 164200], [8, 185000, 192000], [3, 361000, 376000], [1, 422000, 434000],
+  [41, 499200, 537999], [78, 620000, 653333], [77, 653334, 680000],
+];
+export function bandOfArfcn(arfcn: unknown, nr: boolean): number | undefined {
+  const a = Number(s(arfcn));
+  if (!Number.isFinite(a) || a <= 0) return undefined;
+  return (nr ? NR_ARFCN : LTE_EARFCN).find(([, lo, hi]) => a >= lo && a <= hi)?.[0];
+}
+
 export function qmSignal(list: QmEntry[]): Signal {
   const network = qmNetwork(list);
   const grouped = list.some(e => is4g(e) || is5g(e));
-  // بدون تصنيف 4G/5G في الرد: كل القراءات للشبكة الحالية
-  const f4 = grouped ? is4g : network === '5G SA' ? () => false : undefined;
-  const f5 = grouped ? is5g : network === '5G SA' ? undefined : () => false;
+  // بدون تصنيف 4G/5G في الخانة (RSSI · CQI في الرد الحقيقي): تنحسب للشبكة الحالية لو هي وحدة (4G أو SA)
+  const plain = (e: QmEntry) => !s(e.extra_info);
+  const f4 = grouped ? (e: QmEntry) => is4g(e) || (network === '4G' && plain(e)) : network === '5G SA' ? () => false : undefined;
+  const f5 = grouped ? (e: QmEntry) => is5g(e) || (network === '5G SA' && plain(e)) : network === '5G SA' ? undefined : () => false;
   const sig: Signal = { network };
   if (f4 !== undefined || network !== '5G SA') {
-    const b = bandNo(get(list, BAND, f4));
+    const b = bandNo(get(list, BAND, f4)) ?? bandOfArfcn(get(list, ARFCN, f4), false);
     Object.assign(sig, {
-      band: b ? 'B' + b : undefined,
+      band: b ? 'B' + b : undefined, cqi: num(get(list, CQI, f4), 0, 15),
       rsrp: num(get(list, RSRP, f4), -150, -30), rsrq: num(get(list, RSRQ, f4), -40, 0),
       sinr: num(get(list, SINR, f4), -30, 50), rssi: num(get(list, RSSI, f4), -125, -10),
-      pci: okId(get(list, PCI, f4)), earfcn: okId(get(list, ARFCN, f4)), cellId: okId(get(list, CELL, f4)),
-      tac: okId(get(list, TAC, f4)), dlBandwidth: okId(get(list, DLBW, f4)),
+      pci: okId(get(list, PCI, f4)), earfcn: okId(get(list, ARFCN, f4)), cellId: hexId(get(list, CELL, f4)),
+      tac: hexId(get(list, TAC, f4)), dlBandwidth: okId(get(list, DLBW, f4)),
     });
   }
   if (network === '5G SA' || network === '5G NSA') {
-    const b = bandNo(get(list, BAND, f5));
+    const b = bandNo(get(list, BAND, f5)) ?? bandOfArfcn(get(list, ARFCN, f5), true);
     Object.assign(sig, {
-      nrBand: b ? 'n' + b : undefined,
+      nrBand: b ? 'n' + b : undefined, nrCqi: num(get(list, CQI, f5), 0, 15),
       nrRsrp: num(get(list, RSRP, f5), -156, -31), nrRsrq: num(get(list, RSRQ, f5), -43, 20),
       nrSinr: num(get(list, SINR, f5), -30, 50), nrPci: okId(get(list, PCI, f5)), nrArfcn: okId(get(list, ARFCN, f5)),
       nrDlBandwidth: okId(get(list, DLBW, f5)), nrActiveFromStatus: true,
     });
-    if (network === '5G SA' && !sig.cellId) sig.cellId = okId(get(list, CELL, f5));
+    if (network === '5G SA' && !sig.cellId) sig.cellId = hexId(get(list, CELL, f5));
   }
   for (const k of Object.keys(sig) as (keyof Signal)[]) if (sig[k] === undefined) delete sig[k];
   return sig;
 }
 
 /** اسم الشركة من network_info / sim_info */
+const PLMN: Record<string, string> = {
+  '42001': 'STC', '42003': 'Mobily', '42004': 'Zain', '42005': 'Virgin', '42006': 'Lebara',
+  '41820': 'Zain IQ', '41830': 'Zain IQ', '41805': 'Asiacell', '41840': 'Korek', '41808': 'SanaTel',
+};
+/** اسم الشركة: من الرد لو فيه، وإلا من MCC/MNC (QModem الحقيقي يعطي 418/20 بدون اسم) */
 export function qmOperator(list: QmEntry[]): string | undefined {
-  return s(get(list, ['Operator', 'Network Operator', 'ISP', 'Carrier', 'Provider', 'operator'])) || undefined;
+  const named = s(get(list, ['Operator', 'Network Operator', 'ISP', 'Carrier', 'Provider', 'operator']));
+  if (named) return named;
+  const mcc = s(get(list, ['MCC', 'Mobile Country Code'])), mnc = s(get(list, ['MNC', 'Mobile Network Code']));
+  if (!/^\d{3}$/.test(mcc) || !/^\d{1,3}$/.test(mnc)) return undefined;
+  const key = mcc + mnc.padStart(2, '0');
+  return PLMN[key] ?? PLMN[mcc + mnc.padStart(3, '0')] ?? `${mcc}-${mnc}`;
+}
+
+/**
+ * الخلايا المجاورة من qmodem.get_neighborcell — الحقيقي (٢٩ نوفمبر):
+ * {neighborcell: {LTE: [{neighbourcell:"neighbourcell intra", arfcn:"1300", pci:"60", rsrp:"-54", rsrq:"-11"}…], NR: [], lockcell_status:{LTE,NR}}}
+ */
+export interface QmCell { tech: 'LTE' | 'NR'; arfcn?: string; pci?: string; rsrp?: number; rsrq?: number; band?: number; intra?: boolean }
+export function qmNeighbours(reply: unknown): QmCell[] {
+  const nc = reply && typeof reply === 'object' ? (reply as any).neighborcell : null;
+  if (!nc || typeof nc !== 'object') return [];
+  const out: QmCell[] = [];
+  for (const tech of ['LTE', 'NR'] as const) {
+    const list = Array.isArray(nc[tech]) ? nc[tech] : [];
+    for (const c of list) {
+      if (!c || typeof c !== 'object') continue;
+      const arfcn = okId(c.arfcn), pci = okId(c.pci);
+      if (!pci) continue;
+      out.push({
+        tech, arfcn, pci, intra: /intra/i.test(s(c.neighbourcell)),
+        rsrp: tech === 'NR' ? num(c.rsrp, -156, -31) : num(c.rsrp, -150, -30),
+        rsrq: tech === 'NR' ? num(c.rsrq, -43, 20) : num(c.rsrq, -40, 0),
+        band: bandOfArfcn(arfcn, tech === 'NR'),
+      });
+    }
+  }
+  return out;
 }
