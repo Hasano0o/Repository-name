@@ -320,7 +320,8 @@ export default function TowersScreen() {
   // «امسح» جنب الرادار (٢٨ نوفمبر)
   const [cellScan, setCellScan] = useState<{ left: number } | null>(null);
   const [scanRes, setScanRes] = useState<{ total: number; fresh: Set<string>; gone: SeenLite[]; strongerKey?: string; gain?: number } | null>(null);
-  const seenBefore = useRef<SeenCell[] | null>(null);
+  /** سجل الخلايا قبل المسح — مربوط برقم الراوتر عشان ما تطلع خلايا راوتر ثاني (٢٩ نوفمبر) */
+  const seenBefore = useRef<{ id: string; list: SeenCell[] } | null>(null);
   const [carrier, setCarrier] = useState<SaCarrier | null>(null);
   /** خلية مفتوحة تفاصيلها في قائمة الخلايا تحت الرادار */
   const [openCell, setOpenCell] = useState<string | null>(null);
@@ -328,6 +329,18 @@ export default function TowersScreen() {
   const [roam, setRoam] = useState<RoamingInfo | null>(null);
   const roamLine = roamingLine(roam);
   const [realDist, setRealDist] = useState<{ km: number; dir: string; range: number } | 'busy' | null>(null);
+
+  // تبديل الراوتر بنفس الشاشة: نصفّر كل شي يخص الراوتر السابق (نتيجة المسح، الشركة، التجوال، المسافة…)
+  const shownId = useRef<string | undefined>(id);
+  useEffect(() => {
+    if (shownId.current === id) return;
+    shownId.current = id;
+    seenBefore.current = null;
+    setInfo(null); setCells([]); setSeen([]); setConfirmed(new Set()); setLocks([]);
+    setScanRes(null); setScanDone([]); setNrFound(null); setOpenCell(null); setPrefill(null);
+    setCarrier(null); setRoam(null); setRealDist(null); setSigNow(null); setPings({});
+    setStatus(''); setError(''); setLoading(true);
+  }, [id]);
 
   const lockOf = (g: TowerGroup) => locks.find(l => !!g.pci && l.pci === g.pci && (!l.tech || l.tech === g.tech));
 
@@ -375,7 +388,7 @@ export default function TowersScreen() {
       if (!r) { setError('الراوتر غير موجود'); setLoading(false); return; }
       setInfo(r);
       // سجل الخلايا قبل ما نفتح الشاشة — عشان «جديدة» تعني ما شفناها قبل أبداً
-      if (!seenBefore.current) seenBefore.current = await listSeen(r.id);
+      if (seenBefore.current?.id !== r.id) seenBefore.current = { id: r.id, list: await listSeen(r.id) };
       await load(r);
       if (alive) setLoading(false);
       if (alive) measureCurrent(r);
@@ -724,7 +737,7 @@ export default function TowersScreen() {
     const DURATION = 15000;
     const acc = new Map<string, ScanHit>();
     mergeScan(acc, cells, Date.now());
-    const before = seenBefore.current ?? seen;
+    const before = seenBefore.current?.id === info.id ? seenBefore.current.list : await listSeen(info.id);
     const known = new Set(before.map(x => `${x.tech}:${x.pci}:${x.arfcn}`));
     const blip = new ScanBlip();
     await blip.start();
@@ -763,7 +776,9 @@ export default function TowersScreen() {
     const gain = prim && cand ? (cand.best.rsrp ?? -999) - (prim.best.rsrp ?? -999) : 0;
     const stronger = !!prim && !!cand && cand.score > rankScore(prim.best) + 0.08 && gain >= 3;
     if (stronger) blip.hit(true);
-    setScanRes({ total: gs.length, fresh: fp.fresh, gone: fp.gone, strongerKey: stronger ? cand!.key : undefined, gain });
+    // لو الراوتر ما رجّع ولا خلية مجاورة، ما نقدر نحكم إن شي «اختفى»
+    const sawNeighbors = found.some(c => c.kind === 'neighbor');
+    setScanRes({ total: gs.length, fresh: fp.fresh, gone: sawNeighbors ? fp.gone : [], strongerKey: stronger ? cand!.key : undefined, gain });
     setCellScan(null);
   };
   /** المسافة الحقيقية لبرجك: موقع البرج (OpenCelliD عبر الرسيفر) + GPS الجوال — الحساب بالجوال */
@@ -975,11 +990,11 @@ export default function TowersScreen() {
               return (
                 <View style={s.scanSum}>
                   <Text style={s.scanSumTitle}>
-                    نتيجة المسح: {scanRes.total} خلية{scanRes.fresh.size ? ` · ✨ ${scanRes.fresh.size} جديدة` : ''}{scanRes.gone.length ? ` · ${scanRes.gone.length} اختفت` : ''}
+                    نتيجة المسح: {scanRes.total} خلية{scanRes.fresh.size ? ` · ✨ ${scanRes.fresh.size} جديدة` : ''}{scanRes.gone.length ? ` · ${new Set(scanRes.gone.map(g => g.pci)).size} اختفت` : ''}
                   </Text>
                   {scanRes.gone.length > 0 && (
                     <Text style={s.hint}>
-                      اختفت (كانت تطلع دايماً): {scanRes.gone.slice(0, 4).map(g => `خلية ${g.pci}`).join('، ')} — ممكن البرج طافي أو فيه صيانة، أو الإشارة تغيّرت.
+                      اختفت (كانت تطلع دايماً): {[...new Set(scanRes.gone.map(g => g.pci))].slice(0, 4).map(p => `خلية ${p}`).join('، ')} — ممكن البرج طافي أو فيه صيانة، أو الإشارة تغيّرت.
                     </Text>
                   )}
                   {st && !isPinned(st) && (
