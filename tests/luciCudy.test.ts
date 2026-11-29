@@ -110,3 +110,69 @@ test('LuCI: /_bandly/ubus-list.json = JSON-RPC list بـ sessionid الصفحة 
   assert.equal(sent[0].method, 'list');
   assert.equal(sent[0].params[0], '0123456789abcdef0123456789abcdef');
 });
+
+import { qmSection, qmEntries, qmSignal, qmNetwork } from '../src/drivers/luci/qmodem';
+
+test('QModem: القسم من uci + قراءة الإشارة NSA (مجموعات LTE / NR5G)', () => {
+  assert.equal(qmSection({ cfg01: { '.name': 'cfg01', state: 'disabled' }, rm520: { '.name': 'rm520', at_port: '/dev/ttyUSB2' } }), 'rm520');
+  assert.equal(qmSection({}), null);
+  const list = qmEntries({ modem_info: [
+    { key: 'Network Mode', value: 'NR5G-NSA Mode', type: 'plain_text', class: 'Cell Information' },
+    { key: 'Freq band indicator', value: '3', type: 'plain_text', class: 'Cell Information', extra_info: 'LTE' },
+    { key: 'Physical Cell ID', value: '283', type: 'plain_text', class: 'Cell Information', extra_info: 'LTE' },
+    { key: 'RSRP', value: '-91', type: 'progress_bar', class: 'Cell Information', extra_info: 'LTE' },
+    { key: 'SINR', value: '12', type: 'progress_bar', class: 'Cell Information', extra_info: 'LTE' },
+    { key: 'Band', value: 'n78', type: 'plain_text', class: 'Cell Information', extra_info: 'NR5G-NSA' },
+    { key: 'RSRP', value: '-85', type: 'progress_bar', class: 'Cell Information', extra_info: 'NR5G-NSA' },
+    { key: 'IMEI', value: 'x', type: 'warning_message' },
+  ] });
+  assert.equal(qmNetwork(list), '5G NSA');
+  const s = qmSignal(list);
+  assert.equal(s.band, 'B3');
+  assert.equal(s.pci, '283');
+  assert.equal(s.rsrp, -91);
+  assert.equal(s.sinr, 12);
+  assert.equal(s.nrBand, 'n78');
+  assert.equal(s.nrRsrp, -85);
+});
+
+test('QModem: 4G بدون تصنيف + قيم غلط تنشال', () => {
+  const s = qmSignal(qmEntries({ modem_info: [
+    { key: 'Network Mode', value: 'LTE Mode' }, { key: 'RSRP', value: '-95 dBm' }, { key: 'RSRQ', value: '-11' },
+    { key: 'SINR', value: '255' }, { key: 'Physical Cell ID', value: '-1' }, { key: 'EARFCN', value: '1300' },
+  ] }));
+  assert.equal(s.network, '4G');
+  assert.equal(s.rsrp, -95);
+  assert.equal(s.rsrq, -11);
+  assert.equal(s.sinr, undefined);
+  assert.equal(s.pci, undefined);
+  assert.equal(s.earfcn, '1300');
+  assert.equal(s.nrRsrp, undefined);
+});
+
+test('LuCI الحديث + QModem: الدخول يكتشف ubus والإشارة تجي من qmodem.cell_info', async () => {
+  const calls: string[] = [];
+  const SID = '0123456789abcdef0123456789abcdef';
+  const page = `<html>L = new LuCI({ "ubuspath": "/ubus/", "sessionid": "${SID}" })</html>`;
+  (globalThis as any).fetch = async (url: string, init?: any) => {
+    const u = new URL(url);
+    const res = (status: number, body: string) => ({ ok: status < 400, status, url, headers: { get: () => 'text/html' }, text: async () => body } as any);
+    if (u.pathname === '/ubus') {
+      const b = JSON.parse(init.body);
+      calls.push(`${b.params[1]}.${b.params[2]}`);
+      if (b.params[0] !== SID) return res(200, '{"jsonrpc":"2.0","id":1,"result":[6]}');
+      if (b.params[1] === 'uci') return res(200, JSON.stringify({ jsonrpc: '2.0', id: 1, result: [0, { values: { m1: { '.name': 'm1', at_port: '/dev/mhi_DUN' } } }] }));
+      if (b.params[1] === 'qmodem' && b.params[3].config_section === 'm1') return res(200, JSON.stringify({ jsonrpc: '2.0', id: 1, result: [0, { modem_info: [{ key: 'Network Mode', value: 'LTE Mode' }, { key: 'RSRP', value: '-88' }] }] }));
+      return res(200, '{"jsonrpc":"2.0","id":1,"result":[2]}');
+    }
+    if (u.pathname.startsWith('/cgi-bin/luci') && init?.method === 'POST') return res(200, page);
+    if (u.pathname.startsWith('/cgi-bin/luci')) return res(403, '<form><input name="luci_username" value="root"><input name="luci_password"></form>');
+    return res(404, '');
+  };
+  const d = new LuciDriver();
+  await d.login('192.168.50.1', 'root', 'pw');
+  const s = await d.getSignal();
+  assert.equal(s.rsrp, -88);
+  assert.equal(s.network, '4G');
+  assert.deepEqual(calls.slice(0, 2), ['uci.get', 'qmodem.cell_info']);
+});

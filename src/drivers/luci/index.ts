@@ -11,6 +11,7 @@ import { isLanHost } from '../../utils/host';
 import { buildSnapshot } from '../../utils/snapshot';
 import { pro7Signal, pro7Network, Pro7Status } from './pro7';
 import { isSaltedLuci, saltedLoginBody, luciFormAction } from './cudy';
+import { qmSection, qmEntries, qmSignal, qmNetwork, qmOperator } from './qmodem';
 import { WisInfo, WisConfig, isWisPage, wisSignal, wisNetwork, wisIs5g, wisNeighbours, wisLocked, wisBandPath, wisModePath, WIS_LTE, WIS_NR, WIS_MODES } from './wis';
 
 /**
@@ -38,6 +39,11 @@ export class LuciDriver implements RouterDriver {
   private wis = false;
   /** صفحات Pro7 اللي ردّت 404 على هالراوتر — ما نطلبها كل قراءة */
   private no404 = new Set<string>();
+  /** LuCI الحديث (21+): الصفحة فيها "ubuspath" — المودم يتقرأ من ubus بـ sessionid (QModem — eSimIRAQ) */
+  private modern = false;
+  private sid = '';
+  /** قسم QModem: undefined = ما فحصنا · null = ما فيه QModem */
+  private qm: string | null | undefined = undefined;
 
   private base(host = this.host) {
     return 'http://' + host.replace(/^https?:\/\//, '').replace(/\/+$/, '');
@@ -114,6 +120,9 @@ export class LuciDriver implements RouterDriver {
       if (/name=["']?luci_password/i.test(t) && !st) continue;
       this.stok = st;
       this.nameFrom(t);
+      this.modern = /"ubuspath"/.test(t);
+      this.sid = t.match(/"sessionid"\s*:\s*"([0-9a-f]{16,64})"/i)?.[1] ?? '';
+      this.qm = undefined;
       if (isWisPage(t)) {
         this.wis = true;
         if (/wisnetworks/i.test(t) || this.name === 'OpenWrt (LuCI)') this.name = 'WIS 5G CPE (OpenWrt)';
@@ -142,6 +151,8 @@ export class LuciDriver implements RouterDriver {
       '/luci-static/resources/view/status/index.js',
       // أسماء خدمات ubus (list — قراءة أسماء بس) عشان نعرف خدمة المودم (qmodem / modem / mmcli …)
       '/_bandly/ubus-list.json',
+      // ردود QModem الخام (قراءة) — نتأكد من أسماء الخانات. base_info/sim_info فيها IMEI/ICCID ← ما نسحبها
+      ...['cell_info', 'network_info', 'get_lockband', 'get_network_prefer', 'get_neighborcell', 'get_mode'].map(m => `/_bandly/qmodem/${m}.json`),
       // superos (WIS): الحالة JSON + صفحات المودم من قائمته (٧ نوفمبر)
       `${r}?status=1`,
       ...['lte', 'lte/network', 'lte/apn', 'lte/at_command', 'lte_sms/lte_inbox', 'network/network', 'system/system', 'status']
@@ -159,6 +170,14 @@ export class LuciDriver implements RouterDriver {
   async fetchAuthPage(path: string): Promise<{ ok: boolean; status: number; text: string; type: string }> {
     const get = (url: string, init: RequestInit = {}) =>
       http(url, init, 12000).then(async x => ({ status: x.status, text: await x.text() })).catch(() => ({ status: 0, text: '' }));
+    const qm = path.match(/^\/_bandly\/qmodem\/(\w+)\.json$/);
+    if (qm) {
+      if (!this.modern) return { ok: false, status: 404, text: '', type: '' };
+      const sec = await this.qmodem().catch(() => null);
+      if (!sec) return { ok: false, status: 404, text: 'ما فيه قسم qmodem', type: 'text/plain' };
+      const data = await this.ubus('qmodem', qm[1], { config_section: sec }).catch(() => null);
+      return data ? { ok: true, status: 200, text: JSON.stringify(data, null, 1), type: 'application/json' } : { ok: false, status: 500, text: 'ما رد', type: 'text/plain' };
+    }
     if (path === '/_bandly/ubus-list.json') {
       const page = await get(`${this.base()}${this.root()}/admin/status/overview`);
       const sid = page.text.match(/"sessionid"\s*:\s*"([0-9a-f]{16,64})"/i)?.[1];
@@ -189,7 +208,7 @@ export class LuciDriver implements RouterDriver {
    * فلما نضيف صفحات جديدة للجامع نرفع الرقم ويرجع الكرت مرة وحدة. (2 = صفحات المودم بالاسم، 3 = بعد إصلاح تصادم الأسماء — ١ نوفمبر، 5 = نلحق قائمة LuCI كلها — ٢٠ نوفمبر، 6 = LuCI الحديث: القائمة JSON + صفحات view + أسماء ubus — ٢٩ نوفمبر)
    */
   async getDeviceDetails(): Promise<DeviceDetails> {
-    return { model: this.name.replace(/ \(OpenWrt\)$/, ''), software: 'luci-pages-6' };
+    return { model: this.name.replace(/ \(OpenWrt\)$/, ''), software: 'luci-pages-7' };
   }
 
   /**
@@ -293,7 +312,54 @@ export class LuciDriver implements RouterDriver {
     await this.wisSend(wisModePath(this.root(), c, mode), k => String(k.net_mode) === mode, 'وضع الشبكة');
   }
 
+  /** sessionid الصفحة (LuCI الحديث) — من صفحة بعد الدخول */
+  private async ubusSid(fresh = false): Promise<string> {
+    if (this.sid && !fresh) return this.sid;
+    const r = await http(`${this.base()}${this.root()}/admin/status/overview`, {}, 10000);
+    const t = await r.text();
+    if (/name=["']?luci_password/i.test(t)) throw new Error('انتهت الجلسة');
+    this.sid = t.match(/"sessionid"\s*:\s*"([0-9a-f]{16,64})"/i)?.[1] ?? '';
+    return this.sid;
+  }
+  /** ubus call (قراءة) — [0, data] نجاح · 6 = ما فيه صلاحية (الجلسة) */
+  private async ubus(obj: string, method: string, params: Record<string, unknown> = {}): Promise<any> {
+    for (let i = 0; i < 2; i++) {
+      const sid = await this.ubusSid(i > 0);
+      if (!sid) return null;
+      const r = await http(`${this.base()}/ubus`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'call', params: [sid, obj, method, params] }),
+      }, 15000);
+      let j: any = null;
+      try { j = JSON.parse(await r.text()); } catch { return null; }
+      const res = j?.result;
+      if (Array.isArray(res) && res[0] === 0) return res[1] ?? {};
+      // 6 = permission denied / -32002 = جلسة منتهية ← sessionid جديد مرة
+      if ((Array.isArray(res) && res[0] === 6) || j?.error?.code === -32002) { this.sid = ''; continue; }
+      return null;
+    }
+    return null;
+  }
+  /** قسم QModem من uci (نفس getModemList في صفحتهم) — مرة بالجلسة */
+  private async qmodem(): Promise<string | null> {
+    if (!this.modern) return null;
+    if (this.qm !== undefined) return this.qm;
+    const v = await this.ubus('uci', 'get', { config: 'qmodem', type: 'modem-device' }).catch(() => null);
+    this.qm = qmSection(v?.values);
+    return this.qm;
+  }
+  private async qmRead(...methods: string[]) {
+    const sec = await this.qmodem();
+    if (!sec) return null;
+    const replies = await Promise.all(methods.map(m => this.ubus('qmodem', m, { config_section: sec }).catch(() => null)));
+    return qmEntries(...replies);
+  }
+
   async getSignal(): Promise<Signal> {
+    if (this.modern) {
+      const list = await this.qmRead('cell_info');
+      if (list && list.length) return qmSignal(list);
+    }
     if (this.wis) {
       const li = await this.wisInfo();
       if (li) return wisSignal(li);
@@ -306,6 +372,10 @@ export class LuciDriver implements RouterDriver {
   }
 
   async getNetworkInfo(): Promise<NetworkInfo> {
+    if (this.modern) {
+      const list = await this.qmRead('cell_info', 'network_info', 'sim_info');
+      if (list && list.length) return { operator: qmOperator(list), mode: qmNetwork(list), supports5g: true };
+    }
     if (this.wis) {
       const li = await this.wisInfo();
       if (li) return { operator: String(li.operator ?? '').trim() || undefined, mode: wisNetwork(li), connected: !!String(li.dial_ip ?? '').match(/\d+\.\d+/), supports5g: true };
