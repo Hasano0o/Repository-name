@@ -276,7 +276,7 @@ export class ZltDriver implements RouterDriver {
     const mm = (this.info?.model ?? '').replace(/^zlt[\s_-]*/i, '').trim();
     let hardware: string | undefined;
     try { hardware = await this.modemInfo(); } catch {}
-    return { hardware, model: mm ? `ZLT ${mm}` : this.name, imei: this.info?.imei, operator: op, software: `${this.info?.fw ?? 'war'}|zlt-pages-1` };
+    return { hardware, model: mm ? `ZLT ${mm}` : this.name, imei: this.info?.imei, operator: op, software: `${this.info?.fw ?? 'war'}|zlt-pages-2` };
   }
 
   /* ═══ وضع الشبكة (NETWORKSET_MODE_MT2731 = 256) — نفس صفحة networkSet.html ═══ */
@@ -319,9 +319,13 @@ export class ZltDriver implements RouterDriver {
   afterLoginPages(): string[] {
     const pages = ['html/config/lteLockFrequencyConfig', 'html/config/lteLockFrequencyConfigZTE', 'html/config/lteLockFrequencyConfigP500',
       'html/isp/lockCell', 'html/advance/networkSetIndex', 'html/info/sysInfo', 'html/dashboard/dashboardIndex', 'html/config/apnConfigIndex',
-      'html/sms/smsInbox', 'html/info/deviceInfo', 'html/manage/sysAt'];
+      'html/sms/smsInbox', 'html/info/deviceInfo', 'html/manage/sysAt',
+      // تحديد السرعة لكل جهاز + استهلاك الأجهزة (اقتراح عضو ٢٩ نوفمبر): main.js فيه SPEED_LIMIT 25 · PARENTAL_CONTROL_SPEED 382 · FLOW_MONITORING 203
+      // بس صيغة الحقول في ملفات صفحاتها — نجمعها قبل أي كتابة
+      'html/firewall/speedLimit', 'html/parent/parentSpeed', 'html/firewall/staticArpBinding'];
     const js = ['js/config/lteLockFrequencyConfig', 'js/config/lteLockFrequencyConfigZTE', 'js/isp/lockCell', 'js/advance/networkSetIndex',
-      'js/info/sysInfo', 'js/dashboard/dashboardIndex', 'js/info/deviceInfo', 'js/sms/smsInbox', 'js/main', 'js/index'];
+      'js/info/sysInfo', 'js/dashboard/dashboardIndex', 'js/info/deviceInfo', 'js/sms/smsInbox', 'js/main', 'js/index',
+      'js/firewall/speedLimit', 'js/firewall/speedLimitIndex', 'js/parent/parentSpeed', 'js/parent/parentSpeedIndex', 'js/info/lan_index', 'js/info/lan'];
     return [...pages.map(p => `/${p}.html`), ...js.map(p => `/${p}.js`)].filter(p => !ZLT_DANGER.test(p));
   }
 }
