@@ -127,7 +127,7 @@ function Spark({ data, color, w = 64, h = 14 }: { data: number[]; color: string;
 }
 
 /** نسبة قوة الإشارة على الشريط: ‎-125 (أحمر) ← ‎-80 (أخضر) */
-const rsrpPos = (v?: number) => (v === undefined ? 0 : Math.max(0.03, Math.min(0.97, (v + 125) / 45)));
+export const rsrpPos = (v?: number) => (v === undefined ? 0 : Math.max(0.03, Math.min(0.97, (v + 125) / 45)));
 
 /** ألوان مقاطع العدّاد من الأحمر (يسار) للأخضر (يمين) — نفس ترتيب شريط الألوان تحته */
 const SEG_COLORS = ['#ef4444', '#ef4444', '#f97316', '#f97316', '#facc15', '#facc15', '#a3e635', '#4ade80', '#22c55e', '#22c55e', '#22c55e'];
@@ -136,7 +136,7 @@ const SEG_COLORS = ['#ef4444', '#ef4444', '#f97316', '#f97316', '#facc15', '#fac
  * العدّاد المقطّع (حسن ٢٨ نوفمبر — «مقطع جميل»): نص دائرة من ١١ مقطع تولع لين قراءة RSRP (مثل عدّاد الشحن)،
  * والباقي باهت. بدون قراءة ← كلها باهتة. (قبل: قوس أخضر ثابت ما يتغيّر مع القراءة.)
  */
-function Arc({ w, pos }: { w: number; pos: number }) {
+export function Arc({ w, pos }: { w: number; pos: number }) {
   const sw = 9, r = w / 2 - sw / 2, cx = w / 2, cy = r + sw / 2;
   const h = cy + sw / 2 + 1;
   const n = SEG_COLORS.length, gap = 0.014;

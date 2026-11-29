@@ -4,12 +4,12 @@
  * + شريط الحكم «أنت على أفضل برج» تحتها. ألوان الليلي والنهاري من `heroPalette`.
  */
 import { LinearGradient } from 'expo-linear-gradient';
-import Svg, { Path } from 'react-native-svg';
 import { View, Text, Pressable } from '../i18n/rn';
 import { TowerGroup, cellGrade, GRADE_LABEL, GRADE_COLOR, bandName, freqName } from '../utils/towers';
 import { TowerPing } from '../store/towerPing';
 import { C, isDark } from './theme';
 import { sheet } from '../i18n';
+import { Arc, rsrpPos } from './TechCards';
 
 export const HP = isDark
   ? {
@@ -33,35 +33,8 @@ export const HP = isDark
       warnBg: '#fff6e6', warnBd: 'rgba(196,118,0,0.25)', warnFg: '#8a5a10',
     };
 
-const SEGS = 18;
 /** موضع RSRP على العدّاد ٠–١ (‎-120 ضعيف جداً ← ‎-70 ممتاز) */
 export const rsrpFrac = (v?: number) => (v === undefined ? 0 : Math.max(0, Math.min(1, (v + 120) / 50)));
-
-function segColor(i: number) {
-  const t = i / (SEGS - 1);
-  return t < 0.34 ? HP.red : t < 0.67 ? HP.amber : HP.cyan;
-}
-
-/** عدّاد نصف دائري مقطّع — اختيار حسن «مقطع» (٢٨ نوفمبر) */
-function SegGauge({ frac, size }: { frac: number; size: number }) {
-  const r = size / 2 - 10;
-  const cx = size / 2;
-  const cy = size / 2;
-  const on = Math.round(frac * SEGS);
-  const gap = 0.045;
-  const step = Math.PI / SEGS;
-  const paths = Array.from({ length: SEGS }, (_, i) => {
-    const a0 = Math.PI - i * step - gap / 2;
-    const a1 = Math.PI - (i + 1) * step + gap / 2;
-    const p = (a: number) => `${(cx + r * Math.cos(a)).toFixed(2)} ${(cy - r * Math.sin(a)).toFixed(2)}`;
-    return { d: `M ${p(a0)} A ${r} ${r} 0 0 1 ${p(a1)}`, c: i < on ? segColor(i) : HP.track };
-  });
-  return (
-    <Svg width={size} height={size / 2 + 6}>
-      {paths.map((x, i) => <Path key={i} d={x.d} stroke={x.c} strokeWidth={12} strokeLinecap="round" fill="none" />)}
-    </Svg>
-  );
-}
 
 const pingColor = (p: TowerPing) => (p.score >= 70 ? HP.green : p.score >= 45 ? HP.amber : HP.red);
 
@@ -91,7 +64,8 @@ export function TowersHero({ primary, anchor, ping, verdict, onVerdict }: {
         </View>
 
         <View style={s.gaugeWrap}>
-          <SegGauge frac={rsrpFrac(b.rsrp)} size={220} />
+          {/* نفس عدّاد بطاقة القراءة المقطّع (حسن ٢٩ نوفمبر: «خط متقطع نفس القراءة») */}
+          <Arc w={220} pos={rsrpPos(b.rsrp)} />
           <View style={s.valBox}>
             <View style={s.valRow}>
               <Text style={s.unit}>dBm</Text>
