@@ -179,3 +179,64 @@ export function qmNeighbours(reply: unknown): QmCell[] {
   }
   return out;
 }
+
+// ═══════════ الكتابة — من view/qmodem/config_advanced.js (صفحة الراوتر نفسها، ٢٩ نوفمبر) ═══════════
+//  الترددات   qmodem.set_lockband {config_section, params: {band_class: 'LTE'|'NR'|'NR_NSA', lock_band: '1,3,7'}}
+//             (الصفحة ترسل band_id مرتبة بفاصلة — فك القفل = كل المتاح)
+//  وضع الشبكة qmodem.set_network_prefer {config_section, params: ['4G','5G']} (مفاتيح get_network_prefer اللي قيمتها 1)
+//  البرج      qmodem.set_neighborcell {config_section, params: {rat '0' LTE / '1' NR, pci, arfcn, band (NR), scs ('0' 15KHZ / '1' 30KHZ), en_boot_hook '0'}}
+//             فك = نفس الأمر بكل شي فاضي (rat '0')
+
+export interface QmBandList { avail: number[]; locked: number[] }
+/** get_lockband ← {LTE, NR (SA), NR_NSA, UMTS: {available_band:[{band_id}], lock_band:[…]}} */
+export function qmBands(reply: unknown): Record<string, QmBandList> {
+  const lb = reply && typeof reply === 'object' ? (reply as any).lockband : null;
+  const out: Record<string, QmBandList> = {};
+  if (!lb || typeof lb !== 'object') return out;
+  for (const [k, v] of Object.entries(lb as Record<string, any>)) {
+    if (!v || typeof v !== 'object') continue;
+    const avail = (Array.isArray(v.available_band) ? v.available_band : []).map((b: any) => Number(b?.band_id)).filter((n: number) => n > 0);
+    const raw = Array.isArray(v.lock_band) ? v.lock_band : typeof v.lock_band === 'string' ? v.lock_band.split(',') : [];
+    const locked = raw.map((x: unknown) => Number(s(x))).filter((n: number) => n > 0);
+    out[k] = { avail, locked };
+  }
+  return out;
+}
+/** «مقفول» = بعض المتاح بس. كل المتاح (أو فاضي) = تلقائي ← [] */
+export function qmLocked(l?: QmBandList): number[] {
+  if (!l || !l.locked.length) return [];
+  const all = new Set(l.avail);
+  return l.locked.length >= all.size && l.avail.every(b => l.locked.includes(b)) ? [] : [...l.locked].sort((a, b) => a - b);
+}
+/** قائمة الترددات للأمر: [] = كل المتاح (فك القفل) */
+export function qmLockArg(l: QmBandList, want: number[]): string {
+  const list = want.length ? want : l.avail;
+  return [...new Set(list)].sort((a, b) => a - b).join(',');
+}
+
+/** get_network_prefer ← {network_prefer: {'3G':'1','4G':'1','5G':'1'}} */
+export function qmPrefer(reply: unknown): { keys: string[]; on: string[] } {
+  const p = reply && typeof reply === 'object' ? (reply as any).network_prefer : null;
+  if (!p || typeof p !== 'object') return { keys: [], on: [] };
+  const keys = Object.keys(p).filter(k => /^[\w]{1,8}$/.test(k));
+  return { keys, on: keys.filter(k => p[k] === '1' || p[k] === 1) };
+}
+/** خيارات وضع الشبكة (القيمة = المفاتيح بفاصلة، نفس مربعات الصفحة) */
+export function qmModes(keys: string[]): { value: string; label: string }[] {
+  const has = (k: string) => keys.includes(k);
+  const out: { value: string; label: string }[] = [];
+  const add = (ks: string[], label: string) => { if (ks.every(has)) out.push({ value: ks.join(','), label }); };
+  add(keys.filter(k => /^[345]G$/.test(k)), 'تلقائي');
+  add(['4G', '5G'], '4G + 5G');
+  add(['4G'], '4G فقط');
+  add(['5G'], '5G فقط');
+  return out.filter((m, i) => out.findIndex(x => x.value === m.value) === i && m.value);
+}
+/** SCS لتثبيت برج 5G: الصفحة تعطي 15KHZ='0' و 30KHZ='1' */
+export function qmScs(band?: number): '0' | '1' | undefined {
+  if (band === undefined) return undefined;
+  if ([38, 40, 41, 77, 78, 79].includes(band)) return '1';
+  if ([1, 3, 5, 7, 8, 20, 28, 71].includes(band)) return '0';
+  return undefined;
+}
+

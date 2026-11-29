@@ -218,3 +218,85 @@ test('QModem: الشركة من MCC/MNC', () => {
   const l = qmEntries({ modem_info: [{ full_name: 'Mobile Country Code', value: '418' }, { full_name: 'Mobile Network Code', value: '20' }] });
   assert.equal(qmOperator(l), 'Zain IQ');
 });
+
+import { qmBands, qmLocked, qmLockArg, qmModes, qmScs } from '../src/drivers/luci/qmodem';
+test('QModem الكتابة: قراءة الترددات/الأوضاع (صيغة get_lockband الحقيقية)', () => {
+  const b = qmBands({ lockband: {
+    LTE: { available_band: [{ band_id: '1' }, { band_id: '3' }, { band_id: '7' }], lock_band: ['1', '3', '7'] },
+    NR: { available_band: [{ band_id: '78' }, { band_id: '41' }], lock_band: ['78'] },
+  } });
+  assert.deepEqual(qmLocked(b.LTE), []);
+  assert.deepEqual(qmLocked(b.NR), [78]);
+  assert.equal(qmLockArg(b.LTE, [3, 1]), '1,3');
+  assert.equal(qmLockArg(b.LTE, []), '1,3,7');
+  assert.deepEqual(qmModes(['3G', '4G', '5G']).map(m => m.value), ['3G,4G,5G', '4G,5G', '4G', '5G']);
+  assert.equal(qmScs(78), '1');
+  assert.equal(qmScs(28), '0');
+  assert.equal(qmScs(99), undefined);
+});
+
+function qmRouter() {
+  const SID = '0123456789abcdef0123456789abcdef';
+  const st: any = { LTE: ['1', '3', '7'], NR: ['78', '41'], NR_NSA: ['78', '41'], prefer: { '3G': '1', '4G': '1', '5G': '1' }, cell: null as any };
+  const sent: any[] = [];
+  (globalThis as any).fetch = async (url: string, init?: any) => {
+    const u = new URL(url);
+    const res = (status: number, body: string) => ({ ok: status < 400, status, url, headers: { get: () => 'text/html' }, text: async () => body } as any);
+    const ok = (data: unknown) => res(200, JSON.stringify({ jsonrpc: '2.0', id: 1, result: [0, data] }));
+    if (u.pathname === '/ubus') {
+      const [, obj, m, p] = JSON.parse(init.body).params;
+      if (obj === 'uci') return ok({ values: { m1: { '.name': 'm1', at_port: '/dev/mhi_DUN' } } });
+      if (obj !== 'qmodem') return res(200, '{"result":[2]}');
+      if (m === 'get_lockband') return ok({ lockband: {
+        LTE: { available_band: ['1', '3', '7'].map(b => ({ band_id: b })), lock_band: st.LTE },
+        NR: { available_band: ['78', '41'].map(b => ({ band_id: b })), lock_band: st.NR },
+        NR_NSA: { available_band: ['78', '41'].map(b => ({ band_id: b })), lock_band: st.NR_NSA },
+      } });
+      if (m === 'get_network_prefer') return ok({ network_prefer: st.prefer });
+      if (m === 'get_neighborcell') return ok({ neighborcell: { LTE: [], NR: [], lockcell_status: { LTE: st.cell ? 'locked pci 60' : 'unlock', NR: 'unlock' } } });
+      sent.push({ m, p: p.params });
+      if (m === 'set_lockband') { st[p.params.band_class] = String(p.params.lock_band).split(','); return ok({}); }
+      if (m === 'set_network_prefer') { st.prefer = { '3G': '0', '4G': '0', '5G': '0' }; for (const k of p.params) st.prefer[k] = '1'; return ok({}); }
+      if (m === 'set_neighborcell') { st.cell = p.params.pci ? p.params : null; return ok({}); }
+      return ok({ modem_info: [] });
+    }
+    if (u.pathname.startsWith('/cgi-bin/luci') && init?.method === 'POST') return res(200, `L = new LuCI({ "ubuspath": "/ubus/", "sessionid": "${SID}" })`);
+    if (u.pathname.startsWith('/cgi-bin/luci')) return res(403, '<form><input name="luci_username" value="root"><input name="luci_password"></form>');
+    return res(404, '');
+  };
+  return { st, sent };
+}
+
+test('LuCI + QModem: تثبيت 4G + وضع الشبكة + لقطة وإرجاع', async () => {
+  const r = qmRouter();
+  const d = new LuciDriver();
+  await d.login('192.168.50.1', 'root', 'pw');
+  const before = await d.readLockState();
+  let c = await d.getBandConfig();
+  assert.deepEqual(c.supported, [1, 3, 7]);
+  assert.deepEqual(c.locked, []);
+  assert.equal(c.mode, '3G,4G,5G');
+  await d.setBand([3], undefined);
+  assert.deepEqual(r.sent[0], { m: 'set_lockband', p: { band_class: 'LTE', lock_band: '3' } });
+  await d.setNetworkMode('4G');
+  assert.deepEqual(r.sent[1], { m: 'set_network_prefer', p: ['4G'] });
+  c = await d.getBandConfig();
+  assert.deepEqual(c.locked, [3]);
+  assert.equal(c.mode, '4G');
+  await d.restoreLockState(before);
+  assert.deepEqual(r.st.LTE, ['1', '3', '7']);
+  assert.equal(r.st.prefer['5G'], '1');
+});
+
+test('LuCI + QModem: تثبيت خلية 4G وفكها (صيغة زر Unlock)', async () => {
+  const r = qmRouter();
+  const d = new LuciDriver();
+  await d.login('192.168.50.1', 'root', 'pw');
+  await d.lockCell({ tech: 'LTE', pci: '60', arfcn: '1300' });
+  assert.deepEqual(r.sent[0].p, { rat: '0', pci: '60', arfcn: '1300', band: '', scs: '', en_boot_hook: '0' });
+  assert.equal((await d.getCellLocks()).length, 1);
+  await d.unlockCell();
+  assert.deepEqual(r.sent[1].p, { rat: '0', pci: '', arfcn: '', band: '', scs: '', en_boot_hook: '0' });
+  await assert.rejects(d.lockCell({ tech: 'NR', pci: '5', arfcn: '633984', band: 99 }), /SCS/);
+});
+

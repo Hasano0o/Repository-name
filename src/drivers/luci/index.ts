@@ -11,7 +11,7 @@ import { isLanHost } from '../../utils/host';
 import { buildSnapshot } from '../../utils/snapshot';
 import { pro7Signal, pro7Network, Pro7Status } from './pro7';
 import { isSaltedLuci, saltedLoginBody, luciFormAction } from './cudy';
-import { qmSection, qmEntries, qmSignal, qmNetwork, qmOperator, qmNeighbours } from './qmodem';
+import { qmSection, qmEntries, qmSignal, qmNetwork, qmOperator, qmNeighbours, qmBands, qmLocked, qmLockArg, qmPrefer, qmModes, qmScs, QmBandList } from './qmodem';
 import { WisInfo, WisConfig, isWisPage, wisSignal, wisNetwork, wisIs5g, wisNeighbours, wisLocked, wisBandPath, wisModePath, WIS_LTE, WIS_NR, WIS_MODES } from './wis';
 
 /**
@@ -465,7 +465,41 @@ export class LuciDriver implements RouterDriver {
     throw new Error(`الراوتر قبل أمر ${PAGE_AR[name]} بس القراءة بعده مختلفة (${bad.join(', ')})`);
   }
 
+  // ═══════════ QModem (LuCI الحديث) — الكتابة من config_advanced.js ═══════════
+  private async qmCall(method: string, params?: unknown): Promise<any> {
+    const sec = await this.qmodem();
+    if (!sec) throw noChange('ما لقينا المودم في راوترك (QModem) — ما غيّرنا شي.');
+    const r = await this.ubus('qmodem', method, params === undefined ? { config_section: sec } : { config_section: sec, params });
+    if (r === null) throw new Error(`qmodem.${method}: الراوتر رفض أو ما رد`);
+    return r;
+  }
+  private async qmBandsNow(): Promise<Record<string, QmBandList>> {
+    const b = qmBands(await this.qmCall('get_lockband'));
+    if (!b.LTE && !b.NR && !b.NR_NSA) throw noChange('ما قدرنا نقرأ ترددات المودم — ما غيّرنا شي.');
+    return b;
+  }
+  /** يرسل set_lockband لقسم واحد ويتأكد بالقراءة */
+  private async qmSetClass(cls: string, l: QmBandList, want: number[]): Promise<void> {
+    const arg = qmLockArg(l, want);
+    await this.qmCall('set_lockband', { band_class: cls, lock_band: arg });
+    await sleep(1500);
+    const after = (await this.qmBandsNow())[cls];
+    const got = [...(after?.locked ?? [])].sort((a, b) => a - b).join(',');
+    if (got !== arg) throw new Error(`set_lockband ${cls}: الراوتر قبل الأمر بس القراءة بعده مختلفة (${got || 'فاضي'})`);
+  }
+  private async qmBandConfig(): Promise<BandConfig> {
+    const b = await this.qmBandsNow();
+    const pref = qmPrefer(await this.qmCall('get_network_prefer').catch(() => null));
+    const nrAvail = [...new Set([...(b.NR?.avail ?? []), ...(b.NR_NSA?.avail ?? [])])].sort((x, y) => x - y);
+    const nrLocked = qmLocked(b.NR_NSA).length ? qmLocked(b.NR_NSA) : qmLocked(b.NR);
+    return {
+      supported: b.LTE?.avail ?? [], locked: qmLocked(b.LTE), nrSupported: nrAvail, nrLocked,
+      mode: pref.on.join(','), modes: qmModes(pref.keys),
+    };
+  }
+
   async getBandConfig(): Promise<BandConfig> {
+    if (await this.qmodem().catch(() => null)) return this.qmBandConfig();
     if (this.wis) return this.wisBandCfg(await this.wisCfg());
     const [b, n] = await Promise.all([this.page('band'), this.page('network').catch(() => null)]);
     const l = pro7BandLists(b);
@@ -483,6 +517,26 @@ export class LuciDriver implements RouterDriver {
    * ما نشغّل «Enable» بقائمة فاضية أبداً.
    */
   async setBand(bands: number[] | 'keep', nrBands?: number[]): Promise<void> {
+    if (await this.qmodem().catch(() => null)) {
+      const b = await this.qmBandsNow();
+      if (bands !== 'keep') {
+        if (!b.LTE) throw noChange('ما لقينا ترددات 4G في المودم — ما غيّرنا شي.');
+        const bad = bands.filter(x => !b.LTE.avail.includes(x));
+        if (bad.length) throw noChange(`ترددات 4G هذي مو في قائمة راوترك: ${bad.map(x => 'B' + x).join(' ')} — ما غيّرنا شي.`);
+        await this.qmSetClass('LTE', b.LTE, bands);
+      }
+      if (nrBands !== undefined) {
+        // 5G = قسما SA و NSA مع بعض (نفس اللي يسويه Pro7)
+        for (const cls of ['NR_NSA', 'NR'] as const) {
+          const l = b[cls];
+          if (!l) continue;
+          const want = nrBands.filter(x => l.avail.includes(x));
+          if (nrBands.length && !want.length) continue;
+          await this.qmSetClass(cls, l, want);
+        }
+      }
+      return;
+    }
     if (this.wis) return this.wisSetBand(bands, nrBands);
     const form = await this.page('band');
     const l = pro7BandLists(form);
@@ -514,6 +568,16 @@ export class LuciDriver implements RouterDriver {
 
   /** mode = قيمة الخيار في صفحة الراوتر (0 تلقائي … 6) — من getBandConfig().modes */
   async setNetworkMode(mode: string): Promise<void> {
+    if (await this.qmodem().catch(() => null)) {
+      const pref = qmPrefer(await this.qmCall('get_network_prefer'));
+      const want = mode.split(',').map(x => x.trim()).filter(Boolean);
+      if (!want.length || want.some(k => !pref.keys.includes(k))) throw noChange('هالوضع مو موجود في قائمة راوترك — ما غيّرنا شي.');
+      await this.qmCall('set_network_prefer', want);
+      await sleep(1500);
+      const after = qmPrefer(await this.qmCall('get_network_prefer'));
+      if ([...after.on].sort().join(',') !== [...want].sort().join(',')) throw new Error(`set_network_prefer: القراءة بعده مختلفة (${after.on.join(',') || 'فاضي'})`);
+      return;
+    }
     if (this.wis) return this.wisSetMode(mode);
     const form = await this.page('network');
     const f = pro7NetField(form);
@@ -523,6 +587,17 @@ export class LuciDriver implements RouterDriver {
   }
 
   async getCellLocks(): Promise<CellLockState[]> {
+    if (await this.qmodem().catch(() => null)) {
+      const nb = await this.qmCall('get_neighborcell').catch(() => null);
+      const st = nb?.neighborcell?.lockcell_status ?? {};
+      const out: CellLockState[] = [];
+      for (const tech of ['LTE', 'NR'] as const) {
+        const v = String(st[tech] ?? '').trim();
+        if (!v || /unlock/i.test(v)) continue;
+        out.push({ tech, pci: v.match(/pci\D{0,3}(\d{1,4})/i)?.[1] });
+      }
+      return out;
+    }
     // WIS: تثبيت البرج (lte_dev_celllock) موجود بس ما فتحناه — بعد ما تنجح الترددات والوضع ميداني
     if (this.wis) return [];
     const form = await this.page('cell');
@@ -539,6 +614,20 @@ export class LuciDriver implements RouterDriver {
   async getCellLock(): Promise<CellLockState | null> { return (await this.getCellLocks())[0] ?? null; }
 
   async lockCell(t: CellLockTarget): Promise<void> {
+    if (await this.qmodem().catch(() => null)) {
+      const pci = String(t.pci ?? '').trim(), arfcn = String(t.arfcn ?? '').trim();
+      if (!/^\d{1,4}$/.test(pci) || Number(pci) > 1007) throw noChange('رقم الخلية (PCI) ناقص أو غلط — ما غيّرنا شي.');
+      if (!/^\d{1,7}$/.test(arfcn)) throw noChange('الراوتر ما أعطانا رقم قناة هذي الخلية — ثبّت التردد بدلاً منها.');
+      let band = t.band, scs = '';
+      if (t.tech === 'NR') {
+        if (!band) band = (await this.getCells().catch(() => [])).find(x => x.tech === 'NR' && x.pci === pci)?.band;
+        const sc = qmScs(band);
+        if (!band || !sc) throw noChange('ما عرفنا تردد خلية 5G هذي (أو إعداد SCS حقها) — ما نثبّت عشان ما تنقطع الخدمة. ما غيّرنا شي.');
+        scs = sc;
+      }
+      await this.qmCall('set_neighborcell', { rat: t.tech === 'NR' ? '1' : '0', pci, arfcn, band: t.tech === 'NR' ? String(band) : '', scs, en_boot_hook: '0' });
+      return;
+    }
     if (this.wis) throw noChange('تثبيت البرج في راوترك ما فتحناه للحين — جرّب تثبيت الترددات. ما غيّرنا شي.');
     const pci = String(t.pci ?? '').trim(), arfcn = String(t.arfcn ?? '').trim();
     if (!/^\d{1,4}$/.test(pci) || Number(pci) > 1007) throw noChange('رقم البرج (PCI) ناقص أو غلط — ما غيّرنا شي.');
@@ -569,6 +658,11 @@ export class LuciDriver implements RouterDriver {
 
   /** بدون tech = يفك الاثنين. نطفي «Enable» بس ونخلي الأرقام (مثل صفحة الراوتر) */
   async unlockCell(tech?: 'LTE' | 'NR'): Promise<void> {
+    if (await this.qmodem().catch(() => null)) {
+      // نفس زر «Unlock» في الصفحة: rat '0' وكل شي فاضي
+      await this.qmCall('set_neighborcell', { rat: '0', pci: '', arfcn: '', band: '', scs: '', en_boot_hook: '0' });
+      return;
+    }
     if (this.wis) return;
     const form = await this.page('cell');
     const c = pro7CellFields(form);
@@ -588,6 +682,16 @@ export class LuciDriver implements RouterDriver {
 
   // ═══ لقطة + إرجاع: كل خانات الصفحات الثلاث كما هي ═══
   async readLockState(): Promise<LockSnapshot> {
+    if (await this.qmodem().catch(() => null)) {
+      const b = await this.qmBandsNow();
+      const pref = qmPrefer(await this.qmCall('get_network_prefer'));
+      const raw: Record<string, number[]> = {};
+      for (const k of ['LTE', 'NR', 'NR_NSA']) if (b[k]) raw[k] = b[k].locked;
+      const cells = await this.getCellLocks().catch(() => []);
+      const summary = `4G: ${qmLocked(b.LTE).map(x => 'B' + x).join('+') || 'تلقائي'} · 5G: ${(qmLocked(b.NR_NSA).length ? qmLocked(b.NR_NSA) : qmLocked(b.NR)).map(x => 'n' + x).join('+') || 'تلقائي'} · ${pref.on.join('+') || '—'}`
+        + (cells.length ? ' · خلية مثبّتة' : '');
+      return { driver: this.id, at: Date.now(), summary, data: { qm: true, bands: raw, prefer: pref.on, cellLocked: cells.length > 0 } };
+    }
     if (this.wis) {
       const c = await this.wisCfg();
       const b = this.wisBandCfg(c);
@@ -611,6 +715,24 @@ export class LuciDriver implements RouterDriver {
 
   async restoreLockState(snap: LockSnapshot): Promise<void> {
     if (snap.driver !== this.id) throw new Error('اللقطة من نوع راوتر ثاني — ما نرجّعها');
+    const q = snap.data as { qm?: boolean; bands?: Record<string, number[]>; prefer?: string[]; cellLocked?: boolean };
+    if (q?.qm) {
+      const miss: string[] = [];
+      // البرج ← الترددات ← وضع الشبكة. لو ما كان فيه برج مثبّت قبل ← نفكه
+      if (!q.cellLocked) { try { await this.unlockCell(); } catch { miss.push('تثبيت الخلية'); } }
+      try {
+        const now = await this.qmBandsNow();
+        for (const [cls, list] of Object.entries(q.bands ?? {})) {
+          const l = now[cls];
+          if (!l) continue;
+          const want = list.length ? list : l.avail;
+          await this.qmSetClass(cls, l, want);
+        }
+      } catch { miss.push('الترددات'); }
+      if (q.prefer?.length) { try { await this.setNetworkMode(q.prefer.join(',')); } catch { miss.push('وضع الشبكة'); } }
+      if (miss.length) throw restoreMismatch(miss);
+      return;
+    }
     const w = snap.data as { wis?: boolean; lte?: number[]; nr?: number[]; mode?: string };
     if (w?.wis) {
       const miss: string[] = [];
@@ -630,6 +752,15 @@ export class LuciDriver implements RouterDriver {
 
   /** إنقاذ: يفك البرج والترددات ويرجّع الوضع «Auto» — كل خطوة لحالها */
   async restoreAll(): Promise<void> {
+    if (await this.qmodem().catch(() => null)) {
+      try { await this.unlockCell(); } catch {}
+      try { await this.setBand([], []); } catch {}
+      try {
+        const pref = qmPrefer(await this.qmCall('get_network_prefer'));
+        if (pref.keys.length) await this.setNetworkMode(pref.keys.join(','));
+      } catch {}
+      return;
+    }
     if (this.wis) {
       try { await this.wisSetBand([], []); } catch {}
       try { await this.wisSetMode('Auto'); } catch {}
