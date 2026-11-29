@@ -2707,6 +2707,7 @@ export const EN: Record<string, string> = {
   'خليتك الحالية': 'Your current cell',
   'رادار الأبراج حولك': 'Towers radar around you',
   'الخلايا حولك': 'Cells around you',
+  'نايم — يصحى وقت التحميل': 'Asleep — wakes up when downloading',
   '⏰ وقت مخصص': '⏰ Custom time',
   'تنطفي من': 'Off from',
   'تشتغل الساعة': 'On at',

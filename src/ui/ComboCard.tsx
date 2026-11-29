@@ -8,6 +8,7 @@ import { withSession } from '../store/sessions';
 import { Carrier } from '../drivers/types';
 import { getWoke, onWoke } from '../services/caWake';
 import { useCaActivate } from './useCaActivate';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { bandLabel, friendlyBand } from '../utils/bands';
 import { Icon } from './Icon';
 import { C, R, tBd, tBg, isDark } from './theme';
@@ -71,6 +72,12 @@ export function ComboCard({ r }: { r: SavedRouter }) {
     setWoke(getWoke(r.id));
     return onWoke(x => { if (x === r.id) setWoke(getWoke(x)); });
   }, [r.id]);
+  // آخر دمج شفناه (صفحة الراوتر تحفظه bandly.lastCa.<id>) — الثانوي ينام لما ما فيه تحميل،
+  // فبدل «بدون دمج» نعرض آخر ثانوي «نايم» (حسن ٢٩ نوفمبر: «ليش بدون دمج وهو موجود فوق»)
+  const [lastCa, setLastCa] = useState<{ bands: string[]; at: number } | null>(null);
+  useEffect(() => {
+    AsyncStorage.getItem(`bandly.lastCa.${r.id}`).then(v => setLastCa(v ? JSON.parse(v) : null)).catch(() => {});
+  }, [r.id, list]);
   const live = list ?? [];
   const livePcc = live.find(c => c.role === 'PCC');
   const wPcc = woke?.carriers.find(c => c.role === 'PCC');
@@ -78,6 +85,9 @@ export function ComboCard({ r }: { r: SavedRouter }) {
     && (!livePcc || (!!wPcc && wPcc.tech === livePcc.tech && wPcc.band === livePcc.band));
   const shown = fromWoke ? woke!.carriers : list;
   const pcc = shown?.find(c => c.role === 'PCC');
+  const pccLbl = pcc ? bandLabel(pcc.tech, pcc.band) : '';
+  const sleepSecs = lastCa && pcc && Date.now() - lastCa.at < 2 * 3600_000 && lastCa.bands.some(b => b.toLowerCase() === pccLbl.toLowerCase())
+    ? lastCa.bands.filter(b => b.toLowerCase() !== pccLbl.toLowerCase()) : [];
   const scc = (shown ?? []).filter(c => c.role === 'SCC');
   const total = [pcc, ...scc].reduce((a, c) => a + ((c && mhzOf(c)) || 0), 0);
   // NSA (حسن ٢٣ نوفمبر): الأساسي 4G وفيه 5G ← مجموعتين: 4G (أساسي + ثانوي 4G) و 5G (رئيسي 5G مربوط على الأساسي + ثانوي 5G)
@@ -196,7 +206,8 @@ export function ComboCard({ r }: { r: SavedRouter }) {
             {groupHead('الثانوي', nsaSecs.length ? 'ينضم مع الأساسي ويزيد السرعة' : 'يجي وقت التحميل')}
             {nsaSecs.length === 0 ? (
               <View style={[s.sec, s.secEmpty, { minHeight: 44 }]}>
-                <Text style={s.emptyTxt}>بدون دمج</Text>
+                <Text style={s.emptyTxt}>{sleepSecs.length ? `💤 ${sleepSecs.join(' + ')}` : 'بدون دمج'}</Text>
+                {sleepSecs.length > 0 && <Text style={s.emptySub}>نايم — يصحى وقت التحميل</Text>}
               </View>
             ) : (
               <View style={s.secRow}>
@@ -233,8 +244,8 @@ export function ComboCard({ r }: { r: SavedRouter }) {
             {chainScc.length === 0 ? (
               <View style={[s.sec, s.secEmpty]}>
                 <Text style={s.secLbl}>الثانوي</Text>
-                <Text style={s.emptyTxt}>بدون دمج</Text>
-                <Text style={s.emptySub}>يجي وقت التحميل</Text>
+                <Text style={s.emptyTxt} numberOfLines={1} adjustsFontSizeToFit>{sleepSecs.length ? `💤 ${sleepSecs.join(' + ')}` : 'بدون دمج'}</Text>
+                <Text style={s.emptySub}>{sleepSecs.length ? 'نايم — يصحى وقت التحميل' : 'يجي وقت التحميل'}</Text>
               </View>
             ) : secTiles(chainScc)}
           </View>
