@@ -34,6 +34,7 @@ import { lanTlsAvailable } from '../modules/bandly-tls/src';
 setLanTlsFlag(lanTlsAvailable);
 import { ProgressHost } from '../src/ui/Progress';
 import { OpPill } from '../src/ui/OpPill';
+import { runPendingRecovery } from '../src/services/pendingRecovery';
 
 initNotificationHandler();
 patchAlert(); // بالإنجليزي: نوافذ التنبيه تنترجم
@@ -132,7 +133,9 @@ export default function RootLayout() {
   // «تجربة ما خلصت»: لو انقطعت تجربة (التطبيق طلع / الجوال طلع من شبكة الراوتر) نرجّع إعداد الراوتر اللي كان قبلها
   useEffect(() => {
     const go = () => {
-      import('../src/services/pendingRecovery').then(m => m.runPendingRecovery()).catch(() => {})
+      // استيراد ثابت (٢٩ نوفمبر): كان import() ← قطعة لحالها في نسخة الويندوز، ولما البرنامج يتحدّث وهو شغال
+      // ويرجع للواجهة (active) ينحمّل ملف القطعة من النسخة الجديدة بأرقام وحدات مختلفة ← «Requiring unknown module» (١٨ كراش)
+      runPendingRecovery().catch(() => {})
         // «وضع المباراة» خلص وقته ← نرجّع النت للأجهزة اللي وقّفناها
         .then(() => import('../src/services/gameBoost')).then(m => m?.recoverMatches())
         .then(msg => { if (msg) Alert.alert('✓ رجّعنا النت', msg); })
