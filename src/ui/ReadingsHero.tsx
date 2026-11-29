@@ -58,13 +58,19 @@ export function BackBtn({ onPress }: { onPress: () => void }) {
 export function RouterHead({ name, ok, statusText, statusColor, art, onSettings, onBack, extra }: {
   name: string; ok: boolean; statusText: string; statusColor: string; art: RouterArtKind; onSettings?: () => void; onBack?: () => void; extra?: ReactNode;
 }) {
+  // كل الترويسة داخل بطاقة وحدة (حسن ٢٩ نوفمبر: «تحتاج مربع يشيلها وتترتب»):
+  // الصورة بمربع يمين · الاسم والحالة بالنص (محاذاة يمين) · الترس والرجوع عمود يسار
   return (
-    <View style={s.head}>
-      <Pressable onPress={onSettings} disabled={!onSettings} accessibilityRole="button" accessibilityLabel="تعديل الراوتر"
-        style={({ pressed }) => [s.gear, pressed && { opacity: 0.8 }]}>
-        <Icon name="settings" size={22} color={isDark ? '#e5e7eb' : '#14213d'} stroke={2.4} />
-      </Pressable>
-      <View style={s.headMid}>
+    <View style={s.headCard}>
+      <View style={s.artTile}>
+        {art === 'mifi'
+          ? <Image source={MIFI} style={s.photoT} resizeMode="contain" />
+          : art === 'cpe'
+            ? <CpeArt width={52} height={40} />
+            : <BoxArt width={52} height={40} />}
+        <View style={s.wifiT}><Icon name="wifi" size={14} color="#2f6bff" stroke={2.8} /></View>
+      </View>
+      <View style={s.headText}>
         <View style={s.nameRow}>
           {ok && <VerifiedDot color="#22c55e" />}
           <Text style={s.name} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{name}</Text>
@@ -72,21 +78,23 @@ export function RouterHead({ name, ok, statusText, statusColor, art, onSettings,
         <View style={s.statusRow}>
           {extra}
           <View style={[s.status, { backgroundColor: statusColor + (isDark ? '33' : '1f') }]}>
-            <Text style={[s.statusTxt, { color: statusColor }]}>{statusText}</Text>
             <View style={[s.dot, { backgroundColor: statusColor }]} />
+            <Text style={[s.statusTxt, { color: statusColor }]}>{statusText}</Text>
           </View>
         </View>
       </View>
-      <View style={[s.photoWrap, !!onBack && s.photoSmall]}>
-        {/* رسمة ثابتة حسب نوع الجهاز (حسن ٢٨ نوفمبر) — ZTE صورته، هواوي راوتر واقف، الباقي راوتر بأنتنات */}
-        {art === 'mifi'
-          ? <Image source={MIFI} style={onBack ? s.photoS : s.photo} resizeMode="contain" />
-          : art === 'cpe'
-            ? <CpeArt width={onBack ? 58 : 74} height={onBack ? 44 : 56} />
-            : <BoxArt width={onBack ? 58 : 74} height={onBack ? 44 : 56} />}
-        <View style={s.wifi}><Icon name="wifi" size={onBack ? 18 : 22} color="#2f6bff" stroke={2.6} /></View>
+      <View style={s.headBtns}>
+        <Pressable onPress={onSettings} disabled={!onSettings} accessibilityRole="button" accessibilityLabel="تعديل الراوتر" hitSlop={6}
+          style={({ pressed }) => [s.hBtn, pressed && { opacity: 0.8 }]}>
+          <Icon name="settings" size={19} color={isDark ? '#e5e7eb' : '#14213d'} stroke={2.4} />
+        </Pressable>
+        {!!onBack && (
+          <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="رجوع" hitSlop={6}
+            style={({ pressed }) => [s.hBtn, pressed && { opacity: 0.8 }]}>
+            <Icon name="back" size={19} color={isDark ? '#e5e7eb' : '#1e3a8a'} stroke={2.8} />
+          </Pressable>
+        )}
       </View>
-      {!!onBack && <BackBtn onPress={onBack} />}
     </View>
   );
 }
@@ -191,6 +199,23 @@ const s = sheet({
   sumSub: { color: C.sub, fontSize: 11, fontWeight: '700', textAlign: 'center' },
 
   head: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8, paddingTop: 2, paddingBottom: 2 },
+  headCard: {
+    flexDirection: 'row-reverse', alignItems: 'center', gap: 12, padding: 12, borderRadius: 22,
+    backgroundColor: isDark ? 'rgba(15,23,42,0.72)' : 'rgba(255,255,255,0.92)', borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.10)' : C.cardBorder,
+    shadowColor: C.shadow, shadowOpacity: isDark ? 0.3 : 0.08, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 3,
+  },
+  artTile: {
+    width: 64, height: 64, borderRadius: 18, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: isDark ? 'rgba(47,107,255,0.16)' : '#eef3ff', borderWidth: 1, borderColor: isDark ? 'rgba(47,107,255,0.28)' : '#d6e2ff',
+  },
+  photoT: { width: 50, height: 40 },
+  wifiT: { position: 'absolute', left: 4, top: 4 },
+  headText: { flex: 1, alignItems: 'flex-end', gap: 6, minWidth: 0 },
+  headBtns: { gap: 8 },
+  hBtn: {
+    width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.07)' : C.rowBg, borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.08)' : C.cardBorder + '88',
+  },
   gear: {
     width: 42, height: 42, borderRadius: 21, backgroundColor: tBg('#ffffff'), alignItems: 'center', justifyContent: 'center',
     shadowColor: C.shadow, shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 3,
@@ -198,9 +223,9 @@ const s = sheet({
   headMid: { flex: 1, alignItems: 'center', gap: 5, minWidth: 0 },
   nameRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6, maxWidth: '100%' },
   name: { color: isDark ? '#f1f5f9' : '#14213d', fontSize: 21, fontFamily: FONT.numHeavy, flexShrink: 1 },
-  statusRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6 },
-  status: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 3 },
-  statusTxt: { fontSize: 14, fontWeight: '900' },
+  statusRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-start' },
+  status: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6, borderRadius: 999, paddingHorizontal: 11, paddingVertical: 3 },
+  statusTxt: { fontSize: 13, fontWeight: '900' },
   dot: { width: 8, height: 8, borderRadius: 4 },
   photoWrap: { width: 96, height: 66, justifyContent: 'center' },
   photoSmall: { width: 72, height: 56 },
