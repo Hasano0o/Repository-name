@@ -36,6 +36,8 @@ export class LuciDriver implements RouterDriver {
   private stok = '';
   /** ثيم superos (WIS — صحن 5G «Feedhorn»): الإشارة من «<root>?status=1» → lte_info (wis.ts) بدل admin/status/nr */
   private wis = false;
+  /** صفحات Pro7 اللي ردّت 404 على هالراوتر — ما نطلبها كل قراءة */
+  private no404 = new Set<string>();
 
   private base(host = this.host) {
     return 'http://' + host.replace(/^https?:\/\//, '').replace(/\/+$/, '');
@@ -197,7 +199,10 @@ export class LuciDriver implements RouterDriver {
    */
   private async icons(): Promise<{ mode?: string; signal?: string; status?: string; sms_num?: string } | null> {
     try {
+      if (this.no404.has('icons')) return null;
       const r = await http(`${this.base()}${this.root()}/admin/status/nr_icons`, {}, 8000);
+      // الصفحة مو موجودة (LuCI الحديث — eSimIRAQ: 404 كل ٥ ثواني) ← ما نعيد طلبها بهالجلسة
+      if (r.status === 404) { this.no404.add('icons'); return null; }
       const t = await r.text();
       if (/name=["']?luci_password/i.test(t)) throw new Error('انتهت الجلسة');
       const j = JSON.parse(t);
@@ -211,7 +216,10 @@ export class LuciDriver implements RouterDriver {
   /** Pro7: admin/status/nr?status=1 ← JSON بالأرقام (pro7.ts). null لو الراوتر ما عنده هالصفحة (LuCI ثاني) */
   private async status(): Promise<Pro7Status | null> {
     try {
+      if (this.no404.has('status')) return null;
       const r = await http(`${this.base()}${this.root()}/admin/status/nr?status=1`, {}, 12000);
+      // الصفحة مو موجودة (LuCI الحديث — eSimIRAQ: 404 كل ٥ ثواني) ← ما نعيد طلبها بهالجلسة
+      if (r.status === 404) { this.no404.add('status'); return null; }
       const t = await r.text();
       if (/name=["']?luci_password/i.test(t)) throw new Error('انتهت الجلسة');
       const j = JSON.parse(t);
