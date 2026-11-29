@@ -9,7 +9,8 @@ import { TowerGroup, cellGrade, GRADE_LABEL, GRADE_COLOR, bandName, freqName } f
 import { TowerPing } from '../store/towerPing';
 import { C, isDark } from './theme';
 import { sheet } from '../i18n';
-import { Arc, rsrpPos } from './TechCards';
+import { rsrpPos } from './TechCards';
+import Svg, { Path, Circle } from 'react-native-svg';
 
 export const HP = isDark
   ? {
@@ -38,6 +39,35 @@ export const rsrpFrac = (v?: number) => (v === undefined ? 0 : Math.max(0, Math.
 
 const pingColor = (p: TowerPing) => (p.score >= 70 ? HP.green : p.score >= 45 ? HP.amber : HP.red);
 
+const SEGS = ['#ef4444', '#f2562f', '#f97316', '#f59e0b', '#facc15', '#d4e02b', '#a3e635', '#6ee36a', '#4ade80', '#2fcf6b', '#22c55e', '#16a34a'];
+const sinrColor = (v?: number) => (v === undefined ? undefined : v >= 20 ? HP.green : v >= 10 ? '#65c466' : v >= 0 ? HP.amber : HP.red);
+const rsrqColor = (v?: number) => (v === undefined ? undefined : v >= -10 ? HP.green : v >= -15 ? HP.amber : HP.red);
+
+function Metric({ k, v, hint, color }: { k: string; v?: number | string; hint: string; color?: string }) {
+  return (
+    <View style={s.m}>
+      <View style={[s.mBar, { backgroundColor: color ?? HP.track }]} />
+      <Text style={s.mk}>{k}</Text>
+      <Text style={[s.mv, color ? { color } : null]}>{v ?? '—'}</Text>
+      <Text style={s.mh}>{hint === 'ms' ? 'للسيرفر' : hint}</Text>
+    </View>
+  );
+}
+
+/** رسمة برج بموجات بلون الإشارة */
+function TowerIcon({ color }: { color: string }) {
+  return (
+    <View style={[s.towerBox, { backgroundColor: color + '1c', borderColor: color + '44' }]}>
+      <Svg width={46} height={46} viewBox="0 0 46 46">
+        <Path d="M23 15 L16 41 M23 15 L30 41 M18.2 33 L27.8 33 M19.6 27 L26.4 27 M17 38 L29 38" stroke={color} strokeWidth={2.2} strokeLinecap="round" fill="none" />
+        <Circle cx={23} cy={13} r={3} fill={color} />
+        <Path d="M16 7.5 A9 9 0 0 0 16 18.5 M30 7.5 A9 9 0 0 1 30 18.5" stroke={color} strokeWidth={2} strokeLinecap="round" fill="none" opacity={0.85} />
+        <Path d="M11.5 3.5 A15 15 0 0 0 11.5 22.5 M34.5 3.5 A15 15 0 0 1 34.5 22.5" stroke={color} strokeWidth={2} strokeLinecap="round" fill="none" opacity={0.45} />
+      </Svg>
+    </View>
+  );
+}
+
 export function TowersHero({ primary, anchor, ping, verdict, onVerdict }: {
   primary: TowerGroup;
   /** الخلية الثانية المتصلة بتقنية ثانية (مرساة 4G مع 5G مثلاً) */
@@ -51,42 +81,64 @@ export function TowersHero({ primary, anchor, ping, verdict, onVerdict }: {
   const nr = primary.tech === 'NR';
   const freq = freqName(b);
   const aGr = anchor ? cellGrade(anchor.best) : undefined;
+  const col = GRADE_COLOR[gr];
+  const lit = Math.round(rsrpPos(b.rsrp) * SEGS.length);
+  const grad = isDark ? HP.grad : (['#ffffff', col + '14', col + '29'] as const);
 
   return (
     <View style={{ gap: 12 }}>
-      <LinearGradient colors={HP.grad} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={s.hero}>
+      <LinearGradient colors={grad} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={[s.hero, { borderColor: col + (isDark ? '55' : '40') }]}>
+        {/* هالة خفيفة بلون الإشارة خلف البرج */}
+        <View pointerEvents="none" style={[s.glow, { backgroundColor: col + (isDark ? '26' : '1a') }]} />
+
         <View style={s.top}>
-          <View style={s.tag}>
-            <View style={[s.dot, { backgroundColor: HP.cyan }]} />
-            <Text style={s.tagTxt}>الخلية الأساسية</Text>
+          <View style={[s.tag, { backgroundColor: col + '1f' }]}>
+            <View style={[s.dot, { backgroundColor: col }]} />
+            <Text style={[s.tagTxt, { color: col }]}>متصل الحين</Text>
           </View>
-          <View style={s.tag}><Text style={[s.tagTxt, { color: nr ? HP.violet : HP.cyan }]}>{nr ? '5G NR' : '4G LTE'}</Text></View>
+          <View style={[s.tech, { backgroundColor: nr ? HP.violet : HP.b4 }]}>
+            <Text style={s.techTxt}>{nr ? '5G NR' : '4G LTE'}</Text>
+          </View>
         </View>
 
-        <View style={s.gaugeWrap}>
-          {/* نفس عدّاد بطاقة القراءة المقطّع (حسن ٢٩ نوفمبر: «خط متقطع نفس القراءة») */}
-          <Arc w={220} pos={rsrpPos(b.rsrp)} />
-          <View style={s.valBox}>
+        <View style={s.idRow}>
+          <TowerIcon color={col} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={s.kicker}>الخلية الأساسية</Text>
+            <Text style={s.cellName} numberOfLines={1}>{primary.pci ? `خلية ${primary.pci}` : 'خلية بدون رقم'}</Text>
+            <Text style={s.cellSub} numberOfLines={1}>
+              {primary.site ? `البرج ${primary.site} · ` : ''}{bandName(b)}{freq ? ` · ${freq}` : ''}
+            </Text>
+          </View>
+        </View>
+
+        <View style={s.sigCard}>
+          <View style={s.sigTop}>
+            <View style={[s.gradePill, { backgroundColor: col + '22', borderColor: col + '55' }]}>
+              <Text style={[s.gradeTxt, { color: col }]}>{GRADE_LABEL[gr]}</Text>
+            </View>
             <View style={s.valRow}>
               <Text style={s.unit}>dBm</Text>
               <Text style={s.big}>{b.rsrp ?? '—'}</Text>
             </View>
           </View>
+          {/* شريط مقطّع أفقي — نفس ألوان عدّاد القراءة (أحمر ← أخضر) */}
+          <View style={s.segs}>
+            {SEGS.map((c, i) => (
+              <View key={i} style={[s.seg, { backgroundColor: i < lit ? c : HP.track }]} />
+            ))}
+          </View>
+          <View style={s.scale}>
+            <Text style={s.scaleTxt}>ضعيف</Text>
+            <Text style={s.scaleTxt}>قوة الإشارة</Text>
+            <Text style={s.scaleTxt}>ممتاز</Text>
+          </View>
         </View>
-        <View style={{ alignItems: 'center' }}>
-          <Text style={[s.grade, { color: GRADE_COLOR[gr], backgroundColor: HP.inset }]}>{GRADE_LABEL[gr]}</Text>
-        </View>
-        <Text style={s.cellLine}>
-          {primary.pci ? `خلية ${primary.pci}` : 'خلية بدون رقم'} · {bandName(b)}{freq ? ` · ${freq}` : ''}{primary.site ? ` · البرج ${primary.site}` : ''}
-        </Text>
 
         <View style={s.metrics}>
-          <View style={s.m}><Text style={s.mk}>SINR</Text><Text style={s.mv}>{b.sinr ?? '—'}</Text></View>
-          <View style={s.m}><Text style={s.mk}>RSRQ</Text><Text style={s.mv}>{b.rsrq ?? '—'}</Text></View>
-          <View style={s.m}>
-            <Text style={s.mk}>البنق</Text>
-            <Text style={[s.mv, ping ? { color: pingColor(ping) } : null]}>{ping ? `${ping.ping}ms` : '—'}</Text>
-          </View>
+          <Metric k="SINR" v={b.sinr} hint="النقاء" color={sinrColor(b.sinr)} />
+          <Metric k="RSRQ" v={b.rsrq} hint="الجودة" color={rsrqColor(b.rsrq)} />
+          <Metric k="البنق" v={ping ? `${ping.ping}ms` : undefined} hint="ms" color={ping ? pingColor(ping) : undefined} />
         </View>
 
         {!!anchor && (
@@ -124,24 +176,38 @@ export function TowersHero({ primary, anchor, ping, verdict, onVerdict }: {
 }
 
 const s = sheet({
-  hero: { borderRadius: 26, borderWidth: 1, borderColor: HP.border, padding: 16, paddingBottom: 14, overflow: 'hidden' },
+  hero: { borderRadius: 26, borderWidth: 1.5, padding: 14, paddingBottom: 14, overflow: 'hidden', gap: 12 },
+  glow: { position: 'absolute', width: 220, height: 220, borderRadius: 110, top: -90, right: -70 },
   top: { flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center' },
-  tag: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6, backgroundColor: HP.tagBg, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
-  tagTxt: { color: HP.tagFg, fontSize: 12, fontWeight: '800' },
-  dot: { width: 6, height: 6, borderRadius: 3 },
-  gaugeWrap: { alignItems: 'center', marginTop: 6, height: 122 },
-  valBox: { position: 'absolute', bottom: 0, left: 0, right: 0, alignItems: 'center' },
+  tag: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+  tagTxt: { fontSize: 12, fontWeight: '800' },
+  dot: { width: 7, height: 7, borderRadius: 4 },
+  tech: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+  techTxt: { color: '#fff', fontSize: 11.5, fontWeight: '900' },
+  idRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12 },
+  towerBox: { width: 60, height: 60, borderRadius: 18, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  kicker: { color: C.sub, fontSize: 11.5, fontWeight: '700', textAlign: 'right' },
+  cellName: { color: C.text, fontSize: 22, fontWeight: '900', textAlign: 'right', lineHeight: 28 },
+  cellSub: { color: C.sub, fontSize: 12.5, fontWeight: '700', textAlign: 'right' },
+  sigCard: { backgroundColor: HP.inset, borderWidth: 1, borderColor: HP.insetBd, borderRadius: 18, padding: 12, gap: 8 },
+  sigTop: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between' },
   valRow: { flexDirection: 'row', alignItems: 'baseline', gap: 4 },
-  big: { color: C.text, fontSize: 46, fontWeight: '900', lineHeight: 52 },
+  big: { color: C.text, fontSize: 38, fontWeight: '900', lineHeight: 44 },
   unit: { color: C.sub, fontSize: 12, fontWeight: '700' },
-  grade: { fontSize: 12, fontWeight: '800', paddingHorizontal: 12, paddingVertical: 3, borderRadius: 999, overflow: 'hidden', marginTop: 4 },
-  cellLine: { color: C.text, opacity: 0.85, fontSize: 13.5, fontWeight: '700', textAlign: 'center', marginTop: 8 },
-  metrics: { flexDirection: 'row-reverse', gap: 8, marginTop: 12 },
-  m: { flex: 1, backgroundColor: HP.inset, borderWidth: 1, borderColor: HP.insetBd, borderRadius: 14, paddingVertical: 8, alignItems: 'center' },
+  gradePill: { borderRadius: 999, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 4 },
+  gradeTxt: { fontSize: 13, fontWeight: '900' },
+  segs: { flexDirection: 'row', gap: 3, direction: 'ltr' },
+  seg: { flex: 1, height: 9, borderRadius: 3 },
+  scale: { flexDirection: 'row', justifyContent: 'space-between', direction: 'ltr' },
+  scaleTxt: { color: C.muted, fontSize: 10, fontWeight: '700' },
+  metrics: { flexDirection: 'row-reverse', gap: 8 },
+  m: { flex: 1, backgroundColor: HP.inset, borderWidth: 1, borderColor: HP.insetBd, borderRadius: 14, paddingTop: 0, paddingBottom: 7, alignItems: 'center', overflow: 'hidden' },
+  mBar: { alignSelf: 'stretch', height: 3, marginBottom: 6 },
   mk: { color: C.sub, fontSize: 11, fontWeight: '700' },
   mv: { color: C.text, fontSize: 18, fontWeight: '900', marginTop: 1 },
+  mh: { color: C.muted, fontSize: 9.5, fontWeight: '700' },
   anchor: {
-    flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between', marginTop: 10,
+    flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between', marginTop: 0,
     backgroundColor: HP.inset, borderRadius: 14, borderWidth: 1, borderStyle: 'dashed', borderColor: HP.insetBd, paddingHorizontal: 12, paddingVertical: 9,
   },
   anchorL: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6, flexShrink: 1 },
