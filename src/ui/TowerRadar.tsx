@@ -58,7 +58,7 @@ export function TowerRadar({ current, others, scanning, isFresh, onScan, scanLef
     <View style={s.wrap}>
       {!!onScan && canScan !== false && (
         <Pressable onPress={onScan} disabled={scanning} style={({ pressed }) => [s.scanBtn, scanning && s.scanBtnOn, pressed && { opacity: 0.8 }]}>
-          <Text style={[s.scanTxt, scanning && { color: '#fff' }]}>{scanning ? `يمسح… ${scanLeft ?? ''}` : '🔍 امسح'}</Text>
+          <Text style={[s.scanTxt, scanning && { color: '#fff' }]}>{scanning ? `يدوّر… ${scanLeft ?? ''}` : '📡 دوّر على الأبراج'}</Text>
         </Pressable>
       )}
       <View style={{ width: '100%', maxWidth: 360, aspectRatio: W / H }}>
