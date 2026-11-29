@@ -123,6 +123,7 @@ const files = [
   'src/drivers/luci/cbi.ts',
   'src/drivers/luci/pro7lock.ts',
   'src/drivers/luci/cudy.ts',
+  'src/drivers/zte/loginHint.ts',
   'src/drivers/dlink/crypto.ts',
   'src/drivers/dlink/parse.ts',
   'src/drivers/dlink/index.ts',

@@ -14,6 +14,7 @@ import {
   SignalSnapshot, CellLockState, CellLockTarget, WifiRadio, DeviceTemp, SmsMessage, DeviceUsageReport,
 } from '../types';
 import { http } from '../http';
+import { zteLoginHint, orderByHint, ZteHint } from './loginHint';
 import { loadFormula, saveFormula, isBadPassword, markBadPassword, loadAdFormula, saveAdFormula } from './formulaStore';
 import { ZteIo, zteExtras, zteSetUpnp, zteSetDmz, zteSetLedNight, zteSetBandOn, zteSetGuest, zteSetUrlBlocks, zteRadios, zteSetChannel, zteSetAutoRecover, zteSetWifiSleep, zteSetWifiNames, zteFactoryReset } from './extras';
 import {
@@ -394,6 +395,8 @@ export class ZteDriver implements RouterDriver {
 
     // حالة "0": base64(pw)
     try { candidates.push({ name: 'b64(pw)', val: btoa(password) }); } catch {}
+    // PASSWORD_ENCODE: false — الكلمة كما هي (ما ننجرّبها إلا لو صفحة الراوتر قالت كذا — orderByHint)
+    candidates.push({ name: 'plain', val: password });
 
     // ═══ احتياطي MD5 ═══
     if (rd) candidates.push({ name: 'md5(md5(pw)+RD)', val: md5Hex(md5Hex(password) + rd) });
@@ -433,6 +436,19 @@ export class ZteDriver implements RouterDriver {
       const r = await this.get(['network_type']);
       return /^SA$/i.test((r.network_type || '').trim()) ? '0' : '1';
     } catch { return '1'; }
+  }
+
+  /** صيغة الدخول من /js/config/config.js (loginHint.ts) — مرة لكل راوتر، null لو ما عرفنا */
+  private hintCache = new Map<string, ZteHint>();
+  private async pageHint(): Promise<ZteHint> {
+    if (this.hintCache.has(this.host)) return this.hintCache.get(this.host) ?? null;
+    let h: ZteHint = null;
+    try {
+      const r = await http(`${this.base()}/js/config/config.js`, { headers: this.headers() }, 6000);
+      if (r.ok) h = zteLoginHint(await r.text());
+    } catch {}
+    this.hintCache.set(this.host, h);
+    return h;
   }
 
   private async loginOnce(host: string, _username: string, password: string, lastTry = false, fresh = false): Promise<void> {
@@ -487,7 +503,11 @@ export class ZteDriver implements RouterDriver {
       throw new Error('تعذر الاتصال بالراوتر وقت الدخول (ما رد على طلب الرمز) — ما جرّبنا كلمة المرور عشان ما تنحرق محاولات. تأكد إنك على شبكته وجرّب بعد شوي.');
     }
 
-    const candidates = this.loginCandidates(password, ld, rd);
+    const hint = knownFormula ? null : await this.pageHint();
+    if (hint) this.log('login: صيغة الصفحة', hint.src, '←', hint.names.join(' / '));
+    // «plain» تنجرّب بس لو الصفحة قالت (PASSWORD_ENCODE: false) — ولا تدخل الرش العادي
+    const candidates = orderByHint(this.loginCandidates(password, ld, rd), hint)
+      .filter(c => c.name !== 'plain' || hint?.names.includes('plain'));
 
     // service.js (دالة الدخول في صفحة ZTE نفسها): result "0" أو "4" = داخل · 1 فشل · 2 مستخدم ثاني · 3 كلمة غلط · 5 قفل.
     // VORTEX-3 M49 (MF295N، ٢١ نوفمبر) يرد "4" — كنا نحسبه فشل ونكمل باقي الصيغ لين ينقفل ← «الدخول يدور».
