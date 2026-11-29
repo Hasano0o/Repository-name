@@ -2707,6 +2707,8 @@ export const EN: Record<string, string> = {
   'خليتك الحالية': 'Your current cell',
   'رادار الأبراج حولك': 'Towers radar around you',
   'الخلايا حولك': 'Cells around you',
+  'راوترك ما يسمح نثبّت ترددات 5G — بس الـ5G يشتغل تلقائي فوق تردد 4G «مرساة». نجرب كل تردد 4G ونشوف أيها يفتح 5G.': 'Your router doesn\'t allow locking 5G bands — but 5G runs automatically on top of a 4G "anchor" band. We\'ll try each 4G band and see which one opens 5G.',
+  '🔍 دوّر على المرساة — أي تردد 4G يفتح 5G؟': '🔍 Find the anchor — which 4G band opens 5G?',
   '⚡ يفتح 5G': '⚡ Opens 5G',
   'ما قدرنا نقرا الأجهزة من الراوتر — جرّب بعد شوي': "Couldn't read the devices from the router — try again shortly",
   'أقصى عدد أجهزة': 'Max devices',

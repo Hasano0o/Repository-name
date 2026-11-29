@@ -5,7 +5,7 @@ import { ActivityIndicator, Alert, } from 'react-native';
 import { ScrollView, View, Text, Pressable } from '../../src/i18n/rn';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, router, Href } from 'expo-router';
 import { SavedRouter, getRouter } from '../../src/store/routers';
 import { reportError } from '../../src/services/errors';
 import { withSession } from '../../src/store/sessions';
@@ -270,7 +270,7 @@ export default function NsaCombo() {
                 {lteTop.length && nrTop.length
                   ? `4G: ${lteTop.map(b => 'B' + b).join('، ')}  ·  5G: ${nrTop.map(b => 'n' + b).join('، ')}`
                   : !nrTop.length
-                    ? 'ما لقينا ترددات 5G مدعومة — تأكد أن الراوتر يدعم 5G.'
+                    ? 'راوترك ما يسمح نثبّت ترددات 5G — بس الـ5G يشتغل تلقائي فوق تردد 4G «مرساة». نجرب كل تردد 4G ونشوف أيها يفتح 5G.'
                     : 'ما لقينا ترددات 4G قوية — جرّب لاحقاً.'}
               </Text>
               <Text style={s.warn}>⏱ ياخذ ~دقيقة/تركيبة · 📶 ينقطع الاتصال · 📊 ~30 ميقا/تركيبة</Text>
@@ -284,11 +284,16 @@ export default function NsaCombo() {
               <Text style={s.btnText}>{running ? '⏹ إيقاف (ونرجع إعدادك)' : finished ? '🔁 أعد التجربة' : '▶ ابدأ التجربة'}</Text>
             </Pressable>
           )}
+          {!loading && !error && !nrTop.length && (
+            <Pressable style={s.btn} onPress={() => router.replace(`/anchor/${id}` as Href)}>
+              <Text style={s.btnText}>🔍 دوّر على المرساة — أي تردد 4G يفتح 5G؟</Text>
+            </Pressable>
+          )}
           {!!status && <Text style={s.statusText}>{status}</Text>}
           {!!error && <Text style={s.err}>{error}</Text>}
         </View>
 
-        {!loading && !!cfg && !!info && (
+        {!loading && !!cfg && !!info && nrTop.length > 0 && (
           <ManualPickCard
             routerId={info.id} cfg={cfg} lteTop={lteTop} nrTop={nrTop}
             pickLte={pickLte} pickNr={pickNr} setPickLte={setPickLte} setPickNr={setPickNr}
