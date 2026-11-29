@@ -33,7 +33,8 @@ export async function phonePos(ask = true): Promise<{ lat: number; lon: number }
 export async function towerDistance(sig: Signal | null, carrier: SaCarrier | null): Promise<TowerDistance> {
   const tac = String(sig?.tac ?? '').trim();
   const eci = String(sig?.cellId ?? '').trim();
-  if (!tac || !eci || !carrier) return { ok: false, why: 'ids' };
+  // بدون TAC نكمل: السيرفر يدوّر البرج برقمه (eNB) في خريطة Bandly (٢٩ نوفمبر)
+  if (!eci || !carrier) return { ok: false, why: 'ids' };
   const me = await phonePos();
   if (typeof me === 'string') return { ok: false, why: me };
   let t: any;
@@ -56,8 +57,8 @@ export const WHY_TEXT: Record<Exclude<TowerDistance, { ok: true }>['why'], strin
   old: 'هالميزة تحتاج آخر نسخة من Bandly من المتجر (فيها صلاحية الموقع).',
   perm: 'نحتاج إذن الموقع عشان نحسب المسافة بينك وبين الأبراج. موقعك ما ينحفظ.',
   gps: 'ما قدرنا نجيب موقعك — شغّل الموقع (GPS) وجرّب مرة ثانية.',
-  ids: 'راوترك ما يعطينا رقم البرج كامل (Cell ID + TAC)، فما نقدر ندوّر موقعه.',
+  ids: 'راوترك ما يعطينا رقم البرج (Cell ID)، فما نقدر ندوّر موقعه.',
   nokey: 'الميزة لسا ما تفعّلت على السيرفر — جرّب بعدين.',
-  notfound: 'برجك مو مسجّل في قاعدة الأبراج المفتوحة (OpenCelliD) للحين.',
+  notfound: 'برجك لسا مو مسجّل في قاعدة الأبراج ولا في خريطة Bandly — يطلع لما يساهم أعضاء قريبين منك بقراءاتهم.',
   net: 'ما قدرنا نوصل للسيرفر — تأكد من النت وجرّب مرة ثانية.',
 };

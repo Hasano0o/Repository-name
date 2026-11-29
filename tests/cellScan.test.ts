@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeScan, estimateKm, fmtDistance, haversineKm, bearingDeg, fingerprint, scanKey, ScanHit } from '../src/utils/cellScan';
+import { mergeScan, estimateKm, fmtDistance, haversineKm, bearingDeg, fingerprint, scanKey, ScanHit, servingFromSignal } from '../src/utils/cellScan';
 import type { CellTower } from '../src/drivers/types';
 
 const c = (pci: string, rsrp: number, kind: CellTower['kind'] = 'neighbor', arfcn = '1300'): CellTower =>
@@ -58,4 +58,13 @@ test('fingerprint: الجديدة والمختفية', () => {
   const r = fingerprint(before, [c('20', -90), c('312', -100)], now);
   assert.deepEqual([...r.fresh], ['LTE:312:1300']);
   assert.deepEqual(r.gone.map(g => g.pci), ['99']);
+});
+
+test('servingFromSignal: راوتر بدون قائمة خلايا ← خليتك من القراءة', () => {
+  assert.deepEqual(servingFromSignal(null), []);
+  assert.deepEqual(servingFromSignal({ rsrp: -90 }), []);
+  const l = servingFromSignal({ pci: '199', earfcn: '1850', band: 'B3', cellId: '33830147', rsrp: -93, sinr: 4, nrPci: '501', nrBand: 'n78', nrRsrp: -100 });
+  assert.equal(l.length, 2);
+  assert.deepEqual([l[0].kind, l[0].tech, l[0].pci, l[0].band, l[0].arfcn, l[0].rsrp], ['serving', 'LTE', '199', 3, '1850', -93]);
+  assert.deepEqual([l[1].kind, l[1].tech, l[1].pci, l[1].band], ['secondary', 'NR', '501', 78]);
 });

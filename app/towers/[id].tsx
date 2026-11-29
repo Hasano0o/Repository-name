@@ -35,7 +35,7 @@ import { enbOf } from '../../src/utils/towerMap';
 import { TowersHero, HP } from '../../src/ui/TowersHero';
 import { TowerRadar } from '../../src/ui/TowerRadar';
 import { QuickTile, QuickGrid } from '../../src/ui/QuickTile';
-import { mergeScan, fingerprint, estimateKm, fmtDistance, scanKey, ScanHit, SeenLite } from '../../src/utils/cellScan';
+import { mergeScan, fingerprint, estimateKm, fmtDistance, scanKey, ScanHit, SeenLite, servingFromSignal } from '../../src/utils/cellScan';
 import { ScanBlip } from '../../src/utils/scanBlip';
 import { towerDistance, dirName, WHY_TEXT } from '../../src/services/towerLoc';
 import { carrierOf } from '../../src/utils/recharge';
@@ -348,7 +348,7 @@ export default function TowersScreen() {
     setError('');
     try {
       // بالتسلسل: بعض الراوترات (ZTE) ما تحب الطلبات المتوازية
-      const [list, lock, supports, sig, cfg, chan, tr] = await withSession(r, async d => [
+      const [raw, lock, supports, sig, cfg, chan, tr] = await withSession(r, async d => [
         d.getCells ? await d.getCells() : ([] as CellTower[]),
         d.getCellLocks
           ? await d.getCellLocks().catch(() => [] as CellLockState[])
@@ -359,6 +359,8 @@ export default function TowersScreen() {
         typeof d.lockChannel === 'function' && !d.cellLockRisk,
         d.getTraffic ? await d.getTraffic().catch(() => null) : null,
       ] as const);
+      // راوتر ما يرجّع قائمة خلايا ← خليتك من القراءة (عشان ما تطلع «الخلايا حولك 0»)
+      const list = raw.length ? raw : servingFromSignal(sig);
       const known = await loadConfirmed(r.id);
       const next = await rememberActive(r.id, list, known);
       setConfirmed(next);

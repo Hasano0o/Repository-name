@@ -83,14 +83,34 @@ def _fetch(mnc: int, lac: int, cell: int) -> dict | None:
         return None
 
 
+def _by_enb(mnc: int, ecis: list[int]) -> dict | None:
+    """احتياط: towerdb (قراءات الأعضاء + ملف OpenCelliD المحلي) برقم البرج = Cell ID ÷ 256"""
+    try:
+        import towerdb
+    except Exception:
+        return None
+    for e in ecis:
+        try:
+            hit = towerdb.by_enb(mnc, "LTE", e // 256)
+        except Exception:
+            hit = None
+        if hit:
+            return hit
+    return None
+
+
 def lookup(mnc: int, tac: str, eci: str, fetch=None) -> dict:
     """يرجّع {lat,lon,range,samples,sector} أو {error: nokey|bad|notfound}"""
     fetch = fetch or _fetch
-    if fetch is _fetch and not _key():
-        return {"error": "nokey"}
     lacs, ecis = nums(tac), nums(eci)
-    if not lacs or not ecis or mnc not in (1, 3, 4, 5, 6):
+    if not ecis or mnc not in (1, 3, 4, 5, 6):
         return {"error": "bad"}
+    # بدون TAC (بعض الراوترات) أو بدون مفتاح: نجرّب خريطة Bandly برقم البرج (٢٩ نوفمبر)
+    if not lacs or (fetch is _fetch and not _key()):
+        hit = _by_enb(mnc, ecis)
+        if hit:
+            return {**hit, "sector": False}
+        return {"error": "notfound" if not lacs else "nokey"}
     ck = f"{mnc}|{tac}|{eci}"
     now = time.time()
     with _lock:
@@ -115,6 +135,9 @@ def lookup(mnc: int, tac: str, eci: str, fetch=None) -> dict:
                 break
         if res:
             break
+    if not res:
+        hit = _by_enb(mnc, ecis)
+        res = {**hit, "sector": False} if hit else None
     out = res or {"error": "notfound"}
     with _lock:
         d = _load()

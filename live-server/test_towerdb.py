@@ -51,4 +51,10 @@ t._ocid = None
 r3 = t.near(17.47, 47.12, 10, 4)
 assert {x["enb"] for x in r3} == {5000, 8888}, r3
 assert [x for x in r3 if x["enb"] == 5000][0]["src"] == "bandly"
+# by_enb: موقع البرج برقمه (للراوترات بدون TAC)
+b = t.by_enb(4, "LTE", 5000)
+assert b and b["src"] == "bandly" and t._km(b["lat"], b["lon"], *T) < 2.0, b
+assert t.by_enb(4, "LTE", 7777) is None or t.by_enb(4, "LTE", 7777)["src"] == "ocid"  # مكان واحد ما يكفي
+assert t.by_enb(4, "LTE", 8888)["src"] == "ocid"
+assert t.by_enb(4, "LTE", 4242) is None
 print("towerdb OK")

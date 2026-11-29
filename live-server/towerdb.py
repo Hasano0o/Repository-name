@@ -191,6 +191,21 @@ def near(lat: float, lon: float, r_km: float, mnc: int, limit: int = 80) -> list
     return res[:limit]
 
 
+def by_enb(mnc: int, tech: str, enb: int) -> dict | None:
+    """موقع برج برقمه (eNB) من قراءات الأعضاء ثم ملف OpenCelliD — للراوترات اللي ما تعطي TAC (٢٩ نوفمبر)"""
+    with _lock, _db() as db:
+        rows = db.execute("""SELECT dev, tech, earfcn, pci, enb, glat, glon, rsrp FROM obs
+            WHERE mnc=? AND tech=? AND enb=? AND at > ?""", (mnc, tech, enb, int(time.time()) - 180 * 86400)).fetchall()
+    for t in estimate(rows):
+        if t["enb"] == enb and t["located"]:
+            return {"lat": t["lat"], "lon": t["lon"], "range": int(max(t["spread_km"], 0.5) * 1000),
+                    "samples": t["points"], "src": "bandly"}
+    for t in _load_ocid().get(mnc, []):
+        if t["tech"] == tech and t["enb"] == enb:
+            return {"lat": t["lat"], "lon": t["lon"], "range": 0, "samples": t["points"], "src": "ocid"}
+    return None
+
+
 def rate_ok(ip: str, limit: int, window: int = 3600) -> bool:
     now = time.time()
     h = [t for t in _hits.get(ip, []) if now - t < window]

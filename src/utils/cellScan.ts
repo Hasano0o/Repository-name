@@ -3,7 +3,7 @@
  * ويجمع كل خلية تطلع ولو لحظة. هنا المنطق الصافي (اختبارات tests/cellScan.test.ts):
  * الدمج · تقدير المسافة من قوة الإشارة · بصمة الجديدة/المختفية · مسافة حقيقية بين إحداثيتين.
  */
-import type { CellTower } from '../drivers/types';
+import type { CellTower, Signal } from '../drivers/types';
 
 export const scanKey = (c: Pick<CellTower, 'tech' | 'pci' | 'arfcn' | 'band'>) =>
   `${c.tech}:${c.pci ?? '?'}:${c.arfcn ?? (c.band !== undefined ? `b${c.band}` : '')}`;
@@ -100,4 +100,21 @@ export function fingerprint(before: SeenLite[], found: CellTower[], now: number)
   const WEEK = 7 * 86400_000;
   const gone = before.filter(s => s.times >= 3 && now - s.lastSeen < WEEK && !foundKeys.has(k(s.tech, s.pci, s.arfcn)));
   return { fresh, gone };
+}
+
+const bandNum = (b?: string) => {
+  const m = /(\d+)/.exec(String(b ?? ''));
+  return m ? Number(m[1]) : undefined;
+};
+
+/**
+ * راوتر ما يرجّع قائمة خلايا (getCells فاضي) بس قراءته فيها PCI (٢٩ نوفمبر — عضو: «الخلايا حولك 0»):
+ * نبني خليتك (4G + 5G لو فيه) من القراءة نفسها عشان تطلع بالرادار والقائمة.
+ */
+export function servingFromSignal(sig: Partial<Signal> | null | undefined): CellTower[] {
+  if (!sig) return [];
+  const out: CellTower[] = [];
+  if (sig.pci) out.push({ kind: 'serving', tech: 'LTE', pci: String(sig.pci), arfcn: sig.earfcn ? String(sig.earfcn) : undefined, band: bandNum(sig.band), cellId: sig.cellId, rsrp: sig.rsrp, rsrq: sig.rsrq, sinr: sig.sinr });
+  if (sig.nrPci) out.push({ kind: out.length ? 'secondary' : 'serving', tech: 'NR', pci: String(sig.nrPci), arfcn: sig.nrArfcn ? String(sig.nrArfcn) : undefined, band: bandNum(sig.nrBand), rsrp: sig.nrRsrp, rsrq: sig.nrRsrq, sinr: sig.nrSinr });
+  return out;
 }
