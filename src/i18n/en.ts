@@ -2706,6 +2706,15 @@ export const EN: Record<string, string> = {
   'الخلايا المتصلة': 'Connected cells',
   'خليتك الحالية': 'Your current cell',
   'رادار الأبراج حولك': 'Towers radar around you',
+  'الخلايا حولك': 'Cells around you',
+  'إخفاء التفاصيل ▴': 'Hide details ▴',
+  'اضغط أي خلية لتفاصيلها. مرتّبة حسب الجودة الفعلية (القوة + الجودة + نوع التردد)، مو القوة لحالها. اتجاه النقاط في الرادار للتوضيح بس.': 'Tap any cell for details. Sorted by real quality (strength + quality + band type), not strength alone. Dot directions on the radar are illustrative only.',
+  'أدوات الأبراج': 'Tower tools',
+  'يجرّب الخلايا ويقيس البنق والسرعة': 'Tries the cells and measures ping and speed',
+  'برجك يدعم 5G — اكشف خلاياه': 'Your tower supports 5G — reveal its cells',
+  'شبكة ثانية': 'another network',
+  'شريحتك على تجوال دولي': 'Your SIM is roaming internationally',
+  'الأبراج اللي تشوفها لشبكة برا السعودية — انتبه لتكلفة البيانات.': 'The towers you see belong to a network outside Saudi Arabia — watch your data costs.',
   'مرتّبة حسب الجودة الفعلية (القوة + الجودة + نوع التردد)، مو القوة لحالها. ◻️ الأبراج اللي ظهرت على تردد واحد غالباً ما تدمج. اتجاه النقاط في الرادار للتوضيح بس.': 'Sorted by real quality (strength + quality + band type), not strength alone. ◻️ Towers seen on a single band usually don’t aggregate. Dot directions on the radar are illustrative only.',
   'المرساة': 'Anchor',
   'خليتك': 'Your cell',
@@ -2756,6 +2765,9 @@ export const EN: Record<string, string> = {
 };
 
 export const EN_PATTERNS: Record<string, string> = {
+  'تجوال محلي: شريحتك {0} شغالة على أبراج {1}': 'National roaming: your {0} SIM is running on {1} towers',
+  'تجوال محلي: شريحتك شغالة على أبراج {0}': 'National roaming: your SIM is running on {0} towers',
+  'شركتك ما تغطي هنا، فالراوتر متصل على أبراج {0} مجاناً وبسعر شركتك. الأبراج والترددات تحت تبع {1}، والتثبيت ممكن يرجّعك لشبكة شركتك لو ظهرت.': 'Your carrier has no coverage here, so the router is on {0} towers for free at your carrier\'s rates. The towers and bands below belong to {1}; locking may move you back to your carrier if it appears.',
   'البرج {0}': 'Tower {0}',
   'خلية {0}': 'Cell {0}',
   '· على البرج {0}': '· on tower {0}',

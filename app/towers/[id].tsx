@@ -42,6 +42,7 @@ import { carrierOf } from '../../src/utils/recharge';
 import { SaCarrier } from '../../src/utils/towerMap';
 import { RealTowers } from '../../src/ui/RealTowers';
 import { contributeTowers } from '../../src/services/towerDb';
+import { decideRoaming, roamingLine, RoamingInfo } from '../../src/utils/roaming';
 
 /** عنوان قسم (تصميم ٢٨ نوفمبر) */
 function SectionHead({ title, side }: { title: string; side?: string }) {
@@ -197,6 +198,49 @@ function TowerGroupCard({ g, rank, lockedHere, canPin, busy, onLock, onCopy, not
   );
 }
 
+/** سطر خلية مضغوط تحت الرادار: الرقم والتردد والمسافة والقوة + زر ثبّت — الضغط يفتح التفاصيل */
+function CellRow({ g, rank, lockedHere, canPin, busy, onLock, fresh, onOpen }: {
+  g: TowerGroup; rank?: number; lockedHere: boolean; canPin: boolean; busy: boolean;
+  onLock: (g: TowerGroup) => void; fresh?: boolean; onOpen: () => void;
+}) {
+  const gr = cellGrade(g.best);
+  const color = GRADE_COLOR[gr];
+  const freq = freqName(g.best);
+  const dist = estimateKm(g.best.rsrp, g.tech, g.best.band);
+  return (
+    <Pressable onPress={onOpen} style={({ pressed }) => [s.cRow, g.inUse && s.cRowIn, lockedHere && s.cRowLock, pressed && { opacity: 0.8 }]}>
+      <View style={[s.cDot, { backgroundColor: LEVEL_SOFT[gr] }]}>
+        <Text style={[s.cDotTxt, { color }]}>{lockedHere ? '📌' : rank !== undefined ? rank : '●'}</Text>
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <View style={s.titleRow}>
+          <Text style={s.cName} numberOfLines={1}>{g.pci ? `خلية ${g.pci}` : 'خلية بدون رقم'}</Text>
+          <View style={[s.techTag, g.tech === 'NR' && { backgroundColor: C.violet }]}>
+            <Text style={s.techTagText}>{g.tech === 'NR' ? '5G' : '4G'}</Text>
+          </View>
+          {g.inUse && <View style={s.cNow}><Text style={s.cNowTxt}>متصل</Text></View>}
+          {fresh && <View style={s.freshTag}><Text style={s.freshTxt}>✨</Text></View>}
+        </View>
+        <Text style={s.cSub} numberOfLines={1}>
+          {bandName(g.best)}{freq ? ` · ${freq}` : ''}{dist ? ` · ${fmtDistance(dist)}` : ''}
+        </Text>
+      </View>
+      <View style={s.cRsrp}>
+        <Text style={[s.cRsrpVal, { color }]}>{g.best.rsrp ?? '—'}</Text>
+        <Text style={[s.cRsrpLbl, { color }]}>{GRADE_LABEL[gr]}</Text>
+      </View>
+      {canPin && (
+        <Pressable
+          style={({ pressed }) => [s.cPin, lockedHere && s.pinBtnOn, (busy || pressed) && { opacity: 0.6 }]}
+          onPress={() => onLock(g)} disabled={busy} hitSlop={6}
+        >
+          <Text style={[s.cPinTxt, lockedHere && { color: C.onAccent }]}>{lockedHere ? 'فك' : '📌 ثبّت'}</Text>
+        </Pressable>
+      )}
+    </Pressable>
+  );
+}
+
 type LockOpt = { key: string; title: string; desc: string; tag?: string; note?: string; run: () => void };
 
 /** قائمة خيارات التثبيت — بدل Alert (أندرويد يعرض ٣ أزرار بس) */
@@ -278,6 +322,11 @@ export default function TowersScreen() {
   const [scanRes, setScanRes] = useState<{ total: number; fresh: Set<string>; gone: SeenLite[]; strongerKey?: string; gain?: number } | null>(null);
   const seenBefore = useRef<SeenCell[] | null>(null);
   const [carrier, setCarrier] = useState<SaCarrier | null>(null);
+  /** خلية مفتوحة تفاصيلها في قائمة الخلايا تحت الرادار */
+  const [openCell, setOpenCell] = useState<string | null>(null);
+  /** التجوال المحلي: شريحة شركة على أبراج شركة ثانية */
+  const [roam, setRoam] = useState<RoamingInfo | null>(null);
+  const roamLine = roamingLine(roam);
   const [realDist, setRealDist] = useState<{ km: number; dir: string; range: number } | 'busy' | null>(null);
 
   const lockOf = (g: TowerGroup) => locks.find(l => !!g.pci && l.pci === g.pci && (!l.tech || l.tech === g.tech));
@@ -733,8 +782,17 @@ export default function TowersScreen() {
   // الشركة من الراوتر (مرة) — للأبراج الحقيقية والمسافة
   useEffect(() => {
     if (!info || carrier) return;
-    withSession(info, async d => (d.getNetworkInfo ? d.getNetworkInfo() : null))
-      .then(n => { if (alive.current) setCarrier(carrierOf(n?.operator) as SaCarrier | null); })
+    withSession(info, async d => {
+      const n = d.getNetworkInfo ? await d.getNetworkInfo().catch(() => null) : null;
+      const r = d.getRoaming ? await d.getRoaming().catch(() => null) : null;
+      return { n, r: r ? decideRoaming(r) : null };
+    })
+      .then(({ n, r }) => {
+        if (!alive.current) return;
+        setRoam(r);
+        // في التجوال المحلي الأبراج تبع الشبكة اللي الراوتر عليها، مو شركة الشريحة
+        setCarrier(((r?.roaming && r.scope !== 'international' && r.servingOp) || carrierOf(n?.operator)) as SaCarrier | null);
+      })
       .catch(() => {});
   }, [info, carrier]);
   // ساهم في خريطة الأبراج (لو العضو مفعّلها — مرة كل ٣٠ دقيقة)
@@ -822,33 +880,12 @@ export default function TowersScreen() {
           />
         )}
 
-        {!loading && info && (
-          <>
-            <SectionHead title="نظرة سريعة" />
-            <QuickGrid>
-              {!!sigNow && <TowerMapLink router={info} signal={sigNow} tile />}
-              {!!sigNow && <TowerMembersCard router={info} signal={sigNow} tile />}
-              {trialCount > 0 && (
-                <QuickTile icon="⭐" color={HP.amber} title="وش نجح عندي" sub="تجارب تثبيت سابقة" value={trialCount}
-                  onPress={() => router.push(`/trials/${info.id}` as Href)} />
-              )}
-              {!!sigNow?.cellId && (
-                <QuickTile icon="📍" color={HP.green} title="المسافة الحقيقية"
-                  sub={realDist === 'busy' ? 'نحسب…' : realDist ? `جهة ${realDist.dir}` : 'لبرجك — اضغط واحسب'}
-                  value={realDist && realDist !== 'busy' ? (realDist.km < 1 ? `${Math.round(realDist.km * 1000)}م` : `${realDist.km.toFixed(1)}كم`) : undefined}
-                  onPress={findRealDist} />
-              )}
-              <QuickTile icon="📶" color={HP.violet} title="النواقل المدموجة" sub="كل ناقل وجودته بالتفصيل"
-                onPress={() => router.push(`/carriers/${info.id}` as Href)} />
-            </QuickGrid>
-          </>
+        {!loading && !!roamLine && (
+          <View style={s.roam}>
+            <Text style={s.roamTitle}>🔁 {roamLine.title}</Text>
+            <Text style={s.roamSub}>{roamLine.sub}</Text>
+          </View>
         )}
-
-        {/* زحمة البرج الحالي + أوقات الزحمة عبر اليوم (كانت مدفونة في التفاصيل) — وقت الفحص/التثبيت ما نسجّل */}
-        {!loading && info && !!sigNow && (
-          <CongestionCard routerId={info.id} signal={sigNow} downBps={busy ? 1e9 : downNow} router={busy ? undefined : info} />
-        )}
-
 
         {!loading && (pinnedGroups.length > 0 || orphanLocks.length > 0) && (
           <GlassCard
@@ -925,48 +962,94 @@ export default function TowersScreen() {
           </GlassCard>
         )}
 
-        {!loading && !nrNow && !!nrAvail && (
-          <GlassCard title="أبراج 5G" icon="🛰️" tint={C.violetSoft} collapsible={false}>
-            {nrFound === null && (
-              <Text style={s.hint}>
-                البرج يدعم 5G لكنه غير نشط الحين، فالراوتر ما يقيس خلاياه. الكشف يحمّل ملف قصير عشان يصحّيه ويقرأ خلاياه.
-              </Text>
-            )}
-            {nrFound && nrFound.length === 0 && (
-              <Text style={s.lowNote}>
-                آخر فحص: ما تفعّل 5G حتى تحت التحميل — الأرجح شريحتك أو باقتك ما تدعمه.
-              </Text>
-            )}
-            {nrFound?.map((t, i) => (
-              <View key={'nr' + towerKey(t, i)} style={s.nrRow}>
-                <Text style={[s.freqBand, { color: C.violet }]}>{towerTitle(t)}</Text>
-                <Text style={s.freqRsrp}>{t.rsrp ?? '—'} dBm · SINR {t.sinr ?? '—'}</Text>
-              </View>
-            ))}
-            {nrScan ? (
-              <View style={s.nrBusy}>
-                <ActivityIndicator color={C.violet} />
-                <Text style={s.nrBusyText}>نصحّي 5G ونقرأ الخلايا… {nrScan.left} ث</Text>
-                <Pressable onPress={() => { nrStop.current = true; }} hitSlop={8}>
-                  <Text style={s.nrStop}>إيقاف</Text>
-                </Pressable>
-              </View>
-            ) : (
-              <Pressable style={[s.recBtn, { backgroundColor: C.violet }, busy && { opacity: 0.5 }]} onPress={revealNr} disabled={busy}>
-                <Text style={s.recBtnText}>{nrFound ? 'اكشف مرة ثانية' : '🛰️ اكشف أبراج 5G'}</Text>
-              </Pressable>
-            )}
-          </GlassCard>
-        )}
-
-        {!loading && inUse.length > 0 && (
+        {!loading && (
           <View style={{ gap: 10 }}>
-            <SectionHead title={inUse.length > 1 ? 'الخلايا المتصلة' : 'خليتك الحالية'} side={inUse.length > 1 ? `${inUse.length}` : undefined} />
-            {inUse.map(g => (
-              <TowerGroupCard key={g.key} g={g} lockedHere={isPinned(g)} canPin={canPin} busy={busy} onLock={onLock} onCopy={onCopy} ping={pingOf(g)} />
-            ))}
+          <SectionHead title="الخلايا حولك" side={`${inUse.length + others.length}`} />
+          <View style={s.radarCard}>
+            {(others.length > 0 || !!primary) && (
+              <TowerRadar current={primary} others={others} scanning={!!cellScan} scanLeft={cellScan?.left}
+                isFresh={scanRes ? isFresh : undefined} onScan={runScan} canScan={!busy && cells.length > 0} />
+            )}
+            {!!scanRes && (() => {
+              const st = scanRes.strongerKey ? groups.find(g => g.key === scanRes.strongerKey) : undefined;
+              return (
+                <View style={s.scanSum}>
+                  <Text style={s.scanSumTitle}>
+                    نتيجة المسح: {scanRes.total} خلية{scanRes.fresh.size ? ` · ✨ ${scanRes.fresh.size} جديدة` : ''}{scanRes.gone.length ? ` · ${scanRes.gone.length} اختفت` : ''}
+                  </Text>
+                  {scanRes.gone.length > 0 && (
+                    <Text style={s.hint}>
+                      اختفت (كانت تطلع دايماً): {scanRes.gone.slice(0, 4).map(g => `خلية ${g.pci}`).join('، ')} — ممكن البرج طافي أو فيه صيانة، أو الإشارة تغيّرت.
+                    </Text>
+                  )}
+                  {st && !isPinned(st) && (
+                    <View style={s.strong}>
+                      <Text style={s.strongTxt}>⚡ خلية {st.pci} أقوى من خليتك بـ {scanRes.gain} dB · {bandName(st.best)}</Text>
+                      {canPin && (
+                        <Pressable style={[s.scanBtn, busy && { opacity: 0.5 }]} disabled={busy} onPress={() => onLock(st)}>
+                          <Text style={s.scanBtnTxt}>📌 ثبّت عليها</Text>
+                        </Pressable>
+                      )}
+                    </View>
+                  )}
+                  {!st && <Text style={s.hint}>✓ ما لقينا خلية أقوى من خليتك الحالية.</Text>}
+                  <Text style={s.hint}>📏 المسافات تقديرية من قوة الإشارة — الجدران والأنتنا الخارجية تغيّرها.</Text>
+                </View>
+              );
+            })()}
+            {others.length === 0 && (
+              <Text style={s.muted}>
+                ما رجّع الراوتر أبراج مجاورة. بعض الإصدارات ما تدعم هذي القراءة، وبعضها ترجعها فقط وقت البحث عن شبكة.
+              </Text>
+            )}
+            {[...inUse, ...others].map((g, i) => {
+              const rank = g.inUse ? undefined : i - inUse.length + 1;
+              return openCell === g.key ? (
+                <View key={g.key} style={{ gap: 4 }}>
+                  <TowerGroupCard g={g} rank={rank} lockedHere={isPinned(g)} canPin={canPin} busy={busy} onLock={onLock} onCopy={onCopy} ping={pingOf(g)} fresh={isFresh(g)} />
+                  <Pressable onPress={() => setOpenCell(null)} hitSlop={8}>
+                    <Text style={s.link}>إخفاء التفاصيل ▴</Text>
+                  </Pressable>
+                </View>
+              ) : (
+                <CellRow key={g.key} g={g} rank={rank} lockedHere={isPinned(g)} canPin={canPin} busy={busy} onLock={onLock}
+                  fresh={isFresh(g)} onOpen={() => setOpenCell(g.key)} />
+              );
+            })}
+            {others.length > 0 && (
+              <Text style={s.hint}>اضغط أي خلية لتفاصيلها. مرتّبة حسب الجودة الفعلية (القوة + الجودة + نوع التردد)، مو القوة لحالها. اتجاه النقاط في الرادار للتوضيح بس.</Text>
+            )}
+          </View>
           </View>
         )}
+
+        {!loading && info && (
+          <>
+            <SectionHead title="أدوات الأبراج" />
+            <QuickGrid>
+              {!!sigNow && <TowerMapLink router={info} signal={sigNow} tile />}
+              {!!sigNow && <TowerMembersCard router={info} signal={sigNow} tile />}
+              {trialCount > 0 && (
+                <QuickTile icon="⭐" color={HP.amber} title="وش نجح عندي" sub="تجارب تثبيت سابقة" value={trialCount}
+                  onPress={() => router.push(`/trials/${info.id}` as Href)} />
+              )}
+              {!!sigNow?.cellId && (
+                <QuickTile icon="📍" color={HP.green} title="المسافة الحقيقية"
+                  sub={realDist === 'busy' ? 'نحسب…' : realDist ? `جهة ${realDist.dir}` : 'لبرجك — اضغط واحسب'}
+                  value={realDist && realDist !== 'busy' ? (realDist.km < 1 ? `${Math.round(realDist.km * 1000)}م` : `${realDist.km.toFixed(1)}كم`) : undefined}
+                  onPress={findRealDist} />
+              )}
+              <QuickTile icon="📶" color={HP.violet} title="النواقل المدموجة" sub="كل ناقل وجودته بالتفصيل"
+                onPress={() => router.push(`/carriers/${info.id}` as Href)} />
+            </QuickGrid>
+          </>
+        )}
+
+        {/* زحمة البرج الحالي + أوقات الزحمة عبر اليوم (كانت مدفونة في التفاصيل) — وقت الفحص/التثبيت ما نسجّل */}
+        {!loading && info && !!sigNow && (
+          <CongestionCard routerId={info.id} signal={sigNow} downBps={busy ? 1e9 : downNow} router={busy ? undefined : info} />
+        )}
+
 
         {!loading && canLock && others.some(g => g.pci && g.cells.some(c => c.arfcn)) && (() => {
           const cands = others.filter(g => g.pci && g.cells.some(c => c.arfcn)).slice(0, 5);
@@ -983,7 +1066,7 @@ export default function TowersScreen() {
             { text: 'البنق والسرعة', onPress: () => scanPings(cands, true) },
           ]);
           return (
-            <GlassCard title="أفضل برج للألعاب وللتحميل" icon="⚡" tint={C.pinkSoft} collapsible={false}>
+            <GlassCard title="أفضل برج للألعاب وللتحميل" subtitle="يجرّب الخلايا ويقيس البنق والسرعة" icon="⚡" tint={C.pinkSoft} defaultOpen={!!scan || scanDone.length > 0 || !!best}>
               <Text style={s.muted}>
                 نثبّت على كل برج بالدور، ونقيس البنق لسيرفر لعبتك (وسرعة التحميل لو اخترتها)، وبعدها نرجّع إعدادك. النتيجة تظهر جنب كل برج تحت، ونقول لك أفضل واحد لكل استخدام وتثبّت عليه بضغطة.
               </Text>
@@ -1047,54 +1130,38 @@ export default function TowersScreen() {
           );
         })()}
 
-        {!loading && (
-          <View style={{ gap: 10 }}>
-          <SectionHead title="رادار الأبراج حولك" side={`${others.length}`} />
-          <View style={s.radarCard}>
-            {(others.length > 0 || !!primary) && (
-              <TowerRadar current={primary} others={others} scanning={!!cellScan} scanLeft={cellScan?.left}
-                isFresh={scanRes ? isFresh : undefined} onScan={runScan} canScan={!busy && cells.length > 0} />
-            )}
-            {!!scanRes && (() => {
-              const st = scanRes.strongerKey ? groups.find(g => g.key === scanRes.strongerKey) : undefined;
-              return (
-                <View style={s.scanSum}>
-                  <Text style={s.scanSumTitle}>
-                    نتيجة المسح: {scanRes.total} خلية{scanRes.fresh.size ? ` · ✨ ${scanRes.fresh.size} جديدة` : ''}{scanRes.gone.length ? ` · ${scanRes.gone.length} اختفت` : ''}
-                  </Text>
-                  {scanRes.gone.length > 0 && (
-                    <Text style={s.hint}>
-                      اختفت (كانت تطلع دايماً): {scanRes.gone.slice(0, 4).map(g => `خلية ${g.pci}`).join('، ')} — ممكن البرج طافي أو فيه صيانة، أو الإشارة تغيّرت.
-                    </Text>
-                  )}
-                  {st && !isPinned(st) && (
-                    <View style={s.strong}>
-                      <Text style={s.strongTxt}>⚡ خلية {st.pci} أقوى من خليتك بـ {scanRes.gain} dB · {bandName(st.best)}</Text>
-                      {canPin && (
-                        <Pressable style={[s.scanBtn, busy && { opacity: 0.5 }]} disabled={busy} onPress={() => onLock(st)}>
-                          <Text style={s.scanBtnTxt}>📌 ثبّت عليها</Text>
-                        </Pressable>
-                      )}
-                    </View>
-                  )}
-                  {!st && <Text style={s.hint}>✓ ما لقينا خلية أقوى من خليتك الحالية.</Text>}
-                  <Text style={s.hint}>📏 المسافات تقديرية من قوة الإشارة — الجدران والأنتنا الخارجية تغيّرها.</Text>
-                </View>
-              );
-            })()}
-            {others.length === 0 && (
-              <Text style={s.muted}>
-                ما رجّع الراوتر أبراج مجاورة. بعض الإصدارات ما تدعم هذي القراءة، وبعضها ترجعها فقط وقت البحث عن شبكة.
+        {!loading && !nrNow && !!nrAvail && (
+          <GlassCard title="أبراج 5G" subtitle="برجك يدعم 5G — اكشف خلاياه" icon="🛰️" tint={C.violetSoft} defaultOpen={!!nrScan || !!nrFound}>
+            {nrFound === null && (
+              <Text style={s.hint}>
+                البرج يدعم 5G لكنه غير نشط الحين، فالراوتر ما يقيس خلاياه. الكشف يحمّل ملف قصير عشان يصحّيه ويقرأ خلاياه.
               </Text>
             )}
-            {others.map((g, i) => (
-              <TowerGroupCard key={g.key} g={g} rank={i + 1} lockedHere={isPinned(g)} canPin={canPin} busy={busy} onLock={onLock} onCopy={onCopy} ping={pingOf(g)} fresh={isFresh(g)} />
-            ))}
-            {others.length > 0 && (
-              <Text style={s.hint}>مرتّبة حسب الجودة الفعلية (القوة + الجودة + نوع التردد)، مو القوة لحالها. ◻️ الأبراج اللي ظهرت على تردد واحد غالباً ما تدمج. اتجاه النقاط في الرادار للتوضيح بس.</Text>
+            {nrFound && nrFound.length === 0 && (
+              <Text style={s.lowNote}>
+                آخر فحص: ما تفعّل 5G حتى تحت التحميل — الأرجح شريحتك أو باقتك ما تدعمه.
+              </Text>
             )}
-          </View>
-          </View>
+            {nrFound?.map((t, i) => (
+              <View key={'nr' + towerKey(t, i)} style={s.nrRow}>
+                <Text style={[s.freqBand, { color: C.violet }]}>{towerTitle(t)}</Text>
+                <Text style={s.freqRsrp}>{t.rsrp ?? '—'} dBm · SINR {t.sinr ?? '—'}</Text>
+              </View>
+            ))}
+            {nrScan ? (
+              <View style={s.nrBusy}>
+                <ActivityIndicator color={C.violet} />
+                <Text style={s.nrBusyText}>نصحّي 5G ونقرأ الخلايا… {nrScan.left} ث</Text>
+                <Pressable onPress={() => { nrStop.current = true; }} hitSlop={8}>
+                  <Text style={s.nrStop}>إيقاف</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <Pressable style={[s.recBtn, { backgroundColor: C.violet }, busy && { opacity: 0.5 }]} onPress={revealNr} disabled={busy}>
+                <Text style={s.recBtnText}>{nrFound ? 'اكشف مرة ثانية' : '🛰️ اكشف أبراج 5G'}</Text>
+              </Pressable>
+            )}
+          </GlassCard>
         )}
 
         {!loading && !!info && cells.length > 0 && (
@@ -1190,6 +1257,29 @@ const s = sheet({
   retryBtn: { alignSelf: 'flex-end', backgroundColor: C.red, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 8 },
   retryText: { color: tFg('#fff'), fontWeight: '700' },
 
+  cRow: {
+    flexDirection: 'row-reverse', alignItems: 'center', gap: 10, backgroundColor: C.rowBg, borderRadius: 16,
+    paddingVertical: 9, paddingHorizontal: 10, borderWidth: 1, borderColor: C.cardBorder,
+  },
+  cRowIn: { borderColor: C.green, borderWidth: 1.5 },
+  cRowLock: { borderColor: C.blue, borderWidth: 1.5 },
+  cDot: { width: 30, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  cDotTxt: { fontWeight: '900', fontSize: 12.5 },
+  cName: { color: C.text, fontWeight: '800', fontSize: 14.5, textAlign: 'right', flexShrink: 1 },
+  cSub: { color: C.sub, fontSize: 11.5, textAlign: 'right', marginTop: 2 },
+  cNow: { backgroundColor: C.green + '22', borderRadius: 7, paddingHorizontal: 6, paddingVertical: 1 },
+  cNowTxt: { color: C.green, fontWeight: '900', fontSize: 10.5 },
+  cRsrp: { alignItems: 'center', minWidth: 44 },
+  cRsrpVal: { fontWeight: '900', fontSize: 16, lineHeight: 19 },
+  cRsrpLbl: { fontSize: 9.5, fontWeight: '800' },
+  cPin: {
+    borderRadius: 999, borderWidth: 1.5, borderColor: C.blue, backgroundColor: tBg('#f5f8ff'),
+    paddingHorizontal: 10, paddingVertical: 5,
+  },
+  cPinTxt: { color: C.blue, fontWeight: '800', fontSize: 12 },
+  roam: { backgroundColor: HP.amber + '1a', borderColor: HP.amber + '66', borderWidth: 1.5, borderRadius: 18, padding: 12, gap: 4 },
+  roamTitle: { color: C.text, fontWeight: '900', fontSize: 14, textAlign: 'right' },
+  roamSub: { color: C.sub, fontSize: 12, textAlign: 'right', lineHeight: 19 },
   pinNote: { borderRadius: 12, paddingVertical: 7, paddingHorizontal: 10 },
   pinNoteText: { fontSize: 12, fontWeight: '700', textAlign: 'right', lineHeight: 18 },
   unlockAll: { alignSelf: 'center', paddingVertical: 10, paddingHorizontal: 16 },
