@@ -1,3 +1,4 @@
+import { plmnOf } from '../../utils/roaming';
 import { sha256 } from '@noble/hashes/sha2';
 import { ZteLabs } from './labs';
 import type { LabItem } from '../types';
@@ -758,6 +759,21 @@ export class ZteDriver implements RouterDriver {
       operator: pick(r, 'network_provider'),
       mode: type || undefined,
       connected,
+    };
+  }
+
+  /** التجوال: simcard_roam (Home/Internal/International) + rmcc/rmnc (الشبكة الحالية) + sim_imsi — قراءة بس */
+  async getRoaming(): Promise<{ flag?: boolean; scope?: 'national' | 'international'; home?: string; serving?: string }> {
+    await this.ensure();
+    const r = await this.get(['simcard_roam', 'rmcc', 'rmnc', 'sim_imsi', 'network_provider']);
+    const roam = (pick(r, 'simcard_roam') ?? '').trim().toLowerCase();
+    const flag = roam === 'home' ? false : roam === 'internal' || roam === 'international' ? true : undefined;
+    const scope = roam === 'internal' ? 'national' as const : roam === 'international' ? 'international' as const : undefined;
+    const imsi = (pick(r, 'sim_imsi') ?? '').replace(/\D/g, '');
+    return {
+      flag, scope,
+      home: imsi.length >= 5 ? imsi.slice(0, 5) : undefined,
+      serving: plmnOf(pick(r, 'rmcc'), pick(r, 'rmnc')) ?? pick(r, 'network_provider'),
     };
   }
 

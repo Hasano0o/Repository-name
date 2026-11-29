@@ -339,6 +339,8 @@ export interface RouterDriver {
   getSignal?(): Promise<Signal>;
   getSnapshot?(): Promise<SignalSnapshot>;
   getNetworkInfo?(): Promise<NetworkInfo>;
+  /** تجوال محلي/دولي (قراءة بس) — flag من الراوتر + IMSI (أول ٥) + رمز الشبكة الحالية؛ decideRoaming يحكم */
+  getRoaming?(): Promise<{ flag?: boolean; scope?: 'national' | 'international'; home?: string; serving?: string }>;
   getDeviceDetails?(): Promise<DeviceDetails>;
   getCells?(): Promise<CellTower[]>;
   isConnected?(): Promise<boolean>;

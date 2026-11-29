@@ -1276,6 +1276,24 @@ export class HuaweiDriver implements RouterDriver {
     const supports5g = await this.nrCapable().catch(() => undefined);
     return { operator, connected, mode, supports5g };
   }
+  /** التجوال: RoamingStatus (monitoring/status) + Numeric (net/current-plmn) + Imsi (device/information) — قراءة بس */
+  async getRoaming(): Promise<{ flag?: boolean; home?: string; serving?: string }> {
+    const out: { flag?: boolean; home?: string; serving?: string } = {};
+    try {
+      const st = await this.get('monitoring/status');
+      const v = tag(st, 'RoamingStatus');
+      if (v === '0' || v === '1') out.flag = v === '1';
+    } catch {}
+    try {
+      const plmn = await this.get('net/current-plmn');
+      out.serving = tag(plmn, 'Numeric') || tag(plmn, 'FullName') || undefined;
+    } catch {}
+    try {
+      const imsi = (tag(await this.get('device/information'), 'Imsi') ?? '').replace(/\D/g, '');
+      if (imsi.length >= 5) out.home = imsi.slice(0, 5);
+    } catch {}
+    return out;
+  }
   async getTraffic(): Promise<Traffic> {
     const xml = await this.get('monitoring/traffic-statistics');
     return {
