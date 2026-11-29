@@ -138,6 +138,8 @@ export default function ControlCenter() {
   const [error, setError] = useState('');
   const [picker, setPicker] = useState<ConnectedDevice[] | null>(null);
   const [devNames, setDevNames] = useState<Record<string, string>>({});
+  /** وقت مخصص لوضع الليل (طلب حسن ٢٩ نوفمبر) — null = مقفول */
+  const [ledCustom, setLedCustom] = useState<{ start: string; end: string } | null>(null);
   const [ruleSheet, setRuleSheet] = useState<{ devs: ConnectedDevice[]; mac: string; days: string; start: string; end: string } | null>(null);
   const [urlInput, setUrlInput] = useState('');
   const mounted = useRef(true);
@@ -506,7 +508,7 @@ export default function ControlCenter() {
             {ex?.ledNight && (
               <Section icon="moon" title="وضع الليل" caption="أنوار الراوتر تنطفي وقت النوم" colors={['#6366f1', '#312e81']}>
                 <Row title="إطفاء الأنوار بالليل" last
-                  sub={ex.ledNight.on ? `من ${ex.ledNight.start} إلى ${ex.ledNight.end} — النت شغّال عادي` : 'الأنوار تشتغل طول اليوم'}
+                  sub={ex.ledNight.on ? `من ${time12(ex.ledNight.start)} إلى ${time12(ex.ledNight.end)} — النت شغّال عادي` : 'الأنوار تشتغل طول اليوم'}
                   right={<Toggle value={ex.ledNight.on} busy={busy === 'led'} color="#4f46e5"
                     onChange={v => apply('led', d => d.setLedNight(v, ex.ledNight!.start, ex.ledNight!.end), x => x.ledNight?.on === v)} />}>
                   {ex.ledNight.on && (
@@ -520,6 +522,41 @@ export default function ControlCenter() {
                           </Pressable>
                         );
                       })}
+                      {(() => {
+                        const preset = LED_PRESETS.some(p => ex.ledNight!.start === p.start && ex.ledNight!.end === p.end);
+                        const on = !!ledCustom || !preset;
+                        return (
+                          <Pressable disabled={!!busy} style={[s.chip, on && s.chipOn]}
+                            onPress={() => setLedCustom(ledCustom ? null : { start: ex.ledNight!.start, end: ex.ledNight!.end })}>
+                            <Text style={[s.chipTxt, on && s.chipTxtOn]}>{preset ? '⏰ وقت مخصص' : `⏰ ${time12(ex.ledNight!.start)} – ${time12(ex.ledNight!.end)}`}</Text>
+                          </Pressable>
+                        );
+                      })()}
+                    </View>
+                  )}
+                  {ex.ledNight.on && !!ledCustom && (
+                    <View style={{ gap: 10, marginTop: 10 }}>
+                      <View style={s.timeRow}>
+                        {(['start', 'end'] as const).map(k => (
+                          <View key={k} style={s.timeBox}>
+                            <Text style={s.timeLbl}>{k === 'start' ? 'تنطفي من' : 'تشتغل الساعة'}</Text>
+                            <View style={s.stepper}>
+                              <Pressable hitSlop={6} style={s.stepBtn} onPress={() => setLedCustom({ ...ledCustom, [k]: shiftTime(ledCustom[k], 30) })}><Text style={[s.stepTxt, { color: tFg('#4f46e5') }]}>+</Text></Pressable>
+                              <Text style={s.timeVal}>{time12(ledCustom[k])}</Text>
+                              <Pressable hitSlop={6} style={s.stepBtn} onPress={() => setLedCustom({ ...ledCustom, [k]: shiftTime(ledCustom[k], -30) })}><Text style={[s.stepTxt, { color: tFg('#4f46e5') }]}>−</Text></Pressable>
+                            </View>
+                          </View>
+                        ))}
+                      </View>
+                      <Pressable disabled={!!busy || ledCustom.start === ledCustom.end}
+                        style={({ pressed }) => [s.saveBtn, { marginTop: 0, backgroundColor: tBg('#4f46e5') }, (pressed || ledCustom.start === ledCustom.end) && { opacity: 0.6 }]}
+                        onPress={() => {
+                          const t = ledCustom;
+                          apply('led', d => d.setLedNight(true, t.start, t.end), x => x.ledNight?.start === t.start && x.ledNight?.end === t.end);
+                          setLedCustom(null);
+                        }}>
+                        <Text style={s.saveTxt}>طبّق الوقت</Text>
+                      </Pressable>
                     </View>
                   )}
                 </Row>
