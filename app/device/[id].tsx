@@ -3,8 +3,8 @@ import { ActivityIndicator, Alert, } from 'react-native';
 import { ScrollView, View, Text, Pressable } from '../../src/i18n/rn';
 import { useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { SavedRouter, getRouter } from '../../src/store/routers';
-import { withSession } from '../../src/store/sessions';
-import { DeviceDetails, Usage, DataPlan, ConnectedDevice, Traffic } from '../../src/drivers/types';
+import { withSession, routerWrite } from '../../src/store/sessions';
+import { DeviceDetails, Usage, DataPlan, ConnectedDevice, Traffic, LabItem } from '../../src/drivers/types';
 import { GlassCard } from '../../src/ui/GlassCard';
 import { UsageRing } from '../../src/ui/UsageRing';
 import { DeviceRow } from '../../src/ui/DeviceRow';
@@ -125,6 +125,39 @@ export default function DeviceScreen() {
     ]);
   };
 
+  /**
+   * «أولوية السرعة» لكل جهاز (اقتراح عضو ٢٩ نوفمبر — تحديد السرعة): من «مزايا تجريبية» نفسها (ZTE SET_WIFI_SPEED — من كود صفحة الراوتر).
+   * راوتر صفحته ما فيها الميزة ← نقول له بصراحة. ما فيه تحديد ميغابت — ZTE يعطي أولوية عالية/عادي/منخفضة بس.
+   */
+  const speedPick = async (d: ConnectedDevice) => {
+    if (!info) return;
+    const mac = d.mac.toUpperCase();
+    let labs: LabItem[] = [];
+    try { labs = await withSession(info, async drv => (drv.getLabs ? drv.getLabs() : [])); } catch {}
+    if (!labs.some(x => x.id === 'speed-on')) {
+      Alert.alert('أولوية السرعة', 'راوترك ما يسمح بتحديد سرعة الأجهزة — صفحته نفسها ما فيها هالميزة.');
+      return;
+    }
+    const cur = labs.find(x => x.id === 'speed:' + mac)?.value ?? 'normal';
+    const mark = (v: string, t: string) => (cur === v ? '✓ ' : '') + t;
+    const apply = async (v: string) => {
+      setBusy(true);
+      try {
+        await routerWrite(info, drv => drv.runLab!('speed:' + mac, v), { label: 'أولوية السرعة' });
+        Alert.alert('✓', v === 'high' ? 'صار له أولوية عالية — ياخذ السرعة قبل الباقي' : v === 'low' ? 'صار أولويته منخفضة — ياخذ اللي يتبقى' : 'رجع عادي');
+      } catch (e: any) {
+        reportError('lab-speed:' + mac, e, info);
+        Alert.alert('ما قدرنا', e?.message ?? String(e));
+      } finally { setBusy(false); }
+    };
+    Alert.alert('أولوية السرعة', `${d.name || mac}\n\nالأولوية العالية تخلي الجهاز ياخذ السرعة قبل الباقي (مثل جوال اللعب)، والمنخفضة ياخذ اللي يتبقى.`, [
+      { text: mark('high', 'أولوية عالية'), onPress: () => apply('high') },
+      { text: mark('normal', 'عادي'), onPress: () => apply('normal') },
+      { text: mark('low', 'منخفضة'), onPress: () => apply('low') },
+      { text: 'إلغاء', style: 'cancel' },
+    ]);
+  };
+
   if (loading) return <View style={s.center}><ActivityIndicator color={C.blue} /></View>;
 
   const total = usage ? usage.downloadBytes + usage.uploadBytes : 0;
@@ -198,7 +231,7 @@ export default function DeviceScreen() {
         {devState === 'fail' && <Text style={s.hint}>ما قدرنا نقرا الأجهزة من الراوتر — جرّب بعد شوي{devErr ? `\n(${devErr})` : ''}</Text>}
         {devState === 'ok' && devices.length === 0 && <Text style={s.hint}>ما فيه أجهزة متصلة</Text>}
         {devices.map(d => (
-          <DeviceRow key={d.mac} device={d} onBlock={() => canBlock ? toggleBlock(d, true) : Alert.alert('غير مدعوم', 'راوترك ما يدعم حظر الأجهزة')} onLimit={() => {}} />
+          <DeviceRow key={d.mac} device={d} onBlock={() => canBlock ? toggleBlock(d, true) : Alert.alert('غير مدعوم', 'راوترك ما يدعم حظر الأجهزة')} onLimit={() => speedPick(d)} />
         ))}
         {devices.length > 0 && <Text style={s.hint}>اسحب أي جهاز لخيارات الحظر</Text>}
 

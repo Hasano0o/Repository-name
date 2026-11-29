@@ -47,7 +47,7 @@ export function DeviceRow({ device, onBlock, onLimit }: {
     <View style={s.wrap}>
       <View style={s.actions}>
         <Pressable style={[s.action, { backgroundColor: C.blueSoft }]} onPress={() => { snap(0); onLimit(); }}>
-          <Text style={[s.actionText, { color: C.blue }]}>تحديد السرعة</Text>
+          <Text style={[s.actionText, { color: C.blue }]}>أولوية السرعة</Text>
         </Pressable>
         <Pressable style={[s.action, { backgroundColor: C.redSoft }]} onPress={() => { snap(0); onBlock(); }}>
           <Text style={[s.actionText, { color: C.red }]}>حظر</Text>
