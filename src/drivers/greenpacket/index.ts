@@ -476,6 +476,26 @@ export class GreenPacketDriver implements RouterDriver {
       return { band, channel: s.ChannelMode === 'Auto' ? '0' : String(s.Channel ?? '0'), allowed: Array.isArray(pp?.Channels) ? pp.Channels.map((c: unknown) => String(c)) : undefined, writable: true };
     });
   }
+  // ═══ أقصى عدد أجهزة (Max STAs) ═══
+  // من كود صفحة D5H (wifiWlanSet): الحقل MaxUsers في wlanapsetting، والصفحة تحده 2.4 = (1~12) · 5G = (1~100)
+  async getMaxUsers() {
+    const ap = await this.get('/setting/wifi/wlanapsetting');
+    return (Array.isArray(ap?.Settings) ? ap.Settings : [])
+      .filter((s: any) => s.MaxUsers !== undefined && s.MaxUsers !== '')
+      .map((s: any) => {
+        const band = String(s.Band).startsWith('5') ? '5' as const : '2.4' as const;
+        return { band, value: Number(s.MaxUsers) || 0, max: band === '5' ? 100 : 12, on: s.WlanStatus === 'Enable' };
+      });
+  }
+  async setMaxUsers(band: '2.4' | '5', n: number): Promise<void> {
+    const max = band === '5' ? 100 : 12;
+    if (!Number.isInteger(n) || n < 1 || n > max) throw noChange(`الحد لشبكة ${band === '5' ? '5G' : '2.4G'} من ١ إلى ${max} — ما غيّرنا شي.`);
+    const s = await this.apFor(band);
+    if (Number(s.MaxUsers) === n) return;
+    await this.post('/setting/wifi/wlanapsetting', { Settings: [this.apItem(s, { MaxUsers: typeof s.MaxUsers === 'string' ? String(n) : n })] });
+    const after = await this.apFor(band).catch(() => null);
+    if (after && Number(after.MaxUsers) !== n) throw new Error(`الراوتر ما حفظ العدد (باقي ${after.MaxUsers})`);
+  }
   async setWifiChannel(band: '2.4' | '5', channel: string): Promise<void> {
     const s = await this.apFor(band);
     const auto = !Number(channel);

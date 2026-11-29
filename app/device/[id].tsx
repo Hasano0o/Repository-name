@@ -11,6 +11,7 @@ import { DeviceRow } from '../../src/ui/DeviceRow';
 import { DeviceUsageCard } from '../../src/ui/DeviceUsageCard';
 import { UsageDaysCard } from '../../src/ui/UsageDaysCard';
 import { ManualPlanCard } from '../../src/ui/ManualPlanCard';
+import { MaxUsersCard } from '../../src/ui/MaxUsersCard';
 import { UsageTableCard } from '../../src/ui/UsageTableCard';
 import { recordUsage } from '../../src/store/usageLog';
 import { Icon } from '../../src/ui/Icon';
@@ -217,6 +218,7 @@ export default function DeviceScreen() {
           </View>
         )}
       </GlassCard>
+      {info && <MaxUsersCard r={info} />}
       {info && <DeviceUsageCard r={info} />}
     </ScrollView>
   );
