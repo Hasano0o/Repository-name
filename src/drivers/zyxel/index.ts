@@ -11,7 +11,9 @@
 import * as Crypto from 'expo-crypto';
 import { sha256 } from '@noble/hashes/sha2';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
-import { RouterDriver, Capability, Signal, Carrier, Usage, NetworkInfo, SignalSnapshot, CellTower, BandConfig, ConnectedDevice, ActiveLock, RouterExtras, SmsMessage, WifiRadio } from '../types';
+import { RouterDriver, Capability, Signal, Carrier, Usage, NetworkInfo, SignalSnapshot, CellTower, BandConfig, ConnectedDevice, ActiveLock, RouterExtras, SmsMessage, WifiRadio, LabItem, ApnProfile } from '../types';
+import { zxLabs, zxRunLab, ZxLabIo } from './labs';
+import { zxApns, zxApnPayload } from './ca';
 import { unesc, zxWlanPayload, zxSecured, zxSmsList, zxSmsBody, zxBlocked, zxBlockPayload, zxAzimuth, ZxAzimuth, zxChannels, zxChannelPayload, ZxWifiVariant } from './extra';
 import { LockSnapshot, restoreMismatch } from '../lockSnapshot';
 import { noChange } from '../noChange';
@@ -573,6 +575,13 @@ export class ZyxelDriver implements RouterDriver {
     if (five && !w2.oneSsidEnable) nets.push({ index: '5', band: '5', name: String(w5.SSID ?? ''), secured: zxSecured(w5) });
     ex.wifiNets = nets;
     ex.bands = [{ band: '2.4', on: !!w2.wlEnable }, ...(five ? [{ band: '5' as const, on: !!w5.wlEnable }] : [])];
+    // ٢٩ نوفمبر: الضيوف (wlan[1]/[5]) · UPnP (lanadv) · DMZ (nat_conf) — من صفحة NR5103E/V2
+    const g = list[1];
+    if (g && g.SSID !== undefined) ex.guest = { on: !!g.wlEnable || (five && !!list[5]?.wlEnable), name: String(g.SSID ?? ''), open: !zxSecured(g), offHours: 0, noTimer: true };
+    const [la, nc] = await Promise.all([this.dalList('lanadv').catch(() => [] as any[]), this.dalList('nat_conf').catch(() => [] as any[])]);
+    if (la[0] && la[0].UPnPEnable !== undefined) ex.upnp = !!la[0].UPnPEnable;
+    const dmz = String(nc[0]?.DMZHost ?? nc[0]?.DmzHost ?? '');
+    if (nc[0]) ex.dmz = { on: !!dmz && dmz !== '0.0.0.0', ip: dmz };
     return ex;
   }
   /** بعد أي تغيير واي فاي الصفحة تنتظر Wireless?action=WlCheck (لين ٦٠ ث) — الواي فاي ممكن ينقطع وقتها */
@@ -599,6 +608,44 @@ export class ZyxelDriver implements RouterDriver {
     await this.dalReq('PUT', 'wlan', { Index: band === '2.4' ? 1 : 5, wlEnable: on });
     await this.wlCheck();
   }
+  async setUpnp(on: boolean): Promise<void> {
+    const la = (await this.dalList('lanadv'))[0];
+    if (!la) throw noChange('راوترك ما رجّع إعداد UPnP — ما غيّرنا شي.');
+    // الصفحة: UPnP طافي لازم NAT-T طافي
+    await this.dalReq('PUT', 'lanadv', { UPnPEnable: on, NATTEnable: on ? !!la.NATTEnable : false });
+  }
+  async setDmz(on: boolean, ip: string): Promise<void> {
+    const nc = (await this.dalList('nat_conf'))[0];
+    if (!nc) throw noChange('راوترك ما رجّع إعداد DMZ — ما غيّرنا شي.');
+    const host = on ? ip : '';
+    await this.dalReq('PUT', 'nat_conf', { ...nc, DMZHost: host, DmzHost: host });
+  }
+  async setGuest(on: boolean): Promise<void> {
+    const list = await this.dalList('wlan');
+    if (!list[1]) throw noChange('راوترك ما فيه شبكة ضيوف — ما غيّرنا شي.');
+    const five = (await this.has5G(list)) && !!list[5];
+    await this.dalReq('PUT', 'wlan', { Index: 2, wlEnable: on });
+    if (five) await this.dalReq('PUT', 'wlan', { Index: 6, wlEnable: on });
+    await this.wlCheck();
+  }
+  // ─── APN (cellwan_mapn: AP_Enable · AP_ManualAPN · AP_APN · AP_Username · AP_Password · AP_Auth_Type · AP_PDP_Type) ───
+  async getApnProfiles(): Promise<ApnProfile[]> { return zxApns(await this.dalList('cellwan_mapn')); }
+  async setApn(p: { index: string; name: string; apn: string; username?: string; password?: string; authMode?: string }): Promise<void> {
+    const list = await this.dalList('cellwan_mapn');
+    const body = zxApnPayload(list, p);
+    if (!body) throw noChange('ما لقينا هالـ APN في الراوتر — ما غيّرنا شي.');
+    await this.dalReq('PUT', 'cellwan_mapn', body);
+  }
+  // ─── مزايا تجريبية (zyxel/labs.ts) ───
+  private labIo(): ZxLabIo {
+    return {
+      list: async (oid, query) => { const j = await this.dalReq('GET', oid, undefined, query ?? {}); return Array.isArray(j?.Object) ? j.Object : []; },
+      put: async (oid, body) => { await this.dalReq('PUT', oid, body); },
+      wlCheck: () => this.wlCheck(),
+    };
+  }
+  getLabs(): Promise<LabItem[]> { return zxLabs(this.labIo()); }
+  runLab(id: string, value?: string) { return zxRunLab(this.labIo(), id, value); }
   /** صيغة حفظ القناة تختلف بين صفحتي الموديلين — نسمح بس للي عندنا كود صفحته (كل موديل لحاله) */
   private async wifiVariant(): Promise<ZxWifiVariant | null> {
     const id = (await this.identify().catch(() => null))?.id ?? '';

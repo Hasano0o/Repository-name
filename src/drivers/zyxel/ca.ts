@@ -54,3 +54,29 @@ export const zxTac = (c: any): string | undefined => {
   return Number.isFinite(t) && t > 0 ? String(Math.round(t)) : undefined;
 };
 
+
+/** cellwan_mapn ← قائمة APN (٢٩ نوفمبر) — Index من الراوتر أو ترتيبه +١ */
+export function zxApns(list: any[]): { index: string; name: string; apn: string; username?: string; authMode?: string; ipType?: string; current: boolean; readOnly?: boolean }[] {
+  return (Array.isArray(list) ? list : []).map((o, i) => ({
+    index: String(o?.Index ?? i + 1),
+    name: `APN ${o?.Index ?? i + 1}${o?.AP_ManualAPN ? '' : ' (تلقائي)'}`,
+    apn: String(o?.AP_APN ?? ''),
+    username: o?.AP_Username ? String(o.AP_Username) : undefined,
+    authMode: o?.AP_Auth_Type ? String(o.AP_Auth_Type) : undefined,
+    ipType: o?.AP_PDP_Type ? String(o.AP_PDP_Type) : undefined,
+    current: !!o?.AP_Enable,
+  }));
+}
+const AUTHS = ['None', 'PAP', 'CHAP', 'Auto'];
+/** جسم PUT لـ APN واحد — نفس الصفحة: الكائن كامل + يدوي (AP_ManualAPN) */
+export function zxApnPayload(list: any[], p: { index: string; apn: string; username?: string; password?: string; authMode?: string }): Record<string, unknown> | null {
+  const arr = Array.isArray(list) ? list : [];
+  const i = arr.findIndex((o, k) => String(o?.Index ?? k + 1) === String(p.index));
+  if (i < 0) return null;
+  const o = arr[i];
+  const auth = AUTHS.find(a => a.toLowerCase() === String(p.authMode ?? '').toLowerCase()) ?? o.AP_Auth_Type ?? 'None';
+  return {
+    ...o, Index: o.Index ?? i + 1, AP_ManualAPN: true, AP_APN: p.apn.trim(),
+    AP_Username: p.username ?? o.AP_Username ?? '', ...(p.password !== undefined ? { AP_Password: p.password } : {}), AP_Auth_Type: auth,
+  };
+}
