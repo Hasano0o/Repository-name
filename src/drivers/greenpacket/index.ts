@@ -341,7 +341,10 @@ export class GreenPacketDriver implements RouterDriver {
 
   // ═══ الأجهزة والحظر (فلتر الواي فاي — القائمة السوداء) ═══
   async getDevices(): Promise<ConnectedDevice[]> {
-    const [h, b] = await Promise.all([this.get('/setting/host/hostsinfo'), this.blackList().catch(() => [])]);
+    // D5H (عضو ٢٩ نوفمبر): القائمة فشلت مرة — نعيد مرة بعد ثانية (الراوتر يرفض أحياناً الطلبات المتزامنة)
+    const hosts = () => this.get('/setting/host/hostsinfo');
+    const h = await hosts().catch(async () => { await new Promise(res => setTimeout(res, 1200)); return hosts(); });
+    const b = await this.blackList().catch(() => [] as { mac: string; row: any }[]);
     const bl = new Set(b.map(x => x.mac));
     return devicesFrom(h).map(d => ({ ...d, blocked: bl.has(d.mac) }));
   }

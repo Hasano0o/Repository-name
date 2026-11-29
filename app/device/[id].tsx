@@ -19,6 +19,7 @@ import { C } from '../../src/ui/theme';
 import { fmtBytes } from '../../src/utils/format';
 
 import { sheet } from '../../src/i18n';
+import { reportError } from '../../src/services/errors';
 function Pill({ label, value, wide }: { label: string; value?: string; wide?: boolean }) {
   return (
     <View style={[s.pill, wide && { flexBasis: '100%' }]}>
@@ -40,6 +41,7 @@ export default function DeviceScreen() {
   const [blocked, setBlocked] = useState<ConnectedDevice[]>([]);
   // ok = قرينا القائمة · none = درايفر راوترك ما يقرا الأجهزة للحين · fail = حاولنا وما قدرنا — ما نعرض «0» إلا لو قرينا فعلاً
   const [devState, setDevState] = useState<'ok' | 'none' | 'fail'>('ok');
+  const [devErr, setDevErr] = useState('');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [canPlan, setCanPlan] = useState(false);
@@ -54,7 +56,7 @@ export default function DeviceScreen() {
       drv.getDeviceDetails ? drv.getDeviceDetails().catch(() => null) : Promise.resolve(null),
       drv.getUsage ? drv.getUsage().catch(() => null) : Promise.resolve(null),
       drv.getDataPlan ? drv.getDataPlan().catch(() => null) : Promise.resolve(null),
-      drv.getDevices ? drv.getDevices().catch(() => null) : Promise.resolve(undefined),
+      drv.getDevices ? drv.getDevices().catch(e => { setDevErr(String(e?.message ?? e).slice(0, 120)); reportError('devices', e, r); return null; }) : Promise.resolve(undefined),
       drv.getBlockedDevices ? drv.getBlockedDevices().catch(() => [] as ConnectedDevice[]) : Promise.resolve([] as ConnectedDevice[]),
     ])) as [DeviceDetails | null, Usage | null, DataPlan | null, ConnectedDevice[] | null | undefined, ConnectedDevice[]];
     if (!alive.current) return;
@@ -193,7 +195,7 @@ export default function DeviceScreen() {
         collapsible={false}
       >
         {devState === 'none' && <Text style={s.hint}>قائمة الأجهزة لسا ما انضافت لراوترك — نضيفها قريب</Text>}
-        {devState === 'fail' && <Text style={s.hint}>ما قدرنا نقرا الأجهزة من الراوتر — جرّب بعد شوي</Text>}
+        {devState === 'fail' && <Text style={s.hint}>ما قدرنا نقرا الأجهزة من الراوتر — جرّب بعد شوي{devErr ? `\n(${devErr})` : ''}</Text>}
         {devState === 'ok' && devices.length === 0 && <Text style={s.hint}>ما فيه أجهزة متصلة</Text>}
         {devices.map(d => (
           <DeviceRow key={d.mac} device={d} onBlock={() => canBlock ? toggleBlock(d, true) : Alert.alert('غير مدعوم', 'راوترك ما يدعم حظر الأجهزة')} onLimit={() => {}} />
