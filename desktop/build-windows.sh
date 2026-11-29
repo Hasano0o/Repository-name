@@ -18,9 +18,11 @@ if ! command -v wine >/dev/null 2>&1; then
 fi
 
 echo "▸ 2/4 نسخة الويب من التطبيق"
-[ -d node_modules ] || npm ci --no-audit --no-fund
+# node_modules قديمة عن package-lock (مكتبة انضافت) ← نحدّثها قبل التجميع
+if [ ! -d node_modules ] || [ package-lock.json -nt node_modules/.package-lock.json ]; then npm ci --no-audit --no-fund; fi
 rm -rf desktop/web
-BANDLY_DESKTOP=1 npx expo export --platform web --output-dir desktop/web >/tmp/bandly-desktop-export.log 2>&1 \
+# --clear: بدون كاش Metro من بناء قبل (كراش «Requiring unknown module» في نسخ الويندوز ٢٧–٢٩ نوفمبر)
+BANDLY_DESKTOP=1 npx expo export --clear --platform web --output-dir desktop/web >/tmp/bandly-desktop-export.log 2>&1 \
   || { tail -30 /tmp/bandly-desktop-export.log; echo "✗ فشل تجميع الواجهة"; exit 1; }
 
 echo "▸ 3/4 برنامج الويندوز"
