@@ -263,6 +263,8 @@ export const EN: Record<string, string> = {
   'طبّق': 'Apply',
   'رجوع': 'Back',
   'ميغابت/ث': 'Mbps',
+  'راوترك عليه «قفل المكان» من الشركة: يشتغل بس على الأبراج المسجّلة لعنوانك، ولو ثبّتنا خلية ثانية يقطع النت لين يرجع تلقائي — فما ثبّتنا شي. خله على التلقائي أو ثبّت التردد بس (الترددات تشتغل عادي).':
+    'Your router has the carrier\'s «location lock»: it only works on the towers registered to your address, and locking another cell cuts the internet until it\'s back on auto — so we locked nothing. Keep it on auto or lock bands only (bands work normally).',
   'زوار الموقع': 'Site visitors',
   'عضو ضغط الإعلان': 'members tapped the ad',
   'تواصلوا مع المعلن': 'contacted the advertiser',

@@ -28,6 +28,7 @@ import { noChange } from '../noChange';
 import { NetStandard, standardOf, standardBody, standardFullBody } from './netStandard';
 import { LockSnapshot, restoreMismatch } from '../lockSnapshot';
 import { HuaweiLockData, parseNetModeFields, netModeBody, netModeDiff, lockDiffForMode, lockRestoreBody, huaweiSummary } from './lockState';
+import { parseOpCellLock, OP_CELL_LOCK_MSG } from './opCellLock';
 import { buildCellLockBody, buildUnlockBody, lockMatches, parseCellLocks, parseLockRaw, LockRaw, Tech as CellTech, bandLockSection, buildChannelLockBody, channelMatches, lockKindOf } from './cellLock';
 
 /**
@@ -1968,6 +1969,8 @@ export class HuaweiDriver implements RouterDriver {
       );
     }
 
+    await this.guardOpCellLock();
+
     // نقرأ الأقفال الحالية قبل أي أمر: عشان ما نمسح قفل التقنية الثانية،
     // ولو القراءة فشلت نوقف (ما نرسل أمر وإحنا ما نعرف وش على الراوتر)
     let current: LockRaw;
@@ -2030,6 +2033,17 @@ export class HuaweiDriver implements RouterDriver {
     if (lastErr) throw lastErr;
     throw new Error('الراوتر ما قبل قفل الخلية على هذا البرج؛ أبقينا الأقفال السابقة دون مسحها.');
   }
+  /**
+   * قفل المكان من الشركة (opCellLock.ts): مفعّل ← ما نثبّت خلية/قناة (الراوتر يقطع وما يرجع إلا تلقائي).
+   * القراءة نفسها اللي تسويها صفحة الراوتر (commonGet ntwk_celllock) — فشلها/مو موجودة ← نكمّل مثل قبل.
+   */
+  private async guardOpCellLock() {
+    let raw = '';
+    try { raw = await this.get('ntwk/celllock', false); } catch { return; }
+    const st = parseOpCellLock(raw);
+    diag(`[huawei] قفل المكان: ${st ? `enable=${st.enabled ? 1 : 0} status=${st.status}` : 'ما فيه'}`);
+    if (st?.active) throw noChange(OP_CELL_LOCK_MSG);
+  }
   async lockChannel(target: { tech: 'LTE' | 'NR'; band?: number; arfcn: string }) {
     const UNSUPPORTED = 'راوترك ما يدعم قفل القناة';
     const arfcn = arfcnOf(target.arfcn);
@@ -2044,6 +2058,7 @@ export class HuaweiDriver implements RouterDriver {
     }
     if (tech === 'NR' && netMode === '03') throw noChange('الراوتر على 4G فقط — حوّله لـ 4G + 5G قبل قفل قناة 5G. لم ننفذ شي.');
     if (tech === 'LTE' && netMode === '08') throw noChange('الراوتر على 5G فقط — حوّله لـ 4G + 5G قبل قفل قناة 4G. لم ننفذ شي.');
+    await this.guardOpCellLock();
     let current: LockRaw;
     try {
       current = await this.readCellLockStrict();
