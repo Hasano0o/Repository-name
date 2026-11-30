@@ -188,7 +188,19 @@ export class GreenPacketDriver implements RouterDriver {
     this.avail = { '4G': a, '5G': b };
     return this.avail;
   }
-  private async locked(): Promise<BandRow[]> { return lockedRows(await this.get('/setting/network/ltediscretebandsetting')); }
+  /**
+   * أخطاء nsacombo ١٥–٢٩ نوفمبر (٣ أعضاء، شاومي): «ltediscretebandsetting: الراوتر رفض (501 Not Implemented)».
+   * صفحة D5H نفسها فيها الرابط (app.js: get/post/delete) بس فيرموير بعض الأجهزة يرد 501 = الميزة مقفولة فيه.
+   * القراءة ← «ما فيه قفل» (الشاشة تفتح ووضع الشبكة يشتغل) · التغيير ← noChange برسالة واضحة بدل رد الراوتر الخام.
+   */
+  private no501 = false;
+  private async locked(): Promise<BandRow[]> {
+    try { return lockedRows(await this.get('/setting/network/ltediscretebandsetting')); } catch (e) {
+      if (!/\(501\b/.test(String((e as any)?.message ?? e))) throw e;
+      this.no501 = true;
+      return [];
+    }
+  }
   private nums = (rows: BandRow[], m: string) => [...new Set(rows.filter(r => r.NetworkMode === m).map(r => bandNo(r.BandId)))].sort((a, b) => a - b);
 
   async getBandConfig(): Promise<BandConfig> {
@@ -204,6 +216,11 @@ export class GreenPacketDriver implements RouterDriver {
   async setBand(bands: number[] | 'keep', nrBands?: number[]): Promise<void> {
     const av = await this.available();
     const rows = await this.locked();
+    if (this.no501) {
+      // فك القفل (تلقائي) = هو أصلاً ما فيه قفل ← ما نرمي (الإرجاع والحارس يمرون عادي)
+      if ((bands === 'keep' || !bands.length) && !nrBands?.length) return;
+      throw noChange('فيرموير راوترك ما يفتح تثبيت الترددات (الراوتر رد 501) — ما غيّرنا شي. تقدر تغيّر وضع الشبكة (4G/5G) من نفس الصفحة.');
+    }
     const jobs: ['4G' | '5G', number[]][] = [];
     if (bands !== 'keep') {
       const want = bands.filter(b => av['4G'].some(x => bandNo(x) === b));

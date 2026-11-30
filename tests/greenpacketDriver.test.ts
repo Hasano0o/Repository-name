@@ -9,7 +9,7 @@ declare const require: any;
 const realSet = setTimeout;
 (globalThis as any).setTimeout = (fn: any, ms?: number) => realSet(fn, ms && ms >= 1000 ? 1 : ms);
 
-function router(opts: { password?: string; ignoreWrites?: boolean } = {}) {
+function router(opts: { password?: string; ignoreWrites?: boolean; no501?: boolean } = {}) {
   const st: any = {
     token: 'tok-123', locked: [] as any[], nextIdx: 1, mode: 'NR5G-SA/NR5G-NSA/LTE', cellCfg: 'AutoSelect', pref: [] as any[], nextPref: 1,
     macMode: 'disable', black: [] as any[], dmz: { DmzEnableStatus: false, ExcludePingService: false, ExcludeTelnetSSHPort: false, ExcludeWebServerPort: true, DmzHostIpAddress: '' },
@@ -55,7 +55,7 @@ function router(opts: { password?: string; ignoreWrites?: boolean } = {}) {
       case 'GET /dashboard/waninfo': return res(200, ok({ IpAddress: '10.5.6.7' }));
       case 'GET /setting/network/ltenetworkband?Mode=4G': return res(200, ok({ Items: ['1', '3', '8', '28', '40'] }));
       case 'GET /setting/network/ltenetworkband?Mode=5G': return res(200, ok({ Items: ['1', '28', '78'] }));
-      case 'GET /setting/network/ltediscretebandsetting': return res(200, ok({ Items: st.locked }));
+      case 'GET /setting/network/ltediscretebandsetting': return opts.no501 ? res(200, { code: 501, msg: 'Not Implemented' }) : res(200, ok({ Items: st.locked }));
       case 'POST /setting/network/ltediscretebandsetting': return W(() => {
         for (const it of b.Items) {
           assert.ok(['insert', 'delete', 'none'].includes(it.OperateType));
@@ -220,4 +220,15 @@ test('Green Packet مركز التحكم: DMZ، UPnP، إطفاء 5G، الاس�
   assert.deepEqual(r.map((x: any) => [x.band, x.channel]), [['2.4', '0'], ['5', '0']]);
   await d.setWifiChannel('2.4', '11');
   assert.equal(st.ap[0].ChannelMode, 'Manual'); assert.equal(st.ap[0].Channel, '11');
+});
+
+test('Green Packet: فيرموير يرد 501 على ltediscretebandsetting ← الشاشة تفتح، والتثبيت رسالة واضحة بدون أي كتابة', async () => {
+  const st = router({ no501: true });
+  const d = driver();
+  await d.login('192.168.0.1', 'admin', 'admin');
+  const cfg = await d.getBandConfig();
+  assert.deepEqual([cfg.locked, cfg.nrLocked], [[], []]);
+  await assert.rejects(d.setBand([3]), (e: any) => /501/.test(e.message) && /ما غيّرنا/.test(e.message));
+  await d.setBand([]); // فك = ما فيه قفل أصلاً ← يمر
+  assert.equal(st.posts.filter((x: string) => /ltediscretebandsetting/.test(x)).length, 0);
 });
