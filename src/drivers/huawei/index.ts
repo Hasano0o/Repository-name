@@ -377,6 +377,7 @@ export class HuaweiDriver implements RouterDriver {
     return true;
   }
   private cellLockMode: string | null = null;
+  private secShape = '';
   private nr5g: boolean | undefined | null = null; // null = ما فحصنا بعد
   /** الراوتر رد «ما عندك صلاحية» — ما نصدّق state-login (يقول داخل وهو طاردنا) */
   private stale = false;
@@ -1215,6 +1216,11 @@ export class HuaweiDriver implements RouterDriver {
     // نفس مصدر صفحة "معلومات الخلية" في الراوتر
     let sec = '';
     try { sec = await this.get('device/seccellinfo'); } catch {}
+    // ٣٠ نوفمبر (صورة حسن: SINR الثانوي «—»): نقرأ SINR بس لو القائمة فيها ٨ خانات — نسجّل الخام مرة لكل تغيّر
+    // عشان نعرف ترتيب هالموديل من التقرير بدل ما نخمّن (أرقام قناة/PCI/قراءات بس — ما فيها شي شخصي)
+    const raw = [tag(sec, 'lteseccell_list'), tag(sec, 'nrseccell_list')].map(x => (x ?? '').trim()).join(' | ');
+    const shape = raw.replace(/-?\d+(\.\d+)?/g, '#');
+    if (raw !== ' | ' && shape !== this.secShape) { this.secShape = shape; diag(`[huawei] seccell خام: ${raw.slice(0, 300)}`); }
     return carriersFrom(xml, sig, sec);
   }
   async getSnapshot(): Promise<SignalSnapshot> {

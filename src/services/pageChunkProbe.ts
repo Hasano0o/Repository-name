@@ -42,9 +42,10 @@ export async function sendPageChunkOnce(r: SavedRouter, name: string, reason: st
 /**
  * صفحات هواوي فيها ميزات مدفونة (تقرير hidden_features ٢٨ نوفمبر) — نسحب كودها مرة لكل راوتر عشان نشوف
  * الطلبات بالضبط قبل ما نضيفها: التشخيص بضغطة · وضع الألعاب · الإحصائيات وحد الاستهلاك · تسريع التطبيقات ·
- * حماية الأطفال · إدارة الأجهزة · الواي فاي المتقدم · بنق الدوري · تثبيت البرج. قراءة ملفات JS بس.
+ * حماية الأطفال · إدارة الأجهزة · الواي فاي المتقدم · بنق الدوري · تثبيت البرج.
+ * + معلومات الخلية (٣٠ نوفمبر): ترتيب خانات device/seccellinfo (وين SINR الثانوي) من صفحة الراوتر نفسها. قراءة ملفات JS بس.
  */
-export const HUAWEI_HARVEST = ['onekey', 'higame', 'statistic', 'appacceleration', 'childrenprotect', 'devicemanagement', 'wifiadvanced', 'pingpolling', 'celllock'];
+export const HUAWEI_HARVEST = ['onekey', 'higame', 'statistic', 'appacceleration', 'childrenprotect', 'devicemanagement', 'wifiadvanced', 'pingpolling', 'celllock', 'cellinformation'];
 export async function harvestPagesOnce(r: SavedRouter): Promise<void> {
   if (!/^huawei/.test(r.driverId ?? '')) return;
   for (const p of HUAWEI_HARVEST) {
