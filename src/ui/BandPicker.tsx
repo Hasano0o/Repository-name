@@ -5,7 +5,7 @@
  * النجمة = التردد الأساسي الفعلي الحين (من النواقل) — للعرض فقط.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator } from 'react-native';
+import { ActivityIndicator, useWindowDimensions } from 'react-native';
 import { View, Text, Pressable } from '../i18n/rn';
 import { LinearGradient } from 'expo-linear-gradient';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -108,6 +108,8 @@ export interface BandPickerProps {
 export function BandPicker({ cfg, seen, staleSeen = {}, staleDays = 0, carriers, activeLte, activeNr, busy, onTry, onAuto, none = [], onScan, scanning, scanNote, op }: BandPickerProps) {
   const [tab, setTab] = useState<Tech>('LTE');
   const [showAll, setShowAll] = useState(false);
+  // ٣٠ نوفمبر (لقطة ٣٤٠): المفتاح يركب على رقم التردد، وشرائح البطاقة تنقص — في الجوال الضيق نخفي شارة «1.8G» (نفس الرقم)
+  const narrow = useWindowDimensions().width < 370;
   // شكل القائمة: مربعات (الجديد) أو صفوف (القديم) — يتذكر اختيارك
   const [layout, setLayout] = useState<'grid' | 'list'>('grid');
   useEffect(() => {
@@ -179,6 +181,12 @@ export function BandPicker({ cfg, seen, staleSeen = {}, staleDays = 0, carriers,
   };
 
   const pcc = carriers.find(c => c.role === 'PCC' && c.tech === 'LTE') ?? carriers.find(c => c.role === 'PCC');
+  // ٣٠ نوفمبر: عمود «أساسي» في تبويب 5G كان فاضي دايماً (الأساسي 4G) — في NSA نعلّم تردد 5G الرئيسي
+  const nrMain = carriers.find(c => c.tech === 'NR' && c.role === 'PCC') ?? carriers.find(c => c.tech === 'NR')
+    ?? (activeNr.length ? { tech: 'NR' as Tech, band: activeNr[0] } : undefined);
+  const isPrim = (t: Tech, b: number) => t === 'LTE' || pcc?.tech === 'NR'
+    ? !!pcc && pcc.tech === t && pcc.band === b
+    : !!nrMain && nrMain.band === b;
   const bwOf = (t: Tech, b: number) => carriers.find(c => c.tech === t && c.band === b)?.bandwidth;
 
   // التركيبة المتوقعة: أقوى ٣ ترددات 4G مسموحة وفيها برج + أقوى 5G
@@ -229,7 +237,7 @@ export function BandPicker({ cfg, seen, staleSeen = {}, staleDays = 0, carriers,
           <View style={s.speedBox}>
             <Text style={s.heroKey}>سرعة متوقعة تقريباً</Text>
             <View style={s.heroNumRow}>
-              <Text style={s.heroUnit}>ميقا</Text>
+              <Text style={s.heroUnit}>ميغابت/ث</Text>
               <Text style={s.heroNum}>{combo.length ? speed : '—'}</Text>
             </View>
           </View>
@@ -257,17 +265,19 @@ export function BandPicker({ cfg, seen, staleSeen = {}, staleDays = 0, carriers,
               ))
             : <View style={{ flex: 1 }} />}
         </View>
+        {/* ٣٠ نوفمبر: الشريط كان بدون أي شرح — كل جزء = نصيب تردد من السرعة المتوقعة */}
+        {combo.length > 1 && <Text style={s.barNote}>طول كل جزء = نصيب التردد من السرعة</Text>}
         <View style={s.chips}>
           {combo.map(x => (
             <View
               key={x.t + x.b}
-              style={[s.chip, x.t === 'NR' ? s.chipNr : s.chipLte, pcc && pcc.tech === x.t && pcc.band === x.b && s.chipPrim]}
+              style={[s.chip, x.t === 'NR' ? s.chipNr : s.chipLte, pcc && pcc.tech === x.t && pcc.band === x.b && s.chipPrim, narrow && { gap: 3, paddingHorizontal: 4 }]}
             >
               <View style={[s.chipTech, { backgroundColor: x.t === 'NR' ? '#d6c6ff' : '#ffffff' }]}>
                 <Text style={[s.chipTechText, { color: x.t === 'NR' ? '#4b2aa8' : '#2f6bff' }]}>{x.t === 'NR' ? '5G' : '4G'}</Text>
               </View>
               <View style={{ alignItems: 'center' }}>
-                <Text style={s.chipText} numberOfLines={1}>{mhzOf(x.t, x.b) || x.b}</Text>
+                <Text style={[s.chipText, narrow && { fontSize: 13 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{mhzOf(x.t, x.b) || x.b}</Text>
                 <Text style={s.chipUnit}>ميقا</Text>
               </View>
               {pcc && pcc.tech === x.t && pcc.band === x.b && <Text style={s.chipStar}>★</Text>}
@@ -286,10 +296,14 @@ export function BandPicker({ cfg, seen, staleSeen = {}, staleDays = 0, carriers,
 
       {!!cfg.lockKinds && (
         <Text style={{ color: C.text, fontSize: 12.5, fontWeight: '700', lineHeight: 19, textAlign: 'right', paddingHorizontal: 4 }}>
-          {`🔒 القفل الحالي — 4G: ${LOCK_KIND_TEXT[cfg.lockKinds.lte]} · 5G: ${LOCK_KIND_TEXT[cfg.lockKinds.nr]}`}
+          {cfg.lockKinds.lte === 'none' && cfg.lockKinds.nr === 'none'
+            // ٣٠ نوفمبر: «🔒 القفل الحالي — تلقائي» تناقض — قفل وهو مو مقفول
+            ? '✅ ما فيه تثبيت — الراوتر يختار 4G و5G بنفسه'
+            : `🔒 مثبّت الحين — 4G: ${LOCK_KIND_TEXT[cfg.lockKinds.lte]} · 5G: ${LOCK_KIND_TEXT[cfg.lockKinds.nr]}`}
         </Text>
       )}
-      {roles && (
+      {/* زر «أساسي + ثانوي» يطلع بس لما تختار ترددات — قبل كانت النصيحة تطلع وهو تلقائي والزر مو موجود */}
+      {roles && sel(tab).length > 0 && (
         <Text style={{ color: C.muted, fontSize: 12, lineHeight: 18, textAlign: 'right', paddingHorizontal: 4 }}>
           💡 بعد ما تختار الترددات، اضغط «أساسي + ثانوي» تحت أي تردد عشان تخليه «ثانوي بس» — يندمج مع الأساسي بس الراوتر ما يختاره أساسي.
         </Text>
@@ -375,7 +389,7 @@ export function BandPicker({ cfg, seen, staleSeen = {}, staleDays = 0, carriers,
                 const sv = seen[tab + ':' + b] ?? old;
                 const lvl = levelOf(sv);
                 const live = (tab === 'LTE' ? activeLte : activeNr).includes(b);
-                const prim = !!pcc && pcc.tech === tab && pcc.band === b;
+                const prim = isPrim(tab, b);
                 const on = isOn(tab, b);
                 const barColor = lvl >= 3 ? C.green : lvl === 2 ? '#e0a100' : '#e94079';
                 return (
@@ -392,12 +406,14 @@ export function BandPicker({ cfg, seen, staleSeen = {}, staleDays = 0, carriers,
                     ]}
                   >
                     <View style={s.tileTop}>
-                      <View style={[s.badge, { backgroundColor: k.bg }]}>
-                        <Text style={[s.badgeText, { color: k.fg }]}>{shortOf(mhz)}</Text>
-                      </View>
-                      <View style={{ flex: 1, alignItems: 'flex-end' }}>
-                        <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 4 }}>
-                          <Text style={s.titleBig}>{mhz || b}</Text>
+                      {!narrow && (
+                        <View style={[s.badge, { backgroundColor: k.bg }]}>
+                          <Text style={[s.badgeText, { color: k.fg }]}>{shortOf(mhz)}</Text>
+                        </View>
+                      )}
+                      <View style={{ flex: 1, minWidth: 0, alignItems: 'flex-end' }}>
+                        <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 4, maxWidth: '100%' }}>
+                          <Text style={[s.titleBig, { flexShrink: 1 }, narrow && { fontSize: 18 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{mhz || b}</Text>
                           {prim && <Text style={{ color: '#f0b020', fontSize: 13 }}>★</Text>}
                         </View>
                         <Text style={s.code}>ميقا</Text>
@@ -455,7 +471,7 @@ export function BandPicker({ cfg, seen, staleSeen = {}, staleDays = 0, carriers,
           const sv = seen[tab + ':' + b] ?? old;
           const lvl = levelOf(sv);
           const live = (tab === 'LTE' ? activeLte : activeNr).includes(b);
-          const prim = !!pcc && pcc.tech === tab && pcc.band === b;
+          const prim = isPrim(tab, b);
           const on = isOn(tab, b);
           const barColor = lvl >= 3 ? C.green : lvl === 2 ? '#e0a100' : '#e94079';
           return (
@@ -467,7 +483,6 @@ export function BandPicker({ cfg, seen, staleSeen = {}, staleDays = 0, carriers,
                 on && o.rowOn,
                 live && { borderColor: isDark ? '#2f5a46' : '#bfead3' },
                 on && { borderRightWidth: 4, borderRightColor: live ? C.green : TECH_TONE[tab].fg },
-                !sv && !live && { opacity: 0.55 },
               ]}
             >
               <View style={[o.badge, { backgroundColor: k.bg }]}>
@@ -482,7 +497,8 @@ export function BandPicker({ cfg, seen, staleSeen = {}, staleDays = 0, carriers,
                     </View>
                   )}
                 </View>
-                <View style={o.subRow}>
+                {/* غير مفحوص: نخفّف سطر القراءة بس — تخفيف الصف كله خلّى المفاتيح الشغالة تبان مطفية */}
+                <View style={[o.subRow, !sv && !live && { opacity: 0.55 }]}>
                   <View style={o.bars}>
                     {[1, 2, 3, 4].map(n => (
                       <View key={n} style={[o.bar, { height: 3 + n * 2.25, backgroundColor: n <= lvl ? barColor : C.lineSoft }]} />
@@ -582,6 +598,7 @@ const s = sheet({
   chipUnit: { color: 'rgba(255,255,255,0.8)', fontSize: 9.5, fontWeight: '600', lineHeight: 12 },
   dot: { width: 6, height: 6, borderRadius: 3 },
   chipStar: { color: '#ffd36a', fontSize: 12, fontWeight: '800' },
+  barNote: { color: '#ffffffcc', fontSize: 10.5, fontWeight: '600', textAlign: 'right', marginTop: -4 },
 
   seg: { flexDirection: 'row', gap: 8 },
   segBtn: {

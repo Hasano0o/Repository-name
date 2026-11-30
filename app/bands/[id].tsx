@@ -42,8 +42,12 @@ interface Result { tech: 'LTE' | 'NR'; band: number; rsrp?: number; sinr?: numbe
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : undefined);
 const round1 = (v?: number) => (v === undefined ? undefined : Math.round(v * 10) / 10);
-const bandNums = (band?: string) => parseBands(band).map(b => parseInt(b.slice(1), 10));
+// ٣٠ نوفمبر (صورة حسن): «B28 + B3 + B77» — كنا نقص أول حرف من B و n سوا ← n77 صار «B77» وانحسب تردد 4G متصل
+const bandNums = (band?: string) => parseBands(band).filter(b => b[0] === 'B').map(b => parseInt(b.slice(1), 10));
+const nrNums = (band?: string) => parseBands(band).filter(b => b[0] === 'n').map(b => parseInt(b.slice(1), 10));
 const names = (bs: number[]) => bs.map(b => `B${b}`).join(' + ');
+const nrNames = (bs: number[]) => bs.map(b => `n${b}`).join(' + ');
+const SIGNAL_WORD = { excellent: 'ممتازة', good: 'جيدة', fair: 'متوسطة', poor: 'ضعيفة', unknown: 'غير معروفة' } as const;
 
 /** رأس مرحلة مرقّم */
 function Stage({
@@ -694,9 +698,10 @@ export default function BandsScreen() {
 
   // ---------- المشتقّات ----------
   const active = bandNums(signal?.band);
-  const knownNrLive = new Set<number>(
-    signal?.nrBand ? [parseInt((signal.nrBand.match(/(\d+)/) || ['0', '0'])[1], 10)].filter(n => n > 0) : [],
-  );
+  const knownNrLive = new Set<number>([
+    ...(signal?.nrBand ? [parseInt((signal.nrBand.match(/(\d+)/) || ['0', '0'])[1], 10)].filter(n => n > 0) : []),
+    ...nrNums(signal?.band),
+  ]);
   const level = overallLevel(signal);
   const locked = busy || scanning || labRunning;
 
@@ -718,9 +723,13 @@ export default function BandsScreen() {
 
   const verdict = (() => {
     if (!cfg) return '';
-    const where = active.length ? names(active) : '—';
-    if (cfg.locked.length) return `أنت مثبّت على ${names(cfg.locked)}، والإشارة ${LEVEL_LABEL[level]}.`;
-    return `الراوتر يختار التردد بنفسه، وهو الآن على ${where} والإشارة ${LEVEL_LABEL[level]}.`;
+    const nrLive = [...knownNrLive];
+    const where = [active.length ? names(active) : '', nrLive.length ? nrNames(nrLive) : ''].filter(Boolean).join(' + ') || '—';
+    // «الإشارة» مؤنث: ممتازة/جيدة/متوسطة/ضعيفة (LEVEL_LABEL مذكّر — «اتصالك جيد»)
+    const lvl = SIGNAL_WORD[level];
+    const lockedTxt = [cfg.locked.length ? names(cfg.locked) : '', cfg.nrLocked.length ? nrNames(cfg.nrLocked) : ''].filter(Boolean).join(' + ');
+    if (lockedTxt) return `أنت مثبّت على ${lockedTxt}، والإشارة ${lvl}.`;
+    return `الراوتر يختار التردد بنفسه، وهو الآن على ${where} والإشارة ${lvl}.`;
   })();
 
   const modeLabel = cfg?.modes.find(m => m.value === cfg.mode)?.label ?? '';

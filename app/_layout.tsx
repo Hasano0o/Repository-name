@@ -184,6 +184,8 @@ export default function RootLayout() {
             ? { fontWeight: '700', fontFamily: FONT.bold }
             : { fontWeight: '700' },
           headerShadowVisible: false,
+          // iOS يكتب «Back» بالإنجليزي لما الشاشة اللي قبل ما لها عنوان (الرئيسية) — ٣٠ نوفمبر
+          headerBackTitle: tr('رجوع'),
           contentStyle: { backgroundColor: C.bg },
         }}
       >
