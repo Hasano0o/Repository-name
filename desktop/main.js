@@ -333,21 +333,28 @@ function newer(a, b) { // هل a أحدث من b؟
 }
 
 let updateBusy = false;
+let updateSince = 0;
 async function checkForUpdate(manual = false) {
-  if (updateBusy) return;
+  // ٣٠ نوفمبر (صورة حسن: «تحقق» ما يسوي شي): فحص البداية كان ممكن يعلق للأبد (fetch بدون مهلة — IPv6 مع Contabo)،
+  // وبعدها كل ضغطة ترجع بصمت لأن updateBusy باقي true. الحين: مهلة لكل طلب، وفحص عالق أكثر من دقيقتين ينلغى.
+  if (updateBusy && Date.now() - updateSince < 120_000) {
+    if (manual && win) dialog.showMessageBox(win, { type: 'none', title: 'Bandly', message: 'نتحقق من التحديث الحين — لحظات…', buttons: ['حسناً'] });
+    return;
+  }
   if (!app.isPackaged || process.platform !== 'win32') {
     if (manual && win) dialog.showMessageBox(win, { type: 'none', title: 'Bandly', message: 'التحديث يشتغل في النسخة المثبتة على الويندوز فقط', buttons: ['حسناً'] });
     return;
   }
   updateBusy = true;
+  updateSince = Date.now();
   try {
-    const r = await fetch(UPDATE_URL + '?t=' + Date.now(), { cache: 'no-store' });
+    const r = await fetch(UPDATE_URL + '?t=' + Date.now(), { cache: 'no-store', signal: AbortSignal.timeout(20_000) });
     if (!r.ok) throw new Error('http ' + r.status);
     const info = await r.json();
     const url = new URL(info.url);
     if (url.origin !== 'https://has-host.com') throw new Error('bad url');
     if (!newer(info.version, app.getVersion())) {
-      if (manual && win) await dialog.showMessageBox(win, { type: 'none', title: 'Bandly', message: 'عندك آخر نسخة ✓', detail: `النسخة ${app.getVersion()}`, buttons: ['حسناً'] });
+      if (manual && win) await dialog.showMessageBox(win, { type: 'none', title: 'Bandly', message: 'عندك آخر نسخة ✓', detail: `نسختك ${app.getVersion()} · آخر نسخة منشورة ${info.version}`, buttons: ['حسناً'] });
       return;
     }
     if (!win) return;
@@ -361,7 +368,8 @@ async function checkForUpdate(manual = false) {
     if (ask.response !== 0) return;
 
     // التحميل مع شريط تقدم على أيقونة البرنامج
-    const res = await fetch(url, { cache: 'no-store' });
+    updateSince = Date.now();
+    const res = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(15 * 60_000) });
     if (!res.ok || !res.body) throw new Error('download ' + res.status);
     const total = Number(res.headers.get('content-length')) || info.size || 0;
     const file = path.join(os.tmpdir(), `Bandly-Setup-${String(info.version).replace(/[^\d.]/g, '')}.exe`);
