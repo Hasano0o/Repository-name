@@ -35,9 +35,3 @@ export async function recordAdVisit(ad: number): Promise<number | null> {
   });
   return typeof j?.count === 'number' ? j.count : null;
 }
-
-/** «1٬234» بالأرقام اللي يعرضها التطبيق — ومن ١٠ آلاف «12.3 ألف» */
-export function visitorsText(n: number): string {
-  if (n >= 10000) return `${(Math.floor(n / 100) / 10).toString()} ألف`;
-  return n.toLocaleString('en-US');
-}

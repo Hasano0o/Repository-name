@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Image, Linking, } from 'react-native';
+import { Image, Linking, View as RNView } from 'react-native';
 import { Pressable, Text, View } from '../i18n/rn';
 import type { StoreAd } from '../services/stores';
-import { adVisitors, recordAdVisit, visitorsText } from '../services/adClicks';
-import { C, tBd, tBg, tFg } from './theme';
+import { adVisitors, recordAdVisit } from '../services/adClicks';
+import { C, isDark, tBd, tBg, tFg } from './theme';
+import { FONT } from './fonts';
 
 import { sheet } from '../i18n';
 /**
@@ -64,10 +65,35 @@ export function StoreAdCard({ store }: { store: StoreAd }) {
         )}
       </Pressable>
       {!!url && visitors !== null && visitors > 0 && (
-        <Text style={s.visitors}>
-          {`👥 ${visitorsText(visitors)} ${store.location_url ? 'زاروا الموقع' : 'تواصلوا مع المعلن'}`}
-        </Text>
+        <VisitorCounter n={visitors} label={store.location_url ? 'زوار الموقع' : 'تواصلوا مع المعلن'} />
       )}
+    </View>
+  );
+}
+
+/**
+ * عدّاد رقمي في إطار (٣٠ نوفمبر — طلب حسن): كل رقم في خانة لحاله مثل العدّاد، ٤ خانات على الأقل (الأصفار باهتة).
+ * الخانات View من react-native مباشرة — نسخة i18n تقلب «row» بالإنجليزي فتنعكس الأرقام.
+ */
+function VisitorCounter({ n, label }: { n: number; label: string }) {
+  const digits = String(Math.max(0, Math.floor(n))).padStart(4, '0').split('');
+  const lead = digits.findIndex(d => d !== '0');
+  return (
+    <View style={s.counter} accessibilityLabel={`${label}: ${n}`}>
+      <View style={s.counterIcon}>
+        <Text style={{ fontSize: 15 }}>👥</Text>
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={s.counterLabel} numberOfLines={1}>{label}</Text>
+        <Text style={s.counterSub} numberOfLines={1}>عضو ضغط الإعلان</Text>
+      </View>
+      <RNView style={s.digits}>
+        {digits.map((d, i) => (
+          <RNView key={i} style={s.digit}>
+            <Text style={[s.digitText, (lead < 0 || i < lead) && s.digitDim]}>{d}</Text>
+          </RNView>
+        ))}
+      </RNView>
     </View>
   );
 }
@@ -101,7 +127,28 @@ const s = sheet({
     elevation: 5,
   },
   pressed: { opacity: 0.92, transform: [{ scale: 0.99 }] },
-  visitors: { color: C.muted, fontSize: 11.5, fontWeight: '700', textAlign: 'right', paddingHorizontal: 6 },
+  counter: {
+    flexDirection: 'row-reverse', alignItems: 'center', gap: 10,
+    borderRadius: 16, borderWidth: 1, paddingVertical: 8, paddingHorizontal: 10,
+    borderColor: isDark ? '#3b3470' : '#e3dafd',
+    backgroundColor: isDark ? '#171c3d' : '#f7f4ff',
+  },
+  counterIcon: {
+    width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: isDark ? '#2a2560' : '#ece4ff',
+  },
+  counterLabel: { color: C.text, fontSize: 13, fontWeight: '800', textAlign: 'right' },
+  counterSub: { color: C.muted, fontSize: 11, fontWeight: '600', textAlign: 'right' },
+  digits: { flexDirection: 'row', gap: 3 },
+  digit: {
+    minWidth: 22, height: 30, borderRadius: 7, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3,
+    backgroundColor: isDark ? '#0b1026' : '#2a1f6b',
+    borderWidth: 1, borderColor: isDark ? '#5b4bc4' : '#2a1f6b',
+    // لمعة خفيفة بالداكن مثل عدّادات الإشارة
+    shadowColor: '#7a5cff', shadowOpacity: isDark ? 0.45 : 0.15, shadowRadius: 5, shadowOffset: { width: 0, height: 1 }, elevation: 2,
+  },
+  digitText: { color: '#ffffff', fontSize: 17, fontFamily: FONT.numHeavy, lineHeight: 21 },
+  digitDim: { opacity: 0.3 },
   image: { width: '100%', height: '100%' },
   go: {
     position: 'absolute',
