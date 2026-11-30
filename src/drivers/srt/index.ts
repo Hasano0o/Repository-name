@@ -14,7 +14,7 @@ import { diag } from '../../services/diag';
 import { isLanHost } from '../../utils/host';
 import { isBadPassword, markBadPassword } from '../zte/formulaStore';
 import type { ModelProfile } from '../models';
-import { isSrtPage, srtLoginBody, srtEncryptOn, parseMgKey, mgEncode, mgDecode, srtNetwork, MgKey, srtSignal, SRT_RF_KEYS } from './parse';
+import { srtVariant, srtLoginBody, srtEncryptOn, parseMgKey, mgEncode, mgDecode, srtNetwork, MgKey, srtSignal, SRT_RF_KEYS } from './parse';
 
 /** صفحات تغيّر شي — الجامع ما يفتحها */
 const SRT_DANGER = /reboot|reset|restore|upgrade|logout|backup|factory/i;
@@ -32,6 +32,7 @@ export class SrtDriver implements RouterDriver {
   private creds: { user: string; password: string } | null = null;
   private reloginAt = 0;
   private last: Record<string, any> | null = null;
+  private variant: 'srt' | 'soyea' = 'srt';
 
   private base(host = this.host) { return 'http://' + host.replace(/^https?:\/\//, '').replace(/\/+$/, ''); }
 
@@ -77,11 +78,20 @@ export class SrtDriver implements RouterDriver {
     this.host = host;
     try {
       const r = await http(this.base() + '/', { method: 'GET' }, 4000);
-      return isSrtPage(await r.text());
+      const v = srtVariant(await r.text());
+      if (!v) return false;
+      this.variant = v;
+      if (v === 'soyea') this.name = 'SOYEAlink Mobile WiFi';
+      return true;
     } catch { return false; }
   }
 
   async identify(): Promise<ModelProfile | null> {
+    if (this.variant === 'soyea') return {
+      id: 'srt-soyealink', label: 'SOYEAlink Mobile WiFi', brand: 'srt', tech: '5G',
+      writeUnverified: true,
+      note: 'نفس واجهة زين SRT858M — الدعم للحين: الدخول والشركة وأرقام الإشارة والتردد والبرج (قراءة بس). التثبيت بعد ما نتأكد من القراءة.',
+    };
     return {
       id: 'srt-srt858m', label: 'زين SRT858M (5G)', brand: 'srt', tech: '5G',
       writeUnverified: true,

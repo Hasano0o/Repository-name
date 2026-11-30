@@ -15,7 +15,21 @@ export const SRT_LOGIN_KEY = '0123456789';
 
 /** صفحة الراوتر (index.html: encryption.js + languagemanage.js + settings.html#status) */
 export function isSrtPage(html: string): boolean {
-  return /\/js\/encryption\.js/.test(html) && /languagemanage\.js/.test(html) && /settings\.html#status/.test(html);
+  return srtVariant(html) !== null;
+}
+
+/**
+ * نفس عائلة الواجهة بنسختين (٣٠ نوفمبر):
+ * - 'srt'  زين SRT858M: «/» فيها settings.html#status
+ * - 'soyea' SOYEAlink Mobile WiFi (ملف «مو مدعوم؟» ٨ نوفمبر، 192.168.8.1): «/» تستدعي pageRedirect() من home.js
+ *   (common.js يحوّل لـ settings.html#status). encryption.js و md5.js نفس ملفات SRT بالحجم، وlogin.js نفسه:
+ *   /goform/login بـ hex_hmac_md5("0123456789") · retcode 203 قفل · remain_times · get_mgdb_params (mnet_*).
+ */
+export function srtVariant(html: string): 'srt' | 'soyea' | null {
+  if (!/\/js\/encryption\.js/.test(html) || !/languagemanage\.js/.test(html)) return null;
+  if (/settings\.html#status/.test(html)) return 'srt';
+  if (/\/js\/home\.js/.test(html) && /pageRedirect\(\)/.test(html)) return 'soyea';
+  return null;
 }
 
 /** hex_hmac_md5 حق md5.js (الكلمات ASCII عادة — UTF-8 للاحتياط) */

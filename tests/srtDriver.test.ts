@@ -145,3 +145,22 @@ test('SRT858M: أرقام الإشارة بتحويل rfparamters.js', () => {
   const z = P.srtSignal({ mnet_rsrp: '', mnet_rsrq: '0' }, 'lte');
   assert.equal(z.rsrp, undefined); assert.equal(z.rsrq, undefined);
 });
+
+test('SOYEAlink Mobile WiFi (نفس واجهة SRT، «/» بـ pageRedirect) ← نفس الدرايفر بنسخة soyea', () => {
+  // index.html حرفياً من ملف «مو مدعوم؟» ٨ نوفمبر (192.168.8.1)
+  const soyea = `<script type="text/javascript" src="../js/tools.js?r=1685501154"></script>
+    <script type="text/javascript" src="../js/encryption.js?r=1685501154"></script>
+    <script type="text/javascript" src="../js/languagemanage.js?r=1685501154"></script>
+    <script type="text/javascript" src="../js/common.js?r=1685501154"></script>
+    <script type="text/javascript" src="../js/home.js?r=1685501154"></script>
+<body><script>
+    function initModePage(){
+        pageRedirect();
+    }
+</script></body>`;
+  assert.equal(P.srtVariant(soyea), 'soyea');
+  assert.ok(P.isSrtPage(soyea));
+  assert.equal(P.srtVariant('<script src="../js/encryption.js"></script><script src="../js/languagemanage.js"></script>settings.html#status'), 'srt');
+  // encryption.js بدون languagemanage (عائلة ثانية) ← لا
+  assert.equal(P.srtVariant('<script src="../js/encryption.js"></script><script src="../js/home.js"></script>pageRedirect()'), null);
+});
