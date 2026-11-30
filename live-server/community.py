@@ -674,3 +674,54 @@ async def esim(req: Request):
         c.execute("DELETE FROM esim WHERE dev=? AND kind=? AND model=?", (row[1], row[2], row[3]))
         c.execute("INSERT INTO esim VALUES (?,?,?,?,?,?)", row)
     return {"ok": True}
+
+
+# ═══ زوار الإعلان المميز (٣٠ نوفمبر — طلب حسن) ═══
+# كل عضو يضغط الإعلان (يفتح موقع/واتساب المعلن) ينحسب مرة وحدة لكل إعلان — نفس الجهاز ما يكرر.
+# العدد يطلع للأعضاء تحت الإعلان. المعرّف العشوائي للتطبيق مخزّن ببصمته بس (_dev) مثل باقي المجتمع.
+#   POST /live-api/community/adclick  {ad, device} ← {count, new}
+#   GET  /live-api/community/adclicks?ad=  ← {count}
+# الملخص: python3 /root/bandly-live/community.py adclicks
+
+
+def _ad_db():
+    c = _db()
+    c.execute("CREATE TABLE IF NOT EXISTS adclicks(ad INTEGER, dev TEXT, at INTEGER, PRIMARY KEY(ad, dev))")
+    return c
+
+
+def ad_click(ad, device, now: int | None = None) -> dict:
+    a = _int(ad, 0, 10**9)
+    if a <= 0:
+        raise HTTPException(400, "bad ad")
+    dev = _dev(device)
+    with _ad_db() as c:
+        cur = c.execute("INSERT OR IGNORE INTO adclicks VALUES (?,?,?)", (a, dev, int(now or time.time())))
+        n = c.execute("SELECT COUNT(*) FROM adclicks WHERE ad=?", (a,)).fetchone()[0]
+    return {"count": n, "new": cur.rowcount > 0}
+
+
+def ad_count(ad) -> int:
+    a = _int(ad, 0, 10**9)
+    with _ad_db() as c:
+        return c.execute("SELECT COUNT(*) FROM adclicks WHERE ad=?", (a,)).fetchone()[0]
+
+
+@router.post("/adclick")
+async def adclick(req: Request):
+    b = await req.json()
+    _limit(_dev(b.get("device")))
+    return ad_click(b.get("ad"), b.get("device"))
+
+
+@router.get("/adclicks")
+async def adclicks(ad: int = 0):
+    return {"count": ad_count(ad)}
+
+
+if __name__ == "__main__":
+    import sys
+    if sys.argv[1:2] == ["adclicks"]:
+        with _ad_db() as c:
+            for a, n, last in c.execute("SELECT ad, COUNT(*), MAX(at) FROM adclicks GROUP BY ad ORDER BY ad DESC"):
+                print(f"إعلان {a}: {n} زائر · آخر ضغطة {time.strftime('%Y-%m-%d %H:%M', time.localtime(last))}")

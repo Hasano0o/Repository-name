@@ -263,6 +263,8 @@ export const EN: Record<string, string> = {
   'طبّق': 'Apply',
   'رجوع': 'Back',
   'ميغابت/ث': 'Mbps',
+  'زاروا الموقع': 'visited the site',
+  'تواصلوا مع المعلن': 'contacted the advertiser',
   'طول كل جزء = نصيب التردد من السرعة': 'Each segment = that band\'s share of the speed',
   '✅ ما فيه تثبيت — الراوتر يختار 4G و5G بنفسه': '✅ Nothing locked — the router picks 4G and 5G itself',
   'ارجع': 'Revert',
@@ -2858,6 +2860,9 @@ export const EN: Record<string, string> = {
 };
 
 export const EN_PATTERNS: Record<string, string> = {
+  '👥 {0} زاروا الموقع': '👥 {0} visited the site',
+  '👥 {0} تواصلوا مع المعلن': '👥 {0} contacted the advertiser',
+  '{0} ألف': '{0}K',
   'تجوال محلي: شريحتك {0} شغالة على أبراج {1}': 'National roaming: your {0} SIM is running on {1} towers',
   'تجوال محلي: شريحتك شغالة على أبراج {0}': 'National roaming: your SIM is running on {0} towers',
   'شركتك ما تغطي هنا، فالراوتر متصل على أبراج {0} مجاناً وبسعر شركتك. الأبراج والترددات تحت تبع {1}، والتثبيت ممكن يرجّعك لشبكة شركتك لو ظهرت.': 'Your carrier has no coverage here, so the router is on {0} towers for free at your carrier\'s rates. The towers and bands below belong to {1}; locking may move you back to your carrier if it appears.',

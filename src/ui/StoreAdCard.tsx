@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Image, Linking, } from 'react-native';
 import { Pressable, Text, View } from '../i18n/rn';
 import type { StoreAd } from '../services/stores';
+import { adVisitors, recordAdVisit, visitorsText } from '../services/adClicks';
 import { C, tBd, tBg, tFg } from './theme';
 
 import { sheet } from '../i18n';
@@ -12,9 +13,18 @@ import { sheet } from '../i18n';
 export function StoreAdCard({ store }: { store: StoreAd }) {
   const [imageFailed, setImageFailed] = useState(false);
   const url = store.location_url || store.whatsapp;
+  // زوار الإعلان (٣٠ نوفمبر): كل عضو ضغط ينحسب مرة — العدد تحت الإعلان
+  const [visitors, setVisitors] = useState<number | null>(null);
+  useEffect(() => {
+    let on = true;
+    setVisitors(null);
+    adVisitors(store.id).then(n => { if (on) setVisitors(n); });
+    return () => { on = false; };
+  }, [store.id]);
 
   const openAd = async () => {
     if (!url) return;
+    recordAdVisit(store.id).then(n => { if (n !== null) setVisitors(n); });
     try {
       await Linking.openURL(url);
     } catch {}
@@ -53,6 +63,11 @@ export function StoreAdCard({ store }: { store: StoreAd }) {
           </View>
         )}
       </Pressable>
+      {!!url && visitors !== null && visitors > 0 && (
+        <Text style={s.visitors}>
+          {`👥 ${visitorsText(visitors)} ${store.location_url ? 'زاروا الموقع' : 'تواصلوا مع المعلن'}`}
+        </Text>
+      )}
     </View>
   );
 }
@@ -86,6 +101,7 @@ const s = sheet({
     elevation: 5,
   },
   pressed: { opacity: 0.92, transform: [{ scale: 0.99 }] },
+  visitors: { color: C.muted, fontSize: 11.5, fontWeight: '700', textAlign: 'right', paddingHorizontal: 6 },
   image: { width: '100%', height: '100%' },
   go: {
     position: 'absolute',
