@@ -108,6 +108,7 @@ export const MODELS = {
   u60Pro: P({ id: 'u60-pro', label: 'ZTE U60 Pro', brand: 'zte', tech: '5G', write: 'ubus', nrLock: true, verified: true, note: 'تثبيت 5G يسري على وضع SA بس' }),
   zteNg: P({ id: 'zte-ng', label: 'ZTE (الجيل الجديد)', brand: 'zte', tech: '5G', write: 'ubus' }),
   h158: P({ id: 'h158', label: 'Huawei H158-381', brand: 'huawei', tech: '5G', nrLock: false, note: 'يقبل تثبيت 4G بس — 5G يبقى تلقائي' }),
+  h168: P({ id: 'h168', label: 'Huawei H168-383 (5G CPE Ultra 6)', brand: 'huawei', tech: '5G' }),
   huawei: P({ id: 'huawei', label: 'Huawei', brand: 'huawei', tech: '5G' }),
 } as const;
 
@@ -141,6 +142,7 @@ export function identifyZte(wa?: string, web?: string, hw?: string): ModelProfil
 export function identifyHuawei(name?: string): ModelProfile {
   const n = (name ?? '').trim();
   if (/H158/i.test(n)) return MODELS.h158;
+  if (/H168/i.test(n)) return MODELS.h168;
   if (n) return { ...MODELS.huawei, id: 'huawei-' + n.toLowerCase().replace(/[^a-z0-9]+/g, '-'), label: 'Huawei ' + n };
   return MODELS.huawei;
 }

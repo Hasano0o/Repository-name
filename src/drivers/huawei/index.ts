@@ -21,6 +21,7 @@ import { getWifiRadios, setWifiChannel, wifiDebug } from './wifi';
 import * as extras from './extras';
 import * as more from './more';
 import { identifyHuawei, ModelProfile } from '../models';
+import { isH168, h168LoginUser } from './h168';
 import { parseTxPower, parseDlMcs, parseUlMcs } from '../../utils/linkHealth';
 import { buildSnapshot } from '../../utils/snapshot';
 import { noChange } from '../noChange';
@@ -874,6 +875,15 @@ export class HuaweiDriver implements RouterDriver {
     // H155-383 (5G CPE 5) وغيره: accounts_number=2 ← حسابين، وصفحة الراوتر تعرض خانة اسم المستخدم بدل admin الثابت.
     // التحدي ينجح حتى باسم غلط (هواوي ما يكشف الأسماء) وبعدها 108006 — تقارير الآيفون ٦ نوفمبر: التحدي سليم والكوكي ثابت
     const twoAccounts = tag(state, 'accounts_number') === '2';
+    // H168-383 بس (h168.ts): الصفحة ترسل admin دايماً لو حساب واحد وخانة الاسم مطفية — اسم ثاني = 108006 ثم قفل
+    if (!switched && !twoAccounts && username.trim().toLowerCase() !== 'admin') {
+      const u = await this.h168User(username, tag(state, 'accounts_number'));
+      if (u) {
+        diag('[huawei] H168-383: حساب واحد وخانة الاسم مطفية — نرسل admin مثل صفحة الراوتر');
+        username = u;
+        this.creds = { u: username, p: password };
+      }
+    }
     try {
       await this.loginWith(host, type, state, username, password, opts);
       // الكوكي اليدوي: الدخول نجح بس هل الجلسة اللي معنا هي اللي دخلت؟ (SCRAM ما كان يتأكد — الدخول القديم يتأكد تحت)
@@ -2122,6 +2132,16 @@ export class HuaweiDriver implements RouterDriver {
   wifiDebug() { return wifiDebug(this.io()); }
   // ───── مركز التحكم (extras.ts) ─────
   getExtras() { return extras.getExtras(this.io()); }
+  /** H168-383 بس: نفس اختيار صفحة الراوتر لاسم المستخدم (h168.ts). أي خطأ قراءة ← null (نخلي اللي كتبه العضو) */
+  private async h168User(username: string, accounts?: string | null): Promise<string | null> {
+    try {
+      const b = await (await this.http(this.url('device/basic_information'), { headers: this.headers() }, 4000)).text();
+      if (!isH168(tag(b, 'devicename') ?? tag(b, 'DeviceName'))) return null;
+      const m = await (await this.http(this.url('global/module-switch'), { headers: this.headers() }, 4000)).text();
+      if (m.includes('<error>')) return null;
+      return h168LoginUser(username, accounts, tag(m, 'loginusername_enable'));
+    } catch { return null; }
+  }
   /** الموديل من device/basic_information (بدون دخول في أغلب الموديلات) */
   async identify(): Promise<ModelProfile | null> {
     try {

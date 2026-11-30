@@ -109,6 +109,7 @@ const files = [
   'src/drivers/types.ts',
   // درايفر هواوي كامل (اختبار إعادة الدخول — react-native/expo-crypto يتبدّلون داخل الاختبار)
   'src/drivers/huawei/index.ts',
+  'src/drivers/huawei/h168.ts',
   'src/drivers/huawei/apn-dns.ts',
   'src/drivers/huawei/carriers.ts',
   'src/drivers/huawei/extras.ts',
