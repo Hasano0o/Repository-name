@@ -1507,7 +1507,7 @@ export class ZteDriver implements RouterDriver {
 
   /**
    * فك تثبيت برج 4G. مجرّب حي على MU5001 (١٨ أكتوبر): الفاضي يرد failure وما يفك القفل،
-   * و0/0 ينقبل بس بعد إعادة التشغيل علق الراوتر بدون خدمة لين ضبط المصنع.
+   * و0/0 ينقبل بس بعد إعادة التشغيل علق الراوتر بدون خدمة لين ضبط المصنع — فشلناه (٤ ديسمبر).
    * أهم شي: **لو ما فيه قفل ما نرسل شي** — ليلة ١٧ أكتوبر «رجّع الإشارة» أرسل 0/0 لراوتر نظيف وعلّقه.
    */
   private async clearLteCell(): Promise<string> {
@@ -1515,17 +1515,17 @@ export class ZteDriver implements RouterDriver {
     const v = (x?: string) => (x ?? '').trim();
     if (cur && !v(cur.lte_earfcn_lock) && !v(cur.lte_pci_lock)) return '{"result":"success"}';
     if (cur && v(cur.lte_earfcn_lock) === '0' && v(cur.lte_pci_lock) === '0') return '{"result":"success"}';
-    const o = await this.act({ goformId: 'LTE_LOCK_CELL_SET', lte_pci_lock: '', lte_earfcn_lock: '' });
-    if (/success/i.test(o)) return o;
-    return this.act({ goformId: 'LTE_LOCK_CELL_SET', lte_pci_lock: '0', lte_earfcn_lock: '0' });
+    // ٤ ديسمبر: الراوتر غير المثبّت يرد بالخانات فاضية (MU5001 · MC801A — طول الرد ٦٠)، فـ 0/0 مو «فك» —
+    // غالباً تثبيت على خلية PCI 0 / EARFCN 0 اللي ما لها وجود ← «بدون خدمة» لين ضبط المصنع (MU5001 حسن ١٨–١٩ أكتوبر).
+    // ما نرسله أبداً: لو الفاضي انرفض نرجّع الرفض كما هو.
+    return this.act({ goformId: 'LTE_LOCK_CELL_SET', lte_pci_lock: '', lte_earfcn_lock: '' });
   }
   private async clearNrCell(): Promise<string> {
     const cur = await this.get(['nr5g_cell_lock']).catch(() => null);
     const f = (cur?.nr5g_cell_lock ?? '').split(',').map(x => x.trim());
     if (cur && (!f[0] || f.every(x => !x || x === '0'))) return '{"result":"success"}';
-    const o = await this.act({ goformId: 'NR5G_LOCK_CELL_SET', nr5g_cell_lock: '' });
-    if (/success/i.test(o)) return o;
-    return this.act({ goformId: 'NR5G_LOCK_CELL_SET', nr5g_cell_lock: '0,0,0,0' });
+    // نفس سبب 4G: «0,0,0,0» ممكن ينقبل كتثبيت على خلية ما لها وجود — ما نرسله
+    return this.act({ goformId: 'NR5G_LOCK_CELL_SET', nr5g_cell_lock: '' });
   }
 
   async unlockCell(tech?: 'LTE' | 'NR'): Promise<void> {
