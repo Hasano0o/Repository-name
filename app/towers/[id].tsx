@@ -348,7 +348,7 @@ export default function TowersScreen() {
     setError('');
     try {
       // بالتسلسل: بعض الراوترات (ZTE) ما تحب الطلبات المتوازية
-      const [raw, lock, supports, sig, cfg, chan, tr] = await withSession(r, async d => [
+      const [raw, lock, supports, sig, cfg, chan, tr, risk] = await withSession(r, async d => [
         d.getCells ? await d.getCells() : ([] as CellTower[]),
         d.getCellLocks
           ? await d.getCellLocks().catch(() => [] as CellLockState[])
@@ -358,6 +358,8 @@ export default function TowersScreen() {
         d.getBandConfig && d.setBand ? await d.getBandConfig().catch(() => null) : null,
         typeof d.lockChannel === 'function' && !d.cellLockRisk,
         d.getTraffic ? await d.getTraffic().catch(() => null) : null,
+        // من الجلسة نفسها (ZTE: يعتمد على الموديل — MU5001 انفتح له التثبيت الآمن)
+        d.cellLockRisk ?? '',
       ] as const);
       // راوتر ما يرجّع قائمة خلايا ← خليتك من القراءة (عشان ما تطلع «الخلايا حولك 0»)
       const list = raw.length ? raw : servingFromSignal(sig);
@@ -374,7 +376,7 @@ export default function TowersScreen() {
       setCanLock(supports);
       // قفل القناة: بس لو الراوتر يدعم الأدوار (lock-freq شغال) — وإلا ما نعرضه
       setCanChannel(chan && !!cfg?.bandRoles);
-      setLockRisk(driverById(r.driverId)?.cellLockRisk ?? '');
+      setLockRisk(risk);
       setBandCfg(cfg);
       setTrialCount((await loadTrials(r.id)).length);
     } catch (e: any) {

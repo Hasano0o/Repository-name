@@ -1,0 +1,130 @@
+/**
+ * التثبيت الآمن على ZTE (٤ ديسمبر) — مفتوح لـ MU5001 بس:
+ *  ١. قبل التثبيت (اللقطة) نحفظ الخلية الأصلية.
+ *  ٢. الإرجاع: الفك بالفاضي انرفض ← نرجّعه مثبّت على خليته الأصلية (مو 0/0).
+ *  ٣. باقي موديلات ZTE: التثبيت موقوف وما ينرسل أي أمر. و5G موقوف حتى على MU5001.
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+declare const require: any;
+const Module = require('module');
+const origLoad = Module._load;
+Module._load = function (req: string, ...rest: unknown[]) {
+  if (req === '@react-native-async-storage/async-storage') {
+    const m = new Map<string, string>();
+    return { default: { getItem: async (k: string) => m.get(k) ?? null, setItem: async (k: string, v: string) => { m.set(k, v); }, removeItem: async (k: string) => { m.delete(k); } } };
+  }
+  if (/^@noble\//.test(req)) return origLoad.call(this, require.resolve(req, { paths: [process.cwd()] }), ...rest);
+  return origLoad.call(this, req, ...rest);
+};
+(globalThis as any).__DEV__ = false;
+
+const VER: Record<string, string> = {
+  mu5001: 'BD_STCMU5001V1.0.2B04',
+  mc801a: 'BD_SASTCMC801AV1.0.0B15',
+};
+
+/** راوتر محاكى بحالة: القفل يتغيّر بالأوامر، والفك بالفاضي مرفوض (مثل MU5001 الحقيقي) */
+function router(model: 'mu5001' | 'mc801a') {
+  const st = { pci: '', ear: '', nr: '' };
+  const sets: string[] = [];
+  (globalThis as any).fetch = async (url: string, init?: any) => {
+    const u = new URL(url);
+    let body = '{}';
+    if (u.pathname.endsWith('goform_set_cmd_process')) {
+      const p = new URLSearchParams(String(init?.body ?? ''));
+      const id = p.get('goformId') ?? '?';
+      if (id === 'LOGIN') body = '{"result":"0"}';
+      else if (id === 'LTE_LOCK_CELL_SET') {
+        const pci = p.get('lte_pci_lock') ?? '', ear = p.get('lte_earfcn_lock') ?? '';
+        sets.push(`LTE:${pci}/${ear}`);
+        if (!pci && !ear) body = '{"result":"failure"}';
+        else { st.pci = pci; st.ear = ear; body = '{"result":"success"}'; }
+      } else if (id === 'NR5G_LOCK_CELL_SET') {
+        sets.push('NR:' + (p.get('nr5g_cell_lock') ?? ''));
+        body = '{"result":"failure"}';
+      } else { sets.push(id); body = '{"result":"success"}'; }
+    } else {
+      const keys = (u.searchParams.get('cmd') ?? '').split(',');
+      const v: Record<string, string> = {
+        wa_inner_version: VER[model], RD: 'abc', LD: 'LD1', loginfo: 'ok', ppp_status: 'ipv4_connected',
+        lte_band_lock: '0xA0080000C5', net_select: 'WL_AND_5G', nr5g_nsa_band_lock: '78', nr5g_band_lock: '78',
+        lte_pci_lock: st.pci, lte_earfcn_lock: st.ear, nr5g_cell_lock: st.nr,
+        // الخلية اللي متصل عليها الحين: PCI بالهكس (الراوتر يعطيه كذا) = 120
+        network_type: 'LTE', lte_pci: '78', wan_active_channel: '1850', lte_rsrp: '-95', modem_main_state: 'modem_init_complete',
+      };
+      const o: Record<string, string> = {};
+      for (const k of keys) o[k] = v[k] ?? '';
+      body = JSON.stringify(o);
+    }
+    return { ok: true, status: 200, headers: { get: () => null }, text: async () => body } as any;
+  };
+  return { st, sets };
+}
+
+function drv() {
+  const { ZteDriver, _resetZteHomeCells } = require('../src/drivers/zte/index');
+  _resetZteHomeCells();
+  const d = new ZteDriver();
+  (d as any).host = '192.168.0.1';
+  (d as any).password = 'x';
+  (d as any).loggedIn = true;
+  return d;
+}
+
+test('MU5001: التثبيت الآمن مفتوح بعد ما يتعرّف الموديل، و MC801A باقي موقوف', async () => {
+  router('mu5001');
+  const a = drv();
+  await a.rawFields(['loginfo']);
+  assert.equal(a.cellLockRisk, undefined);
+  router('mc801a');
+  const b = drv();
+  await b.rawFields(['loginfo']);
+  assert.ok(b.cellLockRisk && /موقوف/.test(b.cellLockRisk));
+});
+
+test('MU5001: اللقطة تحفظ الخلية الأصلية، والإرجاع لما ينرفض الفك يرجّعه عليها', async () => {
+  const r = router('mu5001');
+  const d = drv();
+  const snap = await d.readLockState();
+  assert.equal(snap.data._home_pci, '120');
+  assert.equal(snap.data._home_earfcn, '1850');
+  // ثبّتناه على خلية ما تمسك
+  r.st.pci = '300'; r.st.ear = '3000';
+  r.sets.length = 0;
+  await d.restoreLockState(snap);
+  const lte = r.sets.filter(s => s.startsWith('LTE'));
+  // الفك بالفاضي أول (act يعيده بعد الدخول)، وآخر شي الخلية الأصلية — بدون أي صفر
+  assert.ok(lte.length >= 2 && lte.slice(0, -1).every(s => s === 'LTE:/'), lte.join(' '));
+  assert.equal(lte[lte.length - 1], 'LTE:120/1850');
+  assert.ok(!r.sets.some(s => /:0\/0$|0,0,0,0/.test(s)));
+  assert.equal(r.st.pci, '120');
+});
+
+test('MU5001: زر الفك المرفوض يرجّعه على خليته الأصلية', async () => {
+  const r = router('mu5001');
+  const d = drv();
+  await d.readLockState();
+  r.st.pci = '300'; r.st.ear = '3000';
+  r.sets.length = 0;
+  await d.unlockCell('LTE');
+  const lte = r.sets.filter(s => s.startsWith('LTE'));
+  // الفك بالفاضي أول (act يعيده بعد الدخول)، وآخر شي الخلية الأصلية — بدون أي صفر
+  assert.ok(lte.length >= 2 && lte.slice(0, -1).every(s => s === 'LTE:/'), lte.join(' '));
+  assert.equal(lte[lte.length - 1], 'LTE:120/1850');
+});
+
+test('MU5001: تثبيت 5G موقوف بدون أي أمر', async () => {
+  const r = router('mu5001');
+  const d = drv();
+  await assert.rejects(d.lockCell({ tech: 'NR', pci: '5', arfcn: '627264', band: 78 }), (e: any) => e.noChange === true);
+  assert.ok(!r.sets.some(s => s.startsWith('NR')));
+});
+
+test('MC801A: التثبيت موقوف وما ينرسل أي أمر', async () => {
+  const r = router('mc801a');
+  const d = drv();
+  await assert.rejects(d.lockCell({ tech: 'LTE', pci: '120', arfcn: '1850' }), (e: any) => e.noChange === true);
+  assert.ok(!r.sets.some(s => s.startsWith('LTE')));
+});
