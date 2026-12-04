@@ -184,15 +184,25 @@ export class ZteLabs {
   private async scan(): Promise<string> {
     const out = await this.io.act({ goformId: 'SCAN_NETWORK' });
     if (!ok(out)) throw fail('SCAN_NETWORK', out);
+    // ٤ ديسمبر (تقارير lab-net-scan): بعض الراوترات ما تقلب الحالة لـ manual_selecting خلال أول ثانية —
+    // تبقى الحالة القديمة والقائمة فاضية، فكنا نوقف على طول. في MC801A الحالة صارت manual_selecting ٢٥ث وبعدها القائمة جات.
+    // الحين: لين نشوف manual_selecting ننتظر (١٥ث بالكثير) إلا لو القائمة جات؛ وبعد ما نشوفها نوقف أول ما تتغيّر (نفس الصفحة).
+    const contents = async () => {
+      const r = await this.io.get(['network_m_netselect_contents', 'm_netselect_contents']).catch(() => ({} as Record<string, string>));
+      return (r.network_m_netselect_contents || r.m_netselect_contents || '').trim();
+    };
+    let seen = false, status = '';
     for (let i = 0; i < 120; i++) {
       await sleep(1000);
       const s = await this.io.get(['m_netselect_status']).catch(() => ({} as Record<string, string>));
-      if (s.m_netselect_status !== 'manual_selecting') break;
+      status = s.m_netselect_status ?? '';
+      if (status === 'manual_selecting') { seen = true; continue; }
+      if (seen || i >= 14) break;
+      if (await contents()) break;
     }
-    const r = await this.io.get(['network_m_netselect_contents', 'm_netselect_contents']);
-    const raw = r.network_m_netselect_contents || r.m_netselect_contents || '';
+    const raw = await contents();
     this.nets = parseNetList(raw);
-    if (!this.nets.length) throw new Error(`SCAN_NETWORK: البحث خلص بدون شبكات (${raw.slice(0, 60) || 'فاضي'})`);
+    if (!this.nets.length) throw new Error(`SCAN_NETWORK: البحث خلص بدون شبكات (${raw.slice(0, 60) || 'فاضي'} · الحالة ${status || 'فاضية'}${seen ? '' : ' · ما بدأ البحث'})`);
     return `لقينا ${this.nets.length} شبكة — اختر من القائمة`;
   }
 
