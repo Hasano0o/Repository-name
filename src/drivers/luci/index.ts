@@ -114,9 +114,13 @@ export class LuciDriver implements RouterDriver {
     this.getDevices = this.getTraffic = this.getLabs = this.runLab = undefined;
     this.wisL = WIS_LTE; this.wisN = WIS_NR; this.wisListsRead = false;
     let pre = '';
+    /** صفحة دخول فيها كلمة المرور بس (WIS/superos — أنتينا «ماكس سيقنال»، ٤ ديسمبر): رسالة الفشل ما تذكر اسم المستخدم */
+    let passOnly = false;
     try {
       const pg = await http(`${this.base()}/cgi-bin/luci`, {}, 6000);
-      pre = LuciDriver.prefilledUser(await pg.text());
+      const ph = await pg.text();
+      pre = LuciDriver.prefilledUser(ph);
+      passOnly = /name=["']?luci_password/i.test(ph) && !/name=["']?luci_username/i.test(ph);
     } catch {}
     const users = LuciDriver.userCandidates(username || '', pre);
     for (const user of users) {
@@ -153,6 +157,11 @@ export class LuciDriver implements RouterDriver {
         if (/wisnetworks/i.test(t) || this.name === 'OpenWrt (LuCI)') this.name = 'WIS 5G CPE (OpenWrt)';
       }
       return;
+    }
+    if (passOnly) {
+      const e = new Error(`كلمة المرور غلط. صفحة هالجهاز تطلب كلمة مرور بس (بدون اسم مستخدم) — هي كلمة صفحته هو (افتح http://${host} من المتصفح وجرّبها هناك)، مو كلمة الواي فاي ولا كلمة راوتر ثاني عندك.`);
+      (e as any).code = 'PASS_ONLY';
+      throw e;
     }
     throw new Error(`اسم المستخدم أو كلمة المرور غلط — جرّبنا (${users.join(' / ')}). جرّب الكلمة اللي على الملصق تحت الراوتر`);
   }

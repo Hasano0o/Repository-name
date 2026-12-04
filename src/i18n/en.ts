@@ -3616,4 +3616,6 @@ export const EN_PATTERNS: Record<string, string> = {
   "راوترك ما فيه شريحة — النت داخل له من جهاز على {0} (أنتينا أو راوتر شريحة). الإشارة والترددات هناك، أضفه عشان تشوفها.": "Your router has no SIM — internet comes from a device at {0} (an antenna or SIM router). The signal and bands are there; add it to see them.",
   "الشريحة في {0} ({1}) فأضفناه هو — الإشارة والترددات فيه. تبي راوتر الواي فاي {2} ({3})؟ اضغط هنا": "The SIM is in {0} ({1}), so we picked it — the signal and bands are there. Want the Wi-Fi router {2} ({3}) instead? Tap here",
   "تبي بداله {0} ({1})؟ اضغط هنا": "Want {0} ({1}) instead? Tap here",
+  "هذي نفس كلمة «{0}» المحفوظ عندك — كل جهاز له كلمة صفحة لحاله.": "This is the same password as \"{0}\" you already saved — each device has its own page password.",
+  "كلمة المرور غلط. صفحة هالجهاز تطلب كلمة مرور بس (بدون اسم مستخدم) — هي كلمة صفحته هو (افتح http://{0} من المتصفح وجرّبها هناك)، مو كلمة الواي فاي ولا كلمة راوتر ثاني عندك.": "Wrong password. This device's page asks for a password only (no username) — it's the password of its own page (open http://{0} in your browser and try it there), not the Wi-Fi password or another router's password.",
 };

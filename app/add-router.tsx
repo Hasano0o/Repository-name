@@ -74,6 +74,18 @@ function withTimeout<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
 /** خطأ شبكة (مو رفض كلمة): الراوتر ما رد أو انقطع الطلب */
 const NET_ERR = /(تعذر الاتصال بالراوتر|ما رد|Network request failed|timed? ?out|timeout|aborted|canceled|ECONN|ENETUNREACH)/i;
 
+/** الكلمة نفسها كلمة راوتر ثاني محفوظ؟ ← اسمه (المقارنة بالجوال بس) */
+async function samePasswordAs(pw: string, skipId?: string): Promise<string | null> {
+  if (!pw) return null;
+  try {
+    for (const r of await listRouters()) {
+      if (r.id === skipId) continue;
+      if ((await getPassword(r.id).catch(() => null)) === pw) return r.name;
+    }
+  } catch {}
+  return null;
+}
+
 export default function AddRouterScreen() {
   const nav = useRouter();
   const params = useLocalSearchParams<{ id?: string; scan?: string; host?: string }>();
@@ -603,7 +615,7 @@ export default function AddRouterScreen() {
           const lenTip = /غلط|108006|incorrect|password/i.test(msg) ? `\n\nالكلمة اللي كتبتها: ${password.length} حرف — قارنها بالملصق أو باللي تدخل فيه من المتصفح.` : '';
           // اسم المستخدم مو دايماً admin: Soyealink / Orange (هواوي HiLink) على الملصق «User Name: user» (عضو ٨ نوفمبر —
           // 108006 بالكلمة الصحيحة لأن الخانة بقت admin). نذكّره بالخانة لو تركها على الافتراضي.
-          const userTip = /غلط|108006|incorrect|password/i.test(msg) && u === 'admin'
+          const userTip = /غلط|108006|incorrect|password/i.test(msg) && u === 'admin' && (e as any)?.code !== 'PASS_ONLY'
             ? `\n\nاسم المستخدم مكتوب «admin» — تأكد منه بالملصق (عند بعض الراوترات مثل Soyealink يكون «user»). الخانة فوق كلمة المرور.`
             : '';
           // راوتر هواوي على معالج الإعداد الأولي (الكلمة صحيحة): نعرض «كمّل الإعداد عنّي» — نفس «تخطي» في صفحة الراوتر
@@ -616,7 +628,10 @@ export default function AddRouterScreen() {
             return;
           }
           const hwTip = isHw && /غلط|108006|incorrect|password/i.test(msg) ? modelLine(hwModel) : '';
-          failAlert('فشل الدخول', (msg || 'تحقق من اسم المستخدم وكلمة المرور') + userTip + lenTip + hwTip);
+          // نفس كلمة راوتر ثاني محفوظ (٤ ديسمبر: كلمة BE3 انكتبت للأنتينا WIS) ← كل جهاز له كلمته
+          const twin = /غلط|108006|incorrect|password/i.test(msg) ? await samePasswordAs(password, editId) : null;
+          const twinTip = twin ? `\n\nهذي نفس كلمة «${twin}» المحفوظ عندك — كل جهاز له كلمة صفحة لحاله.` : '';
+          failAlert('فشل الدخول', (msg || 'تحقق من اسم المستخدم وكلمة المرور') + twinTip + userTip + lenTip + hwTip);
           return;
         }
       }

@@ -100,3 +100,10 @@ test('LuCI غير WIS: ما فيه أجهزة ولا مزايا', async () => {
   assert.equal(d.getDevices, undefined);
   assert.equal(d.getLabs, undefined);
 });
+
+test('صفحة كلمة مرور بس (WIS/ماكس سيقنال): الفشل يقول «كلمة صفحته هو» بدون admin/root', async () => {
+  const PASS_ONLY = '<html><link href="/luci-static/superos/x.css"><form method="post" action="/cgi-bin/luci"><input type="password" name="luci_password"/></form></html>';
+  (globalThis as any).fetch = async (url: string) => ({ ok: false, status: 403, url, headers: { get: () => 'text/html' }, text: async () => PASS_ONLY } as any);
+  const d = new LuciDriver();
+  await assert.rejects(d.login('192.168.225.1', 'admin', 'Wrong123'), (e: any) => e.code === 'PASS_ONLY' && /http:\/\/192\.168\.225\.1/.test(e.message) && !/root/.test(e.message));
+});
