@@ -7,12 +7,13 @@ import { noChange } from '../noChange';
 import { CbiForm, CbiState, parseCbiForm, cbiState, cbiApply, cbiPairs, cbiDiff, multipart } from './cbi';
 import { pro7BandLists, lockedBands, pro7NetField, pro7Modes, pro7ModeByLabel, pro7CellFields, nrScs, Pro7List } from './pro7lock';
 import { http } from '../http';
+import { diag } from '../../services/diag';
 import { isLanHost } from '../../utils/host';
 import { buildSnapshot } from '../../utils/snapshot';
 import { pro7Signal, pro7Network, Pro7Status } from './pro7';
 import { isSaltedLuci, saltedLoginBody, luciFormAction } from './cudy';
 import { qmSection, qmEntries, qmSignal, qmNetwork, qmOperator, qmNeighbours, qmBands, qmLocked, qmLockArg, qmPrefer, qmModes, qmScs, QmBandList, bandixRanking } from './qmodem';
-import { WisInfo, WisConfig, WisCell, isWisPage, wisSignal, wisNetwork, wisIs5g, wisNeighbours, wisLocked, wisBandPath, wisModePath, wisPageBands, wisCellCfg, wisCellPath, WIS_LTE, WIS_NR, WIS_MODES } from './wis';
+import { WisInfo, WisConfig, WisCell, isWisPage, wisSignal, wisNetwork, wisIs5g, wisNeighbours, wisLocked, wisBandPath, wisModePath, wisPageBands, wisCellCfg, wisCellPath, wisAtPath, wisAtReadPath, wisAtReply, qengLte, QengLte, WIS_QENG, WIS_LTE, WIS_NR, WIS_MODES } from './wis';
 
 /**
  * راوترات OpenWrt بواجهة LuCI القديمة (Lua) — أول واحد: «5G CPE Pro 7» (موبايلي، ١ نوفمبر ٢٠٢٦، ثيم bigtmt).
@@ -41,6 +42,9 @@ export class LuciDriver implements RouterDriver {
   private wisL: number[] = WIS_LTE;
   private wisN: number[] = WIS_NR;
   private wisListsRead = false;
+  /** آخر قراءة QENG (مرساة 4G في NSA) — مرة كل ٣٠ث بالكثير، وفشل ← نوقف ٥ دقايق */
+  private wisQ: { at: number; v: QengLte | null } | null = null;
+  private wisQBusy: Promise<QengLte | null> | null = null;
   /** إعادة التشغيل — تنضاف للنسخة بس لو الراوتر WIS (admin/system/reboot?reboot=1 من صفحة System حقهم) */
   reboot?: () => Promise<void>;
   /** صفحات Pro7 اللي ردّت 404 على هالراوتر — ما نطلبها كل قراءة */
@@ -275,6 +279,36 @@ export class LuciDriver implements RouterDriver {
     }
   }
   private async wisInfo(): Promise<WisInfo | null> { return (await this.wisStatus())?.info ?? null; }
+  /** AT+QENG="servingcell" بنفس صفحة AT Command (قراءة بس) ← أرقام مرساة 4G */
+  private async wisQeng(): Promise<QengLte | null> {
+    const now = Date.now();
+    if (this.wisQ && now - this.wisQ.at < (this.wisQ.v ? 30_000 : 300_000)) return this.wisQ.v;
+    if (this.wisQBusy) return this.wisQBusy;
+    this.wisQBusy = (async () => {
+      let v: QengLte | null = null;
+      try {
+        const ref = { headers: { Referer: `${this.base()}${this.root()}/admin/lte/at_command` } };
+        const r = await http(`${this.base()}${wisAtPath(this.root(), WIS_QENG)}`, ref, 10000);
+        const t = await r.text();
+        if (/name=["']?luci_password/i.test(t)) throw new Error('انتهت الجلسة');
+        for (const wait of [2000, 3000, 4000]) {
+          await sleep(wait);
+          const rr = await http(`${this.base()}${wisAtReadPath(this.root())}`, ref, 10000);
+          const out = wisAtReply(await rr.text());
+          v = qengLte(out);
+          if (v || /\+QENG:/.test(out)) break;
+        }
+        diag(`[wis] QENG: ${v ? v.raw : 'ما فيه سطر LTE'}`);
+      } catch (e) {
+        if (String((e as any)?.message ?? '').includes('انتهت الجلسة')) { this.wisQBusy = null; throw e; }
+        diag(`[wis] QENG فشل: ${(e as any)?.message ?? e}`);
+      }
+      this.wisQ = { at: Date.now(), v };
+      this.wisQBusy = null;
+      return v;
+    })();
+    return this.wisQBusy;
+  }
   private async wisCfg(): Promise<WisConfig> {
     const c = (await this.wisStatus())?.cfg;
     if (!c) throw noChange('ما قدرنا نقرأ إعدادات المودم من الراوتر — ما غيّرنا شي.');
@@ -409,7 +443,17 @@ export class LuciDriver implements RouterDriver {
     }
     if (this.wis) {
       const li = await this.wisInfo();
-      if (li) return wisSignal(li);
+      if (li) {
+        const sig = wisSignal(li);
+        // NSA: lte_info فيه أرقام 5G بس ← أرقام B1 من QENG (نفس التردد — غيره ما نلصقه)
+        if (sig.network === '5G NSA' && sig.rsrp === undefined) {
+          const q = await this.wisQeng().catch(() => null);
+          if (q && (!sig.band || !q.band || q.band === sig.band)) {
+            Object.assign(sig, { band: sig.band ?? q.band, rsrp: q.rsrp, rsrq: q.rsrq, sinr: q.sinr, pci: q.pci, earfcn: q.earfcn });
+          }
+        }
+        return sig;
+      }
     }
     const j = await this.status();
     if (j) return pro7Signal(j);

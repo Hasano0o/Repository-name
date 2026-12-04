@@ -102,7 +102,8 @@ export default function NrDual() {
         if (!mounted.current) return;
         setCfg(c);
         setHasCarriers(canCar);
-        setNowNr(car.filter(x => x.tech === TECH));
+        // راوتر ما يكشف القنوات (WIS ٤ ديسمبر) ← ما نقول «ما فيه 5G شغال» وهو شغال
+        setNowNr(canCar ? car.filter(x => x.tech === TECH) : null);
         // الباند اللي شغال الحين أول، وبعدها الباقي
         const live = car.filter(x => x.tech === TECH).map(x => x.band);
         const list = (LTE ? LTE_CANDIDATES.filter(b => c.supported.includes(b)).slice(0, 4) : CANDIDATES.filter(b => c.nrSupported.includes(b)))

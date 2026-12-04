@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LuciDriver } from '../src/drivers/luci';
-import { isWisPage, wisSignal, wisNeighbours, wisIs5g, wisPageBands, wisModePath, wisCellCfg } from '../src/drivers/luci/wis';
+import { isWisPage, wisSignal, wisNeighbours, wisIs5g, wisPageBands, wisModePath, wisCellCfg, qengLte, wisAtReply, wisAtPath } from '../src/drivers/luci/wis';
 
 declare const require: any;
 declare const process: any;
@@ -214,4 +214,46 @@ test('LuCI مو WIS ← ما فيه reboot', async () => {
   const d = new LuciDriver();
   await d.login('192.168.1.1', 'admin', 'admin');
   assert.equal(d.reboot, undefined);
+});
+
+// ═══ ٤ ديسمبر (حسن): بطاقة B1 «ما فيه قراءة» — lte_info فيه 5G بس ← AT+QENG="servingcell" من صفحة AT Command ═══
+const QENG_NSA = '+QENG: "servingcell","NOCONN"\r\n+QENG: "LTE","FDD",420,03,1A2B30,300,300,1,5,5,6A1C,-71,-9,-44,18,15,0,-\r\n+QENG: "NR5G-NSA",420,03,571,-58,27,-10,660768,77,12,1\r\n\r\nOK';
+
+test('QENG: سطر LTE (NSA و LTE بس) + SINR بالوحدتين + رد القراءة', () => {
+  const q = qengLte(QENG_NSA)!;
+  assert.equal(q.rsrp, -71); assert.equal(q.rsrq, -9); assert.equal(q.sinr, 18);
+  assert.equal(q.pci, '300'); assert.equal(q.earfcn, '300'); assert.equal(q.band, 'B1'); assert.equal(q.cellId, String(0x1A2B30));
+  const only = qengLte('+QENG: "servingcell","NOCONN","LTE","FDD",420,03,1A2B30,77,300,1,5,5,6A1C,-95,-12,-60,140,10,0,-\r\nOK')!;
+  assert.equal(only.pci, '77'); assert.equal(only.rsrp, -95); assert.equal(only.sinr, 8, '140 بوحدة ١/٥ ← 8 dB');
+  assert.equal(qengLte('+QENG: "servingcell","NOCONN"\r\n+QENG: "NR5G-SA",420,03\r\nOK'), null);
+  assert.equal(wisAtReply(JSON.stringify(QENG_NSA)), QENG_NSA);
+  assert.equal(wisAtReply('""'), '');
+  assert.equal(wisAtPath('/cgi-bin/luci/;stok=x', 'AT+QENG="servingcell"'), '/cgi-bin/luci/;stok=x/admin/lte/lte_dev_at_command?command=AT%2BQENG%3D%22servingcell%22');
+});
+
+test('الدرايفر: NSA ← أرقام B1 من QENG، ومرة وحدة لين ٣٠ث', async () => {
+  let atSent = 0;
+  (globalThis as any).fetch = async (url: string, init?: any) => {
+    const u = new URL(url);
+    const res = (status: number, body: string, finalUrl = url) => ({ ok: status < 400, status, url: finalUrl, headers: { get: () => 'text/html' }, text: async () => body } as any);
+    if (u.pathname === '/cgi-bin/luci' && init?.method === 'POST') return res(200, STATUS, `http://${u.host}/cgi-bin/luci/;stok=a1b2c3d4e5f60718`);
+    if (u.pathname === '/cgi-bin/luci/;stok=a1b2c3d4e5f60718' && u.search === '?status=1') {
+      return res(200, JSON.stringify({ lte_info: { rsrp: '-58', cellid: '571', arfcn: '660768', band: 'LTE BAND 1/NR5G BAND 77', sys_mode: '4G/5G', sinr: '27', phys_cellid: '571', rsrq: '-10', dial_ip: '10.1.1.1' } }));
+    }
+    if (u.pathname.endsWith('/admin/lte/lte_dev_at_command')) { atSent++; assert.equal(u.searchParams.get('command'), 'AT+QENG="servingcell"'); return res(200, '"OK"'); }
+    if (u.pathname.endsWith('/admin/lte/lte_dev_read_at_command')) return res(200, JSON.stringify(QENG_NSA));
+    if (u.pathname.startsWith('/cgi-bin/luci')) return res(404, 'not found');
+    return res(200, LOGIN);
+  };
+  const realSet = globalThis.setTimeout;
+  (globalThis as any).setTimeout = (fn: any) => realSet(fn, 0);
+  try {
+    const d = new LuciDriver();
+    await d.login('192.168.225.1', 'admin', 'admin');
+    const sig = await d.getSignal();
+    assert.equal(sig.band, 'B1'); assert.equal(sig.rsrp, -71); assert.equal(sig.sinr, 18); assert.equal(sig.pci, '300');
+    assert.equal(sig.nrRsrp, -58); assert.equal(sig.nrBand, 'n77');
+    await d.getSignal();
+    assert.equal(atSent, 1, 'الكاش ٣٠ث');
+  } finally { (globalThis as any).setTimeout = realSet; }
 });

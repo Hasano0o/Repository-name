@@ -162,3 +162,43 @@ export function wisCellPath(root: string, c: { enable: boolean; rat: '4g' | '5g'
   const body = { enable: c.enable ? 1 : 0, rat: c.rat, lock_type: '1', arfcn: c.arfcn, pci: c.pci, scs: c.scs, band: c.band };
   return `${root}/admin/lte/lte_dev_celllock/0/${pathJson(body)}`;
 }
+
+// ═══════════ أرقام مرساة 4G في NSA — AT+QENG="servingcell" (صفحة AT Command حقتهم، ٤ ديسمبر) ═══════════
+/**
+ * lte_info فيه قراءة وحدة بس (5G في NSA) ← بطاقة B1 تطلع «ما فيه قراءة». صفحة admin/lte/at_command ترسل
+ * GET <root>/admin/lte/lte_dev_at_command?command=… وبعد ٢ث GET <root>/admin/lte/lte_dev_read_at_command ← JSON نص الرد
+ * (فاضي ← الصفحة تعيد بعد ١٠ث). الأمر قراءة بس (المودم Quectel RG520N).
+ * سطر LTE: «+QENG: "LTE",<duplex>,<MCC>,<MNC>,<cellID hex>,<PCID>,<EARFCN>,<band>,<UL bw>,<DL bw>,<TAC>,<RSRP>,<RSRQ>,<RSSI>,<SINR>,…»
+ * (في LTE بس يجي بعد "servingcell","NOCONN" بنفس السطر — ندوّر على "LTE" نفسها).
+ */
+export const WIS_QENG = 'AT+QENG="servingcell"';
+export const wisAtPath = (root: string, cmd: string) => `${root}/admin/lte/lte_dev_at_command?command=${encodeURIComponent(cmd)}`;
+export const wisAtReadPath = (root: string) => `${root}/admin/lte/lte_dev_read_at_command`;
+
+export interface QengLte { rsrp?: number; rsrq?: number; sinr?: number; pci?: string; earfcn?: string; band?: string; cellId?: string; raw: string }
+export function qengLte(text: string): QengLte | null {
+  const line = text.split(/\r?\n/).find(l => /\+QENG:.*"LTE"/.test(l));
+  if (!line) return null;
+  const f = line.slice(line.indexOf('"LTE"')).split(',').map(x => x.trim().replace(/^"|"$/g, ''));
+  // f[0]=LTE f[1]=duplex f[2]=mcc f[3]=mnc f[4]=cellid f[5]=pci f[6]=earfcn f[7]=band … f[11]=rsrp f[12]=rsrq f[13]=rssi f[14]=sinr
+  if (f.length < 15) return null;
+  const rsrp = n(f[11], -156, -31);
+  if (rsrp === undefined) return null;
+  // SINR: موديلات Quectel تعطيه بوحدة ١/٥ dB (٠–٢٥٠) أو dB — فوق ٥٠ = الوحدة الأولى
+  const sr = Number(f[14]);
+  const sinr = !Number.isFinite(sr) || f[14] === '' || f[14] === '-' ? undefined : sr > 50 ? Math.round((sr / 5 - 20) * 10) / 10 : n(f[14], -30, 50);
+  const cid = /^[0-9A-Fa-f]+$/.test(f[4]) ? String(parseInt(f[4], 16)) : undefined;
+  return {
+    rsrp, rsrq: n(f[12], -43, 20), sinr, pci: okId(f[5]), earfcn: okId(f[6]),
+    band: /^\d{1,3}$/.test(f[7]) ? 'B' + f[7] : undefined, cellId: cid && cid !== '0' ? cid : undefined, raw: line.trim(),
+  };
+}
+
+/** رد lte_dev_read_at_command: JSON نص (ممكن مرمّز مرتين) */
+export function wisAtReply(t: string): string {
+  let v: unknown = t;
+  for (let i = 0; i < 2 && typeof v === 'string'; i++) {
+    try { v = JSON.parse(v as string); } catch { break; }
+  }
+  return typeof v === 'string' ? v : '';
+}
