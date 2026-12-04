@@ -59,7 +59,12 @@ def _mask_tail(v: str) -> str:
     return '•••' + v[-3:] if len(v) > 6 else '•••'
 
 
+# LuCI: «;stok=<hex>/admin/…» — الرمز بس سرّ، المسار بعده نحتاجه (أوامر صفحات الراوتر)
+_STOK = re.compile(r'(?i)(;stok=)[0-9a-f]{8,64}')
+
+
 def scrub(text: str) -> str:
+    text = _STOK.sub(r'\1•••', text)
     def kv(m):
         v = m.group(2).rstrip()
         if len(v) < 3 or v.startswith('•••') or v.lower() in _SAFE_VALUES or re.fullmatch(r'-?\d{1,3}', v):

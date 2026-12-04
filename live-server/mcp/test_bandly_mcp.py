@@ -40,6 +40,11 @@ class Scrub(unittest.TestCase):
             self.assertNotIn(leak, t, leak)
         self.assertIn('aa:bb:cc', t)
 
+    def test_stok_keeps_path(self):
+        t = M.scrub('location.href = "/cgi-bin/luci/;stok=7dd052135cf67612eb7944103d1d8336/admin/system/reboot"')
+        self.assertNotIn('7dd052135cf6', t)
+        self.assertIn(';stok=•••/admin/system/reboot', t)
+
     def test_keeps_readings(self):
         t = M.scrub('rsrp=-95 sinr: 12 pci=148 cell_id 283930 ts 1764311234567 band: 3 enable=1 "key":true')
         for keep in ('-95', '12', '148', '283930', '1764311234567', 'band: 3', '"key":true'):
