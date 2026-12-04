@@ -489,6 +489,8 @@ export interface RouterDriver {
   getWifiRadios?(): Promise<WifiRadio[]>;
   /** الجهاز نفسه ما فيه واي فاي (أنتينا خارجية) — شاشة القناة تعرض هالجملة بدل «ما قدرنا نقرأ» */
   noWifi?: string;
+  /** إعدادات الجهاز مدعومة كاملة — صفحة الراوتر ما تعرض كرت «ساعدنا نفتح لك تغيير الإعدادات» (WIS ٤ ديسمبر) */
+  settingsKnown?: boolean;
   /** اتجاه الراوتر بالدرجات من بوصلته الداخلية (زيكسل FWA505 الخارجي — oid=azimuth). accuracy 0–3 */
   getAzimuth?(): Promise<{ deg: number; accuracy: number; compensated?: number; lockDeg?: number } | null>;
   setWifiChannel?(band: '2.4' | '5', channel: string): Promise<void>;

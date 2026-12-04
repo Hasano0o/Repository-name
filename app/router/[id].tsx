@@ -394,7 +394,7 @@ export default function RouterDashboard() {
         });
         rememberBands(r.id, !!d.getBandConfig);
         if (d.codePair) { const cp = d.codePair; cp.needed().then(n => setPair(n ? { title: cp.title, hint: cp.hint } : null)).catch(() => {}); } else setPair(null);
-        setAuthPages(!!d.afterLoginPages?.().length);
+        setAuthPages(!!d.afterLoginPages?.().length && !d.settingsKnown);
         if (d.getUplink) d.getUplink().then(setUplink).catch(() => {});
         // بعد القراءة الأساسية — طلب أو طلبين (الموديل والفيرموير) بنفس الجلسة
         if (!fullChecked.current) {

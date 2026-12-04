@@ -41,6 +41,7 @@ export class LuciDriver implements RouterDriver {
   private wis = false;
   /** WIS أنتينا خارجية: قائمة صفحتها بدون أي صفحة واي فاي (LTE · SMS · Network · System) */
   noWifi?: string;
+  settingsKnown?: boolean;
   /** WIS: مربعات الترددات من صفحة admin/lte/network (كل فيرموير له قائمته) — الافتراضي قائمة FULL ٧ نوفمبر */
   private wisL: number[] = WIS_LTE;
   private wisN: number[] = WIS_NR;
@@ -116,6 +117,7 @@ export class LuciDriver implements RouterDriver {
     this.reboot = undefined;
     this.getDevices = this.getTraffic = this.getLabs = this.runLab = this.getCarriers = undefined;
     this.noWifi = undefined;
+    this.settingsKnown = undefined;
     this.wisL = WIS_LTE; this.wisN = WIS_NR; this.wisListsRead = false;
     let pre = '';
     /** صفحة دخول فيها كلمة المرور بس (WIS/superos — أنتينا «ماكس سيقنال»، ٤ ديسمبر): رسالة الفشل ما تذكر اسم المستخدم */
@@ -157,6 +159,7 @@ export class LuciDriver implements RouterDriver {
         this.getDevices = () => this.wisDevices();
         this.getTraffic = () => this.wisTraffic();
         this.getCarriers = () => this.wisCarriers();
+        this.settingsKnown = true;
         this.noWifi = 'هذي أنتينا الشريحة وما فيها واي فاي — الواي فاي من الراوتر اللي وراها. افتح الراوتر هذاك في التطبيق وغيّر قناته من هناك.';
         this.getLabs = () => this.wisLabs();
         this.runLab = (id, value) => this.wisRunLab(id, value);
