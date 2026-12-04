@@ -140,6 +140,7 @@ const files = [
   'src/drivers/hwwifi/parse.ts',
   'src/drivers/hwwifi/index.ts',
   'src/utils/uplinkSummary.ts',
+  'src/utils/scanPick.ts',
   'src/drivers/hwgw/parse.ts',
   'src/drivers/hwgw/index.ts',
   'src/drivers/srt/parse.ts',

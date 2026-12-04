@@ -25,6 +25,7 @@ import {
 } from '../src/drivers/device';
 import { cellModuleAvailable, cellNative } from '../modules/bandly-cell/src';
 
+import { pickScan, ScanHit, FIRST_EXTRA } from '../src/utils/scanPick';
 import { sheet } from '../src/i18n';
 /** عناوين الراوترات الشائعة — اختصار بضغطة */
 const COMMON_HOSTS: { host: string; hint: string; color: string }[] = [
@@ -115,7 +116,7 @@ export default function AddRouterScreen() {
   }, [net.diag, editId]);
 
   // ═══ التعرّف على الراوتر وموديله أول ما تنفتح الشاشة (بدون كلمة مرور) ═══
-  const [model, setModel] = useState<{ state: 'search' | 'found' | 'none'; label?: string; host?: string }>({ state: 'search' });
+  const [model, setModel] = useState<{ state: 'search' | 'found' | 'none'; label?: string; host?: string; other?: ScanHit; cell?: boolean }>({ state: 'search' });
   // «ما لقينا راوتر» ← دوّر من جديد: بزر، أو تلقائي لما يرجع للتطبيق (بعد ما يتصل بواي فاي الراوتر من الإعدادات)
   const [scanTry, setScanTry] = useState(0);
   const modelState = useRef(model.state);
@@ -134,12 +135,15 @@ export default function AddRouterScreen() {
     if (model.state === 'found') markAddStep('found');
     else if (model.state === 'none') markAddStep('notfound');
   }, [model.state, editId]);
-  const identifyHost = async (h: string): Promise<string | null> => {
+  const identifyHostFull = async (h: string): Promise<{ label: string; cell: boolean } | null> => {
     const d = await detectDriver(h).catch(() => null);
     if (!d || (d as any).id === 'unknown') return null;
     const p = d.identify ? await d.identify().catch(() => null) : null;
-    return p?.label ?? (d as any).name ?? null;
+    const label = p?.label ?? (d as any).name ?? null;
+    // بدون getSignal = راوتر واي فاي/فايبر (ما فيه شريحة)
+    return label ? { label, cell: !!d.getSignal } : null;
   };
+  const identifyHost = async (h: string): Promise<string | null> => (await identifyHostFull(h))?.label ?? null;
   /**
    * العنوان اللي كتبه ما رد ← ندوّر على راوتر الجوال متصل فيه فعلاً (كل العناوين المشهورة مع بعض)
    * ونرجّع أول واحد نتعرّف عليه. ما نسجّل دخول عليه — بس نعرضه للمستخدم.
@@ -261,18 +265,22 @@ export default function AddRouterScreen() {
       // و٢٢ طلب مع بعض ممكن تعلّقها قبل الدخول. الباقي بس لو ما رد ولا واحد
       const scan = async (list: string[]) =>
         (await Promise.all(list.map(async h => (sameHost(h, await probeHost(h)) ? h : null)))).filter(Boolean) as string[];
-      const first = COMMON_HOSTS.map(c => c.host);
+      const first = [...COMMON_HOSTS.map(c => c.host), ...FIRST_EXTRA];
       let alive2 = await scan(first);
       if (!alive) return;
       if (!alive2.length) alive2 = await scan(ROUTER_HOSTS.filter(h => !first.includes(h)));
+      // كل اللي يرد نتعرّف عليه (٤ بالكثير) — أنتينا الشريحة أولى من راوتر الواي فاي اللي وراها (scanPick)
+      const hits: ScanHit[] = [];
       for (const h of alive2.slice(0, 4)) {
-        const label = await withTimeout(identifyHost(h), 8000, null);
+        const id = await withTimeout(identifyHostFull(h), 8000, null);
         if (!alive) return;
-        if (label) {
-          if (!hostTouched.current) setHost(h);
-          setModel({ state: 'found', label, host: h });
-          return;
-        }
+        if (id) hits.push({ host: h, ...id });
+      }
+      const pick = pickScan(hits);
+      if (pick) {
+        if (!hostTouched.current) setHost(pick.main.host);
+        setModel({ state: 'found', label: pick.main.label, host: pick.main.host, cell: pick.main.cell, other: pick.other });
+        return;
       }
       if (alive) setModel({ state: 'none' });
     })();
@@ -892,6 +900,18 @@ export default function AddRouterScreen() {
                 <Icon name="check" size={18} color={tFg('#12b76a')} stroke={3} />
                 <Text style={styles.modelTxt}>تعرّفنا على راوترك: <Text style={styles.modelBold}>{model.label}</Text></Text>
               </View>
+            )}
+            {!editId && model.state === 'found' && !!model.other && (
+              <Pressable
+                onPress={() => { const o = model.other!; const cur = { host: model.host!, label: model.label!, cell: !!model.cell }; pickHost(o.host); setModel({ state: 'found', label: o.label, host: o.host, cell: o.cell, other: cur }); }}
+                style={styles.modelWait}
+              >
+                <Text style={[styles.modelTxt, { flex: 1 }]}>
+                  {model.cell
+                    ? `الشريحة في ${model.label} (${model.host}) فأضفناه هو — الإشارة والترددات فيه. تبي راوتر الواي فاي ${model.other.label} (${model.other.host})؟ اضغط هنا`
+                    : `تبي بداله ${model.other.label} (${model.other.host})؟ اضغط هنا`}
+                </Text>
+              </Pressable>
             )}
             {!editId && model.state === 'search' && (
               <View style={styles.modelWait}>

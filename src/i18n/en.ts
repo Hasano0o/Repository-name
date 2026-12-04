@@ -3614,4 +3614,6 @@ export const EN_PATTERNS: Record<string, string> = {
   "النت جاي من {0}": "Internet comes from {0}",
   "أضف {0} ‹": "Add {0} ›",
   "راوترك ما فيه شريحة — النت داخل له من جهاز على {0} (أنتينا أو راوتر شريحة). الإشارة والترددات هناك، أضفه عشان تشوفها.": "Your router has no SIM — internet comes from a device at {0} (an antenna or SIM router). The signal and bands are there; add it to see them.",
+  "الشريحة في {0} ({1}) فأضفناه هو — الإشارة والترددات فيه. تبي راوتر الواي فاي {2} ({3})؟ اضغط هنا": "The SIM is in {0} ({1}), so we picked it — the signal and bands are there. Want the Wi-Fi router {2} ({3}) instead? Tap here",
+  "تبي بداله {0} ({1})؟ اضغط هنا": "Want {0} ({1}) instead? Tap here",
 };
