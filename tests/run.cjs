@@ -164,6 +164,7 @@ const files = [
   'src/utils/operatorBrand.ts',
   'src/utils/comboPlan.ts',
   'src/utils/ipHunt.ts',
+  'src/utils/ipCompare.ts',
   'src/drivers/m2a/parse.ts',
   'src/drivers/m2a/index.ts',
   // «برمج لي جهازي»: الحكم على التجربة + غلاف قراءة بس

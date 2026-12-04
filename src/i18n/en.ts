@@ -2861,6 +2861,20 @@ export const EN: Record<string, string> = {
   'لو ملصق راوترك فيه سطر «Login Password» اكتب هذي الكلمة. لو ما فيه، الراوتر يدخل بـ «كلمة الواي فاي» نفسها (في الملصق: WIFI KEY أو Wi-Fi Password) — مو «admin».': 'If your router\'s label has a "Login Password" line, use that. If not, the router logs in with the Wi-Fi password itself (on the label: WIFI KEY or Wi-Fi Password) — not "admin".',
   '\nadmin بيرفضها الراوتر ويقفل الدخول ٥ دقايق بعد كم محاولة.': '\nThe router will reject admin and lock logins for 5 minutes after a few tries.',
   'اكتب كلمة الدخول من الملصق': 'Use the login password from the label',
+  'التحميل': 'Download',
+  '\n\n📊 ونقيس السرعة قبل وبعد (دقيقة تقريباً لكل قياس، ويستهلك من باقتك حسب سرعة خطك).': '\n\n📊 We\'ll also measure speed before and after (about a minute each, using data based on your line speed).',
+  'ننتظر الاتصال يستقر...': 'Waiting for the connection to settle...',
+  '📊 قِس السرعة قبل وبعد (البنق · وقت التحميل · التحميل · الرفع)': '📊 Measure speed before and after (ping · under load · download · upload)',
+  '📊 مقارنة الاتصال': '📊 Connection comparison',
+  'المؤشر': 'Metric',
+  '✓ الاتصال الجديد أحسن — خلك عليه': '✓ The new connection is better — keep it',
+  'الاتصال الجديد أضعف — جرّب مرة ثانية': 'The new connection is weaker — try again',
+  'البنق تحسّن والسرعة نزلت — زين للألعاب، وللتحميل جرّب مرة ثانية': 'Ping improved but speed dropped — good for gaming; for downloads, try again',
+  'السرعة تحسّنت والبنق زاد — زين للتحميل، وللألعاب جرّب مرة ثانية': 'Speed improved but ping went up — good for downloads; for gaming, try again',
+  'فيه شي تحسّن وشي نزل': 'Some things improved, some dropped',
+  'ما تغيّر شي واضح': 'No clear change',
+  'ما قدرنا نقيس — تأكد إن جوالك على واي فاي الراوتر': 'Couldn\'t measure — make sure your phone is on the router\'s Wi-Fi',
+  'النتيجة حظ: الآي بي نفسه ما يحدد السرعة، اللي يتغيّر المسار اللي تعطيك إياه الشركة. لو تبي بنق أقل للعبتك، «دوّر لي على آي بي ممتاز» يكرر لك المحاولات لحاله.': 'It\'s luck: the IP itself doesn\'t set your speed — what changes is the route your carrier gives you. For lower ping in your game, "Find me a great IP" repeats the tries for you.',
 };
 
 export const EN_PATTERNS: Record<string, string> = {
@@ -3552,4 +3566,7 @@ export const EN_PATTERNS: Record<string, string> = {
   '{0} جهاز': '{0} devices',
   'APN {0}{1}': 'APN {0}{1}',
   'الراوتر رفض الكلمة ({0}). لو ملصق راوترك فيه سطر «Login Password» اكتب هذي الكلمة (مو كلمة الواي فاي). لو ما فيه، كلمة الدخول هي نفسها كلمة الواي فاي (اللي تتصل فيها بالشبكة). جرّب مرة وحدة بس عشان ما يقفل': 'The router rejected the password ({0}). If your router\'s label has a "Login Password" line, use that (not the Wi-Fi password). If not, the login password is the same as the Wi-Fi password (the one you join the network with). Try only once so it doesn\'t lock.',
+  'النتيجة حظ: الآي بي نفسه ما يحدد السرعة، اللي يتغيّر المسار اللي تعطيك إياه الشركة. لو تبي بنق أقل للعبتك، «دوّر لي على آي بي ممتاز» يكرر لك المحاولات لحاله.{0}': 'It\'s luck: the IP itself doesn\'t set your speed — what changes is the route your carrier gives you. For lower ping in your game, "Find me a great IP" repeats the tries for you.{0}',
+  'القياسين استهلكوا {0} ميقا تقريباً.': 'Both tests used about {0} MB.',
+  'نقيس {0} — {1}{2}...': 'Measuring {0} — {1}{2}...',
 };

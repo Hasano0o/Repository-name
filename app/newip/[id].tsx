@@ -22,15 +22,20 @@ import { measureUrl, regionUrls, selectedRegion, GameRegion } from '../../src/ut
 import { HuntTry, HuntGoal, huntTargets, huntStop, huntBest, huntHit, huntFastest, autoTarget } from '../../src/utils/ipHunt';
 import { IpGuard, getIpGuard, setIpGuard, clearIpGuard, IP_GUARD_HOURS } from '../../src/store/ipGuard';
 import { quickDown } from '../../src/utils/speedLive';
+import { runSpeedTest } from '../../src/utils/speedtest';
+import { NetSnap, compareRows, compareVerdict, mixedHint, fmtCmp } from '../../src/utils/ipCompare';
 
 import { sheet, LOCALE } from '../../src/i18n';
 
 /** وضع التجربة: ضغطة ٣ ثواني على العنوان — يفعّل الفصل عن البرج على ZTE لهالجهاز بس */
 const LAB_KEY = 'bandly.lab.detach';
+/** «قِس قبل وبعد» — اختبار سرعة كامل (بنق · بنق وقت التحميل · تحميل · رفع) قبل تغيير الآي بي وبعده */
+const MEASURE_KEY = 'bandly.newip.measure';
 const ACCENT = '#0e7d93';
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 interface Ips { pub?: string; wan?: string }
+const snapTxt = (n: NetSnap) => `${n.ping ?? '—'}/${n.loaded ?? '—'}ms ${n.down ?? '—'}↓ ${n.up ?? '—'}↑`;
 
 /** الآي بي العام كما تشوفه المواقع — مصدرين، أي واحد يرد يكفي */
 async function publicIp(): Promise<string | undefined> {
@@ -127,6 +132,24 @@ export default function NewIp() {
   const [skipQuick, setSkipQuick] = useState(false);
   /** الفصل عن البرج نجح قبل مع هالراوتر؟ نبدأ فيه على طول (القطع السريع ما ينفع عند شركته) */
   const [detachFirst, setDetachFirst] = useState(false);
+  const [measure, setMeasure] = useState(false);
+  useEffect(() => { AsyncStorage.getItem(MEASURE_KEY).then(v => mounted.current && setMeasure(v === '1')).catch(() => {}); }, []);
+  const [snapB, setSnapB] = useState<NetSnap | null>(null);
+  const [snapA, setSnapA] = useState<NetSnap | null>(null);
+  /** اختبار سرعة كامل — فشله ما يوقف تغيير الآي بي (نعرض «—» بداله) */
+  const snap = async (when: string): Promise<NetSnap> => {
+    try {
+      const r = await runSpeedTest(p => {
+        if (!mounted.current) return;
+        const ph = p.phase === 'download' ? 'التحميل' : p.phase === 'upload' ? 'الرفع' : 'البنق';
+        setStatus(`نقيس ${when} — ${ph}${p.mbps ? ` ${fmtCmp(p.mbps, 'Mbps')} Mbps` : ''}...`);
+      }, () => !mounted.current);
+      return { ping: r.pingMs, loaded: r.loadedPingMs, down: r.downloadMbps, up: r.uploadMbps, mb: r.usedMB };
+    } catch (e: any) {
+      diag(`[newip] قياس ${when} فشل: ${String(e?.message ?? e).slice(0, 80)}`);
+      return {};
+    }
+  };
   const [mode, setMode] = useState<'normal' | 'reboot'>('normal');
 
   const [step, setStep] = useState<'' | 'quick' | 'detach' | 'reboot'>('');
@@ -157,18 +180,25 @@ export default function NewIp() {
       ? 'نعيد تشغيل الراوتر من التطبيق — هذي الطريقة اللي تغيّر الآي بي عند شركتك. النت بينقطع حوالي دقيقتين، ونعرض لك الآي بي الجديد لما يرجع.'
       : 'نجرّب أول قطع سريع للبيانات (ثواني). لو الشركة رجّعت نفس الآي بي، نعيد تشغيل الراوتر من التطبيق تلقائي (دقيقتين تقريباً).';
     setMode(direct ? 'reboot' : 'normal');
-    Alert.alert('آي بي جديد', msg, [
+    const doMeasure = measure;
+    Alert.alert('آي بي جديد', msg + (doMeasure ? '\n\n📊 ونقيس السرعة قبل وبعد (دقيقة تقريباً لكل قياس، ويستهلك من باقتك حسب سرعة خطك).' : ''), [
       { text: 'إلغاء', style: 'cancel' },
       {
         text: 'يلا', onPress: async () => {
           // كل خطوات تغيير الآي بي (قطع/فصل/إعادة تشغيل/فك) عملية وحدة على الراوتر
           await runRouterOp(info, 'آي بي جديد', async op => {
-          setBusy(true); setError(''); setAfter(null); setStep('');
+          setBusy(true); setError(''); setAfter(null); setStep(''); setSnapB(null); setSnapA(null);
           // آي بي جديد يدوي ← الحماية حق الآي بي القديم ما لها معنى
           clearIpGuard(info.id).catch(() => {}); setGuard(null);
           try {
             const old = before ?? await readIps(info);
             if (mounted.current) setBefore(old);
+            let snapBefore: NetSnap = {};
+            if (doMeasure) {
+              snapBefore = await snap('قبل');
+              if (!mounted.current) return;
+              setSnapB(snapBefore);
+            }
             let fresh: Ips = {};
 
             const doReboot = async (label: string) => {
@@ -266,6 +296,14 @@ export default function NewIp() {
               }
             }
             if (mounted.current) setAfter(fresh);
+            if (doMeasure && mounted.current) {
+              // نعطي الاتصال ثواني يستقر بعد ما رجع (أول ثواني بعد الوصل أبطأ من الحقيقة)
+              setStatus('ننتظر الاتصال يستقر...');
+              await sleep(5000);
+              const a = await snap('بعد');
+              if (mounted.current) setSnapA(a);
+              diag(`[newip] قبل ${snapTxt(snapBefore)} ← بعد ${snapTxt(a)} · تغيّر=${differs(old, fresh) ? 1 : 0}`);
+            }
           } catch (e: any) {
             if (mounted.current) setError(e?.message ?? String(e));
             reportError('newip', e, info);
@@ -446,6 +484,19 @@ export default function NewIp() {
           )}
 
           {!loading && supported && (
+            <Pressable disabled={busy} onPress={() => {
+              const v = !measure;
+              setMeasure(v);
+              AsyncStorage.setItem(MEASURE_KEY, v ? '1' : '0').catch(() => {});
+            }} style={s.speedRow}>
+              <View style={[s.check, measure && { backgroundColor: ACCENT, borderColor: ACCENT }]}>
+                {measure && <Text style={s.checkMark}>✓</Text>}
+              </View>
+              <Text style={s.speedTxt}>📊 قِس السرعة قبل وبعد (البنق · وقت التحميل · التحميل · الرفع)</Text>
+            </Pressable>
+          )}
+
+          {!loading && supported && (
             <Pressable style={[s.btn, busy && { opacity: 0.6 }]} onPress={() => run('auto')} disabled={busy}>
               {busy ? <ActivityIndicator color="#fff" /> : <Text style={s.btnText}>{after ? '🔄 جرّب مرة ثانية' : '🔄 خذ آي بي جديد'}</Text>}
             </Pressable>
@@ -591,6 +642,47 @@ export default function NewIp() {
           </View>
         )}
 
+        {!!snapB && !!snapA && (() => {
+          const rows = compareRows(snapB, snapA);
+          const v = compareVerdict(rows);
+          const hint = mixedHint(rows);
+          const col = (d: string) => d === 'better' ? tFg('#0f7a52') : d === 'worse' ? C.red : C.text;
+          const mb = (snapB.mb ?? 0) + (snapA.mb ?? 0);
+          return (
+            <View style={s.card}>
+              <Text style={s.title}>📊 مقارنة الاتصال</Text>
+              <View style={s.ipBox}>
+                <View style={s.cmpRow}>
+                  <Text style={[s.cmpLbl, s.cmpHead]}>المؤشر</Text>
+                  <Text style={[s.cmpVal, s.cmpHead]}>قبل</Text>
+                  <Text style={[s.cmpVal, s.cmpHead]}>بعد</Text>
+                </View>
+                {rows.map(r => (
+                  <View key={r.key} style={s.cmpRow}>
+                    <Text style={s.cmpLbl}>{r.label} <Text style={s.cmpUnit}>{r.unit}</Text></Text>
+                    <Text style={s.cmpVal}>{fmtCmp(r.before, r.unit)}</Text>
+                    <Text style={[s.cmpVal, { color: col(r.dir) }]}>
+                      {fmtCmp(r.after, r.unit)}{r.dir === 'better' ? ' ▲' : r.dir === 'worse' ? ' ▼' : ''}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+              <Text style={[s.verdict, { color: v === 'better' ? tFg('#0f7a52') : v === 'worse' ? tFg('#a15c00') : C.text }]}>
+                {v === 'better' ? '✓ الاتصال الجديد أحسن — خلك عليه'
+                  : v === 'worse' ? 'الاتصال الجديد أضعف — جرّب مرة ثانية'
+                  : v === 'mixed' ? (hint === 'ping' ? 'البنق تحسّن والسرعة نزلت — زين للألعاب، وللتحميل جرّب مرة ثانية'
+                    : hint === 'speed' ? 'السرعة تحسّنت والبنق زاد — زين للتحميل، وللألعاب جرّب مرة ثانية'
+                    : 'فيه شي تحسّن وشي نزل')
+                  : v === 'same' ? 'ما تغيّر شي واضح'
+                  : 'ما قدرنا نقيس — تأكد إن جوالك على واي فاي الراوتر'}
+              </Text>
+              <Text style={s.note}>
+                النتيجة حظ: الآي بي نفسه ما يحدد السرعة، اللي يتغيّر المسار اللي تعطيك إياه الشركة. لو تبي بنق أقل للعبتك، «دوّر لي على آي بي ممتاز» يكرر لك المحاولات لحاله.{mb > 0 ? ` القياسين استهلكوا ${mb} ميقا تقريباً.` : ''}
+              </Text>
+            </View>
+          );
+        })()}
+
         <Text style={s.foot}>
           الآي بي العام نقرأه من جوالك — لو جوالك مو متصل بواي فاي الراوتر، بيطلع آي بي شريحة الجوال بداله.
         </Text>
@@ -633,5 +725,10 @@ const s = sheet({
   speedRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8 },
   check: { width: 20, height: 20, borderRadius: 6, borderWidth: 1.5, borderColor: tBd('#9fc6d1'), alignItems: 'center', justifyContent: 'center' },
   checkMark: { color: '#fff', fontSize: 12, fontWeight: '900', lineHeight: 14 },
+  cmpRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6 },
+  cmpLbl: { flex: 1.6, color: C.sub, fontSize: 12.5, fontWeight: '700', textAlign: 'right' },
+  cmpUnit: { color: C.muted, fontSize: 10.5, fontWeight: '600' },
+  cmpVal: { flex: 1, color: C.text, fontSize: 14, fontWeight: '800', textAlign: 'center', fontVariant: ['tabular-nums'] },
+  cmpHead: { color: C.muted, fontSize: 11.5, fontWeight: '700' },
   speedTxt: { color: C.text, fontSize: 12.5, fontWeight: '700', flexShrink: 1, textAlign: 'right' },
 });
