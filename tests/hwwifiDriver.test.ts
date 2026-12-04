@@ -129,3 +129,19 @@ test('ملخص إشارة الأنتينا + إيجادها في المحفوظ�
   assert.equal(findUpstream(list, '192.168.225.1', 'a')?.id, 'b');
   assert.equal(findUpstream(list, '192.168.3.1', 'a'), undefined);
 });
+
+test('BE3: بصمة صفحات webpack من main.js ← صفحة القناة (wlanadvance) في AUTH', async () => {
+  const { chunkHashOf } = require('../src/drivers/hwwifi/index');
+  const main = 's.src=function(t){return r.p+"js/"+({0:"common",46:"wlanadvance",50:"wps"}[t]||t)+".3aae89949b9502cc488f.js"}(t)';
+  assert.equal(chunkHashOf(main), '3aae89949b9502cc488f');
+  assert.equal(chunkHashOf('<html></html>'), '');
+  const d = new HuaweiWifiDriver();
+  assert.ok(!d.afterLoginPages().some((p: string) => p.includes('wlanadvance')), 'قبل التجهيز بدون صفحات');
+  (d as any).req = async (p: string) => ({ status: 200, text: p === '/js/main.js' ? main : '' });
+  await d.prepareAfterLogin();
+  const pages = d.afterLoginPages();
+  assert.ok(pages.includes('/js/wlanadvance.3aae89949b9502cc488f.js'));
+  assert.ok(pages.includes('/api/ntwk/wlanradio'));
+  assert.ok(!pages.includes('/api/ntwk/channelinfo'), 'ردت 404 على BE3');
+});
+

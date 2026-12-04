@@ -19,9 +19,10 @@ import { LIVE_BASE } from './live';
 /** راوتر واحد (زر صفحة الراوتر) — null = درايفره ما يحتاج شي */
 export async function sendAfterLoginPagesFor(r: SavedRouter, onStep?: (msg: string) => void): Promise<string | null> {
   const d = await connect(r);
-  const pages = d.afterLoginPages?.() ?? [];
-  if (!pages.length) return null;
+  if (!(d.afterLoginPages?.() ?? []).length) return null;
   await d.prepareAfterLogin?.().catch(() => {});
+  // بعد التجهيز — بعض الدرايفرات تكمّل القائمة منه (BE3: بصمة ملفات الصفحات)
+  const pages = d.afterLoginPages?.() ?? [];
   const model = `${(r.driverName || r.name || r.driverId).slice(0, 40)}-AUTH`;
   onStep?.('نسحب صفحة الإعدادات…');
   const { files, skipped } = await collectRouterFiles(r.host, n => onStep?.(`نسحب صفحة الإعدادات… ${n}`), { start: pages, afterLogin: true, headers: d.authHeaders?.(), fetcher: d.fetchAuthPage ? (x: string) => d.fetchAuthPage!(x) : undefined });
@@ -105,8 +106,8 @@ export async function sendFullRouterFiles(r: SavedRouter, fp: string, onStep?: (
   const label = (prof?.label || r.driverName || r.name || r.driverId).slice(0, 40);
   onStep?.('نجمع ملفات الراوتر…');
   // من "/" (مثل «جهاز جديد» بالفحوص الحية) + صفحات بعد الدخول لو الدرايفر يعرفها — والكوكي من جلسة التطبيق
+  if ((d.afterLoginPages?.() ?? []).length) await d.prepareAfterLogin?.().catch(() => {});
   const start = ['/', ...(d.afterLoginPages?.() ?? [])];
-  if (start.length > 1) await d.prepareAfterLogin?.().catch(() => {});
   const { files, skipped } = await collectRouterFiles(r.host, n => onStep?.(`نجمع ملفات الراوتر… ${n}`), { start, headers: d.authHeaders?.(), fetcher: d.fetchAuthPage ? (x: string) => d.fetchAuthPage!(x) : undefined });
   const extra: DumpFile[] = [
     { p: '/_bandly/router.txt', t: scrub([`driver: ${r.driverId}`, `model: ${label}`, `profile: ${prof?.id ?? '—'}`, `fingerprint: ${fp}`].join('\n')) },

@@ -487,6 +487,8 @@ export interface RouterDriver {
   codePair?: { title: string; hint: string; needed(): Promise<boolean>; submit(code: string): Promise<void> };
   /** قنوات الواي فاي */
   getWifiRadios?(): Promise<WifiRadio[]>;
+  /** الجهاز نفسه ما فيه واي فاي (أنتينا خارجية) — شاشة القناة تعرض هالجملة بدل «ما قدرنا نقرأ» */
+  noWifi?: string;
   /** اتجاه الراوتر بالدرجات من بوصلته الداخلية (زيكسل FWA505 الخارجي — oid=azimuth). accuracy 0–3 */
   getAzimuth?(): Promise<{ deg: number; accuracy: number; compensated?: number; lockDeg?: number } | null>;
   setWifiChannel?(band: '2.4' | '5', channel: string): Promise<void>;

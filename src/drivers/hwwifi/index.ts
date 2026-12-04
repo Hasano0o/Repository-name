@@ -163,11 +163,24 @@ export class HuaweiWifiDriver implements RouterDriver {
     return { ok: r.status < 400, status: r.status, text: r.text, type: path.startsWith('/api/') ? 'application/json' : 'text/html' };
   }
 
-  /** للجامع (FULL): قراءات بس من جدول أوامر main.js — بدون أوامر الواي فاي/الإنترنت (فيها كلمات مرور) */
+  /** بصمة ملفات الصفحات (webpack) — من /js/main.js، تختلف بين الفيرمويرات */
+  private chunkHash = '';
+
+  /** قبل الجامع: نقرأ main.js ونطلع بصمة الصفحات عشان نسحب صفحة «إعدادات الواي فاي المتقدمة» (القناة) */
+  async prepareAfterLogin(): Promise<void> {
+    const r = await this.req('/js/main.js', { method: 'GET' }, 15000).catch(() => null);
+    this.chunkHash = r ? chunkHashOf(r.text) : '';
+  }
+
+  /** للجامع (FULL): قراءات بس من جدول أوامر main.js — بدون أوامر الواي فاي/الإنترنت (فيها كلمات مرور)
+   *  + صفحة القناة (wlanadvance) وقراءة الراديو (ntwk/wlanradio) — ٤ ديسمبر: شاشة القناة ما تقدر تشتغل بدونها
+   *  (ntwk/channelinfo ردت 404 على BE3) */
   afterLoginPages(): string[] {
     return [
       '/api/system/deviceinfo', '/api/system/HostInfo', '/api/system/device_count', '/api/system/onlinestate',
-      '/api/ntwk/wandetect', '/api/ntwk/channelinfo', '/api/hilink/hilink_status', '/api/system/wlanmode',
+      '/api/ntwk/wandetect', '/api/hilink/hilink_status', '/api/system/wlanmode',
+      '/api/ntwk/wlanradio', '/api/ntwk/aichanoptinfo',
+      ...(this.chunkHash ? ['common', 'wlanadvance'].map(n => `/js/${n}.${this.chunkHash}.js`) : []),
     ];
   }
 }
@@ -180,4 +193,9 @@ function mergeCookie(old: string, add: string): string {
     if (i > 0) map.set(part.slice(0, i), part.slice(i + 1));
   }
   return [...map].map(([k, v]) => `${k}=${v}`).join('; ');
+}
+
+/** بصمة ملفات صفحات webpack من main.js: `…wps"}[t]||t)+".<hash>.js"` */
+export function chunkHashOf(mainJs: string): string {
+  return mainJs.match(/\[t\]\|\|t\)\+"\.([0-9a-f]{8,32})\.js"/)?.[1] ?? '';
 }

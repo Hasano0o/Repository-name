@@ -110,6 +110,8 @@ export default function WifiChannel() {
   const insets = useSafeAreaInsets();
   const [info, setInfo] = useState<SavedRouter | null>(null);
   const [radios, setRadios] = useState<WifiRadio[] | null>(null);
+  /** أنتينا بدون واي فاي (WIS) — نقول له وين يروح بدل «ما قدرنا نقرأ» */
+  const [noWifi, setNoWifi] = useState('');
   const [band, setBand] = useState<Band>('2.4');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -125,6 +127,8 @@ export default function WifiChannel() {
   const load = async (r: SavedRouter) => {
     const list = await withSession(r, async d => {
       if (r.driverId === DEMO_DRIVER_ID) demoRef.current = d as DemoDriver;
+      if (mounted.current) setNoWifi(d.noWifi ?? '');
+      if (d.noWifi) return [];
       return d.getWifiRadios ? d.getWifiRadios() : [];
     }, false).then(l => { setLoadErr(''); return l; }).catch((e: any) => {
       if (mounted.current) setLoadErr(String(e?.message ?? e));
@@ -321,7 +325,7 @@ export default function WifiChannel() {
 
   // فتحها المساعد («أفضل قناة») ← نفس تأكيد «دوّر على أنظف قناة»، أو نوضح ليش ما يصير
   useAutoStart(!loading && !!info && radios !== null && !busy, () => {
-    if (!radio) { Alert.alert('أفضل قناة', 'ما قدرنا نقرأ قنوات الواي فاي من راوترك.'); return; }
+    if (!radio) { Alert.alert('أفضل قناة', noWifi || 'ما قدرنا نقرأ قنوات الواي فاي من راوترك.'); return; }
     if (!radio.writable) { Alert.alert('أفضل قناة', 'راوترك ما يسمح بتغيير قناة الواي فاي من التطبيق — تقدر تشوف القناة الحالية هنا.'); return; }
     smart();
   });
@@ -339,6 +343,11 @@ export default function WifiChannel() {
 
         {loading ? (
           <ActivityIndicator color={ACCENT} style={{ marginTop: 30 }} />
+        ) : !radios?.length && noWifi ? (
+          <View style={s.card}>
+            <Text style={s.cardTitle}>جهازك هذا ما فيه واي فاي</Text>
+            <Text style={s.cardSub}>{noWifi}</Text>
+          </View>
         ) : !radios?.length ? (
           <View style={s.card}>
             <Text style={s.cardTitle}>ما قدرنا نقرأ قناة الواي فاي من راوترك</Text>

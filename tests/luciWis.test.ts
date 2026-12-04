@@ -300,6 +300,7 @@ test('WIS getCarriers: AT+QCAINFO بعد QENG (واحد ورا الثاني) · 
     const d = new LuciDriver();
     await d.login('192.168.225.1', 'admin', 'admin');
     assert.ok(d.getCarriers, 'WIS فيه getCarriers');
+    assert.match(d.noWifi ?? '', /ما فيها واي فاي/, 'WIS أنتينا بدون واي فاي — شاشة القناة تقول وين يروح');
     const [sig, ca] = await Promise.all([d.getSignal(), d.getCarriers!()]);
     assert.equal(sig.rsrp, -71, 'رد QENG ما اختلط');
     assert.deepEqual(ca.map(c => c.band), [1, 3, 77]);

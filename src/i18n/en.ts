@@ -2166,6 +2166,8 @@ export const EN: Record<string, string> = {
   '💬 تلغرام': '💬 Telegram',
   'أفضل قناة': 'Best channel',
   'ما قدرنا نقرأ قنوات الواي فاي من راوترك.': 'We couldn\'t read the Wi-Fi channels from your router.',
+  'جهازك هذا ما فيه واي فاي': 'This device has no Wi-Fi',
+  'هذي أنتينا الشريحة وما فيها واي فاي — الواي فاي من الراوتر اللي وراها. افتح الراوتر هذاك في التطبيق وغيّر قناته من هناك.': 'This is the SIM antenna and it has no Wi-Fi — your Wi-Fi comes from the router behind it. Open that router in the app and change its channel there.',
   'راوترك ما يسمح بتغيير قناة الواي فاي من التطبيق — تقدر تشوف القناة الحالية هنا.': 'Your router doesn\'t allow changing the Wi-Fi channel from the app — you can see the current channel here.',
   'لو جيرانك على نفس قناتك، الإشارات تتزاحم: بنق يتذبذب وسرعة أقل بين جوالك والراوتر — حتى لو الشبكة قوية. نجرّب القنوات ونثبّت الأنظف.': 'If your neighbors are on the same channel as you, signals crowd each other: jittery ping and lower speed between your phone and the router — even if the network is strong. We try the channels and lock the cleanest.',
   'ما قدرنا نقرأ قناة الواي فاي من راوترك': 'We couldn\'t read the Wi-Fi channel from your router',
