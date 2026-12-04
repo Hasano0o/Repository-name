@@ -1,0 +1,36 @@
+<!-- مقتطف من admin/lte/network حق WIS (AUTH حسن ٣ ديسمبر ٢٠٢٦، RG520N-EB موبايلي) — بدون IMEI -->
+<script type="text/javascript">//<![CDATA[
+var _lte_config_tab = JSON.parse('[{".name":"lte0",".anonymous":false,"ippt":"1","enable":"1","net_monitor":"0","net_band":["1"],".index":0,"net_5g_band":["77"],"nat_type":"0","slot":"1","net_mode":"Auto","switch_card":"0",".type":"lte-device"}]');
+var number = 0;
+	var  celllock_config_list = JSON.parse('CELLLOCK');
+function band_select_init()
+{
+	if(_lte_sys_info_tab.modem == "SLM828")
+	{
+		var j = 0
+		for (var i=1; i<= 41; i++)
+		{
+			if(i == 1 || i==3|| i==5||i==7||i==8||i==20||i==28||i==32||i==38||i==40||i==41){
+				band_input = $('<input type="checkbox" id="band'+i+'" value="'+i+'"/>');
+			}
+		}
+	}
+	else
+	{
+		var j = 0
+		for (var i=1; i<= 71; i++)
+		{
+			if(i==1||i==3 ||i==5||i==7||i==8||i==20||i==28||i==32||i==38||i==40||i==41||i==42||i==43||i==71){
+				band_input = $('<input name="4g_band" type="checkbox" id="4g_band'+i+'" value="'+i+'"/>');
+			}
+		}
+		var j = 0
+		for (var i=1; i<= 79; i++)
+		{
+			if(i==1 ||i==3 ||i==5||i==7||i==8||i==20||i==28||i==38||i==40||i==41||i==71||i==75||i==76||i==77||i==78){
+				band_input = $('<input name="5g_band" type="checkbox" id="5g_band'+i+'" value="'+i+'"/>');
+			}
+		}
+	}
+}
+//]]></script>

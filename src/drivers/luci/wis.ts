@@ -120,8 +120,45 @@ export function wisBandPath(root: string, lte: number[], nr: number[]): string {
   return `${root}/admin/lte/band_lock_action/0/${pathJson(lte.map(String))}/${pathJson(nr.map(String))}`;
 }
 
+const int = (v: unknown, d: number) => { const x = parseInt(s(v), 10); return Number.isFinite(x) ? x : d; };
+
+/**
+ * نفس net_config_apply في الصفحة. فيرموير ديسمبر (AUTH حسن ٣ ديسمبر) زاد «ippt» (Router 0 / Bridge 1 — نص) و
+ * «switch_card» (رقم) — لازم ينرسلون بقيمهم الحالية، وإلا ممكن ينقلب الجهاز من Bridge لـ Router.
+ * الفيرموير القديم (FULL ٧ نوفمبر) ما فيه هالخانات ← ما نرسلها.
+ */
 export function wisModePath(root: string, cfg: WisConfig, mode: string): string {
-  const int = (v: unknown, d: number) => { const x = parseInt(s(v), 10); return Number.isFinite(x) ? x : d; };
-  const body = { net_mode: mode, enable: int(cfg.enable, 1), net_monitor: int(cfg.net_monitor, 1), slot: int(cfg.slot, 1), nat_type: s(cfg.nat_type) || '0' };
+  const body: Record<string, unknown> = { net_mode: mode, enable: int(cfg.enable, 1), net_monitor: int(cfg.net_monitor, 1), slot: int(cfg.slot, 1), nat_type: s(cfg.nat_type) || '0' };
+  if (cfg.ippt !== undefined) body.ippt = s(cfg.ippt);
+  if (cfg.switch_card !== undefined) body.switch_card = int(cfg.switch_card, 0);
   return `${root}/admin/lte/network_config_save/0/${pathJson(body)}`;
+}
+
+// ═══ صفحة admin/lte/network نفسها (AUTH ٣ ديسمبر) ═══
+
+/**
+ * مربعات الترددات من band_select_init في الصفحة: «if(i==1||i==3…){ band_input = $('<input name="4g_band"…»
+ * — كل فيرموير له قائمته (ديسمبر: 5G = N1·3·5·7·8·20·28·38·40·41·71·75·76·77·78). ما لقيناها ← null.
+ */
+export function wisPageBands(html: string): { lte: number[]; nr: number[] } | null {
+  const out: Record<string, number[]> = {};
+  const re = /if\s*\(\s*((?:i\s*==\s*\d+\s*\|\|\s*)*i\s*==\s*\d+)\s*\)\s*\{\s*band_input\s*=\s*\$\(\s*'<input\s+name="(4g|5g)_band"/g;
+  for (let m; (m = re.exec(html));) {
+    out[m[2]] = [...new Set((m[1].match(/\d+/g) ?? []).map(Number))].sort((a, b) => a - b);
+  }
+  return out['4g']?.length && out['5g']?.length ? { lte: out['4g'], nr: out['5g'] } : null;
+}
+
+/** تثبيت الخلية «Lock Community»: celllock_config_list = JSON.parse('{…"enable":"0"…}') */
+export type WisCell = { enable?: string; rat?: string; arfcn?: string; pci?: string; scs?: string; band?: string; lock_type?: string };
+export function wisCellCfg(html: string): WisCell | null {
+  const m = html.match(/celllock_config_list\s*=\s*JSON\.parse\('(\{[^']*\})'\)/);
+  if (!m) return null;
+  try { const j = JSON.parse(m[1]); return j && typeof j === 'object' ? j : null; } catch { return null; }
+}
+
+/** lte_cell_lock_apply: GET <root>/admin/lte/lte_dev_celllock/0/{enable:int, rat:'4g'|'5g', lock_type:'1', arfcn, pci, scs, band} */
+export function wisCellPath(root: string, c: { enable: boolean; rat: '4g' | '5g'; arfcn: string; pci: string; scs: string; band: string }): string {
+  const body = { enable: c.enable ? 1 : 0, rat: c.rat, lock_type: '1', arfcn: c.arfcn, pci: c.pci, scs: c.scs, band: c.band };
+  return `${root}/admin/lte/lte_dev_celllock/0/${pathJson(body)}`;
 }

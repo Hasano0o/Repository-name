@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LuciDriver } from '../src/drivers/luci';
-import { isWisPage, wisSignal, wisNeighbours, wisIs5g } from '../src/drivers/luci/wis';
+import { isWisPage, wisSignal, wisNeighbours, wisIs5g, wisPageBands, wisModePath, wisCellCfg } from '../src/drivers/luci/wis';
 
 declare const require: any;
 declare const process: any;
@@ -125,5 +125,93 @@ test('WIS وضع الشبكة: network_config_save بالأرقام كـ int · 
   const n = asked.length;
   await assert.rejects(d.setBand([66], undefined), (e: any) => /B66/.test(e.message));
   assert.ok(!asked.slice(n).some(a => a.includes('band_lock_action')));
-  await assert.rejects(d.lockCell({ tech: 'NR', pci: '56', arfcn: '643296', band: 78 } as any), (e: any) => /ما فتحناه/.test(e.message));
+  await assert.rejects(d.lockCell({ tech: 'NR', pci: '56', arfcn: '643296', band: 78 } as any), (e: any) => /Lock Community/.test(e.message), 'بدون صفحة admin/lte/network ← ما نثبّت');
+});
+
+// ═══ فيرموير ديسمبر (AUTH حسن ٣ ديسمبر ٢٠٢٦، موبايلي، Bridge) — الصفحة admin/lte/network نفسها ═══
+const NETPAGE = fs.readFileSync(path.join(process.cwd(), 'tests/fixtures/luci/wis-network-1203.html'), 'utf8');
+const netPage = (cell: Record<string, unknown>) => NETPAGE.replace('CELLLOCK', JSON.stringify(cell));
+
+test('صفحة ديسمبر: مربعات الترددات من الصفحة (SLM828 ما ينحسب) · celllock · وضع الشبكة يرسل ippt و switch_card', () => {
+  const b = wisPageBands(NETPAGE)!;
+  assert.deepEqual(b.lte, [1, 3, 5, 7, 8, 20, 28, 32, 38, 40, 41, 42, 43, 71]);
+  assert.deepEqual(b.nr, [1, 3, 5, 7, 8, 20, 28, 38, 40, 41, 71, 75, 76, 77, 78]);
+  assert.equal(wisPageBands('<html></html>'), null);
+  assert.equal(wisCellCfg(netPage({ enable: '0' }))?.enable, '0');
+  const p = decodeURIComponent(wisModePath('/r', { ippt: '1', enable: '1', net_monitor: '0', slot: '1', nat_type: '0', switch_card: '0' }, '4G'));
+  const j = JSON.parse(p.slice(p.indexOf('{')));
+  assert.deepEqual(j, { net_mode: '4G', enable: 1, net_monitor: 0, slot: 1, nat_type: '0', ippt: '1', switch_card: 0 });
+  // الفيرموير القديم بدون ippt ← ما نرسلها
+  const old = JSON.parse(decodeURIComponent(wisModePath('/r', { enable: '1', slot: 1 }, 'Auto')).split('/0/')[1]);
+  assert.equal('ippt' in old, false); assert.equal('switch_card' in old, false);
+});
+
+function wisDec(cfg: Record<string, unknown>, cell: Record<string, unknown>) {
+  const asked: string[] = [];
+  (globalThis as any).fetch = async (url: string, init?: any) => {
+    const u = new URL(url);
+    const p = decodeURIComponent(u.pathname);
+    asked.push(`${init?.method ?? 'GET'} ${p}${u.search}`);
+    const res = (status: number, body: string, finalUrl = url) => ({ ok: status < 400, status, url: finalUrl, headers: { get: () => 'text/html' }, text: async () => body } as any);
+    if (u.pathname === '/cgi-bin/luci' && init?.method === 'POST') return res(200, STATUS, `http://${u.host}/cgi-bin/luci/;stok=a1b2c3d4e5f60718`);
+    const root = '/cgi-bin/luci/;stok=a1b2c3d4e5f60718';
+    const info = { rsrp: '-58', cellid: '571', arfcn: '660768', band: 'LTE BAND 1/NR5G BAND 77', sys_mode: '4G/5G', sinr: '27', phys_cellid: '571', operator: 'mobily', rsrq: '-10', neighb_num: '0' };
+    if (p === root && u.search === '?status=1') return res(200, JSON.stringify({ lte_info: info, lte_config: cfg }));
+    if (p === root + '/admin/lte/network') return res(200, netPage(cell));
+    let m = p.match(/\/admin\/lte\/band_lock_action\/0\/(\[[^\]]*\])\/(\[[^\]]*\])$/);
+    if (m) { cfg.net_band = JSON.parse(m[1]); cfg.net_5g_band = JSON.parse(m[2]); return res(200, ''); }
+    m = p.match(/\/admin\/lte\/network_config_save\/0\/(\{.*\})$/);
+    if (m) { const j = JSON.parse(m[1]); cfg.net_mode = j.net_mode; if (j.ippt === undefined) cfg.ippt = '0'; else cfg.ippt = j.ippt; return res(200, ''); }
+    m = p.match(/\/admin\/lte\/lte_dev_celllock\/0\/(\{.*\})$/);
+    if (m) { const j = JSON.parse(m[1]); Object.assign(cell, { ...j, enable: String(j.enable) }); return res(200, ''); }
+    if (p === root + '/admin/system/reboot' && u.search === '?reboot=1') return res(200, 'rebooting');
+    return res(404, 'not found');
+  };
+  return asked;
+}
+
+test('WIS ديسمبر: وضع الشبكة ما يقلب Bridge لـ Router · الترددات من الصفحة · تثبيت خلية 5G وفكّها · الإرجاع · إعادة التشغيل', async () => {
+  const cfg: Record<string, unknown> = { ippt: '1', enable: '1', net_monitor: '0', net_band: ['1'], net_5g_band: ['77'], nat_type: '0', slot: '1', net_mode: 'Auto', switch_card: '0' };
+  const cell: Record<string, unknown> = { '.name': 'celllock', '.type': 'lte-celllock', enable: '0', '.anonymous': false, '.index': 2 };
+  const asked = wisDec(cfg, cell);
+  const d = new LuciDriver();
+  await d.login('192.168.225.1', 'admin', 'admin');
+  assert.equal(typeof d.reboot, 'function');
+  const sig = await d.getSignal();
+  assert.equal(sig.band, 'B1'); assert.equal(sig.nrBand, 'n77');
+  const bc = await d.getBandConfig();
+  assert.ok(bc.nrSupported.includes(75) && !bc.nrSupported.includes(79), 'قائمة 5G من صفحة راوترك');
+  const snap = await d.readLockState();
+  await d.setNetworkMode('4G');
+  assert.equal(cfg.net_mode, '4G'); assert.equal(cfg.ippt, '1', 'Bridge باقي');
+  // B1+B3+n77 (نفس صورة حسن)
+  await d.setBand([1, 3], [77]);
+  assert.deepEqual(cfg.net_band, ['1', '3']); assert.deepEqual(cfg.net_5g_band, ['77']);
+  // n79 مو في صفحته ← ما نرسل
+  await assert.rejects(d.setBand('keep', [79]), (e: any) => /n79/.test(e.message));
+  // تثبيت خلية 5G (n77 · SCS 30)
+  await d.lockCell({ tech: 'NR', pci: '571', arfcn: '660768', band: 77 });
+  assert.deepEqual((await d.getCellLocks()), [{ tech: 'NR', pci: '571', arfcn: '660768', band: 77 }]);
+  assert.ok(asked.some(a => a.includes('/admin/lte/lte_dev_celllock/0/{"enable":1,"rat":"5g","lock_type":"1","arfcn":"660768","pci":"571","scs":"30","band":"77"}')), asked.join(' | '));
+  // PCI صفر ← noChange بدون إرسال
+  const n = asked.length;
+  await assert.rejects(d.lockCell({ tech: 'LTE', pci: '0', arfcn: '300' }));
+  assert.ok(!asked.slice(n).some(a => a.includes('lte_dev_celllock')));
+  // الإرجاع: يفك الخلية ويرجّع الترددات والوضع
+  await d.restoreLockState(snap);
+  assert.equal(cell.enable, '0'); assert.deepEqual(cfg.net_band, ['1']); assert.deepEqual(cfg.net_5g_band, ['77']); assert.equal(cfg.net_mode, 'Auto'); assert.equal(cfg.ippt, '1');
+  await d.reboot!();
+  assert.ok(asked.some(a => a.endsWith('/admin/system/reboot?reboot=1')));
+});
+
+test('LuCI مو WIS ← ما فيه reboot', async () => {
+  (globalThis as any).fetch = async (url: string, init?: any) => {
+    const u = new URL(url);
+    const res = (status: number, body: string, finalUrl = url) => ({ ok: status < 400, status, url: finalUrl, headers: { get: () => 'text/html' }, text: async () => body } as any);
+    if (u.pathname === '/cgi-bin/luci' && init?.method === 'POST') return res(200, '<html>luci-static/bigtmt/</html>', `http://${u.host}/cgi-bin/luci/;stok=a1b2c3d4e5f60718`);
+    return res(200, LOGIN);
+  };
+  const d = new LuciDriver();
+  await d.login('192.168.1.1', 'admin', 'admin');
+  assert.equal(d.reboot, undefined);
 });

@@ -12,7 +12,7 @@ import { buildSnapshot } from '../../utils/snapshot';
 import { pro7Signal, pro7Network, Pro7Status } from './pro7';
 import { isSaltedLuci, saltedLoginBody, luciFormAction } from './cudy';
 import { qmSection, qmEntries, qmSignal, qmNetwork, qmOperator, qmNeighbours, qmBands, qmLocked, qmLockArg, qmPrefer, qmModes, qmScs, QmBandList, bandixRanking } from './qmodem';
-import { WisInfo, WisConfig, isWisPage, wisSignal, wisNetwork, wisIs5g, wisNeighbours, wisLocked, wisBandPath, wisModePath, WIS_LTE, WIS_NR, WIS_MODES } from './wis';
+import { WisInfo, WisConfig, WisCell, isWisPage, wisSignal, wisNetwork, wisIs5g, wisNeighbours, wisLocked, wisBandPath, wisModePath, wisPageBands, wisCellCfg, wisCellPath, WIS_LTE, WIS_NR, WIS_MODES } from './wis';
 
 /**
  * راوترات OpenWrt بواجهة LuCI القديمة (Lua) — أول واحد: «5G CPE Pro 7» (موبايلي، ١ نوفمبر ٢٠٢٦، ثيم bigtmt).
@@ -37,6 +37,12 @@ export class LuciDriver implements RouterDriver {
   private stok = '';
   /** ثيم superos (WIS — صحن 5G «Feedhorn»): الإشارة من «<root>?status=1» → lte_info (wis.ts) بدل admin/status/nr */
   private wis = false;
+  /** WIS: مربعات الترددات من صفحة admin/lte/network (كل فيرموير له قائمته) — الافتراضي قائمة FULL ٧ نوفمبر */
+  private wisL: number[] = WIS_LTE;
+  private wisN: number[] = WIS_NR;
+  private wisListsRead = false;
+  /** إعادة التشغيل — تنضاف للنسخة بس لو الراوتر WIS (admin/system/reboot?reboot=1 من صفحة System حقهم) */
+  reboot?: () => Promise<void>;
   /** صفحات Pro7 اللي ردّت 404 على هالراوتر — ما نطلبها كل قراءة */
   private no404 = new Set<string>();
   /** LuCI الحديث (21+): الصفحة فيها "ubuspath" — المودم يتقرأ من ubus بـ sessionid (QModem — eSimIRAQ) */
@@ -93,6 +99,9 @@ export class LuciDriver implements RouterDriver {
     if (!isLanHost(host)) throw new Error('العنوان لازم يكون محلي (192.168 / 10 / 172)');
     this.host = host;
     this.stok = '';
+    this.wis = false;
+    this.reboot = undefined;
+    this.wisL = WIS_LTE; this.wisN = WIS_NR; this.wisListsRead = false;
     let pre = '';
     try {
       const pg = await http(`${this.base()}/cgi-bin/luci`, {}, 6000);
@@ -125,6 +134,7 @@ export class LuciDriver implements RouterDriver {
       this.qm = undefined;
       if (isWisPage(t)) {
         this.wis = true;
+        this.reboot = () => this.wisReboot();
         if (/wisnetworks/i.test(t) || this.name === 'OpenWrt (LuCI)') this.name = 'WIS 5G CPE (OpenWrt)';
       }
       return;
@@ -268,7 +278,43 @@ export class LuciDriver implements RouterDriver {
   private async wisCfg(): Promise<WisConfig> {
     const c = (await this.wisStatus())?.cfg;
     if (!c) throw noChange('ما قدرنا نقرأ إعدادات المودم من الراوتر — ما غيّرنا شي.');
+    if (!this.wisListsRead) {
+      const l = wisPageBands(await this.wisNetPage().catch(() => ''));
+      if (l) { this.wisL = l.lte; this.wisN = l.nr; }
+      this.wisListsRead = true;
+    }
     return c;
+  }
+  /** صفحة admin/lte/network (فيها مربعات الترددات وإعداد تثبيت الخلية) */
+  private async wisNetPage(): Promise<string> {
+    const r = await http(`${this.base()}${this.root()}/admin/lte/network`, {}, 15000);
+    const t = await r.text();
+    if (/name=["']?luci_password/i.test(t)) throw new Error('انتهت الجلسة');
+    return t;
+  }
+  private async wisCell(): Promise<WisCell | null> {
+    return wisCellCfg(await this.wisNetPage());
+  }
+  /** تثبيت الخلية بنفس lte_cell_lock_apply — بعدها نقرأ الصفحة ونتأكد (الصفحة تعيد التحميل بعد ٣ث) */
+  private async wisSendCell(c: { enable: boolean; rat: '4g' | '5g'; arfcn: string; pci: string; scs: string; band: string }): Promise<void> {
+    const r = await http(`${this.base()}${wisCellPath(this.root(), c)}`, { headers: { Referer: `${this.base()}${this.root()}/admin/lte/network` } }, 20000);
+    const t = await r.text().catch(() => '');
+    if (/name=["']?luci_password/i.test(t)) throw new Error('انتهت الجلسة وقت تثبيت الخلية — ادخل مرة ثانية');
+    if (r.status >= 400) throw new Error(`الراوتر رفض تثبيت الخلية (HTTP ${r.status})`);
+    for (const wait of [4000, 4000, 4000]) {
+      await sleep(wait);
+      const k = await this.wisCell().catch(() => null);
+      if (!k) continue;
+      const on = String(k.enable) === '1';
+      if (!c.enable && !on) return;
+      if (c.enable && on && String(k.pci) === c.pci && String(k.arfcn) === c.arfcn && String(k.rat).toLowerCase() === c.rat) return;
+    }
+    throw new Error('الراوتر قبل أمر تثبيت الخلية بس القراءة بعده مختلفة');
+  }
+  private async wisReboot(): Promise<void> {
+    // نفس زر Reboot في admin/system/system: location.href = <root>/admin/system/reboot?reboot=1
+    const r = await http(`${this.base()}${this.root()}/admin/system/reboot?reboot=1`, {}, 15000).catch(() => null);
+    if (r && r.status >= 400) throw new Error(`الراوتر رفض إعادة التشغيل (HTTP ${r.status})`);
   }
   /** أمر GET من صفحة admin/lte/network ← ننتظر الحفظ (صفحتهم تعيد التحميل بعد ٣–٥ث) ونتأكد بالقراءة */
   private async wisSend(path: string, check: (c: WisConfig) => boolean, what: string): Promise<void> {
@@ -285,7 +331,7 @@ export class LuciDriver implements RouterDriver {
   }
   private wisBandCfg(c: WisConfig): BandConfig {
     return {
-      supported: WIS_LTE, locked: wisLocked(c.net_band, WIS_LTE), nrSupported: WIS_NR, nrLocked: wisLocked(c.net_5g_band, WIS_NR),
+      supported: this.wisL, locked: wisLocked(c.net_band, this.wisL), nrSupported: this.wisN, nrLocked: wisLocked(c.net_5g_band, this.wisN),
       mode: String(c.net_mode ?? ''), modes: WIS_MODES,
     };
   }
@@ -293,11 +339,12 @@ export class LuciDriver implements RouterDriver {
   private async wisSetBand(bands: number[] | 'keep', nrBands?: number[]): Promise<void> {
     const c = await this.wisCfg();
     const cur = this.wisBandCfg(c);
-    const lte = bands === 'keep' ? (cur.locked.length ? cur.locked : WIS_LTE) : (bands.length ? [...new Set(bands)] : WIS_LTE);
-    const nr = nrBands === undefined ? (cur.nrLocked.length ? cur.nrLocked : WIS_NR) : (nrBands.length ? [...new Set(nrBands)] : WIS_NR);
-    const badL = lte.filter(b => !WIS_LTE.includes(b)), badN = nr.filter(b => !WIS_NR.includes(b));
+    const L = this.wisL, N = this.wisN;
+    const lte = bands === 'keep' ? (cur.locked.length ? cur.locked : L) : (bands.length ? [...new Set(bands)] : L);
+    const nr = nrBands === undefined ? (cur.nrLocked.length ? cur.nrLocked : N) : (nrBands.length ? [...new Set(nrBands)] : N);
+    const badL = lte.filter(b => !L.includes(b)), badN = nr.filter(b => !N.includes(b));
     if (badL.length || badN.length) throw noChange(`ترددات مو في قائمة راوترك: ${[...badL.map(b => 'B' + b), ...badN.map(b => 'n' + b)].join(' ')} — ما غيّرنا شي.`);
-    const want = { l: wisLocked(lte, WIS_LTE), n: wisLocked(nr, WIS_NR) };
+    const want = { l: wisLocked(lte, L), n: wisLocked(nr, N) };
     if (want.l.join() === cur.locked.join() && want.n.join() === cur.nrLocked.join()) return;
     const sorted = (x: number[]) => [...x].sort((a, b) => a - b);
     await this.wisSend(wisBandPath(this.root(), sorted(lte), sorted(nr)), k => {
@@ -606,8 +653,13 @@ export class LuciDriver implements RouterDriver {
       }
       return out;
     }
-    // WIS: تثبيت البرج (lte_dev_celllock) موجود بس ما فتحناه — بعد ما تنجح الترددات والوضع ميداني
-    if (this.wis) return [];
+    // WIS: «Lock Community» في admin/lte/network (celllock_config_list)
+    if (this.wis) {
+      const k = await this.wisCell();
+      if (!k || String(k.enable) !== '1') return [];
+      const b = Number(k.band);
+      return [{ tech: String(k.rat).toLowerCase() === '5g' ? 'NR' : 'LTE', pci: k.pci || undefined, arfcn: k.arfcn || undefined, band: b > 0 ? b : undefined }];
+    }
     const form = await this.page('cell');
     const st = cbiState(form);
     const c = pro7CellFields(form);
@@ -636,7 +688,25 @@ export class LuciDriver implements RouterDriver {
       await this.qmCall('set_neighborcell', { rat: t.tech === 'NR' ? '1' : '0', pci, arfcn, band: t.tech === 'NR' ? String(band) : '', scs, en_boot_hook: '0' });
       return;
     }
-    if (this.wis) throw noChange('تثبيت البرج في راوترك ما فتحناه للحين — جرّب تثبيت الترددات. ما غيّرنا شي.');
+    if (this.wis) {
+      // صفحتهم: ARFCN 1–999999 · PCI 1–9999 · 5G يبي Band + SCS (30 لـ n77/78/79، 15 لـ FDD)
+      const pci = String(t.pci ?? '').trim(), arfcn = String(t.arfcn ?? '').trim();
+      if (!/^\d{1,4}$/.test(pci) || Number(pci) < 1 || Number(pci) > 1007) throw noChange('رقم الخلية (PCI) ناقص أو غلط (صفحة راوترك تقبل من 1) — ما غيّرنا شي.');
+      if (!/^\d{1,6}$/.test(arfcn) || Number(arfcn) < 1) throw noChange('الراوتر ما أعطانا رقم قناة هذي الخلية — ثبّت التردد بدلاً منها.');
+      const cur = await this.wisCell().catch(() => null);
+      if (!cur) throw noChange('ما لقينا «Lock Community» في صفحة راوترك — ما غيّرنا شي.');
+      if (t.tech === 'NR') {
+        let band = t.band;
+        if (!band) band = (await this.getCells().catch(() => [])).find(x => x.tech === 'NR' && x.pci === pci)?.band;
+        const scs = nrScs(band);
+        if (!band || !scs) throw noChange('ما عرفنا تردد خلية 5G هذي (أو إعداد SCS حقها) — ما نثبّت عشان ما تنقطع الخدمة. ما غيّرنا شي.');
+        await this.wisSendCell({ enable: true, rat: '5g', arfcn, pci, scs, band: String(band) });
+        return;
+      }
+      // 4G: خانات SCS/Band مخفية بالصفحة بس تنرسل بقيمها الحالية
+      await this.wisSendCell({ enable: true, rat: '4g', arfcn, pci, scs: String(cur.scs ?? '') || '30', band: String(cur.band ?? '') });
+      return;
+    }
     const pci = String(t.pci ?? '').trim(), arfcn = String(t.arfcn ?? '').trim();
     if (!/^\d{1,4}$/.test(pci) || Number(pci) > 1007) throw noChange('رقم البرج (PCI) ناقص أو غلط — ما غيّرنا شي.');
     if (!/^\d{1,7}$/.test(arfcn)) throw noChange('الراوتر ما أعطانا رقم قناة هذا البرج — ثبّت التردد بدلاً منه.');
@@ -671,7 +741,15 @@ export class LuciDriver implements RouterDriver {
       await this.qmCall('set_neighborcell', { rat: '0', pci: '', arfcn: '', band: '', scs: '', en_boot_hook: '0' });
       return;
     }
-    if (this.wis) return;
+    if (this.wis) {
+      const cur = await this.wisCell().catch(() => null);
+      if (!cur || String(cur.enable) !== '1') return;
+      const rat = String(cur.rat).toLowerCase() === '5g' ? '5g' : '4g';
+      if (tech && (tech === 'NR') !== (rat === '5g')) return;
+      // نفس الصفحة: نطفي «Enable» ونرسل باقي الخانات كما هي
+      await this.wisSendCell({ enable: false, rat, arfcn: String(cur.arfcn ?? ''), pci: String(cur.pci ?? ''), scs: String(cur.scs ?? '') || '30', band: String(cur.band ?? '') });
+      return;
+    }
     const form = await this.page('cell');
     const c = pro7CellFields(form);
     const flags: Record<string, boolean> = {};
@@ -703,8 +781,11 @@ export class LuciDriver implements RouterDriver {
     if (this.wis) {
       const c = await this.wisCfg();
       const b = this.wisBandCfg(c);
-      const summary = `4G: ${b.locked.map(x => 'B' + x).join('+') || 'تلقائي'} · 5G: ${b.nrLocked.map(x => 'n' + x).join('+') || 'تلقائي'} · ${WIS_MODES.find(m => m.value === b.mode)?.label ?? b.mode}`;
-      return { driver: this.id, at: Date.now(), summary, data: { wis: true, lte: b.locked, nr: b.nrLocked, mode: b.mode } };
+      const cell = await this.wisCell().catch(() => null);
+      const on = !!cell && String(cell.enable) === '1';
+      const summary = `4G: ${b.locked.map(x => 'B' + x).join('+') || 'تلقائي'} · 5G: ${b.nrLocked.map(x => 'n' + x).join('+') || 'تلقائي'} · ${WIS_MODES.find(m => m.value === b.mode)?.label ?? b.mode}`
+        + (on ? ` · خلية ${cell!.pci}` : '');
+      return { driver: this.id, at: Date.now(), summary, data: { wis: true, lte: b.locked, nr: b.nrLocked, mode: b.mode, cell: cell ?? undefined } };
     }
     const [b, n, c] = [await this.page('band'), await this.page('network'), await this.page('cell')];
     const data: Pro7LockData = { band: cbiState(b), network: cbiState(n), cell: cbiState(c) };
@@ -741,9 +822,18 @@ export class LuciDriver implements RouterDriver {
       if (miss.length) throw restoreMismatch(miss);
       return;
     }
-    const w = snap.data as { wis?: boolean; lte?: number[]; nr?: number[]; mode?: string };
+    const w = snap.data as { wis?: boolean; lte?: number[]; nr?: number[]; mode?: string; cell?: WisCell };
     if (w?.wis) {
       const miss: string[] = [];
+      // الخلية أول (نفس ترتيب الأمان): كانت مثبّتة ← نرجّعها بخاناتها · ما كانت ← نفك
+      try {
+        const c = w.cell;
+        if (c && String(c.enable) === '1' && c.pci && c.arfcn) {
+          const now = await this.wisCell().catch(() => null);
+          const same = now && String(now.enable) === '1' && String(now.pci) === String(c.pci) && String(now.arfcn) === String(c.arfcn) && String(now.rat) === String(c.rat);
+          if (!same) await this.wisSendCell({ enable: true, rat: String(c.rat).toLowerCase() === '5g' ? '5g' : '4g', arfcn: String(c.arfcn), pci: String(c.pci), scs: String(c.scs ?? '') || '30', band: String(c.band ?? '') });
+        } else await this.unlockCell();
+      } catch { miss.push('تثبيت الخلية'); }
       try { await this.wisSetBand(w.lte ?? [], w.nr ?? []); } catch { miss.push('الترددات'); }
       if (w.mode) { try { await this.wisSetMode(w.mode); } catch { miss.push('وضع الشبكة'); } }
       if (miss.length) throw restoreMismatch(miss);
@@ -770,6 +860,7 @@ export class LuciDriver implements RouterDriver {
       return;
     }
     if (this.wis) {
+      try { await this.unlockCell(); } catch {}
       try { await this.wisSetBand([], []); } catch {}
       try { await this.wisSetMode('Auto'); } catch {}
       return;
