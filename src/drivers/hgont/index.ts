@@ -15,7 +15,7 @@ import { diag } from '../../services/diag';
 import { isLanHost } from '../../utils/host';
 import { isBadPassword, markBadPassword } from '../zte/formulaStore';
 import type { ModelProfile } from '../models';
-import { isOntLoginPage, tokenFromPage, tokenFromReply, productName, loginLanguage, lockInfo, loginBody, pageSendsLanguage, cookieFrom, deviceInfo, userDevices, uplinkState, opticInfo, pageUsesSha256, parseRandInfo, sha256LoginPassword, ontFailLocked } from './parse';
+import { ontHttpsPort, isOntLoginPage, tokenFromPage, tokenFromReply, productName, loginLanguage, lockInfo, loginBody, pageSendsLanguage, cookieFrom, deviceInfo, userDevices, uplinkState, opticInfo, pageUsesSha256, parseRandInfo, sha256LoginPassword, ontFailLocked } from './parse';
 
 export class HuaweiOntDriver implements RouterDriver {
   // ⚠️ المعرّف بدون كلمة «huawei»: قاعدة كرت FULL تعامل أي «huawei» كراوتر شريحة (ما يطلع إلا لموديل مجهول)
@@ -27,7 +27,24 @@ export class HuaweiOntDriver implements RouterDriver {
   private model = '';
   private logged = false;
 
-  private base(host = this.host) { return 'http://' + host.replace(/^https?:\/\//, '').replace(/\/+$/, ''); }
+  /** https لو صفحة http تحوّل لها (ontHttpsPort — DN8245V-56). ينضبط في detect/login */
+  private tls: number | null = null;
+  private base(host = this.host) {
+    const h = host.replace(/^https?:\/\//, '').replace(/\/+$/, '');
+    return this.tls ? `https://${h}${this.tls === 443 ? '' : ':' + this.tls}` : 'http://' + h;
+  }
+  /** «/» — ولو هي صفحة التحويل لـ https نلحقها (شهادة ذاتية — محلي بس) */
+  private async home(timeout: number) {
+    this.tls = null;
+    let r = await this.get('/', timeout);
+    const port = ontHttpsPort(r.text);
+    if (port) {
+      this.tls = port;
+      diag(`[ont] الصفحة تحوّل لـ https:${port} — نكمّل عليها`);
+      r = await this.get('/', timeout);
+    }
+    return r;
+  }
   /**
    * كوكي يدوي (credentials: 'omit') — جرة النظام كانت تغطي على «Cookie=body:Language:…:id=-1» حقت الدخول
    * (الصفحة تمسح الكوكيز وتكتب هذي قبل login.cgi). ١٤ نوفمبر: DG8245V بكلمة الملصق الصحيحة + LG8245X6 + HS8145C5 كلهم رفض.
@@ -73,7 +90,7 @@ export class HuaweiOntDriver implements RouterDriver {
     if (!isLanHost(host)) return false;
     this.host = host;
     try {
-      const r = await this.get('/', 4000);
+      const r = await this.home(4000);
       if (!isOntLoginPage(r.text)) return false;
       const p = productName(r.text);
       if (p) this.setModel(p);
@@ -108,7 +125,9 @@ export class HuaweiOntDriver implements RouterDriver {
     if (!opts?.fresh && !opts?.lastTry && await isBadPassword(key, fp)) {
       throw new Error('كلمة المرور المحفوظة رفضها الراوتر قبل — ما جرّبناها مرة ثانية عشان ما ينقفل. عدّلها من إعدادات الراوتر.');
     }
-    const page = (await this.get('/', 10000)).text;
+    const page = (await this.home(10000)).text;
+    // https رجّع صفحة فاضية أو نفس التحويل ← مو جلسة شغالة
+    if (this.tls && (!page.trim() || ontHttpsPort(page))) throw new Error('راوترك يفتح على https وما رد علينا عليها — تأكد إنك على شبكة الراوتر وجرّب مرة ثانية.');
     if (!isOntLoginPage(page)) {
       // دخلنا قبل (الجلسة شغالة) — الصفحة الرئيسية بدل الدخول
       diag('[ont] / مو صفحة دخول — نعتبر الجلسة شغالة');

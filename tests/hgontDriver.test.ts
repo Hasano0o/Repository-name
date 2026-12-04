@@ -220,3 +220,22 @@ test('HG8145X6 STC (FailStat=1): الراوتر قافل الدخول ← رسا
   await assert.rejects(d.login('192.168.100.1', 'admin', 'AAA999999@', { fresh: true }), /قافل الدخول من كثر المحاولات/);
   assert.ok(!log.some(l => l.startsWith('POST')), log.join(', '));
 });
+
+// DN8245V-56 (مصر، ٤ ديسمبر): «/» على http = تحويل لـ https:SSLPort بس — نلحقه ونلقى صفحة الدخول
+test('DN8245V-56: صفحة التحويل لـ https ← المنفذ، و detect يكمّل على https', async () => {
+  const fs = require('fs');
+  const redirect = fs.readFileSync(require('path').join(process.cwd(), 'tests', 'fixtures', 'hgont', 'dn8245v-redirect.html'), 'utf8');
+  assert.equal(P.ontHttpsPort(redirect), 443);
+  assert.equal(P.ontHttpsPort(redirect.replace("IsMaintWan = '0'", "IsMaintWan = '1'")), 7017);
+  assert.equal(P.ontHttpsPort(redirect.replace("SSLPort ='443'", "SSLPort ='8443'")), 8443);
+  assert.equal(P.ontHttpsPort(page8145('COMMON4')), null);
+  const urls: string[] = [];
+  (globalThis as any).fetch = async (url: string) => {
+    urls.push(url);
+    const res = (text: string) => ({ ok: true, status: 200, url, headers: { get: () => null }, text: async () => text } as any);
+    return res(url.startsWith('https://') ? page8145('COMMON4') : redirect);
+  };
+  const d = new HuaweiOntDriver();
+  assert.equal(await d.detect('192.168.1.1'), true);
+  assert.ok(urls.some(u => u.startsWith('https://192.168.1.1/')), urls.join(', '));
+});

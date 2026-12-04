@@ -1,0 +1,19 @@
+<html><head><script language="JavaScript" type="text/javascript">
+var SSLPort ='443';
+var SSLHostIp ='192\x2e168\x2e1\x2e1';
+var HostInfo = window.location.host;
+var IsMaintWan = '0';
+if (IsMaintWan == 1)
+{
+	SSLPort = '7017';
+}
+function LoadFrame()
+{
+	var lastindex = HostInfo.lastIndexOf(":");
+	if(-1 == lastindex)
+	{
+		window.location="https://" + HostInfo + ":" + SSLPort;
+	}
+}
+</script></head>
+<body class="mainbody" onLoad="LoadFrame();"></body></html>

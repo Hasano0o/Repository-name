@@ -18,6 +18,19 @@ const jsVar = (html: string, name: string): string | undefined => {
 };
 
 /** صفحة دخول جهاز فايبر هواوي؟ (مو راوتر شريحة — هذاك /api/webserver) */
+/**
+ * صفحة http اللي وظيفتها بس تحوّل لـ https (DN8245V-56 مصر — «مو مدعوم؟» ٤ ديسمبر + ٤ ملفات قبلها كلها ٢ كيلو):
+ * «var SSLPort ='443'» + LoadFrame ← window.location="https://" + HostInfo + ":" + SSLPort.
+ * IsMaintWan = 1 ← المنفذ 7017 (نفس الصفحة). يرجّع المنفذ أو null.
+ */
+export function ontHttpsPort(html: string): number | null {
+  if (!/function\s+LoadFrame/.test(html) || !/window\.location\s*=\s*["']https:\/\//.test(html)) return null;
+  const port = Number(html.match(/var\s+SSLPort\s*=\s*['"](\d{2,5})['"]/)?.[1] ?? 443);
+  const maint = html.match(/var\s+IsMaintWan\s*=\s*['"](\d)['"]/)?.[1] === '1';
+  const p = maint ? 7017 : port;
+  return p > 0 && p < 65536 ? p : null;
+}
+
 export function isOntLoginPage(html: string): boolean {
   return /login\.cgi/.test(html) && /X_HW_Token/.test(html) && /txt_Password/.test(html);
 }

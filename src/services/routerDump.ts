@@ -13,6 +13,7 @@ import { isLanHost } from '../utils/host';
 import { LIVE_BASE } from './live';
 import { readAmdConfig, idToFile, findAmdIds, AmdConfig } from './amdRefs';
 import { fhBody, fhDecrypt, fhKey } from '../drivers/fiberhome/crypto';
+import { ontHttpsPort } from '../drivers/hgont/parse';
 
 // مكتبات كبيرة ما تنعدّل — أسماؤها تكفي. ما نتخطى polyfill/vue-i18n/vue-router/axios/bootstrap بعد:
 // FiberHome يخبّي فيها RequireJS ودوال الاتصال ($post) وأسماء الإعدادات (تقرير ٢٦ أكتوبر) — صغيرة ونحتاجها
@@ -325,6 +326,13 @@ export async function collectRouterFiles(host: string, onStep?: (n: number) => v
       const sb = base.replace(/^http:/, 'https:');
       const h2 = await get(sb + '/');
       if (h2.ok && h2.text && !isHttpsWelcome(h2.text)) base = sb;
+    }
+    // هواوي فايبر DN8245V-56 (٤ ديسمبر): «/» = LoadFrame ← https://<host>:SSLPort — ٥ ملفات كلها هالصفحة بس (٢ كيلو)
+    const ontPort = home.ok ? ontHttpsPort(home.text) : null;
+    if (ontPort) {
+      const sb = base.replace(/^http:/, 'https:') + (ontPort === 443 ? '' : ':' + ontPort);
+      const h2 = await get(sb + '/');
+      if (h2.ok && h2.text && !ontHttpsPort(h2.text)) base = sb;
     }
   }
   const files: DumpFile[] = [];
