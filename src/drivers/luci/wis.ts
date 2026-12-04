@@ -1,4 +1,4 @@
-import { Signal } from '../types';
+import { Signal, Carrier } from '../types';
 
 /**
  * LuCI بثيم «superos» (WIS Networks — wisnetworks.com): صحن 5G خارجي «5G Feedhorn» (PoE 24V، 192.168.225.1، موديم Quectel).
@@ -192,6 +192,50 @@ export function qengLte(text: string): QengLte | null {
     rsrp, rsrq: n(f[12], -43, 20), sinr, pci: okId(f[5]), earfcn: okId(f[6]),
     band: /^\d{1,3}$/.test(f[7]) ? 'B' + f[7] : undefined, cellId: cid && cid !== '0' ? cid : undefined, raw: line.trim(),
   };
+}
+
+export const WIS_QCA = 'AT+QCAINFO';
+
+/**
+ * AT+QCAINFO (قراءة بس) ← الناقلات المدموجة: «+QCAINFO: "PCC"|"SCC",<arfcn>,<bw>,"LTE BAND 1"|"NR5G BAND 77",…»
+ * LTE: …,<state>,<pci>,<rsrp>,<rsrq>,<rssi>,<sinr> · NR (NSA): الحقول بعد التردد تختلف بين الفيرمويرات ←
+ * RSRP = أول رقم بين ‎-156 و‎-31، والـ PCI = اللي قبله. أي سطر ما نعرف تردده ينشال.
+ */
+export function qcaCarriers(text: string): Carrier[] {
+  const out: Carrier[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const m = line.match(/\+QCAINFO:\s*"?(PCC|SCC)"?\s*,(.*)$/i);
+    if (!m) continue;
+    const f = m[2].split(',').map(x => x.trim().replace(/^"|"$/g, ''));
+    const bi = f.findIndex(x => /BAND\s*\d/i.test(x));
+    if (bi < 0) continue;
+    const nr = /NR/i.test(f[bi]);
+    const band = Number(f[bi].match(/BAND\s*(\d{1,3})/i)![1]);
+    const c: Carrier = { tech: nr ? 'NR' : 'LTE', band, role: m[1].toUpperCase() === 'PCC' ? 'PCC' : 'SCC', arfcn: okId(f[0]) };
+    const rest = f.slice(bi + 1);
+    const ri = rest.findIndex(x => n(x, -156, -31) !== undefined && /^-/.test(x));
+    if (ri >= 0) {
+      c.rsrp = n(rest[ri], -156, -31);
+      if (ri >= 1 && /^\d{1,4}$/.test(rest[ri - 1])) c.pci = rest[ri - 1];
+      c.rsrq = n(rest[ri + 1], -43, 20);
+      if (!nr) {
+        const sr = Number(rest[ri + 3]);
+        if (rest[ri + 3] !== undefined && rest[ri + 3] !== '' && Number.isFinite(sr)) c.sinr = sr > 50 ? Math.round((sr / 5 - 20) * 10) / 10 : n(rest[ri + 3], -30, 50);
+      }
+    }
+    if (!out.some(x => x.tech === c.tech && x.band === c.band && x.role === c.role && x.arfcn === c.arfcn)) out.push(c);
+  }
+  return out;
+}
+
+/** بدون QCAINFO: من قراءة الإشارة نفسها (الأساسي 4G + 5G في NSA، أو 5G لحاله في SA) */
+export function wisCarriersFromSignal(sig: Signal): Carrier[] {
+  const out: Carrier[] = [];
+  const b = Number(String(sig.band ?? '').replace(/^B/i, ''));
+  const nb = Number(String(sig.nrBand ?? '').replace(/^n/i, ''));
+  if (b) out.push({ tech: 'LTE', band: b, role: 'PCC', arfcn: sig.earfcn, pci: sig.pci, rsrp: sig.rsrp, rsrq: sig.rsrq, sinr: sig.sinr });
+  if (nb) out.push({ tech: 'NR', band: nb, role: b ? 'SCC' : 'PCC', arfcn: sig.nrArfcn, pci: sig.nrPci, rsrp: sig.nrRsrp, rsrq: sig.nrRsrq, sinr: sig.nrSinr });
+  return out;
 }
 
 /** رد lte_dev_read_at_command: JSON نص (ممكن مرمّز مرتين) */

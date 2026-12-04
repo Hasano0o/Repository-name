@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LuciDriver } from '../src/drivers/luci';
-import { isWisPage, wisSignal, wisNeighbours, wisIs5g, wisPageBands, wisModePath, wisCellCfg, qengLte, wisAtReply, wisAtPath } from '../src/drivers/luci/wis';
+import { isWisPage, wisSignal, wisNeighbours, wisIs5g, wisPageBands, wisModePath, wisCellCfg, qengLte, wisAtReply, wisAtPath, qcaCarriers, wisCarriersFromSignal } from '../src/drivers/luci/wis';
 
 declare const require: any;
 declare const process: any;
@@ -255,5 +255,59 @@ test('الدرايفر: NSA ← أرقام B1 من QENG، ومرة وحدة لي
     assert.equal(sig.nrRsrp, -58); assert.equal(sig.nrBand, 'n77');
     await d.getSignal();
     assert.equal(atSent, 1, 'الكاش ٣٠ث');
+  } finally { (globalThis as any).setTimeout = realSet; }
+});
+
+const QCA = '+QCAINFO: "PCC",300,100,"LTE BAND 1",1,300,-71,-9,-45,18\r\n+QCAINFO: "SCC",1300,75,"LTE BAND 3",1,77,-80,-11,-50,140,0,-,-\r\n+QCAINFO: "SCC",660768,12,"NR5G BAND 77",1,571,-58,-10,-30,27\r\n\r\nOK';
+
+test('qcaCarriers: أساسي B1 + ثانوي B3 + n77 (SINR بوحدة ١/٥ تتحوّل)', () => {
+  const l = qcaCarriers(QCA);
+  assert.equal(l.length, 3);
+  assert.deepEqual([l[0].tech, l[0].band, l[0].role, l[0].pci, l[0].rsrp, l[0].sinr], ['LTE', 1, 'PCC', '300', -71, 18]);
+  assert.deepEqual([l[1].band, l[1].role, l[1].sinr], [3, 'SCC', 8]);
+  assert.deepEqual([l[2].tech, l[2].band, l[2].role, l[2].pci, l[2].rsrp], ['NR', 77, 'SCC', '571', -58]);
+  assert.deepEqual(qcaCarriers('+QCAINFO: "SCC",660768,12,"NR5G BAND 78",571\r\nOK').map(c => [c.band, c.pci, c.rsrp]), [[78, undefined, undefined]]);
+  assert.deepEqual(qcaCarriers('ERROR'), []);
+});
+
+test('wisCarriersFromSignal: NSA = أساسي 4G + 5G ثانوي · SA = 5G أساسي', () => {
+  assert.deepEqual(wisCarriersFromSignal({ band: 'B1', nrBand: 'n77' }).map(c => [c.tech, c.band, c.role]), [['LTE', 1, 'PCC'], ['NR', 77, 'SCC']]);
+  assert.deepEqual(wisCarriersFromSignal({ nrBand: 'n78' }).map(c => [c.tech, c.band, c.role]), [['NR', 78, 'PCC']]);
+});
+
+test('WIS getCarriers: AT+QCAINFO بعد QENG (واحد ورا الثاني) · ما يرد ← من الإشارة', async () => {
+  const sent: string[] = [];
+  let last = '';
+  let qcaOk = true;
+  const res = (status: number, body: string) => ({ ok: status < 400, status, url: '', headers: { get: () => null }, text: async () => body } as any);
+  (globalThis as any).fetch = async (url: string) => {
+    const u = new URL(url);
+    if (u.pathname === '/' || u.pathname === '/cgi-bin/luci' || u.pathname === '/cgi-bin/luci/') return res(200, STATUS);
+    if (u.pathname === '/cgi-bin/luci/;stok=a1b2c3d4e5f60718' && u.search === '?status=1') {
+      return res(200, JSON.stringify({ lte_info: { rsrp: '-58', cellid: '571', arfcn: '660768', band: 'LTE BAND 1/NR5G BAND 77', sys_mode: '4G/5G', sinr: '27', phys_cellid: '571', rsrq: '-10', dial_ip: '10.1.1.1' } }));
+    }
+    if (u.pathname.endsWith('/admin/lte/lte_dev_at_command')) { last = u.searchParams.get('command')!; sent.push(last); return res(200, '"OK"'); }
+    if (u.pathname.endsWith('/admin/lte/lte_dev_read_at_command')) {
+      if (last === 'AT+QCAINFO') return res(200, JSON.stringify(qcaOk ? QCA : 'ERROR'));
+      return res(200, JSON.stringify(QENG_NSA));
+    }
+    if (u.pathname.startsWith('/cgi-bin/luci')) return res(404, 'not found');
+    return res(200, LOGIN);
+  };
+  const realSet = globalThis.setTimeout;
+  (globalThis as any).setTimeout = (fn: any) => realSet(fn, 0);
+  try {
+    const d = new LuciDriver();
+    await d.login('192.168.225.1', 'admin', 'admin');
+    assert.ok(d.getCarriers, 'WIS فيه getCarriers');
+    const [sig, ca] = await Promise.all([d.getSignal(), d.getCarriers!()]);
+    assert.equal(sig.rsrp, -71, 'رد QENG ما اختلط');
+    assert.deepEqual(ca.map(c => c.band), [1, 3, 77]);
+    qcaOk = false;
+    const fb = await d.getCarriers!();
+    assert.deepEqual(fb.map(c => [c.tech, c.band, c.role]), [['LTE', 1, 'PCC'], ['NR', 77, 'SCC']]);
+    assert.equal(sent.filter(x => x === 'AT+QCAINFO').length, 2);
+    await d.getCarriers!();
+    assert.equal(sent.filter(x => x === 'AT+QCAINFO').length, 2, 'ما يرد ← نوقف نسأله ١٠ دقايق');
   } finally { (globalThis as any).setTimeout = realSet; }
 });

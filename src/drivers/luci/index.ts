@@ -1,6 +1,6 @@
 import {
   RouterDriver, Capability, SignalSnapshot, DeviceDetails, Signal, NetworkInfo, BandConfig, CellTower,
-  CellLockTarget, CellLockState, ActiveLock, DeviceUsageReport, ConnectedDevice, Traffic, LabItem,
+  CellLockTarget, CellLockState, ActiveLock, DeviceUsageReport, ConnectedDevice, Traffic, LabItem, Carrier,
 } from '../types';
 import { LockSnapshot, restoreMismatch } from '../lockSnapshot';
 import { noChange } from '../noChange';
@@ -14,7 +14,7 @@ import { buildSnapshot } from '../../utils/snapshot';
 import { pro7Signal, pro7Network, Pro7Status } from './pro7';
 import { isSaltedLuci, saltedLoginBody, luciFormAction } from './cudy';
 import { qmSection, qmEntries, qmSignal, qmNetwork, qmOperator, qmNeighbours, qmBands, qmLocked, qmLockArg, qmPrefer, qmModes, qmScs, QmBandList, bandixRanking } from './qmodem';
-import { WisInfo, WisConfig, WisCell, isWisPage, wisSignal, wisNetwork, wisIs5g, wisNeighbours, wisLocked, wisBandPath, wisModePath, wisPageBands, wisCellCfg, wisCellPath, wisAtPath, wisAtReadPath, wisAtReply, qengLte, QengLte, WIS_QENG, WIS_LTE, WIS_NR, WIS_MODES } from './wis';
+import { WisInfo, WisConfig, WisCell, isWisPage, wisSignal, wisNetwork, wisIs5g, wisNeighbours, wisLocked, wisBandPath, wisModePath, wisPageBands, wisCellCfg, wisCellPath, wisAtPath, wisAtReadPath, wisAtReply, qengLte, QengLte, WIS_QENG, WIS_QCA, qcaCarriers, wisCarriersFromSignal, WIS_LTE, WIS_NR, WIS_MODES } from './wis';
 
 /**
  * راوترات OpenWrt بواجهة LuCI القديمة (Lua) — أول واحد: «5G CPE Pro 7» (موبايلي، ١ نوفمبر ٢٠٢٦، ثيم bigtmt).
@@ -51,6 +51,7 @@ export class LuciDriver implements RouterDriver {
   /** WIS بس (تنضاف في login): الأجهزة (DHCP) · السرعة الحية · «مزايا تجريبية» — من صفحاتهم (wisLabs.ts) */
   getDevices?: () => Promise<ConnectedDevice[]>;
   getTraffic?: () => Promise<Traffic>;
+  getCarriers?: () => Promise<Carrier[]>;
   getLabs?: () => Promise<LabItem[]>;
   runLab?: (id: string, value?: string) => Promise<string | void>;
   /** صفحات Pro7 اللي ردّت 404 على هالراوتر — ما نطلبها كل قراءة */
@@ -111,7 +112,7 @@ export class LuciDriver implements RouterDriver {
     this.stok = '';
     this.wis = false;
     this.reboot = undefined;
-    this.getDevices = this.getTraffic = this.getLabs = this.runLab = undefined;
+    this.getDevices = this.getTraffic = this.getLabs = this.runLab = this.getCarriers = undefined;
     this.wisL = WIS_LTE; this.wisN = WIS_NR; this.wisListsRead = false;
     let pre = '';
     /** صفحة دخول فيها كلمة المرور بس (WIS/superos — أنتينا «ماكس سيقنال»، ٤ ديسمبر): رسالة الفشل ما تذكر اسم المستخدم */
@@ -152,6 +153,7 @@ export class LuciDriver implements RouterDriver {
         this.reboot = () => this.wisReboot();
         this.getDevices = () => this.wisDevices();
         this.getTraffic = () => this.wisTraffic();
+        this.getCarriers = () => this.wisCarriers();
         this.getLabs = () => this.wisLabs();
         this.runLab = (id, value) => this.wisRunLab(id, value);
         if (/wisnetworks/i.test(t) || this.name === 'OpenWrt (LuCI)') this.name = 'WIS 5G CPE (OpenWrt)';
@@ -299,7 +301,31 @@ export class LuciDriver implements RouterDriver {
     }
   }
   private async wisInfo(): Promise<WisInfo | null> { return (await this.wisStatus())?.info ?? null; }
-  /** AT+QENG="servingcell" بنفس صفحة AT Command (قراءة بس) ← أرقام مرساة 4G */
+  /**
+   * أمر AT قراءة بنفس صفحة AT Command: lte_dev_at_command ← بعد ثواني lte_dev_read_at_command.
+   * الرد مشترك بين الأوامر ← واحد ورا الثاني (wisAtChain) عشان رد QENG ما يختلط برد QCAINFO.
+   */
+  private wisAtChain: Promise<unknown> = Promise.resolve();
+  private wisAt(cmd: string, done: (out: string) => boolean): Promise<string> {
+    const run = async () => {
+      const ref = { headers: { Referer: `${this.base()}${this.root()}/admin/lte/at_command` } };
+      const r = await http(`${this.base()}${wisAtPath(this.root(), cmd)}`, ref, 10000);
+      const t = await r.text();
+      if (/name=["']?luci_password/i.test(t)) throw new Error('انتهت الجلسة');
+      let out = '';
+      for (const wait of [2000, 3000, 4000]) {
+        await sleep(wait);
+        const rr = await http(`${this.base()}${wisAtReadPath(this.root())}`, ref, 10000);
+        out = wisAtReply(await rr.text());
+        if (done(out)) break;
+      }
+      return out;
+    };
+    const p = this.wisAtChain.then(run, run);
+    this.wisAtChain = p.catch(() => null);
+    return p;
+  }
+  /** AT+QENG="servingcell" (قراءة بس) ← أرقام مرساة 4G */
   private async wisQeng(): Promise<QengLte | null> {
     const now = Date.now();
     if (this.wisQ && now - this.wisQ.at < (this.wisQ.v ? 30_000 : 300_000)) return this.wisQ.v;
@@ -307,17 +333,8 @@ export class LuciDriver implements RouterDriver {
     this.wisQBusy = (async () => {
       let v: QengLte | null = null;
       try {
-        const ref = { headers: { Referer: `${this.base()}${this.root()}/admin/lte/at_command` } };
-        const r = await http(`${this.base()}${wisAtPath(this.root(), WIS_QENG)}`, ref, 10000);
-        const t = await r.text();
-        if (/name=["']?luci_password/i.test(t)) throw new Error('انتهت الجلسة');
-        for (const wait of [2000, 3000, 4000]) {
-          await sleep(wait);
-          const rr = await http(`${this.base()}${wisAtReadPath(this.root())}`, ref, 10000);
-          const out = wisAtReply(await rr.text());
-          v = qengLte(out);
-          if (v || /\+QENG:/.test(out)) break;
-        }
+        const out = await this.wisAt(WIS_QENG, o => !!qengLte(o) || /\+QENG:/.test(o));
+        v = qengLte(out);
         diag(`[wis] QENG: ${v ? v.raw : 'ما فيه سطر LTE'}`);
       } catch (e) {
         if (String((e as any)?.message ?? '').includes('انتهت الجلسة')) { this.wisQBusy = null; throw e; }
@@ -328,6 +345,30 @@ export class LuciDriver implements RouterDriver {
       return v;
     })();
     return this.wisQBusy;
+  }
+  /**
+   * الناقلات المدموجة: AT+QCAINFO (قراءة بس) — الصفحة الرئيسية ما تعرض الثانوي (lte_info فيه الأساسي بس).
+   * فشل/فاضي ← من قراءة الإشارة (الأساسي + 5G) عشان شاشات الدمج ما تقول «ما قدرنا نقرأ الأساسي».
+   * QCAINFO ما يرد ← نوقف نسأله ١٠ دقايق.
+   */
+  private wisCaOff = 0;
+  private wisCaLogged = '';
+  private async wisCarriers(): Promise<Carrier[]> {
+    if (Date.now() > this.wisCaOff) {
+      try {
+        const out = await this.wisAt(WIS_QCA, o => /\+QCAINFO:/.test(o) || /\bOK\b|ERROR/.test(o));
+        const list = qcaCarriers(out);
+        const raw = out.split(/\r?\n/).filter(l => /\+QCAINFO:/.test(l)).join(' | ');
+        if (raw !== this.wisCaLogged) { this.wisCaLogged = raw; diag(`[wis] QCAINFO خام: ${raw || out.slice(0, 160) || 'فاضي'}`); }
+        if (list.some(c => c.role === 'PCC')) return list;
+        if (!list.length) this.wisCaOff = Date.now() + 600_000;
+      } catch (e) {
+        if (String((e as any)?.message ?? '').includes('انتهت الجلسة')) throw e;
+        diag(`[wis] QCAINFO فشل: ${(e as any)?.message ?? e}`);
+        this.wisCaOff = Date.now() + 600_000;
+      }
+    }
+    return wisCarriersFromSignal(await this.getSignal());
   }
   private async wisCfg(): Promise<WisConfig> {
     const c = (await this.wisStatus())?.cfg;
