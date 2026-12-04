@@ -128,7 +128,7 @@ test('MR: الدخول المشفّر (data+sign) ← TokenID ← القراءة
   assert.equal(st.tokenSeen, 'tok123');
   const n = await d.getNetworkInfo();
   assert.equal(n.operator, 'STC'); assert.equal(n.connected, true); assert.equal(n.supports5g, false);
-  assert.match(String((await d.getDeviceDetails()).software), /tpmr-pages-1$/);
+  assert.match(String((await d.getDeviceDetails()).software), /tpmr-pages-2$/);
 });
 
 test('MR: كلمة غلط (71233) ← رسالة واضحة، وما نعيدها بالخلفية', async () => {

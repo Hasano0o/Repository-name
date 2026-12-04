@@ -230,12 +230,13 @@ export class TplinkMrDriver implements RouterDriver {
       if (f.modelName) this.setModel(f.modelName);
       sw = f.softwareVersion ?? '';
     } catch {}
-    return { model: this.name, software: `${sw || 'mr'}|tpmr-pages-1` };
+    return { model: this.name, software: `${sw || 'mr'}|tpmr-pages-2` };
   }
 
   /** FULL: ردود أوامر القراءة (/_bandly/oid/…) + «/» بعد الدخول */
   afterLoginPages(): string[] {
-    const v: string[] = ['/'];
+    // صفحات الحالة من قائمة MR6400 (frame/menu.htm: status.htm · networkMap.htm · basicLte.htm) — فيها أسماء خانات الإشارة
+    const v: string[] = ['/', '/main/status.htm', '/main/networkMap.htm', '/main/basicLte.htm', '/main/advanceLte.htm'];
     for (const o of MR_READ_OIDS) for (const s of o.stacks) v.push(`/_bandly/oid/get/${o.oid}/${s.replace(/,/g, '-')}.txt`);
     return v;
   }

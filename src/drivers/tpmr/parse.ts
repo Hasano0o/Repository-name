@@ -121,4 +121,6 @@ export const MR_READ_OIDS: { oid: string; stacks: string[] }[] = [
   { oid: 'LTE_PLMN_LOCK', stacks: ['2,1,0,0,0,0', '1,0,0,0,0,0'] },
   { oid: 'LTE_SMS_CONFIG', stacks: ['2,1,0,0,0,0'] },
   { oid: 'IGD_DEV_INFO', stacks: ['0,0,0,0,0,0'] },
+  // advanceLte.htm (MR6400 ٥ ديسمبر): الصفحة تلقى stack الـ LTE من WAN_COMMON_INTF_CFG (WANAccessType=LTE) — مو ثابت
+  { oid: 'WAN_COMMON_INTF_CFG', stacks: ['1,0,0,0,0,0', '2,0,0,0,0,0', '3,0,0,0,0,0'] },
 ];
