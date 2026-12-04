@@ -1,6 +1,6 @@
 import {
   RouterDriver, Capability, SignalSnapshot, DeviceDetails, Signal, NetworkInfo, BandConfig, CellTower,
-  CellLockTarget, CellLockState, ActiveLock, DeviceUsageReport,
+  CellLockTarget, CellLockState, ActiveLock, DeviceUsageReport, ConnectedDevice, Traffic, LabItem,
 } from '../types';
 import { LockSnapshot, restoreMismatch } from '../lockSnapshot';
 import { noChange } from '../noChange';
@@ -8,6 +8,7 @@ import { CbiForm, CbiState, parseCbiForm, cbiState, cbiApply, cbiPairs, cbiDiff,
 import { pro7BandLists, lockedBands, pro7NetField, pro7Modes, pro7ModeByLabel, pro7CellFields, nrScs, Pro7List } from './pro7lock';
 import { http } from '../http';
 import { diag } from '../../services/diag';
+import { wisCfgPath, wisLeases, wisRate, wisWdg, wisWdgPath, wisPingPath, pingSummary, pageJson, wisLabItems } from './wisLabs';
 import { isLanHost } from '../../utils/host';
 import { buildSnapshot } from '../../utils/snapshot';
 import { pro7Signal, pro7Network, Pro7Status } from './pro7';
@@ -47,6 +48,11 @@ export class LuciDriver implements RouterDriver {
   private wisQBusy: Promise<QengLte | null> | null = null;
   /** إعادة التشغيل — تنضاف للنسخة بس لو الراوتر WIS (admin/system/reboot?reboot=1 من صفحة System حقهم) */
   reboot?: () => Promise<void>;
+  /** WIS بس (تنضاف في login): الأجهزة (DHCP) · السرعة الحية · «مزايا تجريبية» — من صفحاتهم (wisLabs.ts) */
+  getDevices?: () => Promise<ConnectedDevice[]>;
+  getTraffic?: () => Promise<Traffic>;
+  getLabs?: () => Promise<LabItem[]>;
+  runLab?: (id: string, value?: string) => Promise<string | void>;
   /** صفحات Pro7 اللي ردّت 404 على هالراوتر — ما نطلبها كل قراءة */
   private no404 = new Set<string>();
   /** LuCI الحديث (21+): الصفحة فيها "ubuspath" — المودم يتقرأ من ubus بـ sessionid (QModem — eSimIRAQ) */
@@ -105,6 +111,7 @@ export class LuciDriver implements RouterDriver {
     this.stok = '';
     this.wis = false;
     this.reboot = undefined;
+    this.getDevices = this.getTraffic = this.getLabs = this.runLab = undefined;
     this.wisL = WIS_LTE; this.wisN = WIS_NR; this.wisListsRead = false;
     let pre = '';
     try {
@@ -139,6 +146,10 @@ export class LuciDriver implements RouterDriver {
       if (isWisPage(t)) {
         this.wis = true;
         this.reboot = () => this.wisReboot();
+        this.getDevices = () => this.wisDevices();
+        this.getTraffic = () => this.wisTraffic();
+        this.getLabs = () => this.wisLabs();
+        this.runLab = (id, value) => this.wisRunLab(id, value);
         if (/wisnetworks/i.test(t) || this.name === 'OpenWrt (LuCI)') this.name = 'WIS 5G CPE (OpenWrt)';
       }
       return;
@@ -344,6 +355,68 @@ export class LuciDriver implements RouterDriver {
       if (c.enable && on && String(k.pci) === c.pci && String(k.arfcn) === c.arfcn && String(k.rat).toLowerCase() === c.rat) return;
     }
     throw new Error('الراوتر قبل أمر تثبيت الخلية بس القراءة بعده مختلفة');
+  }
+  /** صفحة/رد بعد الدخول (GET) — انتهاء الجلسة يرمي */
+  private async wisGet(path: string, timeout = 12000): Promise<string> {
+    const r = await http(`${this.base()}${this.root()}${path}`, { headers: { Referer: `${this.base()}${this.root()}/admin/status` } }, timeout);
+    const t = await r.text();
+    if (/name=["']?luci_password/i.test(t)) throw new Error('انتهت الجلسة');
+    if (r.status >= 400) throw new Error(`الراوتر رد ${r.status} على ${path}`);
+    return t;
+  }
+  private async wisDevices(): Promise<ConnectedDevice[]> {
+    return wisLeases(await this.wisGet('/admin/network/dhcplease_status'));
+  }
+  private async wisTraffic(): Promise<Traffic> {
+    const [bw, st] = await Promise.all([
+      this.wisGet('/admin/status/bandwidth_status/bridge0').catch(() => ''),
+      http(`${this.base()}${this.root()}?status=1`, {}, 12000).then(r => r.text()).catch(() => ''),
+    ]);
+    const rate = wisRate(bw);
+    let up = 0;
+    try { up = Number(JSON.parse(st)?.uptime) || 0; } catch {}
+    if (!rate) throw new Error('الراوتر ما رجّع عدّاد السرعة');
+    return { downBytesPerSec: rate.down, upBytesPerSec: rate.up, connectedSecs: up };
+  }
+  private async wisLabs(): Promise<LabItem[]> {
+    const [st, tools, lanPg, apnPg] = await Promise.all([
+      http(`${this.base()}${this.root()}?status=1`, {}, 12000).then(r => r.text()).catch(() => ''),
+      this.wisGet('/admin/tools').catch(() => ''),
+      this.wisGet('/admin/network/network').catch(() => ''),
+      this.wisGet('/admin/lte/apn').catch(() => ''),
+    ]);
+    let j: any = null;
+    try { j = JSON.parse(st); } catch {}
+    return wisLabItems({
+      cfg: j?.lte_config && typeof j.lte_config === 'object' ? j.lte_config : null, uptime: Number(j?.uptime) || undefined,
+      wdg: wisWdg(tools), lan: pageJson(lanPg, '_lan_dhcp_tab'), apn: pageJson(apnPg, '_dial_config_list'),
+    });
+  }
+  private async wisRunLab(id: string, value?: string): Promise<string | void> {
+    const cfgSet = async (field: string, v: string | number, what: string) => {
+      const c = await this.wisCfg();
+      await this.wisSend(wisCfgPath(this.root(), c, { [field]: v }), x => String(x[field] ?? '') === String(v), what);
+    };
+    if (id === 'wis-data') { await cfgSet('enable', value === '1' ? 1 : 0, 'بيانات الشريحة'); return value === '1' ? 'شغّلنا بيانات الشريحة ✓' : 'طفّينا بيانات الشريحة ✓'; }
+    if (id === 'wis-monitor') { await cfgSet('net_monitor', value === '1' ? 1 : 0, 'مراقبة الاتصال'); return 'تم ✓'; }
+    if (id === 'wis-nat') {
+      if (!['0', '1', '2', '3'].includes(String(value))) throw noChange('خيار NAT غير معروف');
+      await cfgSet('nat_type', String(value), 'نوع NAT');
+      return 'غيّرنا نوع NAT ✓';
+    }
+    if (id === 'wis-wdg') {
+      const choice = value === '1' || value === '2' ? value : 'off';
+      const cur = wisWdg(await this.wisGet('/admin/tools'));
+      await this.wisGet(wisWdgPath('', cur, choice), 20000);
+      for (const wait of [3000, 4000]) {
+        await sleep(wait);
+        const now = wisWdg(await this.wisGet('/admin/tools').catch(() => ''));
+        if (now && (choice === 'off' ? !now.enabled : now.enabled && now.action === choice)) return choice === 'off' ? 'طفّينا حارس النت ✓' : 'شغّلنا حارس النت ✓';
+      }
+      throw new Error('الراوتر قبل الأمر (pingwdg_config_save) بس القراءة بعده مختلفة');
+    }
+    if (id === 'wis-ping') return pingSummary(await this.wisGet(wisPingPath('', '8.8.8.8'), 30000));
+    throw noChange('ميزة غير معروفة');
   }
   private async wisReboot(): Promise<void> {
     // نفس زر Reboot في admin/system/system: location.href = <root>/admin/system/reboot?reboot=1

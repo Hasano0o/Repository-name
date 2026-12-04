@@ -14,7 +14,7 @@ export interface FeatGroup {
 export interface FeatFlags { usage?: boolean; cellular?: boolean; optic?: boolean; reboot?: boolean; network?: boolean; ussd?: boolean; sms?: boolean; antenna?: boolean; control?: boolean }
 
 /** درايفرات فيها «مزايا تجريبية» (getLabs) — ٢٨ نوفمبر */
-export const LAB_DRIVERS = ['huawei-lte', 'zte', 'greenpacket', 'zyxel'];
+export const LAB_DRIVERS = ['huawei-lte', 'zte', 'greenpacket', 'zyxel', 'luci'];
 
 export const CONTROL_DRIVERS = ['huawei-lte', 'zte', 'fiberhome', 'oppo', 'greenpacket', 'zyxel', 'demo'];
 

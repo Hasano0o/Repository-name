@@ -122,6 +122,7 @@ const files = [
   'src/drivers/luci/index.ts',
   'src/drivers/luci/pro7.ts',
   'src/drivers/luci/wis.ts',
+  'src/drivers/luci/wisLabs.ts',
   'src/drivers/luci/cbi.ts',
   'src/drivers/luci/pro7lock.ts',
   'src/drivers/luci/cudy.ts',
