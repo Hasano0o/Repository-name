@@ -2907,6 +2907,11 @@ export const EN: Record<string, string> = {
   "طفّينا حارس النت ✓": "Internet watchdog off ✓",
   "شغّلنا حارس النت ✓": "Internet watchdog on ✓",
   "الراوتر قبل الأمر (pingwdg_config_save) بس القراءة بعده مختلفة": "The router accepted the command (pingwdg_config_save) but the reading afterwards differs",
+  "النت جاي بكيبل من جهاز ثاني": "Internet comes by cable from another device",
+  "نقرأ إشارة الأنتينا…": "Reading the antenna signal…",
+  "ما قدرنا نقرأ إشارتها الحين — افتح صفحتها.": "Couldn't read its signal right now — open its page.",
+  "افتح صفحة الأنتينا ‹": "Open the antenna page ›",
+  "راوترك ما فيه شريحة — النت داخل له بكيبل. لو قبله أنتينا شريحة، أضفها من «إضافة راوتر» عشان تشوف إشارتها.": "Your router has no SIM — internet comes in by cable. If there is a SIM antenna before it, add it from \"Add router\" to see its signal.",
 };
 
 export const EN_PATTERNS: Record<string, string> = {
@@ -3606,4 +3611,7 @@ export const EN_PATTERNS: Record<string, string> = {
   "{0} يوم {1} ساعة": "{0} d {1} h",
   "Ping Watchdog: الراوتر يبنق {0} كل {1} ث، ولو فشل {2} مرات ورا بعض يسوي اللي تختاره (يبدأ بعد {3} ث من التشغيل).": "Ping Watchdog: the router pings {0} every {1} s, and after {2} failures in a row it does what you choose (starts {3} s after boot).",
   "الراوتر رد {0} على {1}": "The router replied {0} to {1}",
+  "النت جاي من {0}": "Internet comes from {0}",
+  "أضف {0} ‹": "Add {0} ›",
+  "راوترك ما فيه شريحة — النت داخل له من جهاز على {0} (أنتينا أو راوتر شريحة). الإشارة والترددات هناك، أضفه عشان تشوفها.": "Your router has no SIM — internet comes from a device at {0} (an antenna or SIM router). The signal and bands are there; add it to see them.",
 };

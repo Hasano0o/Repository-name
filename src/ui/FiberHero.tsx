@@ -3,7 +3,7 @@
  * هوية خاصة (فيروزي، «ألياف بصرية») · الإشارة الضوئية رقم كبير + شريط بثلاث مناطق (بدون عدّاد دائري) · التشخيص بجملة ·
  * سرعة آخر اختبار (الراوتر ما يعطيها لحظياً) · الأجهزة وآخر تحديث. اللي الراوتر ما يدعمه ينخفي أو يقول بوضوح.
  */
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router, Href } from 'expo-router';
 import { View, Text, Pressable } from '../i18n/rn';
@@ -33,12 +33,14 @@ function fiberSub(mode?: string, uptime?: string): string {
 interface SpeedPoint { down: number; up: number; ping: number; at: number }
 
 export function FiberHero({ routerId, name, mode, online, optic, opticSupported, devices, uptime, updatedAt, hist,
-  onAdvisor, onSpeed, onDevices, wifiOnly }: {
+  onAdvisor, onSpeed, onDevices, wifiOnly, uplink }: {
   routerId: string; name: string; mode?: string; online: boolean | null; optic: OpticReading | null; opticSupported: boolean;
   devices?: number; uptime?: string; updatedAt?: number; hist?: FiberSample[];
   onAdvisor: () => void; onSpeed: () => void; onDevices?: () => void;
   /** راوتر واي فاي بدون فايبر (هواوي BE3 — ٤ ديسمبر): بدون «ألياف بصرية» ولا بطاقة الضوء */
   wifiOnly?: boolean;
+  /** مكان بطاقة الضوء لراوتر الواي فاي: «النت جاي من…» (UplinkCard) */
+  uplink?: React.ReactNode;
 }) {
   const [speed, setSpeed] = useState<SpeedPoint | null>(null);
   const [plan, setPlan] = useState(0);
@@ -78,6 +80,7 @@ export function FiberHero({ routerId, name, mode, online, optic, opticSupported,
       </View>
 
       {/* الإشارة الضوئية */}
+      {wifiOnly && uplink}
       {!wifiOnly && <Pressable onPress={onAdvisor} style={[f.card, { borderColor: tBd('#dbe5f3') }]}>
         <View style={f.row}>
           <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 6 }}>

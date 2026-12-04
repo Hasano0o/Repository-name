@@ -4,7 +4,7 @@
  * المرحلة ١: التعرّف + الدخول (SCRAM مثل صفحته) + معلومات الجهاز + الأجهزة المتصلة + كرت FULL — بدون أي أمر تغيير.
  * لسا ما انجرّب ميداني.
  */
-import { RouterDriver, Capability, DeviceDetails, ConnectedDevice } from '../types';
+import { RouterDriver, Capability, DeviceDetails, ConnectedDevice, Uplink } from '../types';
 import { sha256 } from '@noble/hashes/sha2';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
 import * as Crypto from 'expo-crypto';
@@ -14,7 +14,7 @@ import { isLanHost } from '../../utils/host';
 import { isBadPassword, markBadPassword } from '../zte/formulaStore';
 import { cookieFrom } from '../hgont/parse';
 import type { ModelProfile } from '../models';
-import { Csrf, isHwWifiPage, csrfFromPage, pageUsesScram, modelFromPage, parseJson, scramProof, deviceInfoOf, hostsOf } from './parse';
+import { Csrf, isHwWifiPage, csrfFromPage, pageUsesScram, modelFromPage, parseJson, scramProof, deviceInfoOf, hostsOf, uplinkOf } from './parse';
 
 const PAGE = '/html/index.html';
 
@@ -147,6 +147,11 @@ export class HuaweiWifiDriver implements RouterDriver {
     const info = deviceInfoOf(await this.getJson('system/deviceinfo').catch(() => null));
     if (info?.model && !/^[A-Z]+-[A-Z0-9]+$/.test(this.model)) this.setModel(info.model);
     return { model: info?.model || this.model || this.name, software: info?.software ?? 'hwwifi-pages-1', hardware: info?.hardware };
+  }
+
+  /** النت جاي من وين (WAN) — قراءة بس */
+  async getUplink(): Promise<Uplink | null> {
+    return uplinkOf(await this.readAuth('ntwk/wandetect'));
   }
 
   async getDevices(): Promise<ConnectedDevice[]> {

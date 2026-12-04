@@ -4,6 +4,8 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { uplinkOf } from '../src/drivers/hwwifi/parse';
+import { uplinkLines, findUpstream } from '../src/utils/uplinkSummary';
 
 declare const require: any;
 declare const process: any;
@@ -107,4 +109,23 @@ test('BE3: كلمة غلط ← رسالة بالمحاولات الباقية، 
   const log = mock(true);
   await assert.rejects(new HuaweiWifiDriver().login('192.168.3.1', 'admin', 'wrong'), /رفضها الراوتر قبل/);
   assert.equal(log.length, 0);
+});
+
+// ٤ ديسمبر — BE3 حسن وراه أنتينا WIS (Bridge): wandetect من AUTH ١٢٠٤-٢٢٣٧
+test('wandetect: الأنتينا = أول DNS محلي (البوابة 10.x من الشركة)', () => {
+  const j = { ExternalIPAddress: '10.12.222.188', AccessType: 'Ethernet', Status: 'Connected', ConnectionStatus: 'Connected', DNSServers: '192.168.225.1,8.8.8.8', DefaultGateway: '10.12.222.189' };
+  assert.deepEqual(uplinkOf(j), { access: 'Ethernet', connected: true, upstream: '192.168.225.1', wanIp: '10.12.222.188' });
+  // Router mode عادي: البوابة 192.168.x
+  assert.equal(uplinkOf({ AccessType: 'Ethernet', Status: 'Connected', ExternalIPAddress: '192.168.8.100', DefaultGateway: '192.168.8.1', DNSServers: '192.168.8.1' })!.upstream, '192.168.8.1');
+  // CGNAT بدون DNS محلي ← ما نخمّن
+  assert.equal(uplinkOf({ AccessType: 'Ethernet', Status: 'Connected', ExternalIPAddress: '10.1.2.3', DefaultGateway: '10.1.2.4', DNSServers: '8.8.8.8' })!.upstream, undefined);
+  assert.equal(uplinkOf({ AccessType: 'Ethernet', Status: 'Disconnected' })!.connected, false);
+  assert.equal(uplinkOf(null), null);
+});
+test('ملخص إشارة الأنتينا + إيجادها في المحفوظة', () => {
+  assert.deepEqual(uplinkLines({ band: '1', rsrp: -48, sinr: 14, nrBand: '77', nrRsrp: -59, nrSinr: 20 } as any), ['B1 · -48 · SINR 14', 'n77 · -59 · SINR 20']);
+  assert.deepEqual(uplinkLines({ nrBand: 'n78', nrRsrp: -80 } as any), ['n78 · -80']);
+  const list = [{ id: 'a', host: '192.168.3.1' }, { id: 'b', host: 'http://192.168.225.1' }];
+  assert.equal(findUpstream(list, '192.168.225.1', 'a')?.id, 'b');
+  assert.equal(findUpstream(list, '192.168.3.1', 'a'), undefined);
 });

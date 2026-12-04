@@ -6,6 +6,16 @@ export type Capability =
   'signal' | 'devices' | 'reboot' | 'bandLock' | 'sms' | 'usage'
   | 'block' | 'traffic' | 'cells';
 
+export interface Uplink {
+  /** Ethernet · …  (AccessType) */
+  access: string;
+  connected: boolean;
+  /** عنوان الجهاز اللي قبله في الشبكة المحلية (192.168.225.1) — من DNS/البوابة الخاصة */
+  upstream?: string;
+  /** آي بي الـ WAN (في Bridge = آي بي الشركة) */
+  wanIp?: string;
+}
+
 export interface Signal {
   network?: string; band?: string; cellId?: string; pci?: string; earfcn?: string;
   /** رقم المنطقة (Tracking Area) — مع Cell ID يعرّف البرج في قواعد الأبراج (OpenCelliD) */
@@ -366,6 +376,8 @@ export interface RouterDriver {
   getDevices?(): Promise<ConnectedDevice[]>;
   /** الإشارة الضوئية للفايبر (Rx/Tx dBm) — null لو الجهاز على كابل إيثرنت أو الصفحة ما ردت */
   getOptic?(): Promise<OpticReading | null>;
+  /** راوتر واي فاي بدون شريحة (هواوي BE3): النت جاي بكيبل من جهاز ثاني (أنتينا/راوتر شريحة) — عنوانه المحلي لو انعرف */
+  getUplink?(): Promise<Uplink | null>;
   getBlockedDevices?(): Promise<ConnectedDevice[]>;
   blockDevice?(mac: string, block: boolean, name?: string): Promise<void>;
   getUsage?(): Promise<Usage>;

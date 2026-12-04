@@ -82,3 +82,24 @@ export function hostsOf(j: any): { mac: string; ip?: string; name?: string }[] {
   }
   return out;
 }
+
+/** آي بي محلي (RFC1918) — 100.64/10 (CGNAT) و 10.x من الشركة ما ينحسب لو جاي من البوابة */
+const isPrivate = (ip: string) => /^(192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip) || /^10\./.test(ip);
+/**
+ * ntwk/wandetect (٤ ديسمبر، BE3 حسن): {AccessType:"Ethernet", Status:"Connected", ExternalIPAddress:"10.12.x", DefaultGateway:"10.12.x",
+ * DNSServers:"192.168.225.1,8.8.8.8"} — الأنتينا بوضع Bridge تعطي آي بي الشركة، فالبوابة مو هي؛ أول DNS محلي = الأنتينا.
+ * 192.168.x/172.16 تتقدّم على 10.x (10.x غالباً من الشركة).
+ */
+export function uplinkOf(j: any): { access: string; connected: boolean; upstream?: string; wanIp?: string } | null {
+  if (!j || typeof j !== 'object' || !('AccessType' in j || 'ConnectionStatus' in j)) return null;
+  const dns = String(j.DNSServers ?? '').split(/[,\s]+/).filter(Boolean);
+  const gw = String(j.DefaultGateway ?? '').trim();
+  const wan = String(j.ExternalIPAddress ?? '').trim();
+  const cands = [...dns, gw].filter(ip => /^\d+\.\d+\.\d+\.\d+$/.test(ip) && isPrivate(ip) && ip !== wan);
+  const strong = cands.find(ip => !/^10\./.test(ip));
+  const upstream = strong ?? (gw && /^10\./.test(gw) && /^10\./.test(wan) ? undefined : cands[0]);
+  return {
+    access: String(j.AccessType ?? ''), connected: /connected|up/i.test(String(j.Status ?? j.ConnectionStatus ?? '')) && !/dis/i.test(String(j.Status ?? '')),
+    upstream, wanIp: wan || undefined,
+  };
+}

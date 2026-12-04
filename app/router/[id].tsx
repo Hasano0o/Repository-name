@@ -13,8 +13,9 @@ import { withSession, dropSession, routerWrite } from '../../src/store/sessions'
 import { sendPageChunkOnce, harvestPagesOnce } from '../../src/services/pageChunkProbe';
 import { discoverFeatures } from '../../src/services/autoprog';
 import { discoverySummary, writeLabels } from '../../src/utils/autoprogCore';
-import { Carrier, Signal, Usage, ConnectedDevice, Traffic, RouterDriver, DeviceDetails, DataPlan, ActiveLock, OpticReading } from '../../src/drivers/types';
+import { Carrier, Signal, Usage, ConnectedDevice, Traffic, RouterDriver, DeviceDetails, DataPlan, ActiveLock, OpticReading, Uplink } from '../../src/drivers/types';
 import { FiberHero } from '../../src/ui/FiberHero';
+import { UplinkCard } from '../../src/ui/UplinkCard';
 import { addFiberSample, FiberSample } from '../../src/utils/fiberAdvice';
 import {
   Level, LEVEL_COLOR, LEVEL_LABEL, overallLevel, parseBands, parseNrBands, signalScore,
@@ -227,6 +228,8 @@ export default function RouterDashboard() {
   const [mode, setMode] = useState<string | undefined>();
   /** فايبر: استقبال/إرسال الضوء */
   const [optic, setOptic] = useState<OpticReading | null>(null);
+  /** راوتر واي فاي (BE3): النت جاي من وين */
+  const [uplink, setUplink] = useState<Uplink | null>(null);
   /** فايبر: تاريخ القراءات (نفس مستشار الفايبر) + وقت آخر تحديث */
   const [fiberHist, setFiberHist] = useState<FiberSample[]>([]);
   const [fiberAt, setFiberAt] = useState<number | undefined>();
@@ -392,6 +395,7 @@ export default function RouterDashboard() {
         rememberBands(r.id, !!d.getBandConfig);
         if (d.codePair) { const cp = d.codePair; cp.needed().then(n => setPair(n ? { title: cp.title, hint: cp.hint } : null)).catch(() => {}); } else setPair(null);
         setAuthPages(!!d.afterLoginPages?.().length);
+        if (d.getUplink) d.getUplink().then(setUplink).catch(() => {});
         // بعد القراءة الأساسية — طلب أو طلبين (الموديل والفيرموير) بنفس الجلسة
         if (!fullChecked.current) {
           fullChecked.current = true;
@@ -996,6 +1000,7 @@ export default function RouterDashboard() {
             onSpeed={() => router.push(`/speed/${info.id}` as Href)}
             onDevices={feat.devices ? () => router.push(`/device/${info.id}` as Href) : undefined}
             wifiOnly={info.driverId === 'hwwifi'}
+            uplink={uplink ? <UplinkCard selfId={info.id} uplink={uplink} /> : undefined}
           />
         )}
 

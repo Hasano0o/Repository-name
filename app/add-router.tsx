@@ -75,14 +75,16 @@ const NET_ERR = /(تعذر الاتصال بالراوتر|ما رد|Network req
 
 export default function AddRouterScreen() {
   const nav = useRouter();
-  const params = useLocalSearchParams<{ id?: string; scan?: string }>();
+  const params = useLocalSearchParams<{ id?: string; scan?: string; host?: string }>();
+  /** جاي من كرت «النت جاي من…» (راوتر واي فاي ← الأنتينا اللي قبله): العنوان معبّى */
+  const preHost = typeof params.host === 'string' && /^\d{1,3}(\.\d{1,3}){3}$/.test(params.host) ? params.host : '';
   /** جاي من ترحيب المستخدم الجديد: نفتح الكاميرا على طول، ونسجّل الدخول لحالنا بعد التصوير */
   const welcomeScan = params.scan === '1' && !params.id;
   const editId =
     typeof params.id === 'string' && params.id.length > 0 ? params.id : undefined;
 
   const [name, setName] = useState('');
-  const [host, setHost] = useState('192.168.8.1');
+  const [host, setHost] = useState(preHost || '192.168.8.1');
   const [username, setUsername] = useState('admin');
   const [passwordState, setPassword] = useState('');
   const [passHelp, setPassHelp] = useState(false);
@@ -104,7 +106,7 @@ export default function AddRouterScreen() {
   const canScan = Platform.OS !== 'web';
   // نسخة الويندوز: حالة الشبكة + تعبئة عنوان الراوتر تلقائياً (ما لم يغيّره المستخدم)
   const net = useDesktopNet();
-  const hostTouched = useRef(false);
+  const hostTouched = useRef(!!preHost);
   // لصق رابط كامل (https://…/html/…#home) ← نخلي العنوان بس. الكتابة العادية ما نلمسها
   const pickHost = (h: string) => { hostTouched.current = true; setHost(/[/\s@]|:\/\//.test(h.trim()) ? cleanHostInput(h) : h); };
   useEffect(() => {
@@ -250,6 +252,8 @@ export default function AddRouterScreen() {
   };
   useEffect(() => {
     if (editId || welcomeScan) { setModel({ state: 'none' }); return; }
+    // العنوان جاي معبّى ← التعرّف عليه بالـ effect اللي تحت (ما نمسح الشبكة ونطلع له راوتر ثاني)
+    if (preHost && scanTry === 0) return;
     let alive = true;
     if (scanTry > 0) setModel({ state: 'search' });
     (async () => {
