@@ -65,7 +65,7 @@ export function GamePrepCard({ info, reg, disabled }: { info: SavedRouter; reg: 
         `قبل: بنق ${res.before.median}ms · تذبذب ${res.before.jitter}ms`,
         `بعد: بنق ${res.after.median}ms · تذبذب ${res.after.jitter}ms`,
         '',
-        'حمّل Bandly: https://has-host.com/dl/bandly.apk',
+        'أندرويد: https://play.google.com/store/apps/details?id=com.hasan.bandly',
         'آيفون: https://apps.apple.com/sa/app/id6819877993',
       ].join('\n'),
     }).catch(() => {});

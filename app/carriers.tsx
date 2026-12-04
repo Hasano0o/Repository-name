@@ -74,7 +74,7 @@ export default function Carriers() {
       lines.push(`${o.operator}: تنزيل ${num(o.down)} · رفع ${num(o.up)} Mbps · بنق ${num(o.ping, 'ms')}${o.wins.length ? ` · ${o.wins.map(w => CAT[w].icon).join('')}` : ''}`);
     }
     if (board.winner) lines.push(`🏆 الأفضل: ${board.winner}`);
-    lines.push('', 'حمّل Bandly: https://has-host.com/dl/bandly.apk', 'آيفون: https://apps.apple.com/sa/app/id6819877993');
+    lines.push('', 'أندرويد: https://play.google.com/store/apps/details?id=com.hasan.bandly', 'آيفون: https://apps.apple.com/sa/app/id6819877993');
     Share.share({ message: lines.join('\n') }).catch(() => {});
   };
 

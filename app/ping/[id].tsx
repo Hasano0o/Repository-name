@@ -74,7 +74,7 @@ function cmpText(c: { label: string; region: string; before: LatencyResult; afte
     `بعد: بنق ${c.after.median}ms · تذبذب ${c.after.jitter}ms · فقد ${c.after.lossPct}% (${c.aScore}/100)`,
     cmpVerdict(c.before, c.after),
     '',
-    'حمّل Bandly: https://has-host.com/dl/bandly.apk',
+    'أندرويد: https://play.google.com/store/apps/details?id=com.hasan.bandly',
     'آيفون: https://apps.apple.com/sa/app/id6819877993',
   ].join('\n');
 }

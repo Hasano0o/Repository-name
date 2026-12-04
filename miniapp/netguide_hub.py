@@ -45,9 +45,9 @@ WELCOME = (
     "📶 <b>Bandly — اطلع أقوى إشارة من راوترك</b>\n\n"
     "وجّه الهوائي، ثبّت أفضل برج، وكلّم فني يشوفك بالكاميرا ويساعدك عن بُعد 📹\n\n"
     "🍎 <b>آيفون:</b> نزّله من <b>App Store</b>\n"
-    "🤖 <b>أندرويد:</b> ملف APK مباشر من الزر تحت 👇 (وقريباً على Google Play)\n"
+    "🤖 <b>أندرويد:</b> من <b>Google Play</b> — أو ملف APK للجوالات اللي ما فيها المتجر\n"
     "💻 <b>الكمبيوتر:</b> نسخة ويندوز تتحدّث لحالها\n\n"
-    "⚠️ بالأندرويد لو طلع لك تحذير وقت التثبيت، اضغط <b>«التثبيت على أي حال»</b>."
+    "⚠️ ملف APK: لو طلع لك تحذير وقت التثبيت، اضغط <b>«التثبيت على أي حال»</b>."
 )
 
 
@@ -77,6 +77,7 @@ def _api(method: str, path: str, body: dict | None = None) -> dict:
 
 
 APK = "https://has-host.com/dl/bandly.apk"
+PLAY = "https://play.google.com/store/apps/details?id=com.hasan.bandly"
 WIN = "https://has-host.com/dl/Bandly-Setup.exe"
 IOS = "https://apps.apple.com/sa/app/id6819877993"
 # النسخة الصغيرة (arm64) اللي ينرسل كملف من البوت — حد البوتات في تيليجرام ٥٠ ميقا
@@ -134,9 +135,9 @@ RIYADH = timezone(timedelta(hours=3))
 PROMO = (
     "📶 <b>Bandly</b> — لقّط أقوى إشارة لراوترك\n\n"
     "🍎 <b>آيفون:</b> متوفر على App Store\n"
-    "🤖 <b>أندرويد:</b> ملف APK مباشر من الزر تحت 👇\n"
+    "🤖 <b>أندرويد:</b> متوفر على Google Play (أو ملف APK من الزر تحت)\n"
     "💻 <b>الكمبيوتر:</b> نسخة ويندوز من الزر تحت\n\n"
-    "⚠️ بالأندرويد لو طلع لك تحذير وقت التثبيت، اضغط <b>«التثبيت على أي حال»</b>."
+    "⚠️ ملف APK: لو طلع لك تحذير وقت التثبيت، اضغط <b>«التثبيت على أي حال»</b>."
 )
 
 ANNOUNCE = (
@@ -187,7 +188,8 @@ def remember(user) -> None:
 def promo_kb() -> types.InlineKeyboardMarkup:
     kb = types.InlineKeyboardMarkup()
     kb.row(Btn("🍎 تحميل للآيفون (App Store)", style="primary", url=IOS))
-    kb.row(Btn("📥 تحميل التطبيق (أندرويد)", style="success", callback_data="hubapk"))
+    kb.row(Btn("▶️ أندرويد (Google Play)", style="success", url=PLAY))
+    kb.row(Btn("📥 ملف APK (جوالات بدون Play)", callback_data="hubapk"))
     kb.row(Btn("💻 نسخة الكمبيوتر (ويندوز)", url=WIN))
     return kb
 
@@ -239,7 +241,8 @@ def keyboard() -> types.InlineKeyboardMarkup:
     kb = types.InlineKeyboardMarkup()
     wa = lambda text, page="": types.InlineKeyboardButton(text, web_app=types.WebAppInfo(APP + (f"#{page}" if page else "")))
     kb.row(Btn("🍎 تحميل للآيفون (App Store)", style="primary", url=IOS))
-    kb.row(Btn("📥 تحميل التطبيق (أندرويد)", style="success", callback_data="hubapk"))
+    kb.row(Btn("▶️ أندرويد (Google Play)", style="success", url=PLAY))
+    kb.row(Btn("📥 ملف APK (جوالات بدون Play)", callback_data="hubapk"))
     kb.row(Btn("💻 نسخة الكمبيوتر (ويندوز)", url=WIN))
     kb.row(Btn("📱 افتح تطبيق Bandly", style="primary", web_app=types.WebAppInfo(APP)))
     if help_fixes:

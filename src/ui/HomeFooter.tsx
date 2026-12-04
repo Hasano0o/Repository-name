@@ -197,6 +197,9 @@ export function VersionRow() {
 }
 
 export const APPSTORE_REVIEW = 'https://apps.apple.com/app/id6819877993?action=write-review';
+/** Google Play (٤ ديسمبر — نفس حزمة ومفتاح الـ APK، فاللي مثبّت APK يحدّث من المتجر فوقها) */
+export const PLAY_URL = 'https://play.google.com/store/apps/details?id=com.hasan.bandly';
+export const REVIEW_URL = Platform.OS === 'android' ? PLAY_URL : APPSTORE_REVIEW;
 
 export function HomeFooter({ onExplore }: { onExplore: () => void }) {
   const themeLabel = THEMES.find(t => t.id === THEME_PREF)?.a11y ?? '';
@@ -214,16 +217,18 @@ export function HomeFooter({ onExplore }: { onExplore: () => void }) {
           icon={<Icon name="settings" size={22} color={tFg('#dc2626')} stroke={2.2} />} onPress={() => openWay('https://t.me/BandlyHelp')} />
       </View>
 
-      {/* تقييم في App Store — رابط صفحة الكتابة مباشرة (مسموح عند Apple، بدون فلترة ولا مكافأة) */}
-      {Platform.OS === 'ios' && (
-        <Pressable onPress={() => openWay(APPSTORE_REVIEW)}
+      {/* تقييم في App Store / Google Play — رابط الصفحة مباشرة (بدون فلترة ولا مكافأة) */}
+      {(Platform.OS === 'ios' || (Platform.OS === 'android' && !desktop)) && (
+        <Pressable onPress={() => openWay(REVIEW_URL)}
           style={({ pressed }) => [s.card, s.contact, pressed && s.pressed]}>
           <View style={[s.way, { backgroundColor: '#f5a524' }]}>
             <Text style={{ fontSize: 16 }}>⭐</Text>
           </View>
           <View style={s.rowTxt}>
             <Text style={s.rowLabel}>قيّم Bandly</Text>
-            <Text style={s.rowValue}>عجبك التطبيق؟ تقييمك في App Store يساعدنا نوصل لناس أكثر</Text>
+            <Text style={s.rowValue}>{Platform.OS === 'android'
+              ? 'Bandly صار في Google Play — قيّمه هناك، ولو نزّلته من ملف APK حمّله من المتجر عشان توصلك التحديثات الكبيرة تلقائي'
+              : 'عجبك التطبيق؟ تقييمك في App Store يساعدنا نوصل لناس أكثر'}</Text>
           </View>
           <View style={{ transform: [{ scaleX: -1 }] }}><Icon name="chevron" size={16} color={P.faint} /></View>
         </Pressable>

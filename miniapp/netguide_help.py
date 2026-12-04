@@ -147,7 +147,7 @@ FIXES = {
         "b": (
             "١) <b>اقفل التطبيق وافتحه مرتين</b> — التحديث ينزل بالخلفية أول مرة، ويتطبّق بالمرة الثانية.\n"
             "٢) في الصفحة الرئيسية تحت: <b>«نسخة التطبيق» ← «تحقق»</b>.\n"
-            "٣) بعض المزايا الجديدة تحتاج تحميل التطبيق من جديد — من App Store أو رابط الأندرويد في البوت."
+            "٣) بعض المزايا الجديدة تحتاج تحميل التطبيق من جديد — من App Store أو Google Play."
         ),
         "k": ["تحديث", "يتحدث", "التحديث", "نسخه", "الجديد"],
         "p": ["ما تحدث", "ما يتحدث", "التحديث ما نزل"],
@@ -341,6 +341,7 @@ LINKS_AT = (4, 16, 30)   # (يوم الأسبوع: الجمعة=4، ساعة، �
 
 L_IOS = "https://apps.apple.com/sa/app/id6819877993"
 L_APK = "https://has-host.com/dl/bandly.apk"
+L_PLAY = "https://play.google.com/store/apps/details?id=com.hasan.bandly"
 L_WIN = "https://has-host.com/dl/Bandly-Setup.exe"
 
 TIPS = [
@@ -403,7 +404,8 @@ class _Btn(types.InlineKeyboardButton):
 def _dl_kb() -> types.InlineKeyboardMarkup:
     kb = types.InlineKeyboardMarkup()
     kb.row(_Btn("🍎 آيفون (App Store)", style="primary", url=L_IOS),
-           _Btn("🤖 أندرويد", style="success", url=L_APK))
+           _Btn("🤖 أندرويد (Google Play)", style="success", url=L_PLAY))
+    kb.row(_Btn("📥 ملف APK (بدون Play)", url=L_APK))
     kb.row(_Btn("💻 ويندوز", style="danger", url=L_WIN))
     return kb
 

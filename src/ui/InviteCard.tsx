@@ -7,6 +7,7 @@ import { Share } from 'react-native';
 import { deviceId } from '../services/community';
 
 const IOS = 'https://apps.apple.com/sa/app/id6819877993';
+const PLAY = 'https://play.google.com/store/apps/details?id=com.hasan.bandly';
 
 export async function invite() {
   let code = '';
@@ -15,7 +16,8 @@ export async function invite() {
   const message =
     '📶 جرّب Bandly — يطلّع أقوى إشارة من راوترك 4G/5G\n' +
     'يوجّهك للبرج الأقوى، يثبّت التردد، ويحسّن البنق للألعاب.\n\n' +
-    `🤖 أندرويد وكمبيوتر: ${bot}\n` +
+    `🤖 أندرويد (Google Play): ${PLAY}\n` +
+    `💻 كمبيوتر وملف APK: ${bot}\n` +
     `🍎 آيفون: ${IOS}`;
   Share.share({ message }).catch(() => {});
 }

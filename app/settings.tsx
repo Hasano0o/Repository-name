@@ -21,7 +21,7 @@ import { Consent, getConsent, setConsent } from '../src/services/community';
 import { getWatchMode, setWatchMode, type WatchMode } from '../src/store/lockWatch';
 import { getCity, setCity } from '../src/services/stats';
 import { CityPicker } from '../src/ui/CityAsk';
-import { DiagRow, VersionRow, WAYS, openWay, APPSTORE_REVIEW } from '../src/ui/HomeFooter';
+import { DiagRow, VersionRow, WAYS, openWay, REVIEW_URL } from '../src/ui/HomeFooter';
 import { desktop } from '../src/desktop/bridge';
 
 // ═══ قطع التصميم ═══
@@ -213,8 +213,8 @@ export default function Settings() {
           </View>
         </View>
         <Row icon="user" tint={P.red} label="حلول المشاكل" value="قروب الدعم على تليجرام" onPress={() => openWay('https://t.me/BandlyHelp')} />
-        {Platform.OS === 'ios' && (
-          <Row icon="star" tint={P.amber} label="قيّم Bandly" value="تقييمك يساعدنا نوصل لناس أكثر" onPress={() => openWay(APPSTORE_REVIEW)} />
+        {(Platform.OS === 'ios' || Platform.OS === 'android') && (
+          <Row icon="star" tint={P.amber} label="قيّم Bandly" value="تقييمك يساعدنا نوصل لناس أكثر" onPress={() => openWay(REVIEW_URL)} />
         )}
         <View style={[s.embed, s.rowSep]}><DiagRow /></View>
       </Section>
