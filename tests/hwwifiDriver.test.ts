@@ -145,3 +145,17 @@ test('BE3: بصمة صفحات webpack من main.js ← صفحة القناة (w
   assert.ok(!pages.includes('/api/ntwk/channelinfo'), 'ردت 404 على BE3');
 });
 
+
+test('BE3: getPageChunk يسحب صفحة القناة بالبصمة + قراءة الراديو بدون الكلمات', async () => {
+  const d = new HuaweiWifiDriver();
+  const main = 'return r.p+"js/"+({46:"wlanadvance"}[t]||t)+".abc123def456.js"';
+  const got: string[] = [];
+  (d as any).req = async (p: string) => { got.push(p); return { status: 200, text: p === '/js/main.js' ? main : 'X'.repeat(400) }; };
+  (d as any).readAuth = async (n: string) => (n === 'ntwk/wlanradio' ? { Channel: 6, WifiKey: 'secret' } : null);
+  assert.equal((await d.getPageChunk('wlanadvance')).length, 400);
+  assert.ok(got.includes('/js/wlanadvance.abc123def456.js'));
+  assert.equal(await d.getPageChunk('../x'), '', 'اسم غريب ما يمر');
+  const api = await d.getPageChunk('api-wlanradio');
+  assert.match(api, /"Channel": 6/);
+  assert.ok(!api.includes('secret'));
+});

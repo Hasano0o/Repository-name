@@ -336,6 +336,13 @@ export default function RouterDashboard() {
     return () => { clearTimeout(t); clearTimeout(t2); clearTimeout(t3); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasSignalNow, info?.id]);
+  // هواوي واي فاي (BE3) ما فيه إشارة — كود صفحة القناة يتسحب لحاله بعد ١٠ث (مرة لكل راوتر)
+  useEffect(() => {
+    if (!info || info.driverId !== 'hwwifi') return;
+    const t = setTimeout(() => { harvestPagesOnce(info).catch(() => {}); }, 10000);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [info?.id]);
 
   useEffect(() => {
     if (!hasSignalNow) return;

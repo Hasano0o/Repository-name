@@ -166,6 +166,19 @@ export class HuaweiWifiDriver implements RouterDriver {
   /** بصمة ملفات الصفحات (webpack) — من /js/main.js، تختلف بين الفيرمويرات */
   private chunkHash = '';
 
+  /** كود صفحة من واجهة BE3 (قراءة ملف JS بس) — للحصاد التلقائي (pageChunkProbe): صفحة القناة ما انرسلت من أي عضو،
+   *  فنسحبها لحالها أول ما تنفتح صفحة الراوتر (٥ ديسمبر). «api-<اسم>» = رد قراءة GET ntwk/<اسم> بدون حقول الكلمات */
+  async getPageChunk(name: string): Promise<string> {
+    if (name.startsWith('api-')) {
+      const j = await this.readAuth('ntwk/' + name.slice(4).replace(/[^a-z_]/gi, ''));
+      return j ? JSON.stringify(j, (k, v) => (/key|pass|psk|pwd/i.test(k) ? '«محذوف»' : v), 1) : '';
+    }
+    if (!this.chunkHash) await this.prepareAfterLogin().catch(() => {});
+    if (!this.chunkHash || !/^[a-z]+$/.test(name)) return '';
+    const r = await this.req(`/js/${name}.${this.chunkHash}.js`, { method: 'GET' }, 15000);
+    return r.status === 200 ? r.text : '';
+  }
+
   /** قبل الجامع: نقرأ main.js ونطلع بصمة الصفحات عشان نسحب صفحة «إعدادات الواي فاي المتقدمة» (القناة) */
   async prepareAfterLogin(): Promise<void> {
     const r = await this.req('/js/main.js', { method: 'GET' }, 15000).catch(() => null);

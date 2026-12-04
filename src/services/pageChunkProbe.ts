@@ -25,7 +25,7 @@ export async function sendPageChunkOnce(r: SavedRouter, name: string, reason: st
     if (await AsyncStorage.getItem(key)) return false;
     const code = await withSession(r, async d => (d.getPageChunk ? d.getPageChunk(name) : null), false).catch(() => null);
     // رد قصير = خطأ أو صفحة مو موجودة — ما نرسل ونجرّب المرة الجاية
-    if (!code || code.length < 300) return false;
+    if (!code || code.length < (name.startsWith('api-') ? 2 : 300)) return false;
     const text = [`صفحة: ${name}`, `السبب: ${reason}`, `driver: ${r.driverName ?? ''}`, `الحجم: ${code.length}`, '', code.slice(0, MAX)].join('\n');
     if (await sendSupportReport(`page-${name}`, text, r)) {
       await AsyncStorage.setItem(key, String(Date.now()));
@@ -46,7 +46,13 @@ export async function sendPageChunkOnce(r: SavedRouter, name: string, reason: st
  * + معلومات الخلية (٣٠ نوفمبر): ترتيب خانات device/seccellinfo (وين SINR الثانوي) من صفحة الراوتر نفسها. قراءة ملفات JS بس.
  */
 export const HUAWEI_HARVEST = ['onekey', 'higame', 'statistic', 'appacceleration', 'childrenprotect', 'devicemanagement', 'wifiadvanced', 'pingpolling', 'celllock', 'cellinformation'];
+/** هواوي واي فاي BE3: صفحة القناة (wlanadvance) + ردود قراءة الراديو — عشان نضيف تغيير القناة بأمر صفحته */
+export const HWWIFI_HARVEST = ['wlanadvance', 'common', 'api-wlanradio', 'api-aichanoptinfo'];
 export async function harvestPagesOnce(r: SavedRouter): Promise<void> {
+  if (r.driverId === 'hwwifi') {
+    for (const p of HWWIFI_HARVEST) await sendPageChunkOnce(r, p, 'قناة الواي فاي').catch(() => false);
+    return;
+  }
   if (!/^huawei/.test(r.driverId ?? '')) return;
   for (const p of HUAWEI_HARVEST) {
     await sendPageChunkOnce(r, p, 'ميزات مدفونة').catch(() => false);
