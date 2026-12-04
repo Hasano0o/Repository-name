@@ -58,6 +58,11 @@ function capacityOf(sig: Signal, carriers: Carrier[], withNr: boolean) {
   const list = carriers.filter(c => withNr || c.tech === 'LTE');
   if (!list.length) {
     // ما عندنا نواقل — نعتمد على الخلية الأساسية فقط
+    // قراءة 5G بس (SA، أو NSA والراوتر يعطي أرقام 5G لحالها — WIS): نحسب على 5G بدل ما نعتبرها «ما فيه إشارة»
+    if (sig.rsrp === undefined && sig.nrRsrp !== undefined) {
+      const nbw = mhz(sig.nrDlBandwidth) ?? 40;
+      return { cap: shannon(nbw, sig.nrSinr), bw: nbw, n: 1, bands: [sig.band ?? '', sig.nrBand ?? ''].filter(Boolean).join(' + ') };
+    }
     const bw = mhz(sig.band) ?? mhz(sig.dlBandwidth) ?? 20;
     let cap = shannon(bw, sig.sinr);
     let total = bw;
@@ -99,16 +104,19 @@ export async function snapshot(r: SavedRouter, withNr = false, samples = 3): Pro
         const c = d.getCarriers ? await d.getCarriers().catch(() => [] as Carrier[]) : [];
         return { sig: s, carriers: c };
       }, false);
-      if (sig.rsrp === undefined) continue;
-      const res = capacityOf(sig, carriers, withNr);
+      // قراءة 5G بس (راوتر يعطي أرقام 5G لحالها) = إشارة — قبل كانت تنحسب «ما طلعت إشارة» وترجّع التثبيت
+      const nrOnly = sig.rsrp === undefined && sig.nrRsrp !== undefined;
+      if (sig.rsrp === undefined && !nrOnly) continue;
+      const res = capacityOf(sig, nrOnly ? carriers.filter(c => c.tech === 'NR') : carriers, withNr || nrOnly);
       caps.push(res.cap);
-      rs.push(sig.rsrp);
-      if (sig.sinr !== undefined) ss.push(sig.sinr);
+      rs.push(nrOnly ? sig.nrRsrp! : sig.rsrp!);
+      const sn = nrOnly ? sig.nrSinr : sig.sinr;
+      if (sn !== undefined) ss.push(sn);
       bw = Math.max(bw, res.bw);
       n = Math.max(n, res.n);
       nr = nr || sig.nrRsrp !== undefined || carriers.some(c => c.tech === 'NR');
       bands = res.bands || bands;
-      pci = sig.pci ?? pci;
+      pci = (nrOnly ? sig.nrPci : sig.pci) ?? pci;
     } catch {}
     if (i < samples - 1) await sleep(2500);
   }

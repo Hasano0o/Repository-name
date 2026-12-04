@@ -62,6 +62,12 @@ test('القراءة الحقيقية: «4G/5G» = NSA · القراءة على 
   assert.equal(s.network, '5G NSA');
   assert.equal(s.nrBand, 'n78'); assert.equal(s.nrRsrp, -59); assert.equal(s.nrSinr, 25); assert.equal(s.nrArfcn, '643296');
   assert.equal(s.rsrp, undefined, 'ما نلصق أرقام 5G على مرساة 4G');
+  assert.equal(s.band, 'B1', 'مرساة 4G تطلع بترددها');
+  // راوتر حسن (AUTH ٣ ديسمبر، موبايلي): «LTE BAND 1/NR5G BAND 77» · قناة NR
+  const h = wisSignal({ rsrp: '-58', cellid: '571', arfcn: '660768', band: 'LTE BAND 1/NR5G BAND 77', sys_mode: '4G/5G', sinr: '27', phys_cellid: '571', rsrq: '-10' });
+  assert.equal(h.band, 'B1'); assert.equal(h.nrBand, 'n77'); assert.equal(h.nrRsrp, -58); assert.equal(h.rsrp, undefined);
+  // SA: ما فيه 4G
+  assert.equal(wisSignal({ sys_mode: 'NR5G-SA', band: '78', arfcn: '636666', rsrp: '-88' }).band, undefined);
   const nb = wisNeighbours(REAL);
   assert.equal(nb.length, 3);
   assert.deepEqual(nb[0], { arfcn: '500', pci: '283', rsrp: -61, rsrq: -10, nr: false });

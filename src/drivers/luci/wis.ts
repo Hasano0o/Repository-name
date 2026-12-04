@@ -62,9 +62,10 @@ export function wisSignal(li: WisInfo): Signal {
   // قراءة وحدة بس (rsrp/rsrq/sinr/arfcn/pci) — تنحسب للشبكة اللي قناتها (NR-ARFCN فوق ١٠٠ ألف = 5G)
   const nrMeas = network === '5G SA' || (network === '5G NSA' && (n(li.arfcn, 0, 3_300_000) ?? 0) > 100_000);
   if (nrMeas) {
-    // NSA: مرساة 4G (B1) ما لها أرقام هنا — ما نعرض صف 4G فاضي، نكتفي بـ 5G اللي فيه القراءة
+    // NSA: مرساة 4G (B1) ما لها أرقام هنا — بس ترددها معروف من «LTE BAND 1/NR5G BAND 77» ← نعرضه أساسي 4G
+    // (بدون أرقام — ما نلصق أرقام 5G عليه). قبل كان ينشال فيطلع 5G لحاله «تردد واحد» (حسن ٤ ديسمبر).
     return {
-      network, nrBand: bb.nr ? 'n' + bb.nr : undefined, nrPci: okId(li.phys_cellid), nrArfcn: okId(li.arfcn),
+      network, band: network === '5G NSA' && bb.lte && bb.lte !== bb.nr ? 'B' + bb.lte : undefined, nrBand: bb.nr ? 'n' + bb.nr : undefined, nrPci: okId(li.phys_cellid), nrArfcn: okId(li.arfcn),
       nrRsrp: n(li.rsrp, -156, -31), nrRsrq: n(li.rsrq, -43, 20), nrSinr: sinr, cellId: okId(li.cellid), nrActiveFromStatus: true,
     };
   }
