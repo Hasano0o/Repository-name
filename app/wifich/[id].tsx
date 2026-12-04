@@ -9,9 +9,9 @@ import { ActivityIndicator, Alert, Share, Linking } from 'react-native';
 import { ScrollView, View, Text, Pressable } from '../../src/i18n/rn';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, router } from 'expo-router';
 import { useAutoStart } from '../../src/assistant/auto';
-import { SavedRouter, getRouter } from '../../src/store/routers';
+import { SavedRouter, getRouter, listRouters } from '../../src/store/routers';
 import { reportError, sendSupportReport, DEV_TELEGRAM } from '../../src/services/errors';
 import { withSession } from '../../src/store/sessions';
 import { progress } from '../../src/ui/Progress';
@@ -112,6 +112,12 @@ export default function WifiChannel() {
   const [radios, setRadios] = useState<WifiRadio[] | null>(null);
   /** أنتينا بدون واي فاي (WIS) — نقول له وين يروح بدل «ما قدرنا نقرأ» */
   const [noWifi, setNoWifi] = useState('');
+  /** الراوترات الثانية المحفوظة (راوتر الواي فاي اللي ورا الأنتينا) — زر يفتح قناتها مباشرة */
+  const [others, setOthers] = useState<SavedRouter[]>([]);
+  useEffect(() => {
+    if (!noWifi) return;
+    listRouters().then(l => { if (mounted.current) setOthers(l.filter(x => x.id !== id)); }).catch(() => {});
+  }, [noWifi, id]);
   const [band, setBand] = useState<Band>('2.4');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -347,6 +353,17 @@ export default function WifiChannel() {
           <View style={s.card}>
             <Text style={s.cardTitle}>جهازك هذا ما فيه واي فاي</Text>
             <Text style={s.cardSub}>{noWifi}</Text>
+            {others.map(o => (
+              <Pressable key={o.id} onPress={() => router.replace(`/wifich/${o.id}`)} style={[s.ghost, { marginTop: 10 }]}>
+                <Text style={s.ghostTxt}>📶 قناة {o.name || o.driverName}</Text>
+              </Pressable>
+            ))}
+            {!others.length && (
+              <Pressable onPress={() => router.push('/add-router')} style={[s.ghost, { marginTop: 10 }]}>
+                <Text style={s.ghostTxt}>➕ أضف راوتر الواي فاي</Text>
+              </Pressable>
+            )}
+            <DevButtons top={10} />
           </View>
         ) : !radios?.length ? (
           <View style={s.card}>
