@@ -1,0 +1,84 @@
+/**
+ * راوترات الواي فاي من هواوي (WiFi BE3 «WUKUN-BE32» · AX3 · WS…) — 192.168.3.1، بدون شريحة ولا فايبر.
+ * كل شي من ملفات «مو مدعوم؟» (WiFi BE3، ٤ ديسمبر ٢٠٢٦ — html/index.html + js/main.js):
+ *  • الصفحة /html/index.html: <meta name="csrf_param"> + <meta name="csrf_token"> + «var g_userScram = 1».
+ *  • كل POST = JSON {csrf:{csrf_param,csrf_token}, data:{…}} على /api/<المسار>، والرد يرجّع csrf جديد (changeCsrf).
+ *  • الدخول (g_userScram=1): system/user_login_nonce {username, firstnonce} ← {err:0, salt, iterations, servernonce}
+ *    ثم system/user_login_proof {clientproof, finalnonce} ← {err:0, serversignature, rsan, rsae, level}.
+ *    الحساب نفسه حق CryptoJS.SCRAM (keySize 8 ← PBKDF2-SHA256 بطول ٣٢) — نفس هواوي الشريحة (challenge_login).
+ *  • قراءات بدون تعديل: system/deviceinfo (custinfo.CustDeviceName · SoftwareVersion · UpTime) · system/HostInfo.
+ */
+import { pbkdf2 } from '@noble/hashes/pbkdf2';
+import { sha256 } from '@noble/hashes/sha2';
+import { hmac } from '@noble/hashes/hmac';
+import { bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils';
+
+export interface Csrf { csrf_param: string; csrf_token: string }
+
+/** صفحة الدخول حقت راوترات الواي فاي (مو هواوي الشريحة ولا الفايبر) */
+export function isHwWifiPage(html: string): boolean {
+  return /name=["']csrf_param["']/.test(html) && /name=["']csrf_token["']/.test(html)
+    && /var\s+g_userScram\s*=/.test(html) && /cat_enc\.js/.test(html);
+}
+
+export function csrfFromPage(html: string): Csrf | null {
+  const p = html.match(/<meta\s+name=["']csrf_param["']\s+content=["']([^"']+)["']/i)?.[1];
+  const t = html.match(/<meta\s+name=["']csrf_token["']\s+content=["']([^"']+)["']/i)?.[1];
+  return p && t ? { csrf_param: p, csrf_token: t } : null;
+}
+
+/** g_userScram = 0 ← الصفحة تدخل بالطريقة القديمة (user_login) — ما شفناها عند أحد، فما ندعمها للحين */
+export function pageUsesScram(html: string): boolean {
+  return html.match(/var\s+g_userScram\s*=\s*(\d)/)?.[1] !== '0';
+}
+
+/** الموديل من رابط ملفات الصفحة (?v=…WUKUN-BE32-20) — قبل الدخول */
+export function modelFromPage(html: string): string | undefined {
+  return html.match(/\?v=[\d.]+([A-Z][A-Z0-9]+(?:-[A-Z0-9]+)+)["']/)?.[1]?.replace(/-\d+$/, '');
+}
+
+/** «JSON» الراوتر — أحياناً فيه تعليق /*…*\/ أو مسافات قبله */
+export function parseJson(text: string): any {
+  const t = text.replace(/^﻿/, '').trim().replace(/^\/\*[\s\S]*?\*\/\s*/, '');
+  try { return JSON.parse(t); } catch { return null; }
+}
+
+/** حسبة CryptoJS.SCRAM (main.js login): clientproof = ClientKey ⊕ HMAC(authMsg, StoredKey) */
+export function scramProof(password: string, saltHex: string, iterations: number, firstNonce: string, serverNonce: string) {
+  const msg = `${firstNonce},${serverNonce},${serverNonce}`;
+  const salted = pbkdf2(sha256, utf8ToBytes(password), hexToBytes(saltHex), { c: iterations, dkLen: 32 });
+  const clientKey = hmac(sha256, utf8ToBytes('Client Key'), salted);
+  const storedKey = sha256(clientKey);
+  const signature = hmac(sha256, utf8ToBytes(msg), storedKey);
+  const proof = clientKey.map((b, i) => b ^ signature[i]);
+  const serverKey = hmac(sha256, utf8ToBytes('Server Key'), salted);
+  const serverSig = hmac(sha256, utf8ToBytes(msg), serverKey);
+  return { clientProof: bytesToHex(proof), serverSignature: bytesToHex(serverSig) };
+}
+
+const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : typeof v === 'number' ? String(v) : undefined);
+
+export interface HwWifiInfo { model?: string; software?: string; hardware?: string; uptimeSecs?: number }
+export function deviceInfoOf(j: any): HwWifiInfo | null {
+  if (!j || typeof j !== 'object') return null;
+  const c = j.custinfo && typeof j.custinfo === 'object' ? j.custinfo : {};
+  const model = str(j.FriendlyName) || str(c.CustDeviceName) || str(j.DeviceName) || str(j.ProductClass);
+  const up = Number(j.UpTime);
+  return { model, software: str(j.SoftwareVersion), hardware: str(j.HardwareVersion), uptimeSecs: Number.isFinite(up) && up > 0 ? up : undefined };
+}
+
+/**
+ * system/HostInfo — قائمة (main.js: ActualName || HostName || MACAddress). اسم خانة الآي بي ما شفناه في الكود ←
+ * نقبل IPAddress/IpAddr/IP، وخانة الاتصال Active (false = جهاز قديم مسجّل) لو موجودة.
+ */
+export function hostsOf(j: any): { mac: string; ip?: string; name?: string }[] {
+  const list: any[] = Array.isArray(j) ? j : Array.isArray(j?.HostInfo) ? j.HostInfo : [];
+  const out: { mac: string; ip?: string; name?: string }[] = [];
+  for (const h of list) {
+    const mac = str(h?.MACAddress);
+    if (!mac) continue;
+    if (h.Active === false || h.Active === 0 || h.Active === '0' || h.Active === 'false') continue;
+    out.push({ mac: mac.toUpperCase(), ip: str(h.IPAddress) || str(h.IpAddr) || str(h.IP), name: str(h.ActualName) || str(h.HostName) });
+  }
+  return out;
+}

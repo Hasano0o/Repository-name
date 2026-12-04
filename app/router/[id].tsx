@@ -995,6 +995,7 @@ export default function RouterDashboard() {
             onAdvisor={() => router.push(`/fiber/${info.id}` as Href)}
             onSpeed={() => router.push(`/speed/${info.id}` as Href)}
             onDevices={feat.devices ? () => router.push(`/device/${info.id}` as Href) : undefined}
+            wifiOnly={info.driverId === 'hwwifi'}
           />
         )}
 

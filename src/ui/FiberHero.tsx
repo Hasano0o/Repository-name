@@ -33,10 +33,12 @@ function fiberSub(mode?: string, uptime?: string): string {
 interface SpeedPoint { down: number; up: number; ping: number; at: number }
 
 export function FiberHero({ routerId, name, mode, online, optic, opticSupported, devices, uptime, updatedAt, hist,
-  onAdvisor, onSpeed, onDevices }: {
+  onAdvisor, onSpeed, onDevices, wifiOnly }: {
   routerId: string; name: string; mode?: string; online: boolean | null; optic: OpticReading | null; opticSupported: boolean;
   devices?: number; uptime?: string; updatedAt?: number; hist?: FiberSample[];
   onAdvisor: () => void; onSpeed: () => void; onDevices?: () => void;
+  /** راوتر واي فاي بدون فايبر (هواوي BE3 — ٤ ديسمبر): بدون «ألياف بصرية» ولا بطاقة الضوء */
+  wifiOnly?: boolean;
 }) {
   const [speed, setSpeed] = useState<SpeedPoint | null>(null);
   const [plan, setPlan] = useState(0);
@@ -67,7 +69,7 @@ export function FiberHero({ routerId, name, mode, online, optic, opticSupported,
         <View style={[f.idIcon, { backgroundColor: TEAL }]}><Icon name="globe" size={22} color="#ffffff" stroke={2.2} /></View>
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={f.idName} numberOfLines={1} adjustsFontSizeToFit>{name}</Text>
-          <Text style={f.idSub} numberOfLines={1}>{fiberSub(mode, uptime)}</Text>
+          <Text style={f.idSub} numberOfLines={1}>{wifiOnly ? 'راوتر واي فاي' : fiberSub(mode, uptime)}</Text>
         </View>
         <View style={[f.pill, { backgroundColor: off ? P.redSoft : P.greenSoft }]}>
           <View style={[f.pillDot, { backgroundColor: off ? P.red : P.green }]} />
@@ -76,7 +78,7 @@ export function FiberHero({ routerId, name, mode, online, optic, opticSupported,
       </View>
 
       {/* الإشارة الضوئية */}
-      <Pressable onPress={onAdvisor} style={[f.card, { borderColor: tBd('#dbe5f3') }]}>
+      {!wifiOnly && <Pressable onPress={onAdvisor} style={[f.card, { borderColor: tBd('#dbe5f3') }]}>
         <View style={f.row}>
           <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 6 }}>
             <Icon name="sun" size={18} color={LEVEL_COL[lv]} stroke={2.2} />
@@ -127,7 +129,7 @@ export function FiberHero({ routerId, name, mode, online, optic, opticSupported,
             {opticSupported ? 'ما وصلتنا قراءة الضوء — يا إما الكيبل مفصول، أو النت داخل له من كابل إيثرنت.' : 'راوترك ما يعرض قوة الضوء للحين — نضيفها أول ما توصلنا ملفات صفحته.'}
           </Text>
         )}
-      </Pressable>
+      </Pressable>}
 
       {/* السرعة (آخر اختبار) */}
       <View style={f.tiles}>

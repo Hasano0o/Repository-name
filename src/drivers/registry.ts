@@ -14,6 +14,7 @@ import { StcAxDriver } from './stcax';
 import { DlinkDriver } from './dlink';
 import { InseegoDriver } from './inseego';
 import { HuaweiOntDriver } from './hgont';
+import { HuaweiWifiDriver } from './hwwifi';
 import { ZteOntDriver } from './ztont';
 import { Fg360Driver } from './fg360';
 import { M2aDriver } from './m2a';
@@ -45,6 +46,9 @@ const factories: (() => RouterDriver)[] = [
   // مبكر (مثل FG360): طلب واحد «/» بمهلة ٣ث يكفي يعرفه. X300A عند عضو علق على «نتعرّف على نوع الراوتر» — كان آخر القائمة
   // وكل درايفر قبله يدق مساراته على راوتر ZLT وينتظر المهلة.
   () => new ZltDriver(),
+  // هواوي واي فاي (WiFi BE3 · AX · WS — 192.168.3.1، بدون شريحة): /html/index.html فيها csrf_param + g_userScram + cat_enc.js.
+  // قبل هواوي الشريحة عشان ما يحاول عليه. من ملفات «مو مدعوم؟» (٤ ديسمبر). دخول SCRAM + الجهاز + الأجهزة، لسا ما انجرّب ميداني
+  () => new HuaweiWifiDriver(),
   () => new HuaweiDriver(),
   () => new ZteDriver(),
   // ZTE الجيل الجديد (U60 Pro / MU5250 …) — ubus بدل goform. قراءة بس للحين

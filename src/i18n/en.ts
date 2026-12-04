@@ -1691,6 +1691,7 @@ export const EN: Record<string, string> = {
   'نجمع القراءات…': 'Collecting readings…',
   'على أفضل نقطة ✓': 'At the best spot ✓',
   'ألياف بصرية': 'Fiber optic',
+  'راوتر واي فاي': 'Wi-Fi router',
   'مقطوع': 'Down',
   'الإشارة الضوئية': 'Optical signal',
   'ممتازة': 'excellent',

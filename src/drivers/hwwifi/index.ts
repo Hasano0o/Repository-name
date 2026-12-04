@@ -1,0 +1,178 @@
+/**
+ * راوترات الواي فاي من هواوي (WiFi BE3 «WUKUN-BE32» · AX · WS…) — من ملفات «مو مدعوم؟» (٤ ديسمبر ٢٠٢٦).
+ * ما فيها شريحة ولا فايبر ← صفحة الراوتر تطلع بشكل «راوتر واي فاي» (FiberHero wifiOnly) بدون إشارة.
+ * المرحلة ١: التعرّف + الدخول (SCRAM مثل صفحته) + معلومات الجهاز + الأجهزة المتصلة + كرت FULL — بدون أي أمر تغيير.
+ * لسا ما انجرّب ميداني.
+ */
+import { RouterDriver, Capability, DeviceDetails, ConnectedDevice } from '../types';
+import { sha256 } from '@noble/hashes/sha2';
+import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
+import * as Crypto from 'expo-crypto';
+import { http } from '../http';
+import { diag } from '../../services/diag';
+import { isLanHost } from '../../utils/host';
+import { isBadPassword, markBadPassword } from '../zte/formulaStore';
+import { cookieFrom } from '../hgont/parse';
+import type { ModelProfile } from '../models';
+import { Csrf, isHwWifiPage, csrfFromPage, pageUsesScram, modelFromPage, parseJson, scramProof, deviceInfoOf, hostsOf } from './parse';
+
+const PAGE = '/html/index.html';
+
+export class HuaweiWifiDriver implements RouterDriver {
+  // بدون «huawei» في المعرّف: قواعد الشريحة (كرت FULL وغيره) تعامل أي «huawei» كراوتر شريحة
+  readonly id = 'hwwifi';
+  name = 'هواوي واي فاي';
+  readonly capabilities: Capability[] = ['devices'];
+
+  private host = '';
+  private model = '';
+  private csrf: Csrf | null = null;
+  private cookie = '';
+  private creds: { user: string; password: string } | null = null;
+
+  private base() { return 'http://' + this.host.replace(/^https?:\/\//, '').replace(/\/+$/, ''); }
+  private async req(path: string, init: RequestInit = {}, timeout = 8000) {
+    const headers = { ...(init.headers as Record<string, string> | undefined), ...(this.cookie ? { Cookie: this.cookie } : {}) };
+    const r = await http(this.base() + path, { ...init, headers, credentials: 'omit' } as RequestInit, timeout);
+    let sc = '';
+    try { sc = r.headers?.get?.('set-cookie') || ''; } catch {}
+    const c = sc ? cookieFrom(sc) : '';
+    if (c) this.cookie = mergeCookie(this.cookie, c);
+    return { status: r.status, text: await r.text() };
+  }
+  authHeaders(): Record<string, string> { return this.cookie ? { Cookie: this.cookie } : {}; }
+
+  private setModel(m: string) {
+    this.model = m;
+    this.name = /huawei/i.test(m) ? m : `هواوي واي فاي ${m}`;
+  }
+
+  async detect(host: string): Promise<boolean> {
+    if (!isLanHost(host)) return false;
+    this.host = host;
+    try {
+      const r = await this.req(PAGE, { method: 'GET' }, 4000);
+      if (r.status >= 400 || !isHwWifiPage(r.text)) return false;
+      const m = modelFromPage(r.text);
+      if (m) this.setModel(m);
+      return true;
+    } catch { return false; }
+  }
+
+  async identify(): Promise<ModelProfile | null> {
+    const key = this.model.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    return {
+      id: 'hwwifi' + (key ? '-' + key : ''), label: this.name, brand: 'huawei', tech: '4G',
+      writeUnverified: true,
+      note: 'راوتر واي فاي من هواوي — ما فيه شريحة ولا فايبر، فما فيه إشارة ولا ترددات نقرأها. المتاح: معلومات الجهاز والأجهزة المتصلة.',
+    };
+  }
+
+  /** POST JSON مثل commonPost في main.js — ونحدّث csrf من الرد */
+  private async post(name: string, data: Record<string, unknown>): Promise<any> {
+    if (!this.csrf) throw new Error('ما لقينا رمز الحماية في صفحة الراوتر');
+    const body = JSON.stringify({ csrf: this.csrf, data });
+    const r = await this.req('/api/' + name, {
+      method: 'POST', body,
+      headers: { 'Content-Type': 'application/json;charset=UTF-8', 'X-Requested-With': 'XMLHttpRequest', Referer: this.base() + PAGE },
+    }, 10000);
+    const j = parseJson(r.text);
+    if (j?.csrf_param && j?.csrf_token) this.csrf = { csrf_param: j.csrf_param, csrf_token: j.csrf_token };
+    if (!j) throw new Error(`رد غير مفهوم من الراوتر (${name} ${r.status})`);
+    return j;
+  }
+  private async getJson(name: string): Promise<any> {
+    const r = await this.req('/api/' + name, { method: 'GET', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+    return parseJson(r.text);
+  }
+
+  async login(host: string, username: string, password: string, opts?: { lastTry?: boolean; fresh?: boolean }): Promise<void> {
+    if (!isLanHost(host)) throw new Error('العنوان لازم يكون محلي (192.168 / 10 / 172)');
+    this.host = host;
+    this.cookie = '';
+    this.csrf = null;
+    const user = (username || '').trim() || 'admin';
+    const fp = bytesToHex(sha256(utf8ToBytes(`hwwifi:${user}:${password}`)));
+    const key = 'hwwifi:' + host;
+    if (!opts?.fresh && !opts?.lastTry && await isBadPassword(key, fp)) {
+      throw new Error('كلمة المرور المحفوظة رفضها الراوتر قبل — ما جرّبناها مرة ثانية عشان ما ينقفل. عدّلها من إعدادات الراوتر.');
+    }
+    if (!password) throw new Error('اكتب كلمة مرور صفحة الراوتر (اللي حطيتها أول ما ركّبته — مو كلمة الواي فاي إلا لو اخترت نفسها).');
+    const page = (await this.req(PAGE, { method: 'GET' }, 10000)).text;
+    if (!isHwWifiPage(page)) throw new Error('صفحة الراوتر ما ردت مثل المتوقع — تأكد إنك على واي فاي الراوتر وجرّب مرة ثانية.');
+    const m = modelFromPage(page); if (m && !this.model) this.setModel(m);
+    if (!pageUsesScram(page)) {
+      diag('[hwwifi] g_userScram=0 — طريقة الدخول القديمة ما ندعمها للحين');
+      throw new Error('صفحة راوترك تدخل بطريقة ما دعمناها للحين — أرسل ملفات راوترك من «مو مدعوم؟» عشان نضيفها.');
+    }
+    this.csrf = csrfFromPage(page);
+    if (!this.csrf) throw new Error('ما لقينا رمز الحماية في صفحة الراوتر — جرّب مرة ثانية.');
+
+    const firstNonce = bytesToHex(Crypto.getRandomBytes(32));
+    const ch = await this.post('system/user_login_nonce', { username: user, firstnonce: firstNonce });
+    diag(`[hwwifi] nonce: err=${ch?.err ?? '-'} errcode=${ch?.errcode ?? '-'} salt:${String(ch?.salt ?? '').length} it:${ch?.iterations ?? '-'} sn:${String(ch?.servernonce ?? '').length}`);
+    if (ch?.errcode || !ch?.salt || !ch?.servernonce || !Number(ch?.iterations)) {
+      throw new Error(`الراوتر رفض بداية الدخول${ch?.errcode ? ` (رمز ${ch.errcode})` : ''} — تأكد من اسم المستخدم (غالباً admin) وجرّب بعد دقيقة.`);
+    }
+    const { clientProof, serverSignature } = scramProof(password, String(ch.salt), Number(ch.iterations), firstNonce, String(ch.servernonce));
+    const pr = await this.post('system/user_login_proof', { clientproof: clientProof, finalnonce: String(ch.servernonce) });
+    const ok = Number(pr?.err) === 0 && !pr?.errcode;
+    diag(`[hwwifi] proof: err=${pr?.err ?? '-'} errcode=${pr?.errcode ?? '-'} cat=${pr?.errorCategory ?? '-'} count=${pr?.count ?? '-'} wait=${pr?.waitTime ?? '-'} sig=${pr?.serversignature ? (pr.serversignature === serverSignature ? 'مطابق' : 'مختلف') : '-'}`);
+    if (!ok) {
+      await markBadPassword(key, fp).catch(() => {});
+      const left = Number(pr?.count);
+      const wait = Number(pr?.waitTime);
+      if (Number.isFinite(wait) && wait > 0) throw new Error(`الراوتر قافل الدخول بعد محاولات غلط — انتظر ${Math.ceil(wait / 60)} دقيقة وجرّب.`);
+      throw new Error(`الراوتر رفض كلمة المرور${Number.isFinite(left) && left >= 0 ? ` — باقي ${left} محاولة قبل ما ينقفل` : ''}. هي كلمة صفحة الراوتر اللي اخترتها أول ما ركّبته.`);
+    }
+    this.creds = { user, password };
+  }
+
+  async logout(): Promise<void> {
+    try { if (this.csrf) await this.post('system/user_logout', {}); } catch {}
+    this.cookie = '';
+  }
+
+  /** قراءة بعد الدخول — لو الجلسة راحت (رد مو JSON أو errcode) ندخل مرة ونعيد */
+  private async readAuth(name: string): Promise<any> {
+    let j = await this.getJson(name).catch(() => null);
+    if ((!j || j.errcode) && this.creds) {
+      await this.login(this.host, this.creds.user, this.creds.password, { fresh: true });
+      j = await this.getJson(name).catch(() => null);
+    }
+    return j;
+  }
+
+  async getDeviceDetails(): Promise<DeviceDetails> {
+    const info = deviceInfoOf(await this.getJson('system/deviceinfo').catch(() => null));
+    if (info?.model && !/^[A-Z]+-[A-Z0-9]+$/.test(this.model)) this.setModel(info.model);
+    return { model: info?.model || this.model || this.name, software: info?.software ?? 'hwwifi-pages-1', hardware: info?.hardware };
+  }
+
+  async getDevices(): Promise<ConnectedDevice[]> {
+    return hostsOf(await this.readAuth('system/HostInfo'));
+  }
+
+  async fetchAuthPage(path: string): Promise<{ ok: boolean; status: number; text: string; type: string }> {
+    const r = await this.req(path, { method: 'GET', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+    return { ok: r.status < 400, status: r.status, text: r.text, type: path.startsWith('/api/') ? 'application/json' : 'text/html' };
+  }
+
+  /** للجامع (FULL): قراءات بس من جدول أوامر main.js — بدون أوامر الواي فاي/الإنترنت (فيها كلمات مرور) */
+  afterLoginPages(): string[] {
+    return [
+      '/api/system/deviceinfo', '/api/system/HostInfo', '/api/system/device_count', '/api/system/onlinestate',
+      '/api/ntwk/wandetect', '/api/ntwk/channelinfo', '/api/hilink/hilink_status', '/api/system/wlanmode',
+    ];
+  }
+}
+
+/** كوكي جديد يغطي القديم بنفس الاسم */
+function mergeCookie(old: string, add: string): string {
+  const map = new Map<string, string>();
+  for (const part of [old, add].join('; ').split(/;\s*/)) {
+    const i = part.indexOf('=');
+    if (i > 0) map.set(part.slice(0, i), part.slice(i + 1));
+  }
+  return [...map].map(([k, v]) => `${k}=${v}`).join('; ');
+}
