@@ -164,3 +164,57 @@ test('SOYEAlink Mobile WiFi (نفس واجهة SRT، «/» بـ pageRedirect) �
   // encryption.js بدون languagemanage (عائلة ثانية) ← لا
   assert.equal(P.srtVariant('<script src="../js/encryption.js"></script><script src="../js/home.js"></script>pageRedirect()'), null);
 });
+
+/** قناة الواي فاي — نفس wifiadvanced.js (FULL SRT858M ٢ ديسمبر) · SOYEAlink نفس common.js */
+test('SRT/SOYEAlink: قراءة القنوات + تغيير القناة بنفس saveWifiAdvanced + نتأكد بالقراءة', async () => {
+  const P = require('../src/drivers/srt/parse');
+  const data: Record<string, any> = {
+    device_2g_ap_num: '1', device_5g_ap_num: '1',
+    wifi_band_0: '2.4g', wifi_mode_0: 'ap', wifi_channel_0: '0', wifi_work_channel_0: '6', wifi_80211_mode_0: 'ax', wifi_bandwidth_0: 'auto', wifi_channel_list_0: '0,1,2,3,4,5,6,7,8,9,10,11,12,13',
+    wifi_band_1: '5g', wifi_mode_1: 'ap', wifi_channel_1: '36', wifi_work_channel_1: '36', wifi_80211_mode_1: 'ax', wifi_bandwidth_1: '160M', wifi_channel_list_1: '0,36,40,44,48,149,153,157,161,165,144',
+  };
+  const sets: any[] = [];
+  (globalThis as any).fetch = async (url: string, init?: any) => {
+    const u = new URL(url);
+    const res = (o: any) => ({ ok: true, status: 200, url, headers: { get: () => null }, text: async () => (typeof o === 'string' ? o : JSON.stringify(o)) } as any);
+    if (u.pathname === '/') return res('<script src="../js/encryption.js"></script><script src="../js/languagemanage.js"></script><script src="../js/home.js"></script>pageRedirect()');
+    if (u.pathname === '/config/global/config.xml') return res('<config><encrypt>0</encrypt></config>');
+    if (u.pathname === '/goform/sync') return res('');
+    if (u.pathname === '/goform/login') return res({ retcode: 0 });
+    if (u.pathname === '/action/get_mgdb_params') {
+      const keys: string[] = JSON.parse(init.body).keys;
+      const out: any = {};
+      for (const k of keys) out[k] = data[k] ?? '';
+      return res({ retcode: 0, data: out });
+    }
+    if (u.pathname === '/action/wifi_set_advanced_params') {
+      const b = JSON.parse(init.body);
+      sets.push(b);
+      const i = b.wifi_band;
+      data[`wifi_channel_${i}`] = b[`wifi_channel_${i}`];
+      data[`wifi_bandwidth_${i}`] = b[`wifi_bandwidth_${i}`];
+      return res({ retcode: 0 });
+    }
+    return res('');
+  };
+  const realSet = globalThis.setTimeout;
+  (globalThis as any).setTimeout = (fn: any) => realSet(fn, 0);
+  try {
+    const d = new SrtDriver();
+    assert.ok(await d.detect('192.168.8.1'), 'SOYEAlink تنعرف');
+    await d.login('192.168.8.1', 'admin', 'admin', { fresh: true });
+    const radios = await d.getWifiRadios();
+    assert.deepEqual(radios.map((r: any) => [r.band, r.channel]), [['2.4', '0'], ['5', '36']]);
+    assert.ok(!radios[1].allowed.includes('144'), '144 تنشال مثل الصفحة');
+    await d.setWifiChannel('5', '149');
+    assert.deepEqual(sets[0], { wifi_advanced_index: '5g', wifi_band: '1', wifi_80211_mode_1: 'ax', wifi_bandwidth_1: 'auto', wifi_channel_1: '149' }, '160M ما يمشي مع 149 ← auto');
+    await d.setWifiChannel('2.4', '11');
+    assert.deepEqual(sets[1], { wifi_advanced_index: '2.4g', wifi_band: '0', wifi_80211_mode_0: 'ax', wifi_bandwidth_0: 'auto', wifi_channel_0: '11' });
+    await assert.rejects(d.setWifiChannel('5', '12'), /مو من قنوات راوترك/);
+    assert.equal(sets.length, 2);
+  } finally { (globalThis as any).setTimeout = realSet; }
+  const r5 = { band: '5', idx: 1, name: '5g', channel: '36', work: '36', allowed: [], mode: 'ax', bw: '160M' };
+  assert.equal(P.srtWifiWidth(r5, '165'), '20M');
+  assert.equal(P.srtWifiWidth(r5, '132'), '40M');
+  assert.equal(P.srtWifiWidth(r5, '44'), '160M');
+});

@@ -6,7 +6,8 @@
  * (صفحاته فيها bandlock · celllock · rfparamters) بعد ما نشوف صفحاتها من FULL.
  * الدخول: admin + الكلمة اللي على الملصق (admin@5GCPE غالباً) — الراوتر يقفل بعد ٥ محاولات غلط.
  */
-import { RouterDriver, Capability, DeviceDetails, NetworkInfo, Signal } from '../types';
+import { RouterDriver, Capability, DeviceDetails, NetworkInfo, Signal, WifiRadio } from '../types';
+import { noChange } from '../noChange';
 import { sha256 } from '@noble/hashes/sha2';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
 import { http } from '../http';
@@ -14,7 +15,7 @@ import { diag } from '../../services/diag';
 import { isLanHost } from '../../utils/host';
 import { isBadPassword, markBadPassword } from '../zte/formulaStore';
 import type { ModelProfile } from '../models';
-import { srtVariant, srtLoginBody, srtEncryptOn, parseMgKey, mgEncode, mgDecode, srtNetwork, MgKey, srtSignal, SRT_RF_KEYS } from './parse';
+import { srtVariant, srtLoginBody, srtEncryptOn, parseMgKey, mgEncode, mgDecode, srtNetwork, MgKey, srtSignal, SRT_RF_KEYS, SrtWifi, srtWifiTotal, srtWifiKeys, srtWifiRadios, srtWifiSetBody } from './parse';
 
 /** صفحات تغيّر شي — الجامع ما يفتحها */
 const SRT_DANGER = /reboot|reset|restore|upgrade|logout|backup|factory/i;
@@ -187,6 +188,45 @@ export class SrtDriver implements RouterDriver {
       const type = /\.js(\?|$)/i.test(path) ? 'application/javascript' : /\.xml(\?|$)/i.test(path) ? 'application/xml' : /\.css(\?|$)/i.test(path) ? 'text/css' : 'text/html';
       return { ok: r.status >= 200 && r.status < 400, status: r.status, text, type };
     } catch { return { ok: false, status: 0, text: '', type: '' }; }
+  }
+
+  /** قناة الواي فاي — نفس طلبات wifiadvanced.js (قراءة get_mgdb_params · كتابة wifi_set_advanced_params) */
+  private async wifiRead(): Promise<SrtWifi[]> {
+    const q = (keys: string[]) => this.call('/action/get_mgdb_params', JSON.stringify({ keys }), false);
+    const a = await q(['device_2g_ap_num', 'device_5g_ap_num']);
+    if (!(a?.retcode === 0 && a?.data)) throw new Error('ما قدرنا نقرأ إعدادات الواي فاي من الراوتر');
+    const total = srtWifiTotal(a.data);
+    if (!total) return [];
+    const b = await q(srtWifiKeys(total));
+    if (!(b?.retcode === 0 && b?.data)) throw new Error('ما قدرنا نقرأ إعدادات الواي فاي من الراوتر');
+    const list = srtWifiRadios(b.data, total);
+    if (!this.wifiLogged) { this.wifiLogged = true; diag(`[srt] wifi: ${list.map(r => `${r.name}#${r.idx} ch=${r.channel} work=${r.work} ${r.mode}/${r.bw} [${r.allowed.join(',')}]`).join(' · ') || 'ما فيه'}`); }
+    return list;
+  }
+  private wifiLogged = false;
+
+  async getWifiRadios(): Promise<WifiRadio[]> {
+    return (await this.wifiRead()).map(r => ({ band: r.band, channel: r.channel || r.work, allowed: r.allowed.length ? r.allowed : undefined, writable: true }));
+  }
+
+  async setWifiChannel(band: '2.4' | '5', channel: string): Promise<void> {
+    const r = (await this.wifiRead()).find(x => x.band === band);
+    if (!r) throw noChange(`راوترك ما فيه شبكة ${band === '5' ? '5GHz' : '2.4GHz'} نقدر نغيّر قناتها — ما غيّرنا شي.`);
+    if (r.allowed.length && !r.allowed.includes(channel)) throw noChange(`القناة ${channel} مو من قنوات راوترك — ما غيّرنا شي.`);
+    if (r.channel === channel) return;
+    const res = await this.call('/action/wifi_set_advanced_params', JSON.stringify(srtWifiSetBody(r, channel)), true, 20000).catch(() => null);
+    if (res && res.retcode !== 0) {
+      if (String(res.error) === '5007') throw noChange('الراوتر رفض القناة (رادار على قنوات 5GHz هذي) — جرّب قناة ثانية.');
+      throw noChange(`الراوتر رفض تغيير القناة (${res.retcode ?? res.__status ?? '؟'}) — ما تغيّر شي.`);
+    }
+    // الواي فاي يعيد تشغيله بعد الحفظ (والجوال ممكن ينقطع شوي) ← نتأكد بالقراءة
+    for (const wait of [4000, 6000, 8000]) {
+      await new Promise(x => setTimeout(x, wait));
+      const now = await this.wifiRead().catch(() => null);
+      const x = now?.find(y => y.band === band);
+      if (x && x.channel === channel) return;
+    }
+    throw new Error('أرسلنا القناة بس ما قدرنا نتأكد إنها تغيّرت — افتح الشاشة من جديد وشوف القناة الحالية.');
   }
 
   /** صفحات القوائم (settings.html#<اسم> ← /html/<اسم>.html) + ملفات js بنفس الاسم — GET بس */

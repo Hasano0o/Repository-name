@@ -4,6 +4,9 @@
  * نص ما له ترجمة يطلع عربي — فزيد هنا بأي وقت.
  */
 export const EN: Record<string, string> = {
+  'ما قدرنا نقرأ إعدادات الواي فاي من الراوتر': 'We couldn\'t read the Wi-Fi settings from the router',
+  'الراوتر رفض القناة (رادار على قنوات 5GHz هذي) — جرّب قناة ثانية.': 'The router rejected the channel (radar on these 5GHz channels) — try another channel.',
+  'أرسلنا القناة بس ما قدرنا نتأكد إنها تغيّرت — افتح الشاشة من جديد وشوف القناة الحالية.': 'We sent the channel but couldn\'t confirm it changed — reopen the screen and check the current channel.',
   "راوترك ZTE MF253V ما يسمح بتثبيت الترددات أو البرج — صفحته نفسها ما فيها هالميزة، فالراوتر يختار التردد والدمج لحاله مع البرج. اللي تقدر تغيّره: وضع الشبكة، اختيار الشبكة، وإعادة التشغيل.": "Your ZTE MF253V doesn't allow band or tower locking — its own web page has no such feature, so the router picks the band and carrier aggregation with the tower by itself. What you can change: network mode, network selection, and restart.",
   "راوتر 4G — ما فيه 5G، وصفحته ما فيها تثبيت ترددات ولا برج": "4G router — no 5G, and its page has no band or tower locking",
   "الشريحة ما عليها خدمة الحين — جرّب بعد شوي": "The SIM has no service right now — try again shortly",
@@ -2915,6 +2918,9 @@ export const EN: Record<string, string> = {
 };
 
 export const EN_PATTERNS: Record<string, string> = {
+  'راوترك ما فيه شبكة {0} نقدر نغيّر قناتها — ما غيّرنا شي.': 'Your router has no {0} network whose channel we can change — nothing was changed.',
+  'القناة {0} مو من قنوات راوترك — ما غيّرنا شي.': 'Channel {0} isn\'t one of your router\'s channels — nothing was changed.',
+  'الراوتر رفض تغيير القناة ({0}) — ما تغيّر شي.': 'The router rejected the channel change ({0}) — nothing changed.',
   'تجوال محلي: شريحتك {0} شغالة على أبراج {1}': 'National roaming: your {0} SIM is running on {1} towers',
   'تجوال محلي: شريحتك شغالة على أبراج {0}': 'National roaming: your SIM is running on {0} towers',
   'شركتك ما تغطي هنا، فالراوتر متصل على أبراج {0} مجاناً وبسعر شركتك. الأبراج والترددات تحت تبع {1}، والتثبيت ممكن يرجّعك لشبكة شركتك لو ظهرت.': 'Your carrier has no coverage here, so the router is on {0} towers for free at your carrier\'s rates. The towers and bands below belong to {1}; locking may move you back to your carrier if it appears.',

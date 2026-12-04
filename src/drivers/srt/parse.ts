@@ -189,3 +189,61 @@ export function srtSignal(d: Record<string, any>, sysmode?: string): import('../
   }
   return sig;
 }
+
+// ── قناة الواي فاي (wifiadvanced.js — SRT858M FULL ٢ ديسمبر؛ SOYEAlink نفس common.js: device_*_ap_num + قائمة wifiadvanced) ──
+export interface SrtWifi { band: '2.4' | '5'; idx: number; name: string; channel: string; work: string; allowed: string[]; mode: string; bw: string }
+
+/** عدد الشبكات من common.js (نقرأ المجموع الخام — مفاتيح زيادة ما تضر بالقراءة) */
+export function srtWifiTotal(d: Record<string, any>): number {
+  const n = (v: unknown) => { const x = parseInt(String(v ?? ''), 10); return Number.isFinite(x) && x > 0 ? x : 0; };
+  return Math.min(8, n(d.device_2g_ap_num) + n(d.device_5g_ap_num));
+}
+export function srtWifiKeys(total: number): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < total; i++) out.push(`wifi_band_${i}`, `wifi_bandwidth_${i}`, `wifi_channel_${i}`, `wifi_80211_mode_${i}`, `wifi_channel_list_${i}`, `wifi_work_channel_${i}`, `wifi_mode_${i}`);
+  return out;
+}
+/** نفس getWifiAdvancedInfo: أول شبكة مو «sta» لكل نطاق (5g أو 5g_ex · 2.4g)؛ قائمة 5G بدون 144 */
+export function srtWifiRadios(d: Record<string, any>, total: number): SrtWifi[] {
+  const out: SrtWifi[] = [];
+  for (const want of ['2.4', '5'] as const) {
+    for (let i = 0; i < total; i++) {
+      if (String(d[`wifi_mode_${i}`] ?? '') === 'sta') continue;
+      const name = String(d[`wifi_band_${i}`] ?? '');
+      const ok = want === '5' ? name === '5g' || name === '5g_ex' : name === '2.4g';
+      if (!ok) continue;
+      let allowed = String(d[`wifi_channel_list_${i}`] ?? '').split(',').map(x => x.trim()).filter(x => /^\d+$/.test(x));
+      if (want === '5') allowed = allowed.filter(x => x !== '144');
+      out.push({
+        band: want, idx: i, name, channel: String(d[`wifi_channel_${i}`] ?? '').trim(), work: String(d[`wifi_work_channel_${i}`] ?? '').trim(),
+        allowed, mode: String(d[`wifi_80211_mode_${i}`] ?? ''), bw: String(d[`wifi_bandwidth_${i}`] ?? ''),
+      });
+      break;
+    }
+  }
+  return out;
+}
+/** عرض القناة المسموح لـ 5G حسب القناة (changeCannel + sort5GChannel في wifiadvanced.js) — نخلي الحالي لو مسموح */
+export function srtWifiWidth(r: SrtWifi, ch: string): string {
+  if (r.band !== '5') return r.bw;
+  const c = parseInt(ch, 10);
+  let allowed: string[];
+  if (c === 165 || c === 140) allowed = ['20M'];
+  else if ((c === 132 || c === 136) && (r.mode === 'ax' || r.mode === 'ac')) allowed = ['20M', '40M'];
+  else if (c > 128 && r.mode === 'ax') allowed = ['auto', '20M', '40M', '80M'];
+  else allowed = r.mode === 'a' ? ['20M'] : r.mode === 'n' ? ['20M', '40M'] : r.mode === 'ac' ? ['auto', '20M', '40M', '80M'] : ['auto', '20M', '40M', '80M', '160M', '240M'];
+  const s160 = [0, 36, 40, 44, 48, 52, 56, 60, 64, 100, 104, 108, 112, 116, 120, 124, 128];
+  const s240 = [0, 100, 104, 108, 112, 116, 120, 124, 128, 132, 136, 140, 144];
+  if (!s160.includes(c)) allowed = allowed.filter(w => w !== '160M');
+  if (!s240.includes(c)) allowed = allowed.filter(w => w !== '240M');
+  if (c === 132 || c === 136) allowed = allowed.filter(w => w !== '80M');
+  if (allowed.includes(r.bw)) return r.bw;
+  return ['auto', '160M', '80M', '40M', '20M'].find(w => allowed.includes(w)) ?? '20M';
+}
+/** جسم /action/wifi_set_advanced_params بنفس saveWifiAdvanced: الوضع والعرض كما هم + القناة */
+export function srtWifiSetBody(r: SrtWifi, ch: string): Record<string, string | number> {
+  return {
+    wifi_advanced_index: r.name, wifi_band: String(r.idx),
+    [`wifi_80211_mode_${r.idx}`]: r.mode, [`wifi_bandwidth_${r.idx}`]: srtWifiWidth(r, ch), [`wifi_channel_${r.idx}`]: ch,
+  };
+}
