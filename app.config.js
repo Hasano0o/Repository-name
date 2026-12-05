@@ -14,9 +14,8 @@ module.exports = ({ config }) => {
   }
   // تحديث صامت (BANDLY_SILENT=1): ما تطلع نافذة «تحديث جديد» — يتطبّق لحاله لما المستخدم يقفل التطبيق ويفتحه
   if (process.env.BANDLY_SILENT === '1') config.extra = { ...(config.extra || {}), silentUpdate: true };
-  // نسخة قوقل بلاي (BANDLY_PLAY=1 — بروفايل play في eas.json): اسم حزمة غير (com.hasan.bandly مأخوذ في بلاي)
-  // نسخة الـ APK من الموقع تبقى على com.hasan.bandly. الثنتين على قناة preview فالتحديثات عن بُعد توصلهم سوا
-  if (process.env.BANDLY_PLAY === '1') config.android = { ...(config.android || {}), package: 'store.bandly.app' };
+  // نسخة قوقل بلاي (BANDLY_PLAY=1 — بروفايل play في eas.json): نفس الحزمة com.hasan.bandly (تطبيق بلاي سجّلها ١٧ نوفمبر
+  // بمفتاح 70:F8 — عشان أصحاب الـAPK يحدّثون من بلاي). كان store.bandly.app وانشال على السيرفر بس، وكل git pull يرجّعه.
   // الجوال بس — بدونها «eas update --platform all» يحاول يصدّر نسخة ويب ويفشل
   config.platforms = ['ios', 'android'];
   if (process.env.BANDLY_ARM64 !== '1') return config;

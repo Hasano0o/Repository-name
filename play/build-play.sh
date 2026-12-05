@@ -1,5 +1,6 @@
 #!/bin/bash
-# بناء نسخة قوقل بلاي (ملف AAB) على الرسيفر — store.bandly.app، قناة preview، موقّع بمفتاح الرفع
+# بناء نسخة قوقل بلاي (ملف AAB) على الرسيفر — com.hasan.bandly، قناة preview، وبعده يتوقّع بمفتاح 70:F8 (resign_aab.sh)
+# شغّله منفصل عن SSH (EAS ينقتل مع Hangup):  systemd-run --unit=bandly-play-build --collect --working-directory=/root/router-manager/mobile /bin/bash -c 'bash play/build-play.sh > /root/bandly-play/build.log 2>&1'
 # التشغيل: bash play/build-play.sh   (من /root/router-manager/mobile)
 set -e
 cd /root/router-manager/mobile
@@ -19,3 +20,5 @@ $EAS build --local --platform android --profile play --non-interactive --output 
 [ -f $K/dlname ] || echo "play-$(head -c 9 /dev/urandom | base64 | tr -dc a-z0-9 | head -c 10).aab" > $K/dlname
 cp -f $K/bandly.aab /var/www/has-host.com/dl/$(cat $K/dlname)
 echo "✓ AAB جاهز: https://has-host.com/dl/$(cat $K/dlname)"
+# التوقيع بمفتاح التطبيق 70:F8 (نفس build 8) — السكربت على الرسيفر بس
+if [ -x /root/bandly-adi/resign_aab.sh ]; then /root/bandly-adi/resign_aab.sh; else echo "⚠️ ما فيه /root/bandly-adi/resign_aab.sh — وقّعه قبل الرفع"; fi
