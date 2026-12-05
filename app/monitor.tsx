@@ -73,8 +73,10 @@ export default function MonitorScreen() {
     } else {
       setBusy(true);
       await stopMonitor();
-      setRegistered(await isMonitorRegistered());
       await persist({ ...settings, enabled: false });
+      // «حارس الدمج» يحتاج مهمة الخلفية — لو شغّال نرجّعها (تنبيهات المراقبة تبقى طافية)
+      await import('../src/services/caGuard').then(m => m.ensureCaGuardTask()).catch(() => {});
+      setRegistered(await isMonitorRegistered());
       setBusy(false);
       setMsg('تم إيقاف المراقبة.');
     }

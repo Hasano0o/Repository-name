@@ -44,6 +44,16 @@ export async function wakeCa(r: SavedRouter, force = false, heavy = false): Prom
   if (running.has(r.id) || AppState.currentState !== 'active' || isRouterBusy(r)) return getWoke(r.id);
   const gap = (misses.get(r.id) ?? 0) >= 2 ? MISS_GAP : MIN_GAP;
   if (!force && Date.now() - (lastTry.get(r.id) ?? 0) < gap) return getWoke(r.id);
+  await burstRead(r, heavy);
+  return getWoke(r.id);
+}
+
+/**
+ * التحميل والقراءة نفسها — يرجّع أكثر قراءة فيها نواقل (أو null لو ما وصلنا الراوتر).
+ * «حارس الدمج» (services/caGuard) يستخدمها بالخلفية مباشرة (بدون شرط التطبيق قدّام).
+ */
+export async function burstRead(r: SavedRouter, heavy = false): Promise<WokeCa | null> {
+  if (running.has(r.id) || isRouterBusy(r)) return null;
   running.add(r.id);
   lastTry.set(r.id, Date.now());
   try {
@@ -69,7 +79,7 @@ export async function wakeCa(r: SavedRouter, force = false, heavy = false): Prom
       cache.set(r.id, best);
       subs.forEach(f => { try { f(r.id); } catch {} });
     } else misses.set(r.id, (misses.get(r.id) ?? 0) + 1);
-    return getWoke(r.id);
+    return best;
   } finally {
     running.delete(r.id);
   }

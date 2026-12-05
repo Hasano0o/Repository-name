@@ -19,6 +19,9 @@ import { REGIONS, REGION_KEY, regionById } from '../src/utils/latency';
 import { isMonitorRegistered } from '../src/tasks/monitor';
 import { Consent, getConsent, setConsent } from '../src/services/community';
 import { getWatchMode, setWatchMode, type WatchMode } from '../src/store/lockWatch';
+import { getCaGuardMode, setCaGuardMode } from '../src/store/caGuard';
+import { ensureCaGuardTask } from '../src/services/caGuard';
+import type { CaGuardMode } from '../src/utils/caGuardCore';
 import { getCity, setCity } from '../src/services/stats';
 import { CityPicker } from '../src/ui/CityAsk';
 import { DiagRow, VersionRow, WAYS, openWay, REVIEW_URL } from '../src/ui/HomeFooter';
@@ -107,6 +110,7 @@ export default function Settings() {
   const [city, setCityState] = useState('');
   const [cityOpen, setCityOpen] = useState(false);
   const [watch, setWatchState] = useState<WatchMode>('auto');
+  const [caMode, setCaModeState] = useState<CaGuardMode>('auto');
 
   useFocusEffect(useCallback(() => {
     let on = true;
@@ -115,6 +119,7 @@ export default function Settings() {
     getConsent().then(v => on && setConsentState(v)).catch(() => {});
     getCity().then(v => on && setCityState(v)).catch(() => {});
     getWatchMode().then(v => on && setWatchState(v)).catch(() => {});
+    getCaGuardMode().then(v => on && setCaModeState(v)).catch(() => {});
     return () => { on = false; };
   }, []));
 
@@ -140,6 +145,13 @@ export default function Settings() {
     setWatchState(n);
     setWatchMode(n).catch(() => {});
   };
+  // «حارس الدمج» (٥ ديسمبر): يصحّي الدمج بالخلفية — services/caGuard
+  const nextCa = () => {
+    const n: CaGuardMode = caMode === 'auto' ? 'light' : caMode === 'light' ? 'off' : 'auto';
+    setCaModeState(n);
+    setCaGuardMode(n).then(() => ensureCaGuardTask()).catch(() => {});
+  };
+  const caTxt = caMode === 'auto' ? 'تلقائي — يصحّي الدمج بالخلفية، ولو علق يعيد الاتصال' : caMode === 'light' ? 'خفيف — يصحّيه بتحميل وينبّهني لو علق' : 'طافي';
   const watchTxt = watch === 'auto' ? 'تلقائي — لو التثبيت صار أضعف بعد ساعات نرجّع إعدادك' : watch === 'ask' ? 'يسألني قبل ما يرجّع' : 'طافي';
   const reg = regionById(region);
   const cityTxt = city && city !== '-' ? city : 'ما حددتها';
@@ -195,6 +207,7 @@ export default function Settings() {
               thumbColor={Platform.OS === 'android' ? '#ffffff' : undefined}
               ios_backgroundColor={isDark ? '#3a4660' : '#cfd6e4'} />
           } />
+        <Row icon="layers" tint={P.blue} label="حارس الدمج" value={caTxt} onPress={nextCa} a11yHint="يبدّل بين تلقائي، خفيف، وطافي" />
         <Row icon="lock" tint={P.violet} label="حارس التثبيت" value={watchTxt} onPress={nextWatch} a11yHint="يبدّل بين تلقائي، يسألني، وطافي" />
         <Row icon="pin" tint={P.red} label="مدينتي" value={cityTxt} onPress={() => setCityOpen(true)} a11yHint="يفتح اختيار المدينة" />
       </Section>

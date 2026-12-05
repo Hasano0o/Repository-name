@@ -20,6 +20,7 @@ import { getAutoState } from '../store/automation';
 import { runGuard } from './guard5g';
 import { runHealer } from './healer';
 import { runLockWatch } from '../services/lockWatch';
+import { runCaGuard, runCaGuardAll } from '../services/caGuard';
 import { checkGameLock } from '../services/gameLockGuard';
 import { ipHeld } from '../store/ipGuard';
 import { pushWidget, noteWidgetTemp } from '../services/widget';
@@ -36,7 +37,8 @@ const BAD: Level[] = ['fair', 'poor'];
  */
 export async function runMonitorCheck(): Promise<boolean> {
   const settings = await getMonitorSettings();
-  if (!settings.enabled) return false;
+  // «حارس الدمج» يشتغل حتى لو تنبيهات المراقبة طافية (services/caGuard)
+  if (!settings.enabled) return runCaGuardAll().catch(() => false);
 
   const routers = await listRouters();
   if (!routers.length) return false;
@@ -195,6 +197,9 @@ export async function runMonitorCheck(): Promise<boolean> {
       if (!rebooting && !held && (await runHealer(r, sig, online).catch(() => false))) fired = true;
       // «حارس التثبيت»: التثبيت صار أسوأ من وقت ما انضبط ← نرجّع إعداد العضو (services/lockWatch)
       if (!rebooting && !held && (await runLockWatch(r, true, { sig, online }).catch(() => null))) fired = true;
+
+      // ═══ «حارس الدمج»: الدمج نايم/عالق ← تحميل خفيف يصحّيه، ولو عالق نعيد الاتصال (services/caGuard) ═══
+      if (!rebooting && (await runCaGuard(r, online).catch(() => false))) fired = true;
 
       // ═══ الوضع الذكي والصيانة الليلية ═══
       if (!held && (await runAutomation(r, sig).catch(() => false))) fired = true;
