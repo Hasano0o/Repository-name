@@ -13,7 +13,7 @@ import { withSession, dropSession, routerWrite } from '../../src/store/sessions'
 import { sendPageChunkOnce, harvestPagesOnce } from '../../src/services/pageChunkProbe';
 import { discoverFeatures } from '../../src/services/autoprog';
 import { discoverySummary, writeLabels } from '../../src/utils/autoprogCore';
-import { Carrier, Signal, Usage, ConnectedDevice, Traffic, RouterDriver, DeviceDetails, DataPlan, ActiveLock, OpticReading, Uplink } from '../../src/drivers/types';
+import { Carrier, Signal, Usage, ConnectedDevice, Traffic, RouterDriver, DeviceDetails, DataPlan, ActiveLock, OpticReading, Uplink, NetworkInfo } from '../../src/drivers/types';
 import { FiberHero } from '../../src/ui/FiberHero';
 import { UplinkCard } from '../../src/ui/UplinkCard';
 import { addFiberSample, FiberSample } from '../../src/utils/fiberAdvice';
@@ -52,6 +52,7 @@ import { StoreAd } from '../../src/ui/StoreAd';
 import { TechStrip } from '../../src/ui/TechStrip';
 import { ComboCard } from '../../src/ui/ComboCard';
 import { CodePairCard } from '../../src/ui/CodePairCard';
+import { SimCard } from '../../src/ui/SimCard';
 import { EsimCard } from '../../src/ui/EsimCard';
 import { LabFixedCard } from '../../src/ui/LabFixedCard';
 import { enbOf } from '../../src/utils/towerMap';
@@ -229,6 +230,8 @@ export default function RouterDashboard() {
   const [details, setDetails] = useState<DeviceDetails | null>(null);
   const [online, setOnline] = useState<boolean | undefined>();
   const [mode, setMode] = useState<string | undefined>();
+  const [sim, setSim] = useState<NetworkInfo['sim']>();
+  const [canUnlock, setCanUnlock] = useState(false);
   /** فايبر: استقبال/إرسال الضوء */
   const [optic, setOptic] = useState<OpticReading | null>(null);
   /** راوتر واي فاي (BE3): النت جاي من وين */
@@ -431,6 +434,8 @@ export default function RouterDashboard() {
         setBlocked(blk);
         setOnline(net?.connected);
         setMode(net?.mode);
+        setSim(net?.sim);
+        setCanUnlock(!!d.unlockNetwork);
         setHas5g(net?.supports5g);
         setTraffic(trf);
         setPlan(dp);
@@ -1070,7 +1075,7 @@ export default function RouterDashboard() {
               </View>
             ) : <Text style={s.heroLine}>{disconnected ? 'الراوتر غير متصل' : noService ? 'الراوتر بلا شبكة' : noNet ? `إشارتك ${LEVEL_LABEL[level]} · بدون إنترنت` : `اتصالك ${LEVEL_LABEL[level]}`}</Text>}
             {noService ? (
-              <Text style={s.heroSub}>الأبراج طايحة — اضغط «رجّع الإشارة» تحت</Text>
+              <Text style={s.heroSub}>{sim ? 'المشكلة في الشريحة — شوف التفاصيل تحت' : 'الأبراج طايحة — اضغط «رجّع الإشارة» تحت'}</Text>
             ) : (
               <>
                 <Pressable style={s.heroBox} onPress={() => router.push(`/towers/${info.id}` as Href)}>
@@ -1140,7 +1145,10 @@ export default function RouterDashboard() {
 
         {!loading && info && feat.cellular && !noService && <RateNudge />}
 
-        {!loading && info && (noService || !!rescueStep) && (
+        {/* ٦ ديسمبر: الشريحة فيها مشكلة (ما انقرت / PIN / مقفول على شبكة) ← نقول له السبب بدل «الأبراج طايحة — رجّع الإشارة» */}
+        {!loading && info && !!sim && !rescueStep && <SimCard r={info} sim={sim} canUnlock={canUnlock} onDone={() => loadAll(info)} />}
+
+        {!loading && info && !sim && (noService || !!rescueStep) && (
           rescueStep ? (
             <View style={[s.cta, s.freeBusy]}>
               <ActivityIndicator color={tFg('#fff')} />

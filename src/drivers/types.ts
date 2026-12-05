@@ -43,6 +43,11 @@ export interface NetworkInfo {
   operator?: string; connected?: boolean; mode?: string;
   /** true = الراوتر يدعم 5G، false = 4G فقط (مؤكد)، undefined = ما نعرف */
   supports5g?: boolean;
+  /**
+   * حالة الشريحة لو فيها مشكلة (٦ ديسمبر — عضو ZTE SmarTone: الصفحة قالت «No SIM» والتطبيق قال «الأبراج طايحة — رجّع الإشارة»):
+   * absent = ما فيه شريحة/ما انقرت · pin/puk = تنتظر رمز · nck = الجهاز مقفول على شبكة (يبي كود فك). undefined = سليمة/ما نعرف.
+   */
+  sim?: 'absent' | 'pin' | 'puk' | 'nck';
 }
 /** قراءة حرارة وحدة: key ثابت للتخزين، label للعرض */
 export interface DeviceTemp { key: string; label: string; c: number }
@@ -455,6 +460,9 @@ export interface RouterDriver {
   getApnProfiles?(): Promise<ApnProfile[]>;
   setApn?(p: { index: string; name: string; apn: string; username?: string; password?: string; authMode?: string }): Promise<void>;
   selectApn?(index: string): Promise<void>;
+  /** كود فك قفل الشبكة (NCK) — من صفحة الراوتر نفسها (ZTE: UNLOCK_NETWORK). left = المحاولات الباقية لو الراوتر يعطيها */
+  getNckLeft?(): Promise<number | undefined>;
+  unlockNetwork?(code: string): Promise<{ ok: boolean; left?: number }>;
   getDns?(): Promise<DnsConfig>;
   setDns?(cfg: DnsConfig): Promise<void>;
   getCarriers?(): Promise<Carrier[]>;

@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-06', drivers: ['zte'], text: 'يقولك لو الشريحة مو مقروءة أو الجهاز مقفول على شركة، وفيه خانة كود الفك' },
   { at: '2026-12-06', drivers: ['srt'], text: 'انصلح «ما قبل التثبيت/وضع الشبكة» لما الراوتر يطرد الجلسة' },
   { at: '2026-12-06', drivers: '*', text: 'زر «حظر» صار ظاهر جنب القلم في الأجهزة المتصلة', title: 'حظر أسهل', icon: 'lock', go: 'device' },
   { at: '2026-12-05', drivers: ['srt'], text: 'تثبيت ترددات 4G و5G (من صفحة راوترك المخفية)' },

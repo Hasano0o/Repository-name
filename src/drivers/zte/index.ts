@@ -24,6 +24,7 @@ import { buildSnapshot } from '../../utils/snapshot';
 import { noChange, markNoChange } from '../noChange';
 import { diag } from '../../services/diag';
 import { classifyZteWrite, WRITE_ALLOWED_WHEN_UNVERIFIED } from './writeResult';
+import { zteSimState } from './simState';
 
 import { LockSnapshot, restoreMismatch } from '../lockSnapshot';
 import { ZteNgDriver } from '../zteng';
@@ -811,7 +812,39 @@ export class ZteDriver implements RouterDriver {
       operator: pick(r, 'network_provider'),
       mode: type || undefined,
       connected,
+      sim: zteSimState(r.modem_main_state),
     };
+  }
+
+  /** المحاولات الباقية لكود فك الشبكة — نفس cmd=unlock_nck_time في service.js */
+  async getNckLeft(): Promise<number | undefined> {
+    await this.ensure();
+    const r = await this.get(['unlock_nck_time']).catch(() => ({} as Record<string, string>));
+    const n = Number(r.unlock_nck_time);
+    return r.unlock_nck_time !== undefined && r.unlock_nck_time !== '' && Number.isFinite(n) ? n : undefined;
+  }
+
+  /**
+   * كود فك الشبكة — نفس Ot() في service.js: goformId=UNLOCK_NETWORK + unlock_network_code،
+   * والنجاح = modem_main_state يطلع من «modem_imsi_waitnck» (الصفحة تشيك ٦ مرات كل ثانية).
+   */
+  async unlockNetwork(code: string): Promise<{ ok: boolean; left?: number }> {
+    await this.ensure();
+    const c = code.trim();
+    if (!/^\d{8,16}$/.test(c)) throw noChange('كود الفك أرقام بس (غالباً ٨ أو ١٦ رقم) — ما أرسلنا شي.');
+    const st = await this.get(['modem_main_state']).catch(() => ({} as Record<string, string>));
+    if (zteSimState(st.modem_main_state) !== 'nck') throw noChange('الراوتر ما يطلب كود فك الحين — ما أرسلنا شي.');
+    const out = await this.post({ goformId: 'UNLOCK_NETWORK', unlock_network_code: c });
+    diag(`[zte] UNLOCK_NETWORK → ${out.slice(0, 60)}`);
+    let ok = false;
+    if (classifyZteWrite(out) === 'ok') {
+      for (let i = 0; i < 6 && !ok; i++) {
+        await sleep(1000);
+        const s2 = await this.get(['modem_main_state']).catch(() => ({} as Record<string, string>));
+        ok = !!s2.modem_main_state && zteSimState(s2.modem_main_state) !== 'nck';
+      }
+    }
+    return { ok, left: await this.getNckLeft().catch(() => undefined) };
   }
 
   /** التجوال: simcard_roam (Home/Internal/International) + rmcc/rmnc (الشبكة الحالية) + sim_imsi — قراءة بس */
