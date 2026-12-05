@@ -236,9 +236,9 @@ export default function DeviceScreen() {
         {devState === 'fail' && <Text style={s.hint}>ما قدرنا نقرا الأجهزة من الراوتر — جرّب بعد شوي{devErr ? `\n(${devErr})` : ''}</Text>}
         {devState === 'ok' && devices.length === 0 && <Text style={s.hint}>ما فيه أجهزة متصلة</Text>}
         {devices.map(d => (
-          <DeviceRow key={d.mac} device={d} onBlock={() => canBlock ? toggleBlock(d, true) : Alert.alert('غير مدعوم', 'راوترك ما يدعم حظر الأجهزة')} onLimit={() => speedPick(d)} onEdit={() => setEditDev(d)} />
+          <DeviceRow key={d.mac} device={d} onBlock={() => canBlock ? toggleBlock(d, true) : Alert.alert('غير مدعوم', 'راوترك ما يدعم حظر الأجهزة')} onLimit={() => speedPick(d)} onEdit={() => setEditDev(d)} blockable={canBlock} />
         ))}
-        {devices.length > 0 && <Text style={s.hint}>اضغط أي جهاز تغيّر اسمه وأيقونته · اسحبه لخيارات الحظر</Text>}
+        {devices.length > 0 && <Text style={s.hint}>اضغط أي جهاز تغيّر اسمه وأيقونته · اسحبه لأولوية السرعة</Text>}
         <DeviceNameSheet device={editDev} onClose={() => setEditDev(null)} />
 
         {blocked.length > 0 && (

@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-06', drivers: '*', text: 'زر «حظر» صار ظاهر جنب القلم في الأجهزة المتصلة', title: 'حظر أسهل', icon: 'lock', go: 'device' },
   { at: '2026-12-05', drivers: ['srt'], text: 'تثبيت ترددات 4G و5G (من صفحة راوترك المخفية)' },
   { at: '2026-12-05', drivers: ['srt'], text: 'تغيير وضع الشبكة، وشاشة «الأساسي والثانوي»' },
   { at: '2026-12-05', drivers: ['srt'], text: 'آي بي جديد بضغطة، والأجهزة المتصلة ومعلومات الاتصال' },

@@ -21,8 +21,10 @@ export function deviceIcon(name = ''): string {
   return '🔌';
 }
 
-export function DeviceRow({ device, onBlock, onLimit, onEdit }: {
+export function DeviceRow({ device, onBlock, onLimit, onEdit, blockable }: {
   device: ConnectedDevice; onBlock: () => void; onLimit: () => void; onEdit?: () => void;
+  /** الراوتر يدعم الحظر ← زر «حظر» ظاهر جنب القلم */
+  blockable?: boolean;
 }) {
   const nick = nickOf(useDevNicks(), device.mac);
   const tx = useRef(new Animated.Value(0)).current;
@@ -58,6 +60,11 @@ export function DeviceRow({ device, onBlock, onLimit, onEdit }: {
       </View>
       <Animated.View style={{ transform: [{ translateX: tx }] }} {...pan.panHandlers}>
         <Pressable style={s.row} onPress={() => (open.current ? snap(0) : onEdit?.())} disabled={!onEdit} accessibilityLabel="عدّل اسم الجهاز">
+          {/* «حظر» ظاهر جنب القلم (ملاحظة عضو ٦ ديسمبر: ما عرف إنه بالسحب) — السحب باقي */}
+          {!!blockable && <Pressable onPress={() => { snap(0); onBlock(); }} hitSlop={6} accessibilityRole="button" accessibilityLabel="حظر الجهاز"
+            style={({ pressed }) => [s.blockBtn, pressed && { opacity: 0.6 }]}>
+            <Text style={s.blockTxt}>حظر</Text>
+          </Pressable>}
           {!!onEdit && <Text style={s.edit}>✏️</Text>}
           <View style={s.info}>
             <Text style={s.name} numberOfLines={1}>{nick?.name || device.name || 'جهاز غير معروف'}</Text>
@@ -84,4 +91,6 @@ const s = sheet({
   iconWrap: { width: 44, height: 44, borderRadius: 12, backgroundColor: C.blueSoft, alignItems: 'center', justifyContent: 'center' },
   icon: { fontSize: 22 },
   edit: { fontSize: 14, opacity: 0.55 },
+  blockBtn: { backgroundColor: C.redSoft, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 },
+  blockTxt: { color: C.red, fontWeight: '700', fontSize: 12 },
 });

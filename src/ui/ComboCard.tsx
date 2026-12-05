@@ -313,6 +313,10 @@ export function ComboCard({ r }: { r: SavedRouter }) {
               </View>
             ))}
             {!!note && <Text style={s.perNote}>{note}</Text>}
+            {/* ٦ ديسمبر (عضو SRT858M): «—» للثانوي = الراوتر نفسه ما يعطيها، مو خلل */}
+            {rows.some(c => c.rsrp === undefined && c.sinr === undefined) && (
+              <Text style={s.perNote}>«—» = راوترك ما يعطي قراءة لهالتردد (حتى صفحته نفسها ما تعرضها) — نعرض اللي يعطيه بس.</Text>
+            )}
           </View>
         );
       })()}
