@@ -69,7 +69,9 @@ def tg_file(file_id: str, limit: int = 20_000_000) -> bytes | None:
 
 
 def claude(messages: list[dict]) -> dict:
-    body = {"model": MODEL, "max_tokens": 1200, "system": core.SYSTEM + KB, "tools": core.TOOLS, "messages": messages}
+    # التعليمات والمعرفة ثابتة ← تنحفظ بالكاش (قراءتها ٥٪ من السعر) — أغلب تكلفة كل رسالة كانت فيها
+    body = {"model": MODEL, "max_tokens": 1200, "tools": core.TOOLS, "messages": messages,
+            "system": [{"type": "text", "text": core.SYSTEM + KB, "cache_control": {"type": "ephemeral"}}]}
     req = urllib.request.Request("https://api.anthropic.com/v1/messages", data=json.dumps(body).encode(),
                                  headers={"x-api-key": API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json"})
     with urllib.request.urlopen(req, timeout=120) as r:
