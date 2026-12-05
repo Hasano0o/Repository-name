@@ -69,7 +69,8 @@
     android:textColor="#34D399"
     android:textSize="13sp"
     android:textStyle="bold" />
-  <View
+  <!-- فاصل: RemoteViews ما يقبل <View> عادي (يطلع «تعذرت إضافة التطبيق المصغّر») — FrameLayout مسموح -->
+  <FrameLayout
     android:layout_width="match_parent"
     android:layout_height="0dp"
     android:layout_weight="1" />
