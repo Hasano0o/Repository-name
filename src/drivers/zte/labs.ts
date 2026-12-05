@@ -17,6 +17,9 @@
 import type { LabItem } from '../types';
 import { tryVariants, type LabResult } from '../labVariants';
 
+/** كم ثانية ننتظر البحث وهو manual_selecting (الصفحة ما لها حد). */
+const SCAN_WAIT_S = 300;
+
 export interface ZteLabIo {
   get(fields: string[]): Promise<Record<string, string>>;
   act(body: Record<string, string>): Promise<string>;
@@ -191,8 +194,10 @@ export class ZteLabs {
       const r = await this.io.get(['network_m_netselect_contents', 'm_netselect_contents']).catch(() => ({} as Record<string, string>));
       return (r.network_m_netselect_contents || r.m_netselect_contents || '').trim();
     };
+    // ٥ ديسمبر (lab-net-scan MC801A): الحالة بقت manual_selecting أكثر من دقيقتين ووقفنا قبل ما يخلص.
+    // الصفحة (scanForNetwork في service.js) تعيد m_netselect_status كل ثانية بدون حد ← نصبر ٥ دقايق.
     let seen = false, status = '';
-    for (let i = 0; i < 120; i++) {
+    for (let i = 0; i < SCAN_WAIT_S; i++) {
       await sleep(1000);
       const s = await this.io.get(['m_netselect_status']).catch(() => ({} as Record<string, string>));
       status = s.m_netselect_status ?? '';
@@ -202,6 +207,7 @@ export class ZteLabs {
     }
     const raw = await contents();
     this.nets = parseNetList(raw);
+    if (!this.nets.length && status === 'manual_selecting') throw new Error('SCAN_NETWORK: الراوتر لسا يدوّر على الشبكات بعد ٥ دقايق (manual_selecting) — جرّب بعدين، ونتك ما تغيّر');
     if (!this.nets.length) throw new Error(`SCAN_NETWORK: البحث خلص بدون شبكات (${raw.slice(0, 60) || 'فاضي'} · الحالة ${status || 'فاضية'}${seen ? '' : ' · ما بدأ البحث'})`);
     return `لقينا ${this.nets.length} شبكة — اختر من القائمة`;
   }

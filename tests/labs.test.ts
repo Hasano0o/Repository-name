@@ -94,6 +94,25 @@ test('ZTE labs: البحث ما بدأ أبداً ← الخطأ فيه الحا
   await assert.rejects(new ZteLabs(io, async () => []).run('net-scan'), /الحالة manual_selected · ما بدأ البحث/);
 });
 
+test('ZTE labs: البحث الطويل (أكثر من دقيقتين manual_selecting) نصبر عليه مثل الصفحة', async () => {
+  const st: Record<string, string> = { m_netselect_status: 'manual_selecting', network_m_netselect_contents: '' };
+  let polls = 0;
+  const io = {
+    get: async (f: string[]) => {
+      if (f.length === 1 && f[0] === 'm_netselect_status' && ++polls === 180) { st.m_netselect_status = 'manual_selected'; st.network_m_netselect_contents = '2,STC,42001,7'; }
+      return Object.fromEntries(f.map(k => [k, st[k] ?? '']));
+    },
+    act: async () => '{"result":"success"}',
+  };
+  assert.match(String(await new ZteLabs(io, async () => []).run('net-scan')), /1/);
+});
+
+test('ZTE labs: البحث ما خلص أبداً ← رسالة «لسا يدوّر» مو «بدون شبكات»', async () => {
+  const st: Record<string, string> = { m_netselect_status: 'manual_selecting' };
+  const io = { get: async (f: string[]) => Object.fromEntries(f.map(k => [k, st[k] ?? ''])), act: async () => '{"result":"success"}' };
+  await assert.rejects(new ZteLabs(io, async () => []).run('net-scan'), /لسا يدوّر/);
+});
+
 test('ZTE labs: رفض الراوتر يطلع باسم الأمر', async () => {
   const r = zteRouter({ ant_switch_enable: '0' });
   r.io.act = async () => '{"result":"failure"}';

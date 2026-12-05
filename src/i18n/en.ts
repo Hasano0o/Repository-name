@@ -1029,6 +1029,8 @@ export const EN: Record<string, string> = {
   'خله': 'Keep it',
   'ما قدرنا': "Couldn't do it",
   'انصلحت — جرّبها ✅': 'Fixed — try it ✅',
+  'البحث عن الشبكات صار يصبر لين الراوتر يخلص (حتى ٥ دقايق) — كان يوقف بعد دقيقتين ويطلع «فاضي»': 'Network search now waits until the router finishes (up to 5 minutes) — it used to stop after 2 minutes and show "empty"',
+  'SCAN_NETWORK: الراوتر لسا يدوّر على الشبكات بعد ٥ دقايق (manual_selecting) — جرّب بعدين، ونتك ما تغيّر': 'SCAN_NETWORK: the router is still searching after 5 minutes (manual_selecting) — try later; your connection was not changed',
   'مزايا تجريبية 🧪': 'Lab features 🧪',
   'نطبّق…': 'Applying…',
   'راوترك ما فيه هالميزة': "Your router doesn't have this feature",
