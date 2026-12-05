@@ -8,6 +8,9 @@ import { DeviceDetails, Usage, DataPlan, ConnectedDevice, Traffic, LabItem } fro
 import { GlassCard } from '../../src/ui/GlassCard';
 import { UsageRing } from '../../src/ui/UsageRing';
 import { DeviceRow } from '../../src/ui/DeviceRow';
+import { DeviceNameSheet } from '../../src/ui/DeviceNameSheet';
+import { useDevNicks } from '../../src/store/devNames';
+import { shownName } from '../../src/utils/devNames';
 import { DeviceUsageCard } from '../../src/ui/DeviceUsageCard';
 import { UsageDaysCard } from '../../src/ui/UsageDaysCard';
 import { ManualPlanCard } from '../../src/ui/ManualPlanCard';
@@ -39,6 +42,8 @@ export default function DeviceScreen() {
   const [plan, setPlan] = useState<DataPlan | null>(null);
   const [devices, setDevices] = useState<ConnectedDevice[]>([]);
   const [blocked, setBlocked] = useState<ConnectedDevice[]>([]);
+  const [editDev, setEditDev] = useState<ConnectedDevice | null>(null);
+  const nicks = useDevNicks();
   // ok = قرينا القائمة · none = درايفر راوترك ما يقرا الأجهزة للحين · fail = حاولنا وما قدرنا — ما نعرض «0» إلا لو قرينا فعلاً
   const [devState, setDevState] = useState<'ok' | 'none' | 'fail'>('ok');
   const [devErr, setDevErr] = useState('');
@@ -108,7 +113,7 @@ export default function DeviceScreen() {
 
   const toggleBlock = (d: ConnectedDevice, block: boolean) => {
     if (!info) return;
-    Alert.alert(block ? 'حظر الجهاز' : 'إلغاء الحظر', d.name || d.mac, [
+    Alert.alert(block ? 'حظر الجهاز' : 'إلغاء الحظر', shownName(nicks, d), [
       { text: 'إلغاء', style: 'cancel' },
       {
         text: block ? 'احظر' : 'ألغِ الحظر',
@@ -150,7 +155,7 @@ export default function DeviceScreen() {
         Alert.alert('ما قدرنا', e?.message ?? String(e));
       } finally { setBusy(false); }
     };
-    Alert.alert('أولوية السرعة', `${d.name || mac}\n\nالأولوية العالية تخلي الجهاز ياخذ السرعة قبل الباقي (مثل جوال اللعب)، والمنخفضة ياخذ اللي يتبقى.`, [
+    Alert.alert('أولوية السرعة', `${shownName(nicks, d) || mac}\n\nالأولوية العالية تخلي الجهاز ياخذ السرعة قبل الباقي (مثل جوال اللعب)، والمنخفضة ياخذ اللي يتبقى.`, [
       { text: mark('high', 'أولوية عالية'), onPress: () => apply('high') },
       { text: mark('normal', 'عادي'), onPress: () => apply('normal') },
       { text: mark('low', 'منخفضة'), onPress: () => apply('low') },
@@ -231,9 +236,10 @@ export default function DeviceScreen() {
         {devState === 'fail' && <Text style={s.hint}>ما قدرنا نقرا الأجهزة من الراوتر — جرّب بعد شوي{devErr ? `\n(${devErr})` : ''}</Text>}
         {devState === 'ok' && devices.length === 0 && <Text style={s.hint}>ما فيه أجهزة متصلة</Text>}
         {devices.map(d => (
-          <DeviceRow key={d.mac} device={d} onBlock={() => canBlock ? toggleBlock(d, true) : Alert.alert('غير مدعوم', 'راوترك ما يدعم حظر الأجهزة')} onLimit={() => speedPick(d)} />
+          <DeviceRow key={d.mac} device={d} onBlock={() => canBlock ? toggleBlock(d, true) : Alert.alert('غير مدعوم', 'راوترك ما يدعم حظر الأجهزة')} onLimit={() => speedPick(d)} onEdit={() => setEditDev(d)} />
         ))}
-        {devices.length > 0 && <Text style={s.hint}>اسحب أي جهاز لخيارات الحظر</Text>}
+        {devices.length > 0 && <Text style={s.hint}>اضغط أي جهاز تغيّر اسمه وأيقونته · اسحبه لخيارات الحظر</Text>}
+        <DeviceNameSheet device={editDev} onClose={() => setEditDev(null)} />
 
         {blocked.length > 0 && (
           <View style={s.blockedWrap}>
@@ -244,7 +250,7 @@ export default function DeviceScreen() {
                   <Text style={s.unblockTxt}>إلغاء الحظر</Text>
                 </Pressable>
                 <View style={{ flex: 1 }}>
-                  <Text style={s.blockedName} numberOfLines={1}>{b.name || 'جهاز'}</Text>
+                  <Text style={s.blockedName} numberOfLines={1}>{shownName(nicks, b, 'جهاز')}</Text>
                   <Text style={s.blockedMac}>{b.mac}</Text>
                 </View>
                 <Icon name="lock" size={16} color={C.red} />

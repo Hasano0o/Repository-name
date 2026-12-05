@@ -14,9 +14,12 @@ import { GlassCard } from './GlassCard';
 import { C } from './theme';
 import { FONT } from './fonts';
 import { sheet } from '../i18n';
+import { useDevNicks } from '../store/devNames';
+import { shownName } from '../utils/devNames';
 
 export function DeviceUsageCard({ r }: { r: SavedRouter }) {
   const [rep, setRep] = useState<DeviceUsageReport | null>(null);
+  const nicks = useDevNicks();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
   const alive = useRef(true);
@@ -67,7 +70,7 @@ export function DeviceUsageCard({ r }: { r: SavedRouter }) {
           <View key={x.mac} style={s.row}>
             <View style={s.head}>
               <Text style={s.rank}>{i + 1}</Text>
-              <Text style={s.name} numberOfLines={1}>{x.name || x.ip || x.mac}</Text>
+              <Text style={s.name} numberOfLines={1}>{shownName(nicks, x)}</Text>
               <Text style={[s.pct, i === 0 && { color: '#e5484d' }]}>{pct}٪</Text>
             </View>
             <View style={s.track}><View style={[s.fill, { width: `${Math.max(2, pct)}%`, backgroundColor: i === 0 ? '#e5484d' : '#8b5cf6' }]} /></View>

@@ -3,6 +3,8 @@ import { Animated, PanResponder } from 'react-native';
 import { View, Text, Pressable } from '../i18n/rn';
 import { ConnectedDevice } from '../drivers/types';
 import { C } from './theme';
+import { useDevNicks } from '../store/devNames';
+import { nickOf } from '../utils/devNames';
 
 import { sheet } from '../i18n';
 const ACTION_W = 176;
@@ -19,9 +21,10 @@ export function deviceIcon(name = ''): string {
   return '🔌';
 }
 
-export function DeviceRow({ device, onBlock, onLimit }: {
-  device: ConnectedDevice; onBlock: () => void; onLimit: () => void;
+export function DeviceRow({ device, onBlock, onLimit, onEdit }: {
+  device: ConnectedDevice; onBlock: () => void; onLimit: () => void; onEdit?: () => void;
 }) {
+  const nick = nickOf(useDevNicks(), device.mac);
   const tx = useRef(new Animated.Value(0)).current;
   const open = useRef(false);
 
@@ -53,14 +56,17 @@ export function DeviceRow({ device, onBlock, onLimit }: {
           <Text style={[s.actionText, { color: C.red }]}>حظر</Text>
         </Pressable>
       </View>
-      <Animated.View style={[s.row, { transform: [{ translateX: tx }] }]} {...pan.panHandlers}>
-        <View style={s.info}>
-          <Text style={s.name} numberOfLines={1}>{device.name || 'جهاز غير معروف'}</Text>
-          <Text style={s.ip}>{device.ip || device.mac}</Text>
-        </View>
-        <View style={s.iconWrap}>
-          <Text style={s.icon}>{deviceIcon(device.name)}</Text>
-        </View>
+      <Animated.View style={{ transform: [{ translateX: tx }] }} {...pan.panHandlers}>
+        <Pressable style={s.row} onPress={() => (open.current ? snap(0) : onEdit?.())} disabled={!onEdit} accessibilityLabel="عدّل اسم الجهاز">
+          {!!onEdit && <Text style={s.edit}>✏️</Text>}
+          <View style={s.info}>
+            <Text style={s.name} numberOfLines={1}>{nick?.name || device.name || 'جهاز غير معروف'}</Text>
+            <Text style={s.ip} numberOfLines={1}>{nick?.name && device.name ? `${device.name} · ` : ''}{device.ip || device.mac}</Text>
+          </View>
+          <View style={s.iconWrap}>
+            <Text style={s.icon}>{nick?.icon || deviceIcon(device.name)}</Text>
+          </View>
+        </Pressable>
       </Animated.View>
     </View>
   );
@@ -77,4 +83,5 @@ const s = sheet({
   ip: { color: C.sub, fontSize: 12, textAlign: 'right', marginTop: 2 },
   iconWrap: { width: 44, height: 44, borderRadius: 12, backgroundColor: C.blueSoft, alignItems: 'center', justifyContent: 'center' },
   icon: { fontSize: 22 },
+  edit: { fontSize: 14, opacity: 0.55 },
 });

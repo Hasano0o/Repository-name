@@ -20,6 +20,8 @@ import { C, tFg } from '../../src/ui/theme';
 import { GlassCard } from '../../src/ui/GlassCard';
 import { FONT } from '../../src/ui/fonts';
 import { sheet } from '../../src/i18n';
+import { useDevNicks } from '../../src/store/devNames';
+import { shownName } from '../../src/utils/devNames';
 
 const LV_COLOR: Record<HeavyLevel, string> = { idle: '#12b76a', light: '#2f6bff', busy: '#f59e0b', heavy: '#e5484d', unknown: '#70799b' };
 const BASE_KEY = (rid: string, reg: string) => `bandly.heavy.base.${rid}.${reg}`;
@@ -36,6 +38,7 @@ export default function Heavy() {
   const [devCount, setDevCount] = useState<number | null>(null);
   // راوتر فيه عدّاد استهلاك لكل جهاز (ZTE goform) ← نعرض مين بالضبط
   const [usage, setUsage] = useState<DeviceUsageReport | null | undefined>(undefined);
+  const nicks = useDevNicks();
   const [pings, setPings] = useState<(number | null)[]>([]);
   const [base, setBase] = useState<number | undefined>();
   const [hist, setHist] = useState<number[]>([]);
@@ -146,7 +149,7 @@ export default function Heavy() {
             const top = usage.list.filter(x => x.total > 0).slice(0, 3);
             if (!top.length) return <Text style={s.tip}>لسا ما فيه استهلاك محسوب — ارجع بعد شوي.</Text>;
             return top.map((x, i) => (
-              <Text key={x.mac} style={s.tip}>{i + 1}. {x.name || x.ip || x.mac} — {sum ? Math.round((x.total / sum) * 100) : 0}٪{i === 0 ? ' (الأكثر)' : ''}</Text>
+              <Text key={x.mac} style={s.tip}>{i + 1}. {shownName(nicks, x)} — {sum ? Math.round((x.total / sum) * 100) : 0}٪{i === 0 ? ' (الأكثر)' : ''}</Text>
             ));
           })()}
           <Text style={s.note}>من عدّاد الراوتر من وقت ما اشتغل — النسبة من المجموع.</Text>

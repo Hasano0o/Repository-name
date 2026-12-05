@@ -4,6 +4,14 @@
  * نص ما له ترجمة يطلع عربي — فزيد هنا بأي وقت.
  */
 export const EN: Record<string, string> = {
+  'عدّل الجهاز': 'Edit device',
+  'الراوتر ما يعطي اسم لهالجهاز': "The router doesn't give this device a name",
+  'مثال: جوال أبوي': "e.g. Dad's phone",
+  'الأيقونة': 'Icon',
+  'رجّع الاسم الأصلي': 'Restore original name',
+  'الاسم محفوظ في جوالك بس — ما يتغيّر شي في الراوتر.': 'The name is saved on your phone only — nothing changes on the router.',
+  'عدّل اسم الجهاز': 'Edit device name',
+  'اضغط أي جهاز تغيّر اسمه وأيقونته · اسحبه لخيارات الحظر': 'Tap a device to change its name and icon · swipe for block options',
   'ما قدرنا نقرأ إعدادات الواي فاي من الراوتر': 'We couldn\'t read the Wi-Fi settings from the router',
   'الراوتر رفض القناة (رادار على قنوات 5GHz هذي) — جرّب قناة ثانية.': 'The router rejected the channel (radar on these 5GHz channels) — try another channel.',
   'أرسلنا القناة بس ما قدرنا نتأكد إنها تغيّرت — افتح الشاشة من جديد وشوف القناة الحالية.': 'We sent the channel but couldn\'t confirm it changed — reopen the screen and check the current channel.',
@@ -2921,6 +2929,7 @@ export const EN: Record<string, string> = {
 };
 
 export const EN_PATTERNS: Record<string, string> = {
+  'اسمه في الراوتر: {0}': 'Name on the router: {0}',
   'راوترك ما فيه شبكة {0} نقدر نغيّر قناتها — ما غيّرنا شي.': 'Your router has no {0} network whose channel we can change — nothing was changed.',
   'القناة {0} مو من قنوات راوترك — ما غيّرنا شي.': 'Channel {0} isn\'t one of your router\'s channels — nothing was changed.',
   'الراوتر رفض تغيير القناة ({0}) — ما تغيّر شي.': 'The router rejected the channel change ({0}) — nothing changed.',
