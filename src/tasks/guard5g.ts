@@ -4,6 +4,7 @@ import { getGuard, saveGuard } from '../store/guard';
 import { overallLevel } from '../utils/signal';
 import { notify } from '../utils/notify';
 import { NetworkInfo, Signal } from '../drivers/types';
+import { reportError } from '../services/errors';
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 const HOUR = 3600000;
@@ -62,6 +63,8 @@ export async function runGuard(r: SavedRouter, sig: Signal | null, isOnline: boo
         noRetryUntil: retryFailed ? Date.now() + 6 * HOUR : g.noRetryUntil,
       });
       notify('🛡️ حارس 5G', `${r.name}: انقطع النت على (${label(saved.lte, saved.nr)})، فرجّعنا الراوتر يختار بنفسه.`, r.id);
+      // ٦ ديسمبر (عضو: «التثبيت يرجع تلقائي بعد دقيقة») — أي إرجاع تلقائي يوصل الرسيفر بسببه
+      void reportError('auto-revert:guard5g', `انقطع النت · كان ${label(saved.lte, saved.nr)} ← تلقائي`, r);
       return true;
     }
 
@@ -74,6 +77,7 @@ export async function runGuard(r: SavedRouter, sig: Signal | null, isOnline: boo
         if (!(await write(d => d.setBand!('keep', [])))) return false;
         await saveGuard(r.id, { ...g, saved, fellBackAt: Date.now(), reason: '5G اختفى', nrMiss: 0, retriedAt: undefined });
         notify('🛡️ حارس 5G', `${r.name}: 5G ما ظهر على (${label([], saved.nr)}) فترة طويلة، فرجّعنا 5G يختار بنفسه.`, r.id);
+        void reportError('auto-revert:guard5g', `5G غايب ٣ فحوصات · كان ${label([], saved.nr)} ← 5G تلقائي`, r);
         return true;
       }
       if (miss !== (g.nrMiss ?? 0)) await saveGuard(r.id, { ...g, nrMiss: miss });

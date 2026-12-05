@@ -87,6 +87,7 @@ export async function runLockWatch(r: SavedRouter, background: boolean, pre?: { 
   await saveWatch(r.id, { ...step.state, acts: (step.state.acts ?? 0) + 1 });
   try {
     const done = await restoreBeforeLock(r);
+    try { void (await import('./errors')).reportError('auto-revert:lockWatch', why.slice(0, 200), r); } catch {}
     const msg = `${why}.\n${done} ✓`;
     if (background) notify('🛡️ حارس التثبيت', msg, r.id);
     return { msg };

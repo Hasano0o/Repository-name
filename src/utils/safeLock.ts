@@ -649,6 +649,8 @@ async function safeApplyInner(o: SafeApplyOpts, track: Tracker = progress.none):
       reportError(`${o.key}-revert`, (items ? `mismatch: ${items.join(',')}` : `error: ${error}`).slice(0, 200), o.r);
     }
     diag(`[${o.key}] restore: ${exact ? 'exact' : items ? 'partial ' + items.join(',') : error ? 'error' : 'sent (unverified)'}`);
+    // ٦ ديسمبر (عضو SRT: «التثبيت يرجع تلقائي») — الإرجاع بعد تجربة أسوأ يوصل الرسيفر بسببه
+    if (sent) reportError('auto-revert:trial', `${o.key} · قبل الإرجاع ${snap?.summary ?? ''}`.slice(0, 200), o.r);
     // الإرجاع فشل (الراوتر ما رد / رجع ناقص) ← محاولة ثانية بعد ما يهدأ. تقرير ١٤ نوفمبر ٢٠:٤٤ (هواوي B535،
     // pilot:cell:LTE:233): «restore: error» والنت كان شغال لحظتها ← ما فكّينا شي ومسحنا الحفظ ← الراوتر بقى
     // مثبّت على برج التجربة وبعدين طاح («منقطع — الأبراج طايحة»).

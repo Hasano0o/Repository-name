@@ -19,6 +19,13 @@ import { srtVariant, srtLoginBody, srtEncryptOn, parseMgKey, mgEncode, mgDecode,
 
 /** صفحات تغيّر شي — الجامع ما يفتحها */
 const SRT_DANGER = /reboot|reset|restore|upgrade|logout|backup|factory/i;
+/**
+ * آخر ترددات كتبناها لكل راوتر (٦ ديسمبر — عضو: «أثبّت 5G وبعد دقيقة أو لما أفتح التطبيق يرجع تلقائي»):
+ * لو القراءة بعدين صارت غير اللي كتبناه وما كتبنا شي بينهم ← تقرير srt-band:drift (الراوتر نفسه رجّعها).
+ * التطبيق نفسه لو رجّعها (حارس 5G/حارس التثبيت/التجربة) يمر من setBand فيتحدّث هنا، ويرسل auto-revert لحاله.
+ */
+const LAST_SET_KEY = (host: string) => `bandly.srt.lastBand.${host}`;
+type LastSet = { lte: number[]; nr: number[]; at: number };
 const BAND_KEYS = ['mnet_band_lock_list', 'mnet_band_lock_type', 'mnet_band_lock_info', 'mnet_acqorder_list', 'mnet_acqorder'];
 const READ_KEYS = ['mnet_sig_level', 'mnet_sysmode', 'mnet_operator_name', 'mnet_sim_status', 'dialup_dial_status', 'mnet_roam_status', 'rt_internet_mode'];
 const now = () => Math.floor(Date.now() / 1000);
@@ -245,7 +252,9 @@ export class SrtDriver implements RouterDriver {
   afterLoginPages(): string[] {
     const ids = ['status', 'deviceinfo', 'rfparamters', 'bandlock', 'celllock', 'antenna', 'networksetting', 'mobileconnection',
       'profilemanagement', 'statistics', 'wanstatus', 'nr5g', 'pinmanagement', 'shortmessage', 'wlansettings', 'wifiadvanced',
-      'dhcp', 'diagnosis', 'systemsettings', 'gameacceleration', 'mesh', 'wanping', 'atswitch', 'logqxdm', 'modemlog'];
+      'dhcp', 'diagnosis', 'systemsettings', 'gameacceleration', 'mesh', 'wanping', 'atswitch', 'logqxdm', 'modemlog',
+      // ٦ ديسمبر (عضو: DNS + الحظر): صفحات DNS والفلاتر — نشوف أوامرها قبل ما نضيف أي كتابة
+      'dnssetting', 'macfilter', 'wlanmacfilter', 'ipfilter', 'urlfilter', 'parentalcontrol', 'macreservation', 'guestwifi', 'portforwarding', 'dmzsettings', 'mtu'];
     const out = ['/config/global/config.xml', '/html/settings.html', '/html/leftmenu.html', '/html/home.html', '/html/quickguide.html'];
     for (const id of ids) out.push(`/html/${id}.html`, `/js/${id}.js`);
     out.push('/_bandly/srt/bandlock.json', '/_bandly/srt/ca.json');
@@ -271,7 +280,7 @@ export class SrtDriver implements RouterDriver {
     if (!this.wanLogged) { this.wanLogged = true; diag(`[srt] wan: ${wan.connected ? 'connected' : String(w.rt_wwan_conn_info ?? '').split(',')[0] || '؟'} · ip ${wan.ip ? '✓' : '✗'} · dns ${wan.dns.length}`); }
     const sim = String(d.mnet_sim_status ?? '');
     return {
-      model: this.variant === 'soyea' ? 'SOYEAlink' : 'SRT858M', software: 'srt-pages-1',
+      model: this.variant === 'soyea' ? 'SOYEAlink' : 'SRT858M', software: 'srt-pages-2',
       operator: d.mnet_operator_name || undefined, wanIp: wan.ip, dns: wan.dns.join(' · ') || undefined,
       simStatus: sim ? (sim === 'ready' ? 'جاهزة' : sim) : undefined,
     };
@@ -326,7 +335,34 @@ export class SrtDriver implements RouterDriver {
       // ٥ ديسمبر: أول عضو قال «ما أقدر أعدّل ولا أثبّت ولا ألغي» وما وصلنا شي — الرد الخام يوصل الرسيفر لحاله مرة
       this.report('raw', 'أول قراءة');
     }
-    return { b: srtBands(d), d };
+    const b = srtBands(d);
+    void this.checkDrift(b);
+    return { b, d };
+  }
+  private driftChecked = false;
+  private async checkDrift(b: SrtBands): Promise<void> {
+    if (this.driftChecked) return;
+    try {
+      const AS = require('@react-native-async-storage/async-storage').default;
+      const raw = await AS.getItem(LAST_SET_KEY(this.base()));
+      if (!raw) return;
+      const w = JSON.parse(raw) as LastSet;
+      const same = (a: number[], c: number[]) => a.length === c.length && a.every(x => c.includes(x));
+      const l4 = srtNums(b.lock4), l5 = srtNums(b.lock5);
+      if (same(w.lte, l4) && same(w.nr, l5)) return;
+      this.driftChecked = true;
+      const mins = Math.round((Date.now() - w.at) / 60000);
+      const f = (a: number[], p: string) => a.map(x => p + x).join('+') || 'تلقائي';
+      this.report('drift', `كتبنا 4G ${f(w.lte, 'B')} · 5G ${f(w.nr, 'n')} قبل ${mins} د والحين 4G ${f(l4, 'B')} · 5G ${f(l5, 'n')}`);
+      await AS.removeItem(LAST_SET_KEY(this.base()));
+    } catch {}
+  }
+  private async noteSet(lte: number[], nr: number[]): Promise<void> {
+    try {
+      const AS = require('@react-native-async-storage/async-storage').default;
+      await AS.setItem(LAST_SET_KEY(this.base()), JSON.stringify({ lte, nr, at: Date.now() } satisfies LastSet));
+      this.driftChecked = false;
+    } catch {}
   }
   private bandLogged = false;
   private lastBandRaw: Record<string, any> | null = null;
@@ -373,7 +409,7 @@ export class SrtDriver implements RouterDriver {
       w5 = want.length === all5.length ? [] : want;
     }
     const same = (a: number[], c: number[]) => a.length === c.length && a.every(x => c.includes(x));
-    if (same(w4, srtNums(b.lock4)) && same(w5, srtNums(b.lock5))) return;
+    if (same(w4, srtNums(b.lock4)) && same(w5, srtNums(b.lock5))) { await this.noteSet(srtNums(b.lock4), srtNums(b.lock5)); return; }
     const body = srtBandBody(b, w4, w5);
     const r = await this.call('/action/mnet_set_band_lock_switch', JSON.stringify(body), true, 15000);
     diag(`[srt] band_lock ${body.mnet_band_lock_type} ${body.mnet_band_lock_info || '(فك)'} → retcode ${r?.retcode ?? r?.__status ?? '؟'}`);
@@ -383,6 +419,7 @@ export class SrtDriver implements RouterDriver {
     if (!same(srtNums(a.lock4), b.show4 ? w4 : srtNums(a.lock4)) || !same(srtNums(a.lock5), b.show5 ? w5 : srtNums(a.lock5))) {
       throw new Error('الراوتر قبل أمر الترددات بس القراءة بعده مختلفة');
     }
+    await this.noteSet(srtNums(a.lock4), srtNums(a.lock5));
   }
 
   /** saveNetworkData: POST /action/mnet_set_prefer_net_mode {mnet_acqorder, mnet_band:auto, mnet_scan_mode:auto} */
