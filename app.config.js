@@ -2,6 +2,12 @@
 // نسخة صغيرة arm64 فقط + ضغط المكتبات الأصلية — عشان تنرسل كملف من بوت تيليجرام (حد البوت 50 ميقا)
 // ولو BANDLY_DESKTOP=1: نسخة ويب صفحة واحدة (SPA) تنلف داخل برنامج الويندوز (desktop/)
 module.exports = ({ config }) => {
+  // خريطة الأبراج في الأندرويد تحتاج مفتاح Google Maps (plugins/withGoogleMapsKey.js) — بدونه نخلي الرادار
+  try {
+    const fs = require('fs');
+    const hasKey = !!process.env.BANDLY_MAPS_KEY || ['/root/bandly-maps.key', require('path').join(__dirname, '.maps-key')].some(f => { try { return fs.readFileSync(f, 'utf8').trim().length > 10; } catch { return false; } });
+    config.extra = { ...(config.extra || {}), androidMaps: hasKey };
+  } catch {}
   if (process.env.BANDLY_DESKTOP === '1') {
     config.web = { ...(config.web || {}), output: 'single' };
     return config;

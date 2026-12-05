@@ -45,3 +45,4 @@ node_modules/
 __pycache__/
 *.db
 .env
+.maps-key

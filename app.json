@@ -2,7 +2,7 @@
   "expo": {
     "name": "Bandly",
     "slug": "mobile",
-    "version": "1.1.2",
+    "version": "1.1.3",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "bandly",
@@ -196,7 +196,27 @@
             "com.google.android.as"
           ]
         }
-      ]
+      ],
+      [
+        "expo-widgets",
+        {
+          "widgets": [
+            {
+              "name": "BandlySignal",
+              "displayName": "إشارة راوترك",
+              "description": "قوة إشارة راوترك وتردده من آخر قراءة في Bandly",
+              "ios": {
+                "supportedFamilies": [
+                  "systemSmall",
+                  "systemMedium"
+                ]
+              },
+              "android": null
+            }
+          ]
+        }
+      ],
+      "./plugins/withGoogleMapsKey"
     ],
     "experiments": {
       "typedRoutes": true

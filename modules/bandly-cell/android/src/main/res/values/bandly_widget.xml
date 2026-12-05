@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="bandly_widget_label">إشارة راوترك — Bandly</string>
+  <string name="bandly_widget_desc">قوة إشارة راوترك وتردده من آخر قراءة</string>
+</resources>

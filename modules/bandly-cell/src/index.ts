@@ -61,6 +61,8 @@ export interface RawWifi {
 interface BandlyCellNative {
   /** موجود من بناء ٢٣ نوفمبر ٢٠٢٦ — النسخ الأقدم ما فيها */
   wifiInfo?(): RawWifi;
+  /** ويدجت الشاشة الرئيسية (بناء ١.١.٣) */
+  setWidget?(data: Record<string, string | number | null>): boolean;
   isSupported(): boolean;
   hasPermission(): boolean;
   deviceInfo(): RawDeviceInfo;
@@ -100,3 +102,9 @@ export function readWifi(): RawWifi | null {
   try { return Native.wifiInfo(); } catch { return null; }
 }
 export const wifiNativeAvailable = (): boolean => typeof Native?.wifiInfo === 'function';
+
+/** ويدجت أندرويد (بناء ١.١.٣) — النسخ القديمة: false بدون ما تطيح */
+export function setAndroidWidget(data: Record<string, string | number | null>): boolean {
+  if (!Native || typeof Native.setWidget !== 'function') return false;
+  try { return Native.setWidget(data); } catch { return false; }
+}
