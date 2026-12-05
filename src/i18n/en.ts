@@ -856,6 +856,8 @@ export const EN: Record<string, string> = {
   'الراوتر حار': 'Router is hot',
   'لما يوصل 75° (للراوترات اللي تعطي الحرارة)': 'When it reaches 75° (routers that report temperature)',
   'Bandly صار في Google Play — قيّمه هناك، ولو نزّلته من ملف APK حمّله من المتجر عشان توصلك التحديثات الكبيرة تلقائي': 'Bandly is now on Google Play — rate it there, and if you installed the APK file, get it from the store so big updates arrive automatically',
+  'صار في Google Play — قيّمه وحدّث منه': 'Now on Google Play — rate it and update from there',
+  'تقييمك في App Store يساعدنا نوصل لناس أكثر': 'A rating on the App Store helps more people find us',
   'عجبك التطبيق؟ تقييمك في App Store يساعدنا نوصل لناس أكثر': 'Enjoying the app? A rating on the App Store helps more people find it',
   'الأنتنا أو الراوتر نفسه': 'Antenna or the router itself',
   'افتح توجيه الأنتنا ‹': 'Open Aim Antenna ›',

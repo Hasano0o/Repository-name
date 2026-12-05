@@ -1,8 +1,8 @@
 /**
  * أسفل الرئيسية — مرتّب في ثلاث كتل بدل سبع بطاقات:
  *  ١) أربع مربعات: وضع الفني · مو مدعوم؟ · ادعُ ربعك · حلول المشاكل
- *  ٢) تواصل مع المطوّر: سطر واحد بأربع أيقونات
- *  ٣) الإعدادات: المظهر · اللغة · نسخة التطبيق (كلها في بطاقة وحدة)
+ *  ٢) الإعدادات: المظهر · اللغة · نسخة التطبيق (كلها في بطاقة وحدة)
+ *  ٣) تواصل مع المطوّر: سطر واحد بأربع أيقونات (آخر شي)
  */
 import { ReactNode, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Alert, Platform } from 'react-native';
@@ -217,7 +217,7 @@ export function HomeFooter({ onExplore }: { onExplore: () => void }) {
           icon={<Icon name="settings" size={22} color={tFg('#dc2626')} stroke={2.2} />} onPress={() => openWay('https://t.me/BandlyHelp')} />
       </View>
 
-      {/* تقييم في App Store / Google Play — رابط الصفحة مباشرة (بدون فلترة ولا مكافأة) */}
+      {/* تقييم في App Store / Google Play — بطاقة صغيرة بسطر واحد بنفس حجم «تواصل مع المطوّر» (طلب الأعضاء ٥ ديسمبر) */}
       {(Platform.OS === 'ios' || (Platform.OS === 'android' && !desktop)) && (
         <Pressable onPress={() => openWay(REVIEW_URL)}
           style={({ pressed }) => [s.card, s.contact, pressed && s.pressed]}>
@@ -226,28 +226,13 @@ export function HomeFooter({ onExplore }: { onExplore: () => void }) {
           </View>
           <View style={s.rowTxt}>
             <Text style={s.rowLabel}>قيّم Bandly</Text>
-            <Text style={s.rowValue}>{Platform.OS === 'android'
-              ? 'Bandly صار في Google Play — قيّمه هناك، ولو نزّلته من ملف APK حمّله من المتجر عشان توصلك التحديثات الكبيرة تلقائي'
-              : 'عجبك التطبيق؟ تقييمك في App Store يساعدنا نوصل لناس أكثر'}</Text>
+            <Text style={s.rowValue} numberOfLines={1}>{Platform.OS === 'android'
+              ? 'صار في Google Play — قيّمه وحدّث منه'
+              : 'تقييمك في App Store يساعدنا نوصل لناس أكثر'}</Text>
           </View>
           <View style={{ transform: [{ scaleX: -1 }] }}><Icon name="chevron" size={16} color={P.faint} /></View>
         </Pressable>
       )}
-
-      <View style={[s.card, s.contact]}>
-        <View style={s.rowTxt}>
-          <Text style={s.rowLabel}>تواصل مع المطوّر</Text>
-          <Text style={s.rowValue}>اقتراح أو مشكلة؟</Text>
-        </View>
-        <View style={s.ways}>
-          {WAYS.map(w => (
-            <Pressable key={w.id} onPress={() => openWay(w.url)} accessibilityLabel={w.label} hitSlop={3}
-              style={({ pressed }) => [s.way, { backgroundColor: w.color }, pressed && s.pressed]}>
-              <Icon name={w.icon} size={17} color="#fff" stroke={2.2} />
-            </Pressable>
-          ))}
-        </View>
-      </View>
 
       {/* المظهر واللغة والتحديث ظاهرة في الرئيسية مثل قبل (طلب حسن ٢٩ نوفمبر) — وباقي الخيارات في شاشة الإعدادات */}
       <View style={s.card}>
@@ -273,6 +258,23 @@ export function HomeFooter({ onExplore }: { onExplore: () => void }) {
           <View style={{ transform: [{ scaleX: -1 }] }}><Icon name="chevron" size={16} color={P.sub} /></View>
         </Pressable>
       </View>
+
+      {/* تواصل مع المطوّر — تحت بطاقة المظهر واللغة (ملاحظة الأعضاء ٥ ديسمبر) */}
+      <View style={[s.card, s.contact]}>
+        <View style={s.rowTxt}>
+          <Text style={s.rowLabel}>تواصل مع المطوّر</Text>
+          <Text style={s.rowValue}>اقتراح أو مشكلة؟</Text>
+        </View>
+        <View style={s.ways}>
+          {WAYS.map(w => (
+            <Pressable key={w.id} onPress={() => openWay(w.url)} accessibilityLabel={w.label} hitSlop={3}
+              style={({ pressed }) => [s.way, { backgroundColor: w.color }, pressed && s.pressed]}>
+              <Icon name={w.icon} size={17} color="#fff" stroke={2.2} />
+            </Pressable>
+          ))}
+        </View>
+      </View>
+
     </View>
   );
 }
