@@ -124,6 +124,7 @@ Bandly: تطبيق Expo (SDK 57، expo-router، TypeScript strict) يدير را
 - `bot.py` (تليجرام + Claude API بـ urllib، بدون مكتبات) · `core.py` (المعرفة، البحث في `data/dumps` + الأرشيف + التقارير، الحدود، المحادثات، الأدوات) · `knowledge.md` (المدعوم وغير المدعوم + الحلول — **حدّثه مع أي درايفر جديد**) + حلول بوت NetGuide تنقرأ من `miniapp/netguide_help.py` (FIXES).
 - أدوات Claude: `device_support` · `find_member_files` (يعطيه مراجع f1… بس، المسارات تروح للمبرمج) · `recent_errors` (أرقام طويلة/MAC مخفية) · `escalate` (رسالة لحسن: العضو + الملخص + مسارات الملفات + أمر dumps-link + صور العضو، والعضو يوصله رقم الطلب؛ ٣ طلبات/يوم).
 - العضو: نص/صور/ملفات (zip/html/har… ≤٢٠ ميقا ← `/root/bandly-support/data/uploads/<uid>/`). حدود: ٤٠ رسالة و١٠ صور باليوم. `/new` يمسح المحادثة. المبرمج: `/reply <رقم> <نص>` · `/stats`.
+- **إعلانه في @BandlyHelp** (`support-bot/promo.py`): ينرسل من NetGuide بتوكنه (`bandly-live/data/bot_token`) بدون لمس كود NetGuide — رسالة + زر «💬 كلّم مساعد Bandly» ويتثبّت (القديم ينشال، بطاقة التحميل ما تنلمس). `python3 support-bot/promo.py` الحين · `--install` (ثلاثاء وجمعة ٨:٣٠ م) · `--uninstall` · `--dry`.
 - التركيب: `bash /root/router-manager/mobile/support-bot/install.sh` (يسأل التوكن ومفتاح Anthropic أول مرة — `secrets/`؛ owner من `bandly-live/data/config.json`) · `--status` · `--logs` · `--uninstall`. الموديل: `secrets/model` (افتراضي claude-sonnet-5-5). اختبار: `python3 support-bot/test_core.py`.
 
 ## موصّل «الرسيفر» (٢٨ نوفمبر) — الجلسة تدوّر في ملفات الأعضاء بنفسها
