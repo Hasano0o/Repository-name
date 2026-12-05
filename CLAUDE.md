@@ -120,6 +120,12 @@ Bandly: تطبيق Expo (SDK 57، expo-router، TypeScript strict) يدير را
 - **الموقع:** `site/` (build.py + install.sh) — دليل الإشارة ٦ مقالات + llms.txt + sitemap في bandly.store (`bash site/install.sh`، التراجع `--undo`).
 - **معلّق:** APK 1.1.3 (versionCode 12) ما انثبت على جوال حسن («التطبيق ليس مثبتًا») — غالباً لأن النسخة اللي عنده من بلاي (توقيع/مصدر) أو تحميل ناقص؛ الحل حذف وتثبيت. الويدجتات الأربعة ما انجربت على جهاز حقيقي للحين.
 
+## بوت الدعم بالخاص (`support-bot/`، ٥ ديسمبر — طلب حسن: بوت جديد لحاله، ذكاء Claude، يحوّل له ملخص + مسارات)
+- `bot.py` (تليجرام + Claude API بـ urllib، بدون مكتبات) · `core.py` (المعرفة، البحث في `data/dumps` + الأرشيف + التقارير، الحدود، المحادثات، الأدوات) · `knowledge.md` (المدعوم وغير المدعوم + الحلول — **حدّثه مع أي درايفر جديد**) + حلول بوت NetGuide تنقرأ من `miniapp/netguide_help.py` (FIXES).
+- أدوات Claude: `device_support` · `find_member_files` (يعطيه مراجع f1… بس، المسارات تروح للمبرمج) · `recent_errors` (أرقام طويلة/MAC مخفية) · `escalate` (رسالة لحسن: العضو + الملخص + مسارات الملفات + أمر dumps-link + صور العضو، والعضو يوصله رقم الطلب؛ ٣ طلبات/يوم).
+- العضو: نص/صور/ملفات (zip/html/har… ≤٢٠ ميقا ← `/root/bandly-support/data/uploads/<uid>/`). حدود: ٤٠ رسالة و١٠ صور باليوم. `/new` يمسح المحادثة. المبرمج: `/reply <رقم> <نص>` · `/stats`.
+- التركيب: `bash /root/router-manager/mobile/support-bot/install.sh` (يسأل التوكن ومفتاح Anthropic أول مرة — `secrets/`؛ owner من `bandly-live/data/config.json`) · `--status` · `--logs` · `--uninstall`. الموديل: `secrets/model` (افتراضي claude-sonnet-5-5). اختبار: `python3 support-bot/test_core.py`.
+
 ## موصّل «الرسيفر» (٢٨ نوفمبر) — الجلسة تدوّر في ملفات الأعضاء بنفسها
 لو أدوات الموصّل موجودة في الجلسة (`search_files` · `list_recent` · `zip_list` · `read_file` · `recent_errors` — من موصّل حسن المخصص في claude.ai) **استخدمها أول** بدل `dumps-link.sh`: قراءة بس، الأسرار مخفية (IMEI/السيريال/الكلمات/الأرقام)، المسارات `dumps/…` · `archive/…` · `reports/…` · `knowledge/…` · `errors`. مثال: `search_files {query:"E5785"}` ← `zip_list` ← `read_file {member:"_bandly/diag.txt", grep:"login|signal"}`.
 - الكود: `live-server/mcp/bandly_mcp.py` (بدون مكتبات، 127.0.0.1:8094، nginx `/claude-mcp/<الرمز>`) · الاختبارات `python3 live-server/mcp/test_bandly_mcp.py`.
