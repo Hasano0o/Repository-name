@@ -7,8 +7,7 @@ import { SavedRouter, getRouter } from '../../src/store/routers';
 import { withSession } from '../../src/store/sessions';
 import { Signal, Traffic } from '../../src/drivers/types';
 import {
-  rsrpLevel, rsrqLevel, sinrLevel, rssiLevel, overallLevel, signalScore,
-} from '../../src/utils/signal';
+  rsrpLevel, rsrqLevel, sinrLevel, rssiLevel, connLevel, connScore } from '../../src/utils/signal';
 import { fmtRate } from '../../src/utils/format';
 import { Icon } from '../../src/ui/Icon';
 import {
@@ -112,8 +111,8 @@ export default function DetailsScreen() {
   };
 
   const hasNr = !!signal && (signal.nrRsrp !== undefined || !!signal.nrBand);
-  const level = overallLevel(signal);
-  const score = signalScore(signal ?? undefined);
+  const level = connLevel(signal);
+  const score = connScore(signal);
   const str = (v?: number | string) => (v === undefined || v === null ? undefined : String(v));
 
   return (

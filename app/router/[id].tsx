@@ -19,7 +19,7 @@ import { UplinkCard } from '../../src/ui/UplinkCard';
 import { addFiberSample, FiberSample } from '../../src/utils/fiberAdvice';
 import {
   Level, LEVEL_COLOR, LEVEL_LABEL, overallLevel, parseBands, parseNrBands, signalScore,
-  rsrpLevel, rsrqLevel, sinrLevel, rssiLevel, isNoService } from '../../src/utils/signal';
+  rsrpLevel, rsrqLevel, sinrLevel, rssiLevel, isNoService, connReading } from '../../src/utils/signal';
 import { fmtRate, fmtDuration, fmtBytes } from '../../src/utils/format';
 import {addSample, stability } from '../../src/store/history';
 import { C, tBd, tBg, tFg, isDark } from '../../src/ui/theme';
@@ -807,9 +807,8 @@ export default function RouterDashboard() {
     const t = setTimeout(() => { wakeCa(info).catch(() => {}); }, 2500);
     return () => clearTimeout(t);
   }, [wantWake, info]);
-  const primary = hasNr && signal
-    ? { rsrp: signal.nrRsrp, sinr: signal.nrSinr }
-    : { rsrp: signal?.rsrp, sinr: signal?.sinr };
+  // نفس قراءة «اتصالك» في الرئيسية (utils/signal connReading)
+  const primary = connReading(signal) ?? { rsrp: undefined, sinr: undefined };
   const level = overallLevel(signal ? primary : null);
   const nrIdle = !hasNr && !!signal?.nrAvailable;
   const netLabel = hasNr

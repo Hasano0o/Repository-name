@@ -13,7 +13,7 @@ import { OperatorBadge } from '../src/ui/OperatorBadge';
 import { brandOf, brandColor } from '../src/utils/operatorBrand';
 import { Icon, IconName } from '../src/ui/Icon';
 import { SkeletonRouterCard, EmptyState } from '../src/ui/States';
-import { overallLevel, isNoService, signalScore, scoreLevel, LEVEL_LABEL } from '../src/utils/signal';
+import { isNoService, scoreLevel, LEVEL_LABEL, connScore, connLevel, connReading } from '../src/utils/signal';
 import {
   P, shadow, PrimaryBtn,
   lvlColor,
@@ -240,12 +240,12 @@ export default function RoutersList() {
   const anyLoading = statuses.some(x => !x || x.loading);
   const down = statuses.filter(x => x && !x.loading && !x.error && isNoService(x.signal, x.online, x.mode)).length;
   const live = statuses.filter(x => x?.signal && !x.error && !isNoService(x.signal, x.online, x.mode));
-  const best = live.reduce<Status | undefined>((b, x) => (!b || signalScore(x.signal) > signalScore(b.signal) ? x : b), undefined);
+  const best = live.reduce<Status | undefined>((b, x) => (!b || connScore(x.signal) > connScore(b.signal) ? x : b), undefined);
   const header = (() => {
     const chips: HeaderChip[] = [];
     if (best?.signal) {
       const sig = best.signal;
-      const score = signalScore(sig);
+      const score = connScore(sig);
       const nr = sig.nrRsrp !== undefined || !!sig.nrBand;
       const bands = bandChips(best.carriers, sig);
       if (best.operator) {
@@ -294,7 +294,7 @@ export default function RoutersList() {
         renderItem={({ item }) => {
           const st = status[item.id];
           const sig = st?.signal;
-          const level = overallLevel(sig);
+          const level = connLevel(sig);
           const color = lvlColor(level);
           const chipsOf = sig ? bandChips(st?.carriers, sig) : [];
           const hasNr = sig?.nrRsrp !== undefined || !!sig?.nrBand;
@@ -316,7 +316,8 @@ export default function RoutersList() {
           // ولون المستوى على رقم الإشارة بس (كان الأحمر على «متصل» يلخبط)
           const ok = !st?.error && !noService && !!sig;
           const stateCol = st?.error || noService ? P.red : ok ? P.green : P.sub;
-          const rsrp = sig?.rsrp ?? sig?.nrRsrp;
+          // نفس قراءة «اتصالك» (5G لو شغال) — عشان الرقم والكلمة يطابقون صفحة الراوتر
+          const rsrp = connReading(sig)?.rsrp ?? sig?.rsrp;
           const goIn = () => (hasPw && !/\(1080\d\d\)|كلمة/.test(st?.error ?? '') ? open(item.id) : edit(item.id));
           const more = () => Alert.alert(item.name, undefined, [
             { text: 'تعديل الراوتر', onPress: () => edit(item.id) },

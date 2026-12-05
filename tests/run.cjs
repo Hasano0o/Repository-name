@@ -18,6 +18,7 @@ const files = [
   'src/utils/rateAsk.ts',
   'src/utils/widgetProps.ts',
   'src/utils/widgetSvg.ts',
+  'src/utils/signalCore.ts',
   'src/utils/routerNewsCore.ts',
   'src/store/rateAsk.ts',
   'src/utils/cellScan.ts',

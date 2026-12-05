@@ -5,7 +5,7 @@ import { withSession } from '../store/sessions';
 import {
   getMonitorSettings, loadMonStates, saveMonStates, RouterMonState,
 } from '../store/monitor';
-import { overallLevel, LEVEL_LABEL, parseNrBands, Level } from '../utils/signal';
+import { connLevel, LEVEL_LABEL, parseNrBands, Level } from '../utils/signal';
 import { notify } from '../utils/notify';
 import { Signal, NetworkInfo, Usage, DataPlan } from '../drivers/types';
 import { recordUsage } from '../store/usageLog';
@@ -131,7 +131,7 @@ export async function runMonitorCheck(): Promise<boolean> {
       }
 
       if (online && sig) {
-        const level = overallLevel(sig);
+        const level = connLevel(sig);
         next.level = level;
         const hasNr = sig.nrRsrp !== undefined || parseNrBands(sig.nrBand).length > 0;
         next.hadNr = hasNr;

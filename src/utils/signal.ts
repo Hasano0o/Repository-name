@@ -1,7 +1,9 @@
 import { isDark } from '../ui/theme';
 import { Signal } from '../drivers/types';
 
-export type Level = 'excellent' | 'good' | 'fair' | 'poor' | 'unknown';
+import type { Level } from './signalCore';
+export type { Level } from './signalCore';
+export { signalScore, scoreLevel, overallLevel, connReading, connScore, connLevel } from './signalCore';
 
 export const LEVEL_COLOR: Record<Level, string> = {
   excellent: '#12b76a', good: '#5ba644', fair: '#f79009', poor: '#e5484d', unknown: '#9aa1bd',
@@ -13,7 +15,6 @@ export const LEVEL_LABEL: Record<Level, string> = {
   excellent: 'ممتاز', good: 'جيد', fair: 'متوسط', poor: 'ضعيف', unknown: 'غير معروف',
 };
 
-const clamp = (v: number) => Math.max(0, Math.min(1, v));
 const grade = (v: number | undefined, a: number, b: number, c: number): Level =>
   v === undefined ? 'unknown' : v >= a ? 'excellent' : v >= b ? 'good' : v >= c ? 'fair' : 'poor';
 
@@ -29,28 +30,6 @@ export const rssiLevel = (v?: number) => grade(v, -65, -75, -85);
 
 export const nrBands = (b?: string) => parseBands(b).filter(x => x.startsWith('n'));
 
-type Reading = { rsrp?: number; rsrq?: number; sinr?: number } | null | undefined;
-
-/** درجة الاتصال ٠–١: القوة (RSRP) + النظافة (SINR) + الجودة (RSRQ إن وجدت) — الأضعف يوزن أكثر */
-export function signalScore(s?: Reading): number {
-  if (!s) return 0;
-  const parts: number[] = [];
-  if (s.rsrp !== undefined) parts.push(clamp((s.rsrp + 120) / 45));
-  if (s.sinr !== undefined) parts.push(clamp((s.sinr + 5) / 25));
-  if (s.rsrq !== undefined) parts.push(clamp((s.rsrq + 20) / 12));
-  if (!parts.length) return 0;
-  const avg = parts.reduce((a, b) => a + b, 0) / parts.length;
-  return Math.min(...parts) * 0.6 + avg * 0.4;
-}
-
-/** تحويل الدرجة لمستوى — نفس الحدود للرقم (٠–١٠٠) والكلمة */
-export function scoreLevel(score: number): Level {
-  if (score >= 0.8) return 'excellent';
-  if (score >= 0.6) return 'good';
-  if (score >= 0.4) return 'fair';
-  return 'poor';
-}
-
 /**
  * الراوتر بلا شبكة (الأبراج طايحة): المودم يقول خدمة محدودة/لا خدمة، أو الاتصال مقطوع.
  * مثال حقيقي من ZTE: network_type = LIMITED_SERVICE_WCDMA والقراءات فاضية.
@@ -63,11 +42,6 @@ export function isNoService(sig?: Signal | null, online?: boolean, mode?: string
   return online === false;
 }
 
-/** التقييم العام للاتصال أو لأي برج */
-export function overallLevel(s?: Reading): Level {
-  if (!s || (s.rsrp === undefined && s.sinr === undefined)) return 'unknown';
-  return scoreLevel(signalScore(s));
-}
 
 /** ترددات 5G من حقل قد يجي بدون حرف n (مثل "78" أو "n78" أو "n41+n78") */
 export function parseNrBands(nrBand?: string): string[] {
