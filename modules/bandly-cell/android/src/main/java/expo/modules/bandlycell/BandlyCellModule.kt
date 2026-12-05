@@ -104,7 +104,7 @@ class BandlyCellModule : Module() {
     /** ويدجت الشاشة الرئيسية (١.١.٣): نحفظ آخر قراءة ونحدّث الويدجت لو العضو حاطه */
     Function("setWidget") { data: Map<String, Any?> ->
       val c = ctx.applicationContext
-      val e = c.getSharedPreferences(SignalWidgetProvider.PREFS, Context.MODE_PRIVATE).edit()
+      val e = c.getSharedPreferences(BandlyWidgets.PREFS, Context.MODE_PRIVATE).edit()
       for ((k, v) in data) {
         when (v) {
           null -> e.remove(k)
@@ -113,7 +113,7 @@ class BandlyCellModule : Module() {
         }
       }
       e.apply()
-      SignalWidgetProvider.refresh(c)
+      BandlyWidgets.refreshAll(c)
       true
     }
 

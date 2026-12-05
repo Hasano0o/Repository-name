@@ -22,7 +22,7 @@ import { runHealer } from './healer';
 import { runLockWatch } from '../services/lockWatch';
 import { checkGameLock } from '../services/gameLockGuard';
 import { ipHeld } from '../store/ipGuard';
-import { pushWidget } from '../services/widget';
+import { pushWidget, noteWidgetTemp } from '../services/widget';
 
 export const MONITOR_TASK = 'bandly-monitor-v1';
 
@@ -64,7 +64,7 @@ export async function runMonitorCheck(): Promise<boolean> {
       ]))) as [Signal | null, NetworkInfo | null, Usage | null, DataPlan | null];
 
       // ويدجت الشاشة الرئيسية (١.١.٣): أول راوتر فيه قراءة
-      if (sig && !widgetDone) { widgetDone = true; pushWidget(sig, r.name, net?.operator); }
+      if (sig && !widgetDone) { widgetDone = true; pushWidget(sig, { id: r.id, name: r.name, carrier: net?.operator, connected: net?.connected !== false }); }
       const prev: RouterMonState = states[r.id] ?? {};
       // الاستهلاك اليومي: كل قراءة بالخلفية تخلي حساب «اليوم» و«الأسبوع» أدق
       const ulog = await recordUsage(r.id, usage).catch(() => null);
@@ -152,6 +152,7 @@ export async function runMonitorCheck(): Promise<boolean> {
       if (a.heat !== false && online) {
         const temps = await withSession(r, async d => (d.getTemps ? d.getTemps() : [])).catch(() => []);
         const max = temps.length ? Math.max(...temps.map(x => x.c)) : 0;
+        noteWidgetTemp(r.id, max);
         if (max >= 75 && (!prev.heatAlertAt || Date.now() - prev.heatAlertAt > 6 * 3600_000)) {
           notify('الراوتر حار 🌡️', `${r.name}: وصل ${max}° — بعّده عن الشمس وخلّ حوله تهوية، الحر يخفّض السرعة.`, r.id);
           next.heatAlertAt = Date.now();

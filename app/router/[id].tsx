@@ -272,10 +272,6 @@ export default function RouterDashboard() {
   /** آخر دمج شفناه — الدمج يشتغل وقت التحميل بس، فنعرضه بدل ما «يختفي» */
   const [lastCa, setLastCa] = useState<{ bands: string[]; n: number; at: number } | null>(null);
 
-  // ويدجت الشاشة الرئيسية (بناء ١.١.٣): آخر قراءة — النسخ القديمة ما يصير فيها شي
-  useEffect(() => {
-    if (info && signal && info.driverId !== 'demo') pushWidget(signal, info.name, details?.operator);
-  }, [signal, info, details?.operator]);
   // ═══ «أدوات أكثر»: مطوية افتراضياً، ونتذكر اختيار المستخدم ═══
   const [moreOpen, setMoreOpen] = useState(false);
   useEffect(() => {
@@ -822,6 +818,10 @@ export default function RouterDashboard() {
   const disconnected = online === false && signal?.rsrp === undefined && signal?.nrRsrp === undefined;
   // الأبراج طايحة (خدمة محدودة/لا خدمة) — نعرض زر «رجّع الإشارة» الأحمر بدل النصيحة
   const noService = feat.cellular && !error && isNoService(signal, online, mode);
+  // ويدجت الشاشة الرئيسية (بناء ١.١.٣): آخر قراءة — النسخ القديمة ما يصير فيها شي
+  useEffect(() => {
+    if (info && signal && info.driverId !== 'demo') pushWidget(signal, { id: info.id, name: info.name, carrier: details?.operator, carriers, connected: !noService });
+  }, [signal, info, details?.operator, carriers, noService]);
   const showCards = !noService && techRows(signal).some(r => r.rsrp !== undefined);
   // التنبيه يطلع بس لراوتر يدعم 5G ومقفول على 4G — راوتر 4G فقط ما نزعجه
   const fourGOnly = mode === '03' && has5g !== false;

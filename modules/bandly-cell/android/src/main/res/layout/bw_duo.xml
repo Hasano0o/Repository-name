@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/bw_root" android:layout_width="match_parent" android:layout_height="match_parent"
+  android:orientation="vertical" android:padding="10dp" android:background="@drawable/bw_light_bg">
+  <!-- «معلومات إضافية» ٤×٢: 5G (أزرق) و4G (بنفسجي) — تصميم حسن ٥ ديسمبر -->
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layoutDirection="ltr" android:paddingBottom="6dp">
+    <TextView android:id="@+id/bw_at" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:textColor="#70799B" android:textSize="11sp" />
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="معلومات إضافية 📡" android:textColor="#1E2D4D" android:textSize="13sp" android:textStyle="bold" />
+  </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:layoutDirection="ltr">
+      <LinearLayout android:id="@+id/bw_c5" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+        android:orientation="vertical" android:padding="10dp" android:background="@drawable/bw_card5_bg">
+        <TextView android:id="@+id/bw_chip5" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="end"
+          android:background="@drawable/bw_chip" android:paddingStart="9dp" android:paddingEnd="9dp" android:paddingTop="2dp" android:paddingBottom="2dp"
+          android:textColor="#FFFFFF" android:textSize="12sp" android:textStyle="bold" />
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="bottom">
+          <TextView android:id="@+id/bw_n5" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="#FFFFFF" android:textSize="28sp" android:textStyle="bold" android:includeFontPadding="false" />
+          <TextView android:id="@+id/bw_u5" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="3dp"
+            android:layout_marginBottom="4dp" android:text="dBm" android:textColor="#DCE3FF" android:textSize="12sp" />
+        </LinearLayout>
+        <ImageView android:id="@+id/bw_bar5" android:layout_width="match_parent" android:layout_height="10dp" android:layout_marginTop="4dp" android:scaleType="fitXY" />
+        <TextView android:id="@+id/bw_q5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp"
+          android:gravity="center" android:maxLines="1" android:textColor="#E5EDFF" android:textSize="11sp" />
+      </LinearLayout>
+      <FrameLayout android:layout_width="8dp" android:layout_height="match_parent" />
+      <LinearLayout android:id="@+id/bw_c4" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+        android:orientation="vertical" android:padding="10dp" android:background="@drawable/bw_card4_bg">
+        <TextView android:id="@+id/bw_chip4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="end"
+          android:background="@drawable/bw_chip" android:paddingStart="9dp" android:paddingEnd="9dp" android:paddingTop="2dp" android:paddingBottom="2dp"
+          android:textColor="#FFFFFF" android:textSize="12sp" android:textStyle="bold" />
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="bottom">
+          <TextView android:id="@+id/bw_n4" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="#FFFFFF" android:textSize="28sp" android:textStyle="bold" android:includeFontPadding="false" />
+          <TextView android:id="@+id/bw_u4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="3dp"
+            android:layout_marginBottom="4dp" android:text="dBm" android:textColor="#DCE3FF" android:textSize="12sp" />
+        </LinearLayout>
+        <ImageView android:id="@+id/bw_bar4" android:layout_width="match_parent" android:layout_height="10dp" android:layout_marginTop="4dp" android:scaleType="fitXY" />
+        <TextView android:id="@+id/bw_q4" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp"
+          android:gravity="center" android:maxLines="1" android:textColor="#E5EDFF" android:textSize="11sp" />
+      </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

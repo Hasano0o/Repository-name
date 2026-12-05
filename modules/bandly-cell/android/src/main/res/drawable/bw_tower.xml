@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- برج اتصالات بموجات — لبطاقة الويدجت الكبيرة (تصميم حسن ٥ ديسمبر) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="96dp" android:height="96dp" android:viewportWidth="96" android:viewportHeight="96">
+  <path android:strokeColor="#66A5B4FF" android:strokeWidth="2" android:fillColor="#00000000" android:strokeLineCap="round"
+    android:pathData="M30,22 A26,26 0 0,0 30,50 M66,22 A26,26 0 0,1 66,50 M22,14 A38,38 0 0,0 22,58 M74,14 A38,38 0 0,1 74,58" />
+  <path android:strokeColor="#FFFFFF" android:strokeWidth="2.6" android:fillColor="#00000000" android:strokeLineJoin="round" android:strokeLineCap="round"
+    android:pathData="M48,18 L36,90 M48,18 L60,90 M41,58 L55,58 M39,72 L57,72 M42,46 L54,46 M41,58 L57,72 M55,58 L39,72 M42,46 L55,58 M54,46 L41,58 M39,72 L60,90 M57,72 L36,90" />
+  <path android:fillColor="#FFFFFF" android:pathData="M46,8 h4 v12 h-4 z M40,26 h3 v10 h-3 z M53,26 h3 v10 h-3 z" />
+  <path android:fillColor="#3D2FB8" android:pathData="M8,92 Q30,70 52,84 T96,74 V96 H8 Z" />
+</vector>

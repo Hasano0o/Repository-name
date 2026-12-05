@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <string name="bandly_widget_label">إشارة راوترك — Bandly</string>
-  <string name="bandly_widget_desc">قوة إشارة راوترك وتردده من آخر قراءة</string>
+  <string name="bw_label_hero">Bandly — بطاقة الإشارة</string>
+  <string name="bw_label_slim">Bandly — شريط الإشارة</string>
+  <string name="bw_label_duo">Bandly — 4G و5G</string>
+  <string name="bw_label_full">Bandly — تفاصيل متقدمة</string>
+  <string name="bw_desc_hero">قوة إشارة راوترك بخط كبير</string>
+  <string name="bw_desc_slim">التردد والإشارة بسطر واحد</string>
+  <string name="bw_desc_duo">بطاقتين 4G و5G مع SINR و RSRQ</string>
+  <string name="bw_desc_full">4G و5G والترددات والحرارة وأزرار سريعة</string>
 </resources>

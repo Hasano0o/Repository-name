@@ -14,6 +14,7 @@ import type { DeviceTemp, BatteryInfo } from '../drivers/types';
 import { C, R, isDark, tBd } from './theme';
 import { FONT } from './fonts';
 import { sheet } from '../i18n';
+import { noteWidgetTemp } from '../services/widget';
 
 type Lv = 'ok' | 'warm' | 'hot' | 'danger';
 const lvOf = (c: number): Lv => (c >= 80 ? 'danger' : c >= 70 ? 'hot' : c >= 58 ? 'warm' : 'ok');
@@ -47,7 +48,7 @@ export function TempCard({ r }: { r: SavedRouter }) {
     alive.current = true;
     const load = () => withSession(r, async d => (d.getTemps ? d.getTemps() : []))
       .catch(() => [] as DeviceTemp[])
-      .then(l => { if (alive.current) setList(l); });
+      .then(l => { if (l.length) noteWidgetTemp(r.id, Math.max(...l.map(x => x.c))); if (alive.current) setList(l); });
     const loadBat = () => withSession(r, async d => (d.getBattery ? d.getBattery() : null))
       .catch(() => null)
       .then(b => { if (alive.current) setBat(b); });

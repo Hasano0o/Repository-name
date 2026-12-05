@@ -204,11 +204,13 @@
             {
               "name": "BandlySignal",
               "displayName": "إشارة راوترك",
-              "description": "قوة إشارة راوترك وتردده من آخر قراءة في Bandly",
+              "description": "بطاقة الإشارة · 4G و5G · تفاصيل متقدمة — من آخر قراءة في Bandly",
               "ios": {
                 "supportedFamilies": [
                   "systemSmall",
-                  "systemMedium"
+                  "systemMedium",
+                  "systemLarge",
+                  "accessoryRectangular"
                 ]
               },
               "android": null
