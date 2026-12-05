@@ -4,6 +4,7 @@
  * النسخ القديمة (بدون المكتبة الأصلية): mapsAvailable()=false ← بطاقة الأبراج تبقى على الرادار.
  */
 import { TurboModuleRegistry, Platform } from 'react-native';
+import Constants from 'expo-constants';
 import { View, Text } from '../i18n/rn';
 import type { CellTower } from '../drivers/types';
 import { RealTower, heardCell, fmtKm, dirOf } from '../utils/towerDbCore';
@@ -22,7 +23,9 @@ function maps(): any {
   } catch { Maps = null; }
   return Maps;
 }
-export const mapsAvailable = () => Platform.OS !== 'web' && !!maps();
+/** الأندرويد: بس لو البناء فيه مفتاح Google Maps (extra.androidMaps من app.config.js) — غيره الخريطة تطلع فاضية */
+export const mapsAvailable = () =>
+  Platform.OS === 'ios' ? !!maps() : Platform.OS === 'android' ? !!Constants.expoConfig?.extra?.androidMaps && !!maps() : false;
 
 /** المنطقة اللي تغطي المدى المختار (كم ← درجات تقريبية) */
 export function regionFor(me: { lat: number; lon: number }, rangeKm: number) {
