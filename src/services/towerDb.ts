@@ -42,7 +42,7 @@ export async function contributeTowers(routerId: string, sig: Signal | null, cel
 }
 
 export type NearResult =
-  | { ok: true; towers: RealTower[] }
+  | { ok: true; towers: RealTower[]; me: { lat: number; lon: number } }
   | { ok: false; why: 'old' | 'perm' | 'gps' | 'ids' | 'net' };
 
 /** الأبراج الحقيقية حولك بمدى rKm (موقعك يروح للرسيفر مقرّب ~٢٢٠م، وما ينحفظ) */
@@ -54,7 +54,8 @@ export async function towersNear(carrier: SaCarrier | null, rKm: number): Promis
     const q = new URLSearchParams({ lat: String(roundGrid(pos.lat)), lon: String(roundGrid(pos.lon)), r: String(rKm), mnc: String(MNC[carrier]) });
     const r = await fetch(`${LIVE_BASE}/live-api/app/towersnear?${q.toString()}`);
     const j = await r.json();
-    return { ok: true, towers: Array.isArray(j?.towers) ? j.towers : [] };
+    // me: موقعك الحقيقي يبقى بالجوال (للخريطة) — اللي راح للسيرفر المقرّب بس
+    return { ok: true, towers: Array.isArray(j?.towers) ? j.towers : [], me: { lat: pos.lat, lon: pos.lon } };
   } catch {
     return { ok: false, why: 'net' };
   }

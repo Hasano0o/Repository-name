@@ -12,6 +12,7 @@ import { SaCarrier, CARRIER_NAME } from '../utils/towerMap';
 import { RealTower, heardCell, dirOf, radarXY, fmtKm } from '../utils/towerDbCore';
 import { towersNear, getMapShare, setMapShare } from '../services/towerDb';
 import { hasLocation, WHY_TEXT } from '../services/towerLoc';
+import { TowerMapView, mapsAvailable } from './TowerMapView';
 import { C, isDark } from './theme';
 import { HP } from './TowersHero';
 import { sheet } from '../i18n';
@@ -31,14 +32,16 @@ export function RealTowers({ carrier, cells, canPin, busy, onLock, onHunt, onSha
   onShareOn: () => void;
 }) {
   const [range, setRange] = useState(10);
-  const [state, setState] = useState<'idle' | 'busy' | { towers: RealTower[] } | { err: string }>('idle');
+  const [state, setState] = useState<'idle' | 'busy' | { towers: RealTower[]; me: { lat: number; lon: number } } | { err: string }>('idle');
+  // 🗺️ خريطة حقيقية (بناء ١.١.٣) أو الرادار — الخريطة الافتراضية لو المكتبة موجودة
+  const [view, setView] = useState<'map' | 'radar'>(() => (mapsAvailable() ? 'map' : 'radar'));
   const [share, setShare] = useState(false);
   useEffect(() => { getMapShare().then(setShare).catch(() => {}); }, []);
 
   const load = async (r = range) => {
     setState('busy');
     const res = await towersNear(carrier, r);
-    setState(res.ok ? { towers: res.towers } : { err: WHY_TEXT[res.why] });
+    setState(res.ok ? { towers: res.towers, me: res.me } : { err: WHY_TEXT[res.why] });
   };
   const pick = (r: number) => { setRange(r); if (state !== 'idle') load(r); };
 
@@ -78,6 +81,18 @@ export function RealTowers({ carrier, cells, canPin, busy, onLock, onHunt, onSha
 
       {typeof state === 'object' && 'towers' in state && (
         <>
+          {mapsAvailable() && (
+            <View style={s.ranges}>
+              {(['map', 'radar'] as const).map(v => (
+                <Pressable key={v} onPress={() => setView(v)} style={[s.rng, v === view && s.rngOn]}>
+                  <Text style={[s.rngTxt, v === view && { color: '#fff' }]}>{v === 'map' ? '🗺️ خريطة' : '📡 رادار'}</Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
+          {view === 'map' && mapsAvailable() ? (
+            <TowerMapView me={state.me} towers={towers} cells={cells} rangeKm={range} />
+          ) : (
           <View style={{ width: '100%', maxWidth: 360, aspectRatio: 1, alignSelf: 'center' }}>
             <Svg width="100%" height="100%" viewBox={`0 0 ${W} ${H}`}>
               {[1 / 3, 2 / 3, 1].map(f => (
@@ -103,6 +118,7 @@ export function RealTowers({ carrier, cells, canPin, busy, onLock, onHunt, onSha
               <Circle cx={cx} cy={cy} r={7} fill={C.text} />
             </Svg>
           </View>
+          )}
           <View style={s.legend}>
             <View style={s.li}><View style={[s.ld, { backgroundColor: HP.cyan }]} /><Text style={s.lt}>يوصل راوترك</Text></View>
             <View style={s.li}><View style={[s.ld, { backgroundColor: HP.amber }]} /><Text style={s.lt}>ما يوصل للحين</Text></View>
