@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- «الشريط» ٤×١ — تصميم حسن ٥ ديسمبر -->
+<!-- «الشريط» ٤×١ — تصميم حسن ٥ ديسمبر · ترددات قصيرة + سطر الدمج، والرقم بلون الحكم (تعديل ٥ ديسمبر مساءً) -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
   android:id="@+id/bw_root" android:layout_width="match_parent" android:layout_height="match_parent"
   android:orientation="horizontal" android:layoutDirection="ltr" android:gravity="center_vertical"
@@ -7,10 +7,25 @@
   <TextView android:layout_width="wrap_content" android:layout_height="match_parent" android:gravity="center"
     android:background="@drawable/bw_pilldark" android:paddingStart="12dp" android:paddingEnd="14dp"
     android:text="★ Bandly" android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold" />
-  <TextView android:id="@+id/bw_s_b4" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:gravity="center"
-    android:textColor="#2563EB" android:textSize="15sp" android:textStyle="bold" />
-  <TextView android:id="@+id/bw_s_n4" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:gravity="center"
-    android:textColor="#1E2D4D" android:textSize="15sp" android:textStyle="bold" />
+  <LinearLayout android:layout_width="0dp" android:layout_weight="1.4" android:layout_height="wrap_content"
+    android:orientation="vertical" android:gravity="center">
+    <TextView android:id="@+id/bw_s_b4" android:layout_width="wrap_content" android:layout_height="wrap_content"
+      android:background="@drawable/bw_chip" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="2dp" android:paddingBottom="2dp"
+      android:maxLines="1" android:ellipsize="end" android:textColor="#FFFFFF" android:textSize="13sp" android:textStyle="bold" />
+    <TextView android:id="@+id/bw_s_sub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp"
+      android:maxLines="1" android:textColor="#64748B" android:textSize="10sp" />
+  </LinearLayout>
+  <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+    android:orientation="vertical" android:gravity="center">
+    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="bottom">
+      <TextView android:id="@+id/bw_s_n4" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:maxLines="1" android:textColor="#1E2D4D" android:textSize="20sp" android:textStyle="bold" />
+      <TextView android:id="@+id/bw_s_u4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="2dp"
+        android:text="dBm" android:textColor="#64748B" android:textSize="10sp" />
+    </LinearLayout>
+    <TextView android:id="@+id/bw_s_v4" android:layout_width="wrap_content" android:layout_height="wrap_content"
+      android:maxLines="1" android:textColor="#64748B" android:textSize="10sp" android:textStyle="bold" />
+  </LinearLayout>
   <TextView android:id="@+id/bw_s_n5" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginEnd="6dp"
     android:background="@drawable/bw_pillpurple" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="2dp" android:paddingBottom="2dp"
     android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold" />

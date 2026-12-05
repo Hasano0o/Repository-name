@@ -39,6 +39,8 @@ class FullWidgetProvider : BaseWidgetProvider("full")
 object BandlyWidgets {
   const val PREFS = "bandly_widget"
   private val LVL = arrayOf("#F87171", "#FBBF24", "#34D399", "#22D3EE")
+  /** ألوان أغمق للخلفية الفاتحة (الشريط) */
+  private val SLIM_LVL = arrayOf("#DC2626", "#D97706", "#059669", "#0891B2")
 
   fun refreshAll(context: Context) {
     val m = AppWidgetManager.getInstance(context)
@@ -104,7 +106,8 @@ object BandlyWidgets {
       v.setTextViewText(qid, if (tech == "5G") "5G ما شبك" else "ما فيه قراءة")
       return
     }
-    v.setTextViewText(chip, "$tech · ${r.optString("band")}".trimEnd(' ', '·'))
+    val t = if (tech == "4G" && r.optString("band").contains('+')) "4G+" else tech
+    v.setTextViewText(chip, "$t · ${r.optString("band")}".trimEnd(' ', '·'))
     v.setTextViewText(n, r.optInt("rsrp").toString())
     v.setViewVisibility(u, View.VISIBLE)
     v.setViewVisibility(barId, View.VISIBLE)
@@ -137,11 +140,28 @@ object BandlyWidgets {
         }
       }
       "slim" -> {
-        v.setTextViewText(R.id.bw_s_b4, r4?.optString("band") ?: r5?.optString("band") ?: "—")
-        v.setTextViewText(R.id.bw_s_n4, (r4 ?: r5)?.optInt("rsrp")?.toString() ?: "افتح Bandly")
+        val m = r4 ?: r5
+        val tech = if (r4 != null) (if (d?.optString("sub").orEmpty().startsWith("دمج")) "4G+" else "4G") else "5G"
+        v.setTextViewText(R.id.bw_s_b4, if (m == null) "Bandly" else "$tech · ${m.optString("band")}".trimEnd(' ', '·'))
+        val sub = d?.optString("sub").orEmpty()
+        v.setViewVisibility(R.id.bw_s_sub, if (sub.isEmpty()) View.GONE else View.VISIBLE)
+        v.setTextViewText(R.id.bw_s_sub, sub)
+        if (m == null) {
+          v.setTextViewText(R.id.bw_s_n4, "—")
+          v.setViewVisibility(R.id.bw_s_u4, View.GONE)
+          v.setTextViewText(R.id.bw_s_v4, "افتح Bandly مرة")
+        } else {
+          val lvl = m.optInt("level").coerceIn(0, 3)
+          val col = Color.parseColor(SLIM_LVL[lvl])
+          v.setTextViewText(R.id.bw_s_n4, m.optInt("rsrp").toString())
+          v.setTextColor(R.id.bw_s_n4, col)
+          v.setViewVisibility(R.id.bw_s_u4, View.VISIBLE)
+          v.setTextViewText(R.id.bw_s_v4, "● " + m.optString("verdict"))
+          v.setTextColor(R.id.bw_s_v4, col)
+        }
         if (r4 != null && r5 != null) {
           v.setViewVisibility(R.id.bw_s_n5, View.VISIBLE)
-          v.setTextViewText(R.id.bw_s_n5, r5.optInt("rsrp").toString())
+          v.setTextViewText(R.id.bw_s_n5, "5G ${r5.optInt("rsrp")}")
         } else v.setViewVisibility(R.id.bw_s_n5, View.GONE)
       }
       else -> {
@@ -161,8 +181,8 @@ object BandlyWidgets {
             val b = bands?.optJSONObject(i)
             if (b == null) { v.setViewVisibility(t.first, View.INVISIBLE); continue }
             v.setViewVisibility(t.first, View.VISIBLE)
-            v.setTextViewText(t.second, b.optString("label"))
-            v.setTextViewText(t.third, when (b.optString("kind")) { "p" -> "الأساسي"; "s" -> "الثانوي"; else -> "5G" })
+            v.setTextViewText(t.third, b.optString("label"))
+            v.setTextViewText(t.second, when (b.optString("kind")) { "p" -> "الأساسي"; "s" -> "الثانوي"; else -> "5G" })
             v.setInt(t.first, "setBackgroundResource", when (b.optString("kind")) { "p" -> R.drawable.bw_tile_navy; "s" -> R.drawable.bw_tile_orange; else -> R.drawable.bw_tile_purple })
           }
           v.setOnClickPendingIntent(R.id.bw_b_set, open(context, "settings", 7201))

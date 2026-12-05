@@ -1,7 +1,7 @@
 /** ويدجتات «إشارة راوترك» */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { widgetProps, widgetChanged, widgetBands, clockAr, barPos } from '../src/utils/widgetProps';
+import { widgetProps, widgetChanged, widgetBands, clockAr, barPos, splitBands, shortBand } from '../src/utils/widgetProps';
 
 const O = { id: 'r1', name: 'راوتر البيت', carrier: 'Mobily' };
 
@@ -45,4 +45,19 @@ test('ما نكتب كل ثانية: بس لو تغيّر شي أو مرّت ١�
   assert.equal(widgetChanged(a, { ...b, r4: { ...b.r4!, rsrp: -86 } }, 0, 60_000), true);
   assert.equal(widgetChanged(a, b, 0, 11 * 60_000), true);
   assert.equal(widgetChanged(null, b, 0, 0), true);
+});
+
+test('دمج هواوي الطويل يصير ترددات قصيرة (صورة حسن ٥ ديسمبر)', () => {
+  const raw = '15MHz@124(B1) + 10MHz@6300(B20) + 20MHz@1650(B3)';
+  assert.deepEqual(splitBands(raw), { bands: ['B1', 'B20', 'B3'], mhz: 45 });
+  assert.equal(shortBand(raw), 'B1 + B20 + B3');
+  assert.equal(shortBand('B1'), 'B1');
+  assert.equal(shortBand('n78'), 'n78');
+  const p = widgetProps({ band: raw, rsrp: -93, sinr: 22, rsrq: -9 }, O, new Date())!;
+  assert.equal(p.r4!.band, 'B1 + B20 + B3');
+  assert.deepEqual(p.bands.map(x => `${x.label}:${x.kind}`), ['B1:p', 'B20:s', 'B3:s']);
+  assert.equal(p.sub, 'دمج 3 · 45MHz');
+  const one = widgetProps({ band: '3', rsrp: -85 }, O, new Date())!;
+  assert.equal(one.r4!.band, 'B3');
+  assert.equal(one.sub, '');
 });
