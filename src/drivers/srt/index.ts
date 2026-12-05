@@ -6,7 +6,7 @@
  * (صفحاته فيها bandlock · celllock · rfparamters) بعد ما نشوف صفحاتها من FULL.
  * الدخول: admin + الكلمة اللي على الملصق (admin@5GCPE غالباً) — الراوتر يقفل بعد ٥ محاولات غلط.
  */
-import { RouterDriver, Capability, ConnectedDevice, DeviceDetails, NetworkInfo, Signal, WifiRadio } from '../types';
+import { RouterDriver, Capability, ConnectedDevice, DeviceDetails, NetworkInfo, Signal, WifiRadio, BandConfig, Carrier, ActiveLock, LabItem, LockSnapshot } from '../types';
 import { noChange } from '../noChange';
 import { sha256 } from '@noble/hashes/sha2';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
@@ -15,10 +15,11 @@ import { diag } from '../../services/diag';
 import { isLanHost } from '../../utils/host';
 import { isBadPassword, markBadPassword } from '../zte/formulaStore';
 import type { ModelProfile } from '../models';
-import { srtVariant, srtLoginBody, srtEncryptOn, parseMgKey, mgEncode, mgDecode, srtNetwork, MgKey, srtSignal, SRT_RF_KEYS, SrtWifi, srtWifiTotal, srtWifiKeys, srtWifiRadios, srtWifiSetBody, srtWan, srtHosts } from './parse';
+import { srtVariant, srtLoginBody, srtEncryptOn, parseMgKey, mgEncode, mgDecode, srtNetwork, MgKey, srtSignal, SRT_RF_KEYS, SrtWifi, srtWifiTotal, srtWifiKeys, srtWifiRadios, srtWifiSetBody, srtWan, srtHosts, srtBands, srtNums, srtBandBody, srtModes, srtCarriers, SrtBands } from './parse';
 
 /** صفحات تغيّر شي — الجامع ما يفتحها */
 const SRT_DANGER = /reboot|reset|restore|upgrade|logout|backup|factory/i;
+const BAND_KEYS = ['mnet_band_lock_list', 'mnet_band_lock_type', 'mnet_band_lock_info', 'mnet_acqorder_list', 'mnet_acqorder'];
 const READ_KEYS = ['mnet_sig_level', 'mnet_sysmode', 'mnet_operator_name', 'mnet_sim_status', 'dialup_dial_status', 'mnet_roam_status', 'rt_internet_mode'];
 const now = () => Math.floor(Date.now() / 1000);
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
@@ -26,7 +27,7 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 export class SrtDriver implements RouterDriver {
   readonly id = 'srt';
   name = 'زين SRT858M';
-  readonly capabilities: Capability[] = [];
+  readonly capabilities: Capability[] = ['signal', 'devices', 'bandLock', 'reboot'];
 
   private host = '';
   private enc: boolean | null = null;
@@ -97,7 +98,7 @@ export class SrtDriver implements RouterDriver {
     return {
       id: 'srt-srt858m', label: 'زين SRT858M (5G)', brand: 'srt', tech: '5G',
       writeUnverified: true,
-      note: 'الدعم للحين: الدخول والشركة وأرقام الإشارة (4G و5G) والتردد والبرج — قراءة بس. تثبيت الترددات والبرج بعد ما نتأكد من القراءة عند الأعضاء.',
+      note: 'من صفحة الراوتر نفسها: الإشارة 4G و5G والدمج · تثبيت ترددات 4G و5G · وضع الشبكة · آي بي جديد · الأجهزة · إعادة التشغيل · مزايا تجريبية (تثبيت الخلية الحالية، تسريع الألعاب). كل أمر نتأكد منه بالقراءة بعده.',
     };
   }
 
@@ -182,6 +183,16 @@ export class SrtDriver implements RouterDriver {
   }
 
   async fetchAuthPage(path: string): Promise<{ ok: boolean; status: number; text: string; type: string }> {
+    // ردود القراءة الخام (الترددات/الوضع/الدمج) — نتأكد من صيغة التوكنات عند العضو
+    const v = path.match(/^\/_bandly\/srt\/(\w+)\.json$/);
+    if (v) {
+      try {
+        const data = v[1] === 'ca' ? await this.call('/action/mnet_get_ca_list', null, true)
+          : v[1] === 'bandlock' ? await this.call('/action/get_mgdb_params', JSON.stringify({ keys: [...BAND_KEYS, 'mnet_celllock_switch', 'rt_game_accele_switch', 'dialup_dataswitch'] }), false)
+          : null;
+        return data ? { ok: true, status: 200, text: JSON.stringify(data, null, 1), type: 'application/json' } : { ok: false, status: 404, text: '', type: '' };
+      } catch (e) { return { ok: false, status: 500, text: String((e as any)?.message ?? e).slice(0, 120), type: 'text/plain' }; }
+    }
     if (SRT_DANGER.test(path)) return { ok: false, status: 0, text: '', type: '' };
     try {
       const r = await http(this.base() + path, { method: path.endsWith('.xml') ? 'POST' : 'GET' }, 10000);
@@ -237,6 +248,7 @@ export class SrtDriver implements RouterDriver {
       'dhcp', 'diagnosis', 'systemsettings', 'gameacceleration', 'mesh', 'wanping', 'atswitch', 'logqxdm', 'modemlog'];
     const out = ['/config/global/config.xml', '/html/settings.html', '/html/leftmenu.html', '/html/home.html', '/html/quickguide.html'];
     for (const id of ids) out.push(`/html/${id}.html`, `/js/${id}.js`);
+    out.push('/_bandly/srt/bandlock.json', '/_bandly/srt/ca.json');
     return out.filter(p => !SRT_DANGER.test(p));
   }
 
@@ -302,5 +314,141 @@ export class SrtDriver implements RouterDriver {
       if (!ok) await sleep(2000);
     }
     if (!ok) throw new Error('قطعنا البيانات بس الراوتر ما رجّعها — افتح صفحة الراوتر ← «بيانات الجوال» وخلها «تشغيل»، أو أعد تشغيله.');
+  }
+
+  // ═══ الترددات ووضع الشبكة (صفحة bandlock المخفية + networksetting — ٥ ديسمبر، AUTH عضو) ═══
+  private async bands(): Promise<{ b: SrtBands; d: Record<string, any> }> {
+    const d = await this.mg(BAND_KEYS);
+    if (!this.bandLogged) { this.bandLogged = true; diag(`[srt] bandlock خام: ${BAND_KEYS.map(k => `${k}=${String(d[k] ?? '').slice(0, 90)}`).join(' · ')}`); }
+    return { b: srtBands(d), d };
+  }
+  private bandLogged = false;
+
+  async getBandConfig(): Promise<BandConfig> {
+    const { b, d } = await this.bands();
+    const modes = srtModes(d.mnet_acqorder_list);
+    const cur = String(d.mnet_acqorder ?? '').toLowerCase();
+    return {
+      supported: srtNums(b.lte), locked: srtNums(b.lock4),
+      nrSupported: srtNums(b.nr), nrLocked: srtNums(b.lock5), nrPreferred: srtNums(b.nr),
+      nrLockable: b.show5 ? undefined : (b.show4 ? false : undefined),
+      mode: modes.find(m => m.value === cur)?.code ?? cur, modes: modes.map(m => ({ value: m.code, label: m.label })),
+    };
+  }
+
+  /** savebandData: POST /action/mnet_set_band_lock_switch ← نقرأ بعده ونقارن */
+  async setBand(bands: number[] | 'keep', nrBands?: number[]): Promise<void> {
+    const { b } = await this.bands();
+    if (!b.show4 && !b.show5) throw noChange('راوترك ما يعرض قائمة ترددات بهالوضع — ما غيّرنا شي.');
+    const all4 = srtNums(b.lte), all5 = srtNums(b.nr);
+    let w4 = srtNums(b.lock4), w5 = srtNums(b.lock5);
+    if (bands !== 'keep') {
+      const want = bands.filter(x => all4.includes(x));
+      if (bands.length && !want.length) throw noChange(b.show4 ? 'الترددات اللي اخترتها ما تطلع في قائمة راوترك — ما غيّرنا شي.' : 'راوترك بوضع 5G SA — ترددات 4G ما تنقفل فيه. غيّر وضع الشبكة أول.');
+      w4 = want.length === all4.length ? [] : want;
+    }
+    if (nrBands !== undefined) {
+      const want = nrBands.filter(x => all5.includes(x));
+      if (nrBands.length && !want.length) throw noChange(b.show5 ? 'ترددات 5G اللي اخترتها ما تطلع في قائمة راوترك — ما غيّرنا شي.' : 'راوترك بوضع 4G — ترددات 5G ما تنقفل فيه. غيّر وضع الشبكة أول.');
+      w5 = want.length === all5.length ? [] : want;
+    }
+    const same = (a: number[], c: number[]) => a.length === c.length && a.every(x => c.includes(x));
+    if (same(w4, srtNums(b.lock4)) && same(w5, srtNums(b.lock5))) return;
+    const body = srtBandBody(b, w4, w5);
+    const r = await this.call('/action/mnet_set_band_lock_switch', JSON.stringify(body), true, 15000);
+    diag(`[srt] band_lock ${body.mnet_band_lock_type} ${body.mnet_band_lock_info || '(فك)'} → retcode ${r?.retcode ?? r?.__status ?? '؟'}`);
+    if (r?.retcode !== 0) throw new Error(`الراوتر رفض أمر الترددات (${r?.retcode ?? 'رد غير متوقع'})`);
+    await sleep(3000);
+    const a = (await this.bands()).b;
+    if (!same(srtNums(a.lock4), b.show4 ? w4 : srtNums(a.lock4)) || !same(srtNums(a.lock5), b.show5 ? w5 : srtNums(a.lock5))) {
+      throw new Error('الراوتر قبل أمر الترددات بس القراءة بعده مختلفة');
+    }
+  }
+
+  /** saveNetworkData: POST /action/mnet_set_prefer_net_mode {mnet_acqorder, mnet_band:auto, mnet_scan_mode:auto} */
+  async setNetworkMode(mode: string): Promise<void> {
+    const { d } = await this.bands();
+    const m = srtModes(d.mnet_acqorder_list).find(x => x.code === mode);
+    if (!m) throw noChange('هالوضع مو موجود في قائمة راوترك — ما غيّرنا شي.');
+    if (String(d.mnet_acqorder ?? '').toLowerCase() === m.value) return;
+    const r = await this.call('/action/mnet_set_prefer_net_mode', JSON.stringify({ mnet_acqorder: m.value, mnet_band: 'auto', mnet_scan_mode: 'auto' }), true, 15000);
+    diag(`[srt] net_mode ${m.value} → retcode ${r?.retcode ?? r?.__status ?? '؟'}`);
+    if (r?.retcode !== 0) throw new Error(`الراوتر رفض أمر وضع الشبكة (${r?.retcode ?? 'رد غير متوقع'})`);
+    await sleep(3000);
+    if (String((await this.mg(['mnet_acqorder'])).mnet_acqorder ?? '').toLowerCase() !== m.value) throw new Error('الراوتر قبل أمر وضع الشبكة بس ما تغيّر');
+  }
+
+  async getActiveLock(): Promise<ActiveLock | null> {
+    const c = await this.getBandConfig();
+    return c.locked.length || c.nrLocked.length ? { bands: c.locked, nrBands: c.nrLocked } : null;
+  }
+
+  async readLockState(): Promise<LockSnapshot> {
+    const { b, d } = await this.bands();
+    const data = { lte: srtNums(b.lock4), nr: srtNums(b.lock5), mode: String(d.mnet_acqorder ?? '').toLowerCase() };
+    if (!data.mode) throw new Error('ما قدرنا نقرأ وضع الشبكة من الراوتر');
+    const summary = `4G: ${data.lte.map(x => 'B' + x).join('+') || 'تلقائي'} · 5G: ${data.nr.map(x => 'n' + x).join('+') || 'تلقائي'} · ${data.mode}`;
+    return { driver: this.id, at: Date.now(), summary, data };
+  }
+  async restoreLockState(snap: LockSnapshot): Promise<void> {
+    if (snap.driver !== this.id) throw new Error('اللقطة من نوع راوتر ثاني — ما نرجّعها');
+    const x = snap.data as { lte: number[]; nr: number[]; mode: string };
+    const miss: string[] = [];
+    const { d } = await this.bands().catch(() => ({ d: {} as Record<string, any> }));
+    const m = srtModes(d.mnet_acqorder_list).find(o => o.value === x.mode);
+    if (m) { try { await this.setNetworkMode(m.code); } catch { miss.push('وضع الشبكة'); } }
+    try { await this.setBand(x.lte, x.nr); } catch { miss.push('الترددات'); }
+    if (miss.length) throw new Error('mismatch: ' + miss.join('، '));
+  }
+
+  /** الدمج — نفس mnet_get_ca_list في rfparamters.js */
+  async getCarriers(): Promise<Carrier[]> {
+    const d = await this.read();
+    const rf = await this.call('/action/get_mgdb_params', JSON.stringify({ keys: SRT_RF_KEYS }), false);
+    const ca = await this.call('/action/mnet_get_ca_list', null, true).catch(() => null);
+    if (!this.caLogged) { this.caLogged = true; diag(`[srt] ca_list: ${JSON.stringify(ca?.data ?? ca ?? null).slice(0, 200)}`); }
+    return srtCarriers(rf?.data ?? {}, d.mnet_sysmode, ca?.data?.mnet_ca_list);
+  }
+  private caLogged = false;
+
+  /** إعادة التشغيل — نفس dhcp.js/systemsettings: POST /action/reboot */
+  async reboot(): Promise<void> {
+    try { await this.call('/action/reboot', null, true, 8000); } catch (e) {
+      if (!/abort|timeout|network|تعذر|ما رد/i.test(String((e as any)?.message ?? e))) throw e;
+    }
+  }
+
+  // ═══ مزايا تجريبية (من صفحاته: celllock · gameacceleration · mobileconnection) ═══
+  async getLabs(): Promise<LabItem[]> {
+    const d = await this.mg(['mnet_celllock_switch', 'rt_game_accele_switch', 'dialup_roamswitch']).catch(() => ({} as Record<string, any>));
+    const items: LabItem[] = [];
+    if (d.mnet_celllock_switch !== undefined) items.push({
+      id: 'celllock', group: 'الخلية', kind: 'toggle', title: 'ثبّت على الخلية الحالية', cmd: 'mnet_set_cell_lock_switch',
+      desc: 'من صفحة الراوتر المخفية (Cell Lock) — يمسك الخلية اللي متصل عليها الحين. لو ضعف النت طفّها.',
+      value: d.mnet_celllock_switch === 'on' ? '1' : '0',
+    });
+    if (d.rt_game_accele_switch !== undefined) items.push({
+      id: 'game', group: 'الألعاب', kind: 'toggle', title: 'تسريع الألعاب (من الراوتر)', cmd: 'game_accele_switch',
+      value: String(d.rt_game_accele_switch) === 'true' ? '1' : '0',
+    });
+    if (d.dialup_roamswitch !== undefined) items.push({
+      id: 'roam', group: 'الشريحة', kind: 'toggle', title: 'التجوال', cmd: 'dialup_set_roamswitch',
+      desc: 'شغّله بس لو شريحتك من خارج البلد — التجوال ممكن يكلّف.', value: d.dialup_roamswitch === 'on' ? '1' : '0',
+    });
+    return items;
+  }
+  async runLab(id: string, value?: string): Promise<string> {
+    const on = value === '1';
+    const job = id === 'celllock' ? { path: '/action/mnet_set_cell_lock_switch', key: 'mnet_celllock_switch', val: on ? 'on' : 'off' }
+      : id === 'game' ? { path: '/action/game_accele_switch', key: 'rt_game_accele_switch', val: on ? 'true' : 'false' }
+      : id === 'roam' ? { path: '/action/dialup_set_roamswitch', key: 'dialup_roamswitch', val: on ? 'on' : 'off' }
+      : null;
+    if (!job) throw noChange('ميزة مو معروفة');
+    const r = await this.call(job.path, JSON.stringify({ [job.key]: job.val }), true, 12000);
+    if (r?.retcode !== 0) throw new Error(`${job.path.split('/').pop()}: الراوتر رفض (${r?.retcode ?? r?.__status ?? 'رد غير متوقع'})`);
+    await sleep(1500);
+    const got = String((await this.mg([job.key]))[job.key] ?? '');
+    if (got !== job.val) throw new Error(`${job.path.split('/').pop()}: الراوتر قبل الأمر بس القراءة «${got}»`);
+    return on ? 'تم التشغيل' : 'تم الإطفاء';
   }
 }

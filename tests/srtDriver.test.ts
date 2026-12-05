@@ -244,3 +244,88 @@ test('srtHosts: rt_hosts_list + المحظورين من deny list', () => {
   assert.deepEqual(l[1], { mac: 'AA:BB:CC:00:11:33', blocked: true });
   assert.deepEqual(P.srtHosts(null), []);
 });
+
+test('srtBands: القوائم حسب وضع الشبكة + القفل الحالي (bandlock.js)', () => {
+  const base = { mnet_band_lock_list: 'lte:1,3,8,28,40;nsa:41,78;nr5g:1,28,41,78', mnet_band_lock_type: 'lock,unlock', mnet_band_lock_info: 'lte:3' };
+  const nsa = P.srtBands({ ...base, mnet_acqorder: 'nsa' });
+  assert.deepEqual(P.srtNums(nsa.lte), [1, 3, 8, 28, 40]);
+  assert.deepEqual(P.srtNums(nsa.nr), [41, 78]);
+  assert.deepEqual(P.srtNums(nsa.lock4), [3]);
+  assert.deepEqual(nsa.lock5, []);
+  const auto = P.srtBands({ ...base, mnet_acqorder: 'auto' });
+  assert.deepEqual(P.srtNums(auto.nr), [1, 28, 41, 78]);
+  const sa = P.srtBands({ ...base, mnet_acqorder: 'sa' });
+  assert.equal(sa.show4, false);
+  const lte = P.srtBands({ ...base, mnet_acqorder: '4g only' });
+  assert.equal(lte.show5, false);
+});
+
+test('srtBandBody: نفس savebandData (lock/unlock/normal + التوكن الأصلي)', () => {
+  const b = P.srtBands({ mnet_band_lock_list: 'lte:B1,B3;nr5g:N41,N78', mnet_band_lock_type: 'unlock,unlock', mnet_band_lock_info: '', mnet_acqorder: 'auto' });
+  assert.deepEqual(P.srtBandBody(b, [3], [41]), { mnet_band_lock_type: 'lock,lock', mnet_band_lock_info: 'lte:B3;nr5g:N41' });
+  assert.deepEqual(P.srtBandBody(b, [], [78]), { mnet_band_lock_type: 'unlock,lock', mnet_band_lock_info: 'nr5g:N78' });
+  assert.deepEqual(P.srtBandBody(b, [], []), { mnet_band_lock_type: 'unlock,unlock', mnet_band_lock_info: '' });
+  const l = P.srtBands({ mnet_band_lock_list: 'lte:1,3;nr5g:41', mnet_band_lock_type: 'unlock,unlock', mnet_acqorder: '4g only' });
+  assert.deepEqual(P.srtBandBody(l, [1], [41]), { mnet_band_lock_type: 'lock,normal', mnet_band_lock_info: 'lte:1' });
+});
+
+test('srtModes + srtCarriers', () => {
+  const m = P.srtModes('auto,4g only,5g only,sa,nsa,4g pref');
+  assert.deepEqual(m.map((x: any) => x.code), ['00', '03', 'srt:5g only', '08', 'nsa', 'srt:4g pref']);
+  const c = P.srtCarriers({ mnet_rsrp: 44, mnet_wnw_band: 3, mnet_wnw_pci: 39, mnet_wnw_dlch: 1650, mnet_wnw_psband: 41, mnet_wnw_pspci: 807, mnet_endc_rsrp: 65 }, 'nsa',
+    [{ mnet_ca_band: 3, mnet_ca_type: 0, mnet_ca_bandwidth: 100 }, { mnet_ca_band: 1, mnet_ca_type: 0, mnet_ca_bandwidth: 50 }, { mnet_ca_band: 41, mnet_ca_type: 1, mnet_ca_bandwidth: 500 }]);
+  assert.deepEqual(c.map((x: any) => `${x.tech}${x.band}${x.role}`), ['LTE3PCC', 'NR41SCC', 'LTE1SCC']);
+  assert.equal(c[0].rsrp, -97);
+  assert.equal(c[2].bandwidth, 10);
+});
+
+test('SRT858M: تثبيت ترددات + وضع الشبكة + تثبيت الخلية + آي بي جديد — بالأوامر ونتأكد بالقراءة', async () => {
+  const data: Record<string, any> = {
+    mnet_sig_level: 'good', mnet_sysmode: 'nsa', mnet_operator_name: 'Zain KSA', dialup_dial_status: 'connected',
+    mnet_band_lock_list: 'lte:1,3,8,28;nsa:41,78;nr5g:1,28,41,78', mnet_band_lock_type: 'unlock,unlock', mnet_band_lock_info: '',
+    mnet_acqorder_list: 'auto,4g only,sa,nsa', mnet_acqorder: 'nsa', mnet_celllock_switch: 'off', dialup_dataswitch: 'on',
+  };
+  const posts: string[] = [];
+  (globalThis as any).fetch = async (url: string, init?: any) => {
+    const u = new URL(url);
+    const res = (o: any) => ({ ok: true, status: 200, url, headers: { get: () => null }, text: async () => (typeof o === 'string' ? o : JSON.stringify(o)) } as any);
+    const b = init?.body ? (() => { try { return JSON.parse(init.body); } catch { return {}; } })() : {};
+    if (u.pathname === '/') return res('<script src="../js/encryption.js"></script><script src="../js/languagemanage.js"></script>settings.html#status 5G Device');
+    if (u.pathname === '/config/global/config.xml') return res('<config><encrypt>0</encrypt></config>');
+    if (u.pathname === '/goform/sync') return res('');
+    if (u.pathname === '/goform/get_login_info') return res({ retcode: 0, loginStatus: 1 });
+    if (u.pathname === '/action/get_mgdb_params') { const out: any = {}; for (const k of b.keys) out[k] = data[k] ?? ''; return res({ retcode: 0, data: out }); }
+    posts.push(u.pathname);
+    if (u.pathname === '/action/mnet_set_band_lock_switch') { data.mnet_band_lock_type = b.mnet_band_lock_type; data.mnet_band_lock_info = b.mnet_band_lock_info; return res({ retcode: 0 }); }
+    if (u.pathname === '/action/mnet_set_prefer_net_mode') { assert.equal(b.mnet_band, 'auto'); data.mnet_acqorder = b.mnet_acqorder; return res({ retcode: 0 }); }
+    if (u.pathname === '/action/mnet_set_cell_lock_switch') { data.mnet_celllock_switch = b.mnet_celllock_switch; return res({ retcode: 0 }); }
+    if (u.pathname === '/action/dialup_set_dataswitch') { data.dialup_dataswitch = b.dialup_dataswitch; return res({ retcode: 0 }); }
+    return res('');
+  };
+  const realSet = globalThis.setTimeout;
+  (globalThis as any).setTimeout = (fn: any) => realSet(fn, 0);
+  try {
+    const d = new SrtDriver();
+    await d.login('192.168.8.1', 'admin', 'x');
+    let c = await d.getBandConfig();
+    assert.deepEqual(c.supported, [1, 3, 8, 28]); assert.deepEqual(c.nrSupported, [41, 78]); assert.equal(c.mode, 'nsa');
+    const snap = await d.readLockState();
+    await d.setBand([1, 3], [78]);
+    assert.equal(data.mnet_band_lock_info, 'lte:1,3;nr5g:78');
+    c = await d.getBandConfig();
+    assert.deepEqual(c.locked, [1, 3]); assert.deepEqual(c.nrLocked, [78]);
+    await d.setBand('keep', []);
+    assert.equal(data.mnet_band_lock_type, 'lock,unlock'); assert.equal(data.mnet_band_lock_info, 'lte:1,3');
+    await d.restoreLockState(snap);
+    assert.equal(data.mnet_band_lock_type, 'unlock,unlock');
+    await assert.rejects(d.setBand([66]), (e: any) => e.noChange === true);
+    await d.setNetworkMode('03');
+    assert.equal(data.mnet_acqorder, '4g only');
+    assert.equal((await d.getBandConfig()).nrSupported.length, 0);
+    assert.equal(await d.runLab('celllock', '1'), 'تم التشغيل');
+    assert.equal(data.mnet_celllock_switch, 'on');
+    await d.reconnectData({ holdSecs: 0 });
+    assert.equal(data.dialup_dataswitch, 'on');
+    assert.ok(posts.filter(p => p === '/action/dialup_set_dataswitch').length === 2);
+  } finally { (globalThis as any).setTimeout = realSet; }
+});

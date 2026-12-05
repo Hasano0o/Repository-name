@@ -4,6 +4,14 @@
  * نص ما له ترجمة يطلع عربي — فزيد هنا بأي وقت.
  */
 export const EN: Record<string, string> = {
+  // زين SRT858M — مزايا تجريبية (٥ ديسمبر)
+  'ثبّت على الخلية الحالية': 'Lock to the current cell',
+  'من صفحة الراوتر المخفية (Cell Lock) — يمسك الخلية اللي متصل عليها الحين. لو ضعف النت طفّها.': "From the router's hidden Cell Lock page — holds the cell you're on now. Turn it off if the internet gets weaker.",
+  'تسريع الألعاب (من الراوتر)': 'Game acceleration (router)',
+  'التجوال': 'Roaming',
+  'شغّله بس لو شريحتك من خارج البلد — التجوال ممكن يكلّف.': 'Only turn it on if your SIM is from abroad — roaming may cost money.',
+  'تم التشغيل': 'Turned on',
+  'تم الإطفاء': 'Turned off',
   'أنت هنا': 'You are here',
   '🗺️ خريطة': '🗺️ Map',
   '📡 رادار': '📡 Radar',

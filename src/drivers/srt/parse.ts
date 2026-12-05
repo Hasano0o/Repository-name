@@ -272,3 +272,106 @@ export function srtHosts(data: any, denyList?: string): import('../types').Conne
       return { mac, ...(ip ? { ip } : {}), ...(name ? { name } : {}), ...(deny.has(mac) ? { blocked: true } : {}) };
     });
 }
+
+// ── الترددات ووضع الشبكة والدمج (bandlock.js · networksetting.js · rfparamters.js — AUTH عضو ٥ ديسمبر) ──
+
+const bnum = (t: string): number | undefined => { const m = String(t).match(/(\d+)/); const n = m ? Number(m[1]) : NaN; return n > 0 && n < 1000 ? n : undefined; };
+const toks = (s: string) => s.split(',').map(x => x.trim()).filter(Boolean);
+/** «lte:1,3;nsa:41,78;nr5g:41,78» ← {lte:[…], nsa:[…], nr5g:[…]} بالتوكن الأصلي (ما نعرف هل «3» أو «B3» — نرجّع نفس اللي قرأناه) */
+function segs(s: unknown): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const seg of String(s ?? '').split(';')) {
+    const m = seg.trim().match(/^([a-z0-9]+):(.*)$/i);
+    if (m) out[m[1].toLowerCase()] = toks(m[2]);
+  }
+  return out;
+}
+
+export interface SrtBands {
+  /** القائمة اللي تعرضها الصفحة لكل تقنية حسب وضع الشبكة (فاضية = القسم مخفي في الصفحة) */
+  lte: string[]; nr: string[];
+  /** القسم ظاهر في الصفحة (غيره نرسل «normal» مثل savebandData) */
+  show4: boolean; show5: boolean;
+  type4: string; type5: string;
+  lock4: string[]; lock5: string[];
+}
+
+/**
+ * getnetworklistSelect + initBandList في bandlock.js:
+ * 4G = قسم lte · 5G = قسم nr5g (وفي وضع nsa قسم nsa) · وضع sa يخفي 4G · «4g only/4g pref» يخفي 5G · «3g only» يخفي الاثنين.
+ */
+export function srtBands(d: Record<string, any>): SrtBands {
+  const list = segs(d.mnet_band_lock_list), info = segs(d.mnet_band_lock_info);
+  const mode = String(d.mnet_acqorder ?? '').toLowerCase();
+  let lte = list.lte ?? [];
+  let nr = (mode === 'nsa' ? list.nsa ?? list.nr5g : list.nr5g ?? list.nsa) ?? [];
+  if (mode === 'sa' || mode === '3g only') lte = [];
+  if (mode === '4g only' || mode === '4g pref' || mode === '3g only') nr = [];
+  const [type4 = '', type5 = ''] = String(d.mnet_band_lock_type ?? '').split(',').map(x => x.trim().toLowerCase());
+  return {
+    lte, nr, show4: lte.length > 0, show5: nr.length > 0, type4, type5,
+    lock4: type4 === 'lock' ? info.lte ?? [] : [],
+    lock5: type5 === 'lock' ? info.nr5g ?? info.nsa ?? [] : [],
+  };
+}
+export const srtNums = (t: string[]) => [...new Set(t.map(bnum).filter((x): x is number => !!x))].sort((a, b) => a - b);
+
+/**
+ * جسم mnet_set_band_lock_switch مثل savebandData: النوع «lock/unlock» (أو «normal» للقسم المخفي) و
+ * «lte:…;nr5g:…» بنفس توكنات القائمة. want = أرقام الترددات (فاضي = فك).
+ */
+export function srtBandBody(b: SrtBands, want4: number[], want5: number[]): { mnet_band_lock_type: string; mnet_band_lock_info: string } {
+  const pick = (list: string[], want: number[]) => list.filter(t => want.includes(bnum(t) ?? -1));
+  const l = b.show4 ? pick(b.lte, want4) : [];
+  const n = b.show5 ? pick(b.nr, want5) : [];
+  const t4 = !b.show4 ? 'normal' : l.length ? 'lock' : 'unlock';
+  const t5 = !b.show5 ? 'normal' : n.length ? 'lock' : 'unlock';
+  const info = [l.length ? 'lte:' + l.join(',') : '', n.length ? 'nr5g:' + n.join(',') : ''].filter(Boolean).join(';');
+  return { mnet_band_lock_type: `${t4},${t5}`, mnet_band_lock_info: info };
+}
+
+export interface SrtMode { code: string; label: string; value: string }
+/** mnet_acqorder_list (networksetting.js initNetworkList) ← أكواد التطبيق ('00' تلقائي · '03' 4G · '08' SA · 'nsa') */
+export function srtModes(listStr: unknown): SrtMode[] {
+  const vals = toks(String(listStr ?? '')).map(v => v.toLowerCase());
+  const used = new Set<string>();
+  const LABEL: Record<string, string> = {
+    'auto': 'تلقائي', 'sa nsa': 'تلقائي (5G SA/NSA)', '4g only': '4G فقط', '5g only': '5G فقط', 'sa': '5G SA فقط', 'nsa': '5G NSA فقط',
+    '4g pref': '4G أولاً', '5g pref': '5G أولاً', '5g 4g': '5G + 4G', '3g only': '3G فقط', '2g only': '2G فقط', '3g pref': '3G أولاً', '2g pref': '2G أولاً',
+  };
+  return vals.map(v => {
+    let code = v === 'auto' ? '00' : v === 'sa nsa' && !vals.includes('auto') ? '00' : v === '4g only' ? '03'
+      : v === 'sa' ? '08' : v === '5g only' && !vals.includes('sa') ? '08' : v === 'nsa' ? 'nsa' : 'srt:' + v;
+    if (used.has(code)) code = 'srt:' + v;
+    used.add(code);
+    return { code, label: LABEL[v] ?? v, value: v };
+  });
+}
+
+/**
+ * الدمج: الأساسي من rf (mnet_wnw_band — LTE إلا في SA) + 5G في NSA (mnet_wnw_psband) + mnet_get_ca_list
+ * (mnet_ca_type 1 = n · غيره B · mnet_ca_bandwidth÷5 ميغا، 6 = 1.4) — مثل rfparamters.js.
+ */
+export function srtCarriers(rf: Record<string, any>, sysmode: unknown, caList: any): import('../types').Carrier[] {
+  const mode = String(sysmode ?? '').toLowerCase();
+  const sig = srtSignal(rf, mode);
+  const out: import('../types').Carrier[] = [];
+  const pb = bnum(String(rf.mnet_wnw_band ?? ''));
+  if (pb) {
+    if (mode === 'nr5g') out.push({ tech: 'NR', band: pb, role: 'PCC', arfcn: sig.nrArfcn, pci: sig.nrPci, rsrp: sig.nrRsrp, rsrq: sig.nrRsrq, sinr: sig.nrSinr });
+    else out.push({ tech: 'LTE', band: pb, role: 'PCC', arfcn: sig.earfcn, pci: sig.pci, rsrp: sig.rsrp, rsrq: sig.rsrq, sinr: sig.sinr });
+  }
+  const nb = mode === 'nsa' ? bnum(String(rf.mnet_wnw_psband ?? '')) : undefined;
+  if (nb) out.push({ tech: 'NR', band: nb, role: 'SCC', arfcn: sig.nrArfcn, pci: sig.nrPci, rsrp: sig.nrRsrp, rsrq: sig.nrRsrq, sinr: sig.nrSinr });
+  const list: any[] = Array.isArray(caList) ? caList : [];
+  const seen = new Set(out.map(c => c.tech + c.band));
+  for (const c of list) {
+    const band = bnum(String(c?.mnet_ca_band ?? ''));
+    if (!band) continue;
+    const tech = Number(c?.mnet_ca_type) === 1 ? 'NR' as const : 'LTE' as const;
+    if (seen.has(tech + band)) { seen.delete(tech + band); continue; } // نفس الأساسي/5G اللي فوق — مرة وحدة
+    const bw = Number(c?.mnet_ca_bandwidth);
+    out.push({ tech, band, role: 'SCC', ...(bw > 0 ? { bandwidth: bw === 6 ? 1.4 : bw / 5 } : {}) });
+  }
+  return out;
+}
