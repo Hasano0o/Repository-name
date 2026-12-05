@@ -218,3 +218,29 @@ test('SRT/SOYEAlink: قراءة القنوات + تغيير القناة بنف�
   assert.equal(P.srtWifiWidth(r5, '132'), '40M');
   assert.equal(P.srtWifiWidth(r5, '44'), '160M');
 });
+
+test('srtWan: rt_wwan_conn_info بترتيب home.js parseData', () => {
+  const w = P.srtWan('connected,120,AA:BB:CC:DD:EE:FF,10.20.30.40,255.255.255.252,10.20.30.41,212.118.2.2,212.118.2.3,,,');
+  assert.equal(w.connected, true);
+  assert.equal(w.ip, '10.20.30.40');
+  assert.equal(w.gateway, '10.20.30.41');
+  assert.deepEqual(w.dns, ['212.118.2.2', '212.118.2.3']);
+  assert.equal(w.ipv6, undefined);
+  const d = P.srtWan('disconnected,0,,10.1.1.1,,,8.8.8.8');
+  assert.equal(d.connected, false);
+  assert.equal(d.ip, undefined);
+  assert.deepEqual(d.dns, []);
+  assert.equal(P.srtWan(undefined).connected, false);
+});
+
+test('srtHosts: rt_hosts_list + المحظورين من deny list', () => {
+  const l = P.srtHosts({ rt_hosts_list: [
+    { rt_hosts_hostname: 'Galaxy-A56', rt_hosts_mac: 'aa:bb:cc:00:11:22', rt_hosts_ip: '192.168.8.100', rt_hosts_type: 'wifi', rt_hosts_uptime: 50 },
+    { rt_hosts_hostname: '', rt_hosts_mac: 'aa:bb:cc:00:11:33', rt_hosts_ip: '', rt_hosts_type: 'eth' },
+    { rt_hosts_hostname: 'x', rt_hosts_mac: '' },
+  ] }, 'AA:BB:CC:00:11:33;');
+  assert.equal(l.length, 2);
+  assert.deepEqual(l[0], { mac: 'AA:BB:CC:00:11:22', ip: '192.168.8.100', name: 'Galaxy-A56' });
+  assert.deepEqual(l[1], { mac: 'AA:BB:CC:00:11:33', blocked: true });
+  assert.deepEqual(P.srtHosts(null), []);
+});

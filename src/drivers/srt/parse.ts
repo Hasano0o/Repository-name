@@ -247,3 +247,28 @@ export function srtWifiSetBody(r: SrtWifi, ch: string): Record<string, string | 
     [`wifi_80211_mode_${r.idx}`]: r.mode, [`wifi_bandwidth_${r.idx}`]: srtWifiWidth(r, ch), [`wifi_channel_${r.idx}`]: ch,
   };
 }
+
+/**
+ * rt_wwan_conn_info (home.js parseData): «status,وقت,mac,ip,mask,gateway,dns1,dns2,ipv6,ipv6dns1,ipv6dns2» — مفصولة بفواصل.
+ * غير connected = ما فيه آي بي.
+ */
+export function srtWan(s: unknown): { connected: boolean; ip?: string; gateway?: string; dns: string[]; ipv6?: string } {
+  const a = String(s ?? '').split(',').map(x => x.trim());
+  const connected = a[0] === 'connected';
+  const v = (i: number) => (connected && a[i] && a[i] !== '0.0.0.0' ? a[i] : undefined);
+  return { connected, ip: v(3), gateway: v(5), dns: [v(6), v(7)].filter((x): x is string => !!x), ipv6: v(8) };
+}
+
+/** router_get_hosts_info (home.js initClients/showClients): data.rt_hosts_list[] */
+export function srtHosts(data: any, denyList?: string): import('../types').ConnectedDevice[] {
+  const list: any[] = Array.isArray(data?.rt_hosts_list) ? data.rt_hosts_list : [];
+  const deny = new Set(String(denyList ?? '').toUpperCase().split(';').map(x => x.trim()).filter(Boolean));
+  return list
+    .filter(h => h && String(h.rt_hosts_mac ?? '').trim())
+    .map(h => {
+      const mac = String(h.rt_hosts_mac).trim().toUpperCase();
+      const name = String(h.rt_hosts_hostname ?? '').trim();
+      const ip = String(h.rt_hosts_ip ?? '').trim();
+      return { mac, ...(ip ? { ip } : {}), ...(name ? { name } : {}), ...(deny.has(mac) ? { blocked: true } : {}) };
+    });
+}

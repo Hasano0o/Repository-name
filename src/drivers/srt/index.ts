@@ -6,7 +6,7 @@
  * (صفحاته فيها bandlock · celllock · rfparamters) بعد ما نشوف صفحاتها من FULL.
  * الدخول: admin + الكلمة اللي على الملصق (admin@5GCPE غالباً) — الراوتر يقفل بعد ٥ محاولات غلط.
  */
-import { RouterDriver, Capability, DeviceDetails, NetworkInfo, Signal, WifiRadio } from '../types';
+import { RouterDriver, Capability, ConnectedDevice, DeviceDetails, NetworkInfo, Signal, WifiRadio } from '../types';
 import { noChange } from '../noChange';
 import { sha256 } from '@noble/hashes/sha2';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
@@ -15,12 +15,13 @@ import { diag } from '../../services/diag';
 import { isLanHost } from '../../utils/host';
 import { isBadPassword, markBadPassword } from '../zte/formulaStore';
 import type { ModelProfile } from '../models';
-import { srtVariant, srtLoginBody, srtEncryptOn, parseMgKey, mgEncode, mgDecode, srtNetwork, MgKey, srtSignal, SRT_RF_KEYS, SrtWifi, srtWifiTotal, srtWifiKeys, srtWifiRadios, srtWifiSetBody } from './parse';
+import { srtVariant, srtLoginBody, srtEncryptOn, parseMgKey, mgEncode, mgDecode, srtNetwork, MgKey, srtSignal, SRT_RF_KEYS, SrtWifi, srtWifiTotal, srtWifiKeys, srtWifiRadios, srtWifiSetBody, srtWan, srtHosts } from './parse';
 
 /** صفحات تغيّر شي — الجامع ما يفتحها */
 const SRT_DANGER = /reboot|reset|restore|upgrade|logout|backup|factory/i;
 const READ_KEYS = ['mnet_sig_level', 'mnet_sysmode', 'mnet_operator_name', 'mnet_sim_status', 'dialup_dial_status', 'mnet_roam_status', 'rt_internet_mode'];
 const now = () => Math.floor(Date.now() / 1000);
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 export class SrtDriver implements RouterDriver {
   readonly id = 'srt';
@@ -239,7 +240,67 @@ export class SrtDriver implements RouterDriver {
     return out.filter(p => !SRT_DANGER.test(p));
   }
 
+  /** مفاتيح get_mgdb_params (نفس طلب ajaxGetJsonData في الصفحة) — قراءة بس */
+  private async mg(keys: string[]): Promise<Record<string, any>> {
+    await this.read(); // يجدد الجلسة لو انتهت
+    const o = await this.call('/action/get_mgdb_params', JSON.stringify({ keys }), false);
+    if (!(o?.retcode === 0 && o?.data)) throw new Error('ما قدرنا نقرأ من الراوتر');
+    return o.data;
+  }
+
+  /**
+   * معلومات الجهاز (٥ ديسمبر — صورة عضو: الشركة/الآي بي/DNS «—»): الشركة من الحالة،
+   * والآي بي وDNS من rt_wwan_conn_info (نفس home.js parseData).
+   */
   async getDeviceDetails(): Promise<DeviceDetails> {
-    return { model: 'SRT858M', software: 'srt-pages-1' };
+    const d = await this.read().catch(() => this.last ?? {});
+    const w = await this.mg(['rt_wwan_conn_info']).catch(() => ({} as Record<string, any>));
+    const wan = srtWan(w.rt_wwan_conn_info);
+    if (!this.wanLogged) { this.wanLogged = true; diag(`[srt] wan: ${wan.connected ? 'connected' : String(w.rt_wwan_conn_info ?? '').split(',')[0] || '؟'} · ip ${wan.ip ? '✓' : '✗'} · dns ${wan.dns.length}`); }
+    const sim = String(d.mnet_sim_status ?? '');
+    return {
+      model: this.variant === 'soyea' ? 'SOYEAlink' : 'SRT858M', software: 'srt-pages-1',
+      operator: d.mnet_operator_name || undefined, wanIp: wan.ip, dns: wan.dns.join(' · ') || undefined,
+      simStatus: sim ? (sim === 'ready' ? 'جاهزة' : sim) : undefined,
+    };
+  }
+  private wanLogged = false;
+
+  /** الأجهزة المتصلة — نفس initClients في home.js: POST /action/router_get_hosts_info ← rt_hosts_list */
+  async getDevices(): Promise<ConnectedDevice[]> {
+    await this.read();
+    const o = await this.call('/action/router_get_hosts_info', null, true);
+    if (!(o?.retcode === 0 && o?.data)) throw new Error('ما قدرنا نقرأ الأجهزة المتصلة من الراوتر');
+    const deny = await this.mg(['wifi_macfilter_mode', 'wifi_macfilter_deny_list']).catch(() => ({} as Record<string, any>));
+    const list = srtHosts(o.data, deny.wifi_macfilter_mode === 'deny' ? deny.wifi_macfilter_deny_list : '');
+    if (!this.hostsLogged) { this.hostsLogged = true; diag(`[srt] hosts: ${list.length} جهاز · حقول ${Object.keys(o.data.rt_hosts_list?.[0] ?? {}).join(',').slice(0, 120)}`); }
+    return list;
+  }
+  private hostsLogged = false;
+
+  /**
+   * آي بي جديد بدون إعادة تشغيل — نفس زر «بيانات الجوال» في mobileconnection.js:
+   * POST /action/dialup_set_dataswitch {dialup_dataswitch:"off"} ← انتظار ← "on" ونتأكد بالقراءة.
+   * لو البيانات أصلاً مطفية من صفحته ما نلمسها. الإرجاع ("on") ٣ محاولات — أهم شي النت يرجع.
+   */
+  async reconnectData(opts?: { holdSecs?: number }): Promise<void> {
+    const sw = async () => String((await this.mg(['dialup_dataswitch'])).dialup_dataswitch ?? '');
+    const before = await sw();
+    if (before !== 'on') throw noChange(before === 'off'
+      ? 'بيانات الشريحة مطفية من صفحة الراوتر نفسها — ما لمسناها.'
+      : 'ما قدرنا نقرأ حالة بيانات الشريحة من الراوتر — ما غيّرنا شي.');
+    const set = (v: 'on' | 'off') => this.call('/action/dialup_set_dataswitch', JSON.stringify({ dialup_dataswitch: v }), true, 12000);
+    const off = await set('off');
+    diag(`[srt] dataswitch off → retcode ${off?.retcode ?? off?.__status ?? '؟'}`);
+    if (off?.retcode !== 0) throw noChange('الراوتر ما قبل قطع البيانات — ما تغيّر شي.');
+    await sleep(Math.max(3, opts?.holdSecs ?? 5) * 1000);
+    let ok = false;
+    for (let i = 0; i < 3 && !ok; i++) {
+      const on = await set('on').catch(() => null);
+      diag(`[srt] dataswitch on (${i + 1}) → retcode ${on?.retcode ?? on?.__status ?? '؟'}`);
+      if (on?.retcode === 0) { await sleep(1500); ok = (await sw().catch(() => '')) === 'on'; }
+      if (!ok) await sleep(2000);
+    }
+    if (!ok) throw new Error('قطعنا البيانات بس الراوتر ما رجّعها — افتح صفحة الراوتر ← «بيانات الجوال» وخلها «تشغيل»، أو أعد تشغيله.');
   }
 }
