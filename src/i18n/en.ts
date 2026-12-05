@@ -19,7 +19,7 @@ export const EN: Record<string, string> = {
   '📍 اعرض اتجاه برجك الحقيقي (يحتاج إذن الموقع)': '📍 Show your real tower direction (needs location permission)',
   'شارك قراءتي': 'Share my reading',
   'للكل': 'For everyone',
-  'يقولك لو الشريحة مو مقروءة أو الجهاز مقفول على شركة، وفيه خانة كود الفك': "Tells you if the SIM isn't read or the device is carrier-locked, with an unlock-code field",
+  'يكشف مشكلة الشريحة أو قفل الشركة، مع خانة كود الفك': "Tells you if the SIM isn't read or the device is carrier-locked, with an unlock-code field",
   "📵 الراوتر ما قرا الشريحة": "📵 The router can't read the SIM",
   "المشكلة مو في الأبراج — الراوتر ما يشوف شريحة. طفّه، طلّع الشريحة ورجّعها على الاتجاه الصح (نانو بدون محوّل)، وشغّله. لو ما زبطت جرّبها في جوالك، وجرّب شريحة ثانية في الراوتر — لو ولا شريحة اشتغلت غالباً الجهاز مقفول على شركة ثانية أو مدخل الشريحة فيه عطل.": "It's not the towers — the router doesn't see a SIM. Turn it off, take the SIM out and put it back the right way (nano, no adapter), then turn it on. If that doesn't help, try the SIM in your phone and another SIM in the router — if no SIM works, the device is probably locked to another carrier or the SIM slot is faulty.",
   "🔒 الشريحة تطلب رمز PIN": "🔒 The SIM needs a PIN",
