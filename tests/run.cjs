@@ -16,6 +16,7 @@ const files = [
   'src/utils/devNames.ts',
   'src/utils/shareReading.ts',
   'src/utils/rateAsk.ts',
+  'src/utils/widgetProps.ts',
   'src/store/rateAsk.ts',
   'src/utils/cellScan.ts',
   'src/utils/roaming.ts',

@@ -4,6 +4,11 @@
  * نص ما له ترجمة يطلع عربي — فزيد هنا بأي وقت.
  */
 export const EN: Record<string, string> = {
+  'أنت هنا': 'You are here',
+  '🗺️ خريطة': '🗺️ Map',
+  '📡 رادار': '📡 Radar',
+  'اتجاه برجك': 'Your tower direction',
+  '📍 اعرض اتجاه برجك الحقيقي (يحتاج إذن الموقع)': '📍 Show your real tower direction (needs location permission)',
   'شارك قراءتي': 'Share my reading',
   '📤 شارك قراءتي': '📤 Share my reading',
   '📶 قراءة راوتري': '📶 My router reading',
@@ -2940,6 +2945,8 @@ export const EN: Record<string, string> = {
 };
 
 export const EN_PATTERNS: Record<string, string> = {
+  'الخط المنقّط = برجك الحالي ({0} جهة {1})': 'Dashed line = your current tower ({0}, {1})',
+  '🟠 = برجك الحقيقي بالخريطة: {0} جهة {1}': '🟠 = your real tower on the map: {0}, {1}',
   'إشارة {0}': '{0} signal',
   '📶 قراءة راوتري{0}': '📶 My router reading{0}',
   'اسمه في الراوتر: {0}': 'Name on the router: {0}',

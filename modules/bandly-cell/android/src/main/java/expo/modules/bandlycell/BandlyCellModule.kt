@@ -101,6 +101,22 @@ class BandlyCellModule : Module() {
       m
     }
 
+    /** ويدجت الشاشة الرئيسية (١.١.٣): نحفظ آخر قراءة ونحدّث الويدجت لو العضو حاطه */
+    Function("setWidget") { data: Map<String, Any?> ->
+      val c = ctx.applicationContext
+      val e = c.getSharedPreferences(SignalWidgetProvider.PREFS, Context.MODE_PRIVATE).edit()
+      for ((k, v) in data) {
+        when (v) {
+          null -> e.remove(k)
+          is Number -> if (k == "level") e.putInt(k, v.toInt()) else e.putString(k, v.toString())
+          else -> e.putString(k, v.toString())
+        }
+      }
+      e.apply()
+      SignalWidgetProvider.refresh(c)
+      true
+    }
+
     Function("deviceInfo") {
       val t = tm()
       mapOf(

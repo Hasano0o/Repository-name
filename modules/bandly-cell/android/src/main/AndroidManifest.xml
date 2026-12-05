@@ -1,2 +1,16 @@
-<manifest>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <!-- ويدجت «إشارة راوترك» (البناء ١.١.٣) — يعرض آخر قراءة يحفظها التطبيق (BandlyCell.setWidget) -->
+    <receiver
+      android:name="expo.modules.bandlycell.SignalWidgetProvider"
+      android:exported="false"
+      android:label="@string/bandly_widget_label">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data
+        android:name="android.appwidget.provider"
+        android:resource="@xml/bandly_widget_info" />
+    </receiver>
+  </application>
 </manifest>

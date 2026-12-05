@@ -45,6 +45,7 @@ import { recordUsage } from '../../src/store/usageLog';
 import { DeviceRow } from '../../src/ui/DeviceRow';
 import { ShareReadingButton } from '../../src/ui/ShareReading';
 import { RateNudge } from '../../src/ui/RateNudge';
+import { pushWidget } from '../../src/services/widget';
 import { SyncIcon } from '../../src/ui/SyncIcon';
 import { FONT } from '../../src/ui/fonts';
 import { StoreAd } from '../../src/ui/StoreAd';
@@ -271,6 +272,10 @@ export default function RouterDashboard() {
   /** آخر دمج شفناه — الدمج يشتغل وقت التحميل بس، فنعرضه بدل ما «يختفي» */
   const [lastCa, setLastCa] = useState<{ bands: string[]; n: number; at: number } | null>(null);
 
+  // ويدجت الشاشة الرئيسية (بناء ١.١.٣): آخر قراءة — النسخ القديمة ما يصير فيها شي
+  useEffect(() => {
+    if (info && signal && info.driverId !== 'demo') pushWidget(signal, info.name, details?.operator);
+  }, [signal, info, details?.operator]);
   // ═══ «أدوات أكثر»: مطوية افتراضياً، ونتذكر اختيار المستخدم ═══
   const [moreOpen, setMoreOpen] = useState(false);
   useEffect(() => {

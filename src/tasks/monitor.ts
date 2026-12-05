@@ -22,6 +22,7 @@ import { runHealer } from './healer';
 import { runLockWatch } from '../services/lockWatch';
 import { checkGameLock } from '../services/gameLockGuard';
 import { ipHeld } from '../store/ipGuard';
+import { pushWidget } from '../services/widget';
 
 export const MONITOR_TASK = 'bandly-monitor-v1';
 
@@ -47,6 +48,7 @@ export async function runMonitorCheck(): Promise<boolean> {
   const AUTH_FAIL_PATTERN = /(كلمة المرور|جلسة عالقة|جلسة أخرى|محاولات كثيرة|تعذّر تسجيل الدخول|108006|108007|108001|108002)/;
   const AUTH_COOLDOWN_MS = 6 * 60 * 60 * 1000; // 6 ساعات
   let bgPinged = false;
+  let widgetDone = false;
   for (const r of routers) {
     // ═══ تخطى الراوتر لو فشل الدخول آخر 6 ساعات — يمنع قفل الحساب ═══
     const prev0 = states[r.id] ?? {};
@@ -61,6 +63,8 @@ export async function runMonitorCheck(): Promise<boolean> {
         d.getDataPlan ? d.getDataPlan().catch(() => null) : Promise.resolve(null),
       ]))) as [Signal | null, NetworkInfo | null, Usage | null, DataPlan | null];
 
+      // ويدجت الشاشة الرئيسية (١.١.٣): أول راوتر فيه قراءة
+      if (sig && !widgetDone) { widgetDone = true; pushWidget(sig, r.name, net?.operator); }
       const prev: RouterMonState = states[r.id] ?? {};
       // الاستهلاك اليومي: كل قراءة بالخلفية تخلي حساب «اليوم» و«الأسبوع» أدق
       const ulog = await recordUsage(r.id, usage).catch(() => null);
