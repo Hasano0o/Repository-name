@@ -55,7 +55,7 @@ const STATUS = {
   apn_cfg: [{ APN: 'zain', X_ALU_COM_IPAddressV4: '10.9.8.7' }],
 };
 
-function router(opts: { password?: string; mode?: string } = {}) {
+function router(opts: { password?: string; mode?: string; statusNoCells?: boolean } = {}) {
   const st: any = {
     nonce: 'N0n+ce/=', randomKey: 'RKx', salt: 'S4LT', iters: 3, token: '', posts: [] as string[], rebooted: false,
     access: 1,
@@ -89,7 +89,8 @@ function router(opts: { password?: string; mode?: string } = {}) {
       return J({ result: 0, token: 'T0K', sid: 'SID' });
     }
     if (!st.token) return res(200, '<!doctype html><html></html>');
-    if (p === 'status_get_web_app.cgi') return J(STATUS);
+    if (p === 'status_get_web_app.cgi') return J(opts.statusNoCells ? { connection_status: [{ ConnectionStatus: 'Connected' }], apn_cfg: STATUS.apn_cfg, cellular_stats: STATUS.cellular_stats } : STATUS);
+    if (p === 'prelogin_status_web_app.cgi') return J({ data: { cell_LTE_stats_cfg: STATUS.cell_LTE_stats_cfg, cell_5G_stats_cfg: STATUS.cell_5G_stats_cfg } });
     if (p === 'fastmile_statistics_status_web_app.cgi') return J({ sim_cfg: [{ Status: 'Ready' }], network_cfg: [{ IMEI: '35111' }] });
     if (p === 'service_function_web_app.cgi' && m === 'POST') {
       const b = JSON.parse(body);
@@ -267,4 +268,29 @@ test('Nokia 5G-24W-A: merge24w — statistics ما رد ← نكمّل بـ radi
   const { merge24w } = require('../src/drivers/nokia/fwa');
   const m = merge24w({ cell_LTE_stats_cfg: [{ stat: { RSRPCurrent: -80, PCI: 9 } }] }, null);
   assert.equal(m.cell_LTE_stats_cfg[0].stat.PhysicalCellID, 9); assert.equal(m.cell_LTE_stats_cfg[0].stat.RSRPCurrent, -80);
+});
+
+test('Nokia 6.1 (٥ ديسمبر): status_get بدون خلايا ← الإشارة من prelogin_status (ملفوف data) والاستهلاك يبقى من status_get', async () => {
+  router({ statusNoCells: true });
+  const d = driver();
+  await d.login('192.168.1.1', 'admin', 'pw');
+  const s = await d.getSignal();
+  assert.equal(s.rsrp, -101); assert.equal(s.nrBand, 'n78');
+  assert.equal(await d.isConnected(), true);
+  assert.equal((await d.getUsage()).downloadBytes, 5000);
+});
+
+test('Nokia 6.1: AUTH يسحب ردود القراءة الخام بدون الأرقام الشخصية', async () => {
+  router();
+  const d = driver();
+  await d.login('192.168.1.1', 'admin', 'pw');
+  const pages = d.afterLoginPages();
+  assert.ok(pages.includes('/_bandly/nokia/status_get.json') && pages.includes('/_bandly/nokia/ubus-GetCAState.json'));
+  const st = await d.fetchAuthPage('/_bandly/nokia/statistics.json');
+  assert.equal(st.ok, true);
+  assert.ok(!st.text.includes('35111') && st.text.includes('•••'));
+  assert.equal((await d.fetchAuthPage('/_bandly/nokia/ubus-SetCellularAccessConfig.json')).ok, false);
+  const { nkUnwrap, nkHasCells } = require('../src/drivers/nokia/fwa');
+  assert.equal(nkHasCells(nkUnwrap({ data: { cell_LTE_stats_cfg: [{}] } })), true);
+  assert.equal(nkHasCells(nkUnwrap({ data: {} })), false);
 });

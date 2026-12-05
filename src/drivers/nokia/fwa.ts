@@ -71,6 +71,37 @@ export function merge24w(radio: any, stats: any): any {
   return { ...(radio ?? {}), cell_LTE_stats_cfg: fill('cell_LTE_stats_cfg'), cell_5G_stats_cfg: fill('cell_5G_stats_cfg') };
 }
 
+/** ردود قراءة صفحته (من relativeUrls في main.js) — AUTH يسحبها خام */
+const NK_RAW_PAGES: Record<string, string> = {
+  status_get: 'status_get_web_app.cgi',
+  prelogin_status: 'prelogin_status_web_app.cgi',
+  statistics: 'fastmile_statistics_status_web_app.cgi',
+  cells: 'cell_management_get_web_app.cgi',
+  main: 'main_web_app.cgi',
+};
+/** أوامر ubus قراءة بس (Get…) */
+const NK_UBUS_READS = ['GetCAState', 'GetSupportedCellularBands', 'GetCellularAccessConfig'];
+
+/** الرد ممكن يجي ملفوف {data:{…}} مثل api.request في صفحته */
+export function nkUnwrap(x: any): any {
+  if (x && typeof x === 'object' && !nkHasCells(x) && x.data && typeof x.data === 'object') return x.data;
+  return x;
+}
+export function nkHasCells(x: any): boolean {
+  return !!(x && typeof x === 'object' && (Array.isArray(x.cell_LTE_stats_cfg) && x.cell_LTE_stats_cfg.length || Array.isArray(x.cell_5G_stats_cfg) && x.cell_5G_stats_cfg.length));
+}
+/** نخفي الأرقام الشخصية قبل ما يطلع الرد من الجوال */
+export function nkMask(x: any): any {
+  const SECRET = /imei|imsi|iccid|msisdn|serial|mac|password|psk|key|token|sid|nonce|salt/i;
+  const walk = (v: any, k = ''): any => {
+    if (Array.isArray(v)) return v.map(e => walk(e, k));
+    if (v && typeof v === 'object') { const o: any = {}; for (const [kk, vv] of Object.entries(v)) o[kk] = walk(vv, kk); return o; }
+    if (k && SECRET.test(k) && v !== '' && v !== null && v !== undefined) return '•••';
+    return v;
+  };
+  return walk(x);
+}
+
 export interface NkBands { mode: string; b4: { Band: unknown; Enable: boolean }[]; b5: { Band: unknown; ForNSA: boolean; ForSA: boolean }[] }
 export function bandsFrom(fr: any): NkBands {
   return {
@@ -253,12 +284,58 @@ export class NokiaFwaDriver implements RouterDriver {
   }
 
   // ═══ الإشارة ═══
+  /**
+   * ٥ ديسمبر (أول 6.1 دخل ميداني — 3TG03034، تشخيص ١٧:٠٨): status_get يرد 200 (≈1.4KB) كل ٥ ثواني بس التطبيق
+   * يعرض «منقطع / 0». بطاقة الإشارة في صفحته نفسها (processRadioAccessCard) تقرأ من prelogin_status_web_app.cgi،
+   * والرد ممكن يجي ملفوف بـ data. فـ: نفك data، ولو status_get بدون خانات الخلايا نكمّل من prelogin_status.
+   * أول مرة نسجّل المفاتيح وطول الردود في التشخيص، و«ساعدنا ندعم راوترك» (AUTH) يسحب الردود الخام.
+   */
   private async raw(): Promise<NkRaw> {
-    const [st, ca] = await Promise.all([this.req('status_get_web_app.cgi'), this.ubus('GetCAState').catch(() => null)]);
-    if (!st || typeof st !== 'object' || (!st.cell_LTE_stats_cfg && !st.cell_5G_stats_cfg)) throw new Error('status_get: رد غير متوقع');
+    const [st0, ca] = await Promise.all([this.req('status_get_web_app.cgi'), this.ubus('GetCAState').catch(() => null)]);
+    let st = nkUnwrap(st0);
+    let src = 'status_get';
+    if (!nkHasCells(st)) {
+      const pre = nkUnwrap(await this.req('prelogin_status_web_app.cgi').catch(() => null));
+      if (nkHasCells(pre)) { st = { ...(st && typeof st === 'object' ? st : {}), ...pre }; src = 'prelogin_status'; }
+    }
+    if (!this.rawLogged) {
+      this.rawLogged = true;
+      const keys = (o: any) => (o && typeof o === 'object' ? Object.keys(o).join(',').slice(0, 200) : typeof o);
+      const l = st?.cell_LTE_stats_cfg?.[0]?.stat, n = st?.cell_5G_stats_cfg?.[0]?.stat;
+      diag(`[nokia-fwa] status_get مفاتيح: ${keys(st0)}${st0?.data ? ` · data: ${keys(st0.data)}` : ''} · المصدر ${nkHasCells(st) ? src : 'ما فيه خلايا'}`
+        + ` · LTE RSRP=${l?.RSRPCurrent ?? '—'} Band=${l?.Band ?? '—'} · 5G RSRP=${n?.RSRPCurrent ?? '—'} Band=${n?.Band ?? '—'}`
+        + ` · CA: ${ca ? JSON.stringify(ca).slice(0, 120) : 'ما رد'}`);
+    }
+    if (!nkHasCells(st)) throw new Error('status_get: رد غير متوقع');
     const raw = rawFrom(st);
     if (ca) raw.ca = caFrom(ca);
     return raw;
+  }
+  private rawLogged = false;
+
+  /** «ساعدنا ندعم راوترك» (AUTH): ردود القراءة الخام بجلستنا — نعرف منها أسماء الخانات بالضبط (قراءة بس) */
+  afterLoginPages(): string[] {
+    if (this.legacy) return [];
+    return [...Object.keys(NK_RAW_PAGES).map(k => `/_bandly/nokia/${k}.json`), ...NK_UBUS_READS.map(f => `/_bandly/nokia/ubus-${f}.json`)];
+  }
+  async fetchAuthPage(path: string): Promise<{ ok: boolean; status: number; text: string; type: string }> {
+    const m = path.match(/^\/_bandly\/nokia\/([\w-]+)\.json$/);
+    if (!m) {
+      try {
+        const r = await http(this.base() + path, { headers: this.hdr() }, 10000);
+        return { ok: r.ok, status: r.status, text: await r.text(), type: r.headers?.get?.('content-type') ?? 'text/html' };
+      } catch { return { ok: false, status: 0, text: '', type: '' }; }
+    }
+    try {
+      const k = m[1];
+      const data = k.startsWith('ubus-')
+        ? (NK_UBUS_READS.includes(k.slice(5)) ? await this.ubus(k.slice(5)) : null)
+        : NK_RAW_PAGES[k] ? await this.req(NK_RAW_PAGES[k]) : null;
+      if (data === null) return { ok: false, status: 404, text: '', type: '' };
+      return { ok: true, status: 200, text: JSON.stringify(nkMask(data), null, 1), type: 'application/json' };
+    } catch (e) {
+      return { ok: false, status: 500, text: String((e as any)?.message ?? e).slice(0, 200), type: 'text/plain' };
+    }
   }
   async getSignal(): Promise<Signal> { return this.legacy ? this.legacy.getSignal() : signalFrom(await this.raw()); }
   async getCells(): Promise<CellTower[]> { return this.legacy ? this.legacy.getCells() : cellsFrom(signalFrom(await this.raw())); }
