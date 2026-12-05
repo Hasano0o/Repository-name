@@ -319,12 +319,31 @@ export class SrtDriver implements RouterDriver {
   // ═══ الترددات ووضع الشبكة (صفحة bandlock المخفية + networksetting — ٥ ديسمبر، AUTH عضو) ═══
   private async bands(): Promise<{ b: SrtBands; d: Record<string, any> }> {
     const d = await this.mg(BAND_KEYS);
-    if (!this.bandLogged) { this.bandLogged = true; diag(`[srt] bandlock خام: ${BAND_KEYS.map(k => `${k}=${String(d[k] ?? '').slice(0, 90)}`).join(' · ')}`); }
+    this.lastBandRaw = d;
+    if (!this.bandLogged) {
+      this.bandLogged = true;
+      diag(`[srt] bandlock خام: ${BAND_KEYS.map(k => `${k}=${String(d[k] ?? '').slice(0, 90)}`).join(' · ')}`);
+      // ٥ ديسمبر: أول عضو قال «ما أقدر أعدّل ولا أثبّت ولا ألغي» وما وصلنا شي — الرد الخام يوصل الرسيفر لحاله مرة
+      this.report('raw', 'أول قراءة');
+    }
     return { b: srtBands(d), d };
   }
   private bandLogged = false;
+  private lastBandRaw: Record<string, any> | null = null;
+  /** خطأ/رفض في الترددات أو الوضع ← errors.jsonl (srt-band:<دالة>) مع الرد الخام مختصر */
+  private report(fn: string, err: unknown): void {
+    const d = this.lastBandRaw ?? {};
+    const c = (k: string, n: number) => String(d[k] ?? '∅').slice(0, n);
+    const msg = `${String((err as any)?.message ?? err).slice(0, 70)} | L=${c('mnet_band_lock_list', 110)} T=${c('mnet_band_lock_type', 20)} I=${c('mnet_band_lock_info', 40)} M=${c('mnet_acqorder', 12)} ML=${c('mnet_acqorder_list', 50)}`;
+    diag(`[srt] band ${fn}: ${msg}`);
+    try { void require('../../services/errors').reportError('srt-band:' + fn, msg, { driverName: 'زين SRT858M' }); } catch {}
+  }
+  private async guard<T>(fn: string, job: () => Promise<T>): Promise<T> {
+    try { return await job(); } catch (e) { this.report(fn, e); throw e; }
+  }
 
-  async getBandConfig(): Promise<BandConfig> {
+  async getBandConfig(): Promise<BandConfig> { return this.guard('getBandConfig', () => this._getBandConfig()); }
+  private async _getBandConfig(): Promise<BandConfig> {
     const { b, d } = await this.bands();
     const modes = srtModes(d.mnet_acqorder_list);
     const cur = String(d.mnet_acqorder ?? '').toLowerCase();
@@ -337,7 +356,8 @@ export class SrtDriver implements RouterDriver {
   }
 
   /** savebandData: POST /action/mnet_set_band_lock_switch ← نقرأ بعده ونقارن */
-  async setBand(bands: number[] | 'keep', nrBands?: number[]): Promise<void> {
+  async setBand(bands: number[] | 'keep', nrBands?: number[]): Promise<void> { return this.guard('setBand', () => this._setBand(bands, nrBands)); }
+  private async _setBand(bands: number[] | 'keep', nrBands?: number[]): Promise<void> {
     const { b } = await this.bands();
     if (!b.show4 && !b.show5) throw noChange('راوترك ما يعرض قائمة ترددات بهالوضع — ما غيّرنا شي.');
     const all4 = srtNums(b.lte), all5 = srtNums(b.nr);
@@ -366,7 +386,8 @@ export class SrtDriver implements RouterDriver {
   }
 
   /** saveNetworkData: POST /action/mnet_set_prefer_net_mode {mnet_acqorder, mnet_band:auto, mnet_scan_mode:auto} */
-  async setNetworkMode(mode: string): Promise<void> {
+  async setNetworkMode(mode: string): Promise<void> { return this.guard('setNetworkMode', () => this._setNetworkMode(mode)); }
+  private async _setNetworkMode(mode: string): Promise<void> {
     const { d } = await this.bands();
     const m = srtModes(d.mnet_acqorder_list).find(x => x.code === mode);
     if (!m) throw noChange('هالوضع مو موجود في قائمة راوترك — ما غيّرنا شي.');
@@ -383,14 +404,16 @@ export class SrtDriver implements RouterDriver {
     return c.locked.length || c.nrLocked.length ? { bands: c.locked, nrBands: c.nrLocked } : null;
   }
 
-  async readLockState(): Promise<LockSnapshot> {
+  async readLockState(): Promise<LockSnapshot> { return this.guard('readLockState', () => this._readLockState()); }
+  private async _readLockState(): Promise<LockSnapshot> {
     const { b, d } = await this.bands();
     const data = { lte: srtNums(b.lock4), nr: srtNums(b.lock5), mode: String(d.mnet_acqorder ?? '').toLowerCase() };
     if (!data.mode) throw new Error('ما قدرنا نقرأ وضع الشبكة من الراوتر');
     const summary = `4G: ${data.lte.map(x => 'B' + x).join('+') || 'تلقائي'} · 5G: ${data.nr.map(x => 'n' + x).join('+') || 'تلقائي'} · ${data.mode}`;
     return { driver: this.id, at: Date.now(), summary, data };
   }
-  async restoreLockState(snap: LockSnapshot): Promise<void> {
+  async restoreLockState(snap: LockSnapshot): Promise<void> { return this.guard('restoreLockState', () => this._restoreLockState(snap)); }
+  private async _restoreLockState(snap: LockSnapshot): Promise<void> {
     if (snap.driver !== this.id) throw new Error('اللقطة من نوع راوتر ثاني — ما نرجّعها');
     const x = snap.data as { lte: number[]; nr: number[]; mode: string };
     const miss: string[] = [];
