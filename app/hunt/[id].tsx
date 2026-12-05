@@ -6,7 +6,7 @@
  * توصلها هالشاشة بالتحديث عن بُعد وتعرض «حدّث التطبيق» بدل ما يطيح.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, Vibration } from 'react-native';
+import { ActivityIndicator, Alert, Platform, Vibration } from 'react-native';
 import { ScrollView, View, Text, Pressable } from '../../src/i18n/rn';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -22,6 +22,10 @@ import { Icon, IconName } from '../../src/ui/Icon';
 import { P, shadow } from '../../src/ui/Pro';
 import { isDark, tBg, tBd, tFg } from '../../src/ui/theme';
 import { sheet, L } from '../../src/i18n';
+import { towerDistance, hasLocation, WHY_TEXT } from '../../src/services/towerLoc';
+import { carrierOf } from '../../src/utils/recharge';
+import { haptic } from '../../src/utils/haptic';
+import type { SaCarrier } from '../../src/utils/towerMap';
 
 // ═══ البوصلة (اختيارية) ═══
 let Magnetometer: any = null;
@@ -89,12 +93,29 @@ export default function HuntScreen() {
   const [placeQ, setPlaceQ] = useState<number | null>(null);
   const [placeErr, setPlaceErr] = useState('');
   const placeAlive = useRef(true);
+  // 📍 اتجاه البرج الحقيقي (GPS + موقع البرج من الرسيفر) — البناء ١.١.٣ (expo-location)
+  const [geo, setGeo] = useState<{ bearing: number; km: number } | null>(null);
+  const [geoNote, setGeoNote] = useState<'perm' | 'busy' | ''>('');
+  const geoTried = useRef(false);
+  const lastSig = useRef<Signal | null>(null);
 
   const headRef = useRef(0);
   const vec = useRef({ x: 0, y: 1, init: false });
   const techRef = useRef<Tech>('LTE');
   techRef.current = tech;
   const foundBuzzed = useRef(false);
+
+  /** ask=false أول مرة (لو الإذن معطى من قبل نطلع السهم على طول) — غيره زر «📍 اتجاه برجك الحقيقي» */
+  const findGeo = async (ask: boolean) => {
+    if (!info || !hasLocation()) return;
+    setGeoNote('busy');
+    const net = await withSession(info, d => (d.getNetworkInfo ? d.getNetworkInfo() : Promise.resolve(null as any))).catch(() => null);
+    const carrier = carrierOf(net?.operator) as SaCarrier | null;
+    const r = await towerDistance(lastSig.current, carrier, ask);
+    if (r.ok) { setGeo({ bearing: r.bearing, km: r.km }); setGeoNote(''); return; }
+    setGeoNote(r.why === 'perm' && !ask ? 'perm' : '');
+    if (ask) Alert.alert('اتجاه برجك', WHY_TEXT[r.why]);
+  };
 
   // ═══ تحميل الراوتر والاتجاه المحفوظ ═══
   useEffect(() => {
@@ -220,6 +241,8 @@ export default function HuntScreen() {
       try {
         const sig = await withSession(info, d => (d.getSignal ? d.getSignal() : Promise.resolve(null as any)));
         if (!alive) return;
+        if (sig) lastSig.current = sig;
+        if (sig && !geoTried.current) { geoTried.current = true; findGeo(false).catch(() => {}); }
         const r = readOf(sig, techRef.current);
         setCur(r);
         if (r) {
@@ -270,7 +293,7 @@ export default function HuntScreen() {
       setPhase('found');
       if (!foundBuzzed.current) {
         foundBuzzed.current = true;
-        Vibration.vibrate(Platform.OS === 'android' ? [0, 70, 90, 70] : 400);
+        haptic.success();
       }
     } else if (phase === 'found' && delta !== undefined && Math.abs(delta) > 30) {
       setPhase('scan');
@@ -281,8 +304,8 @@ export default function HuntScreen() {
   // ═══ حامي / بارد بالاهتزاز ═══
   useEffect(() => {
     if (phase !== 'scan' || !calc.ready) return;
-    if (calc.warm >= 0.85) Vibration.vibrate(Platform.OS === 'android' ? 45 : 10);
-    else if (calc.warm >= 0.65) Vibration.vibrate(Platform.OS === 'android' ? 20 : 10);
+    if (calc.warm >= 0.85) haptic.warm(true);
+    else if (calc.warm >= 0.65) haptic.warm(false);
   }, [cur]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ═══ برج مجاور أقوى من البرج الحالي؟ (في الاتجاه الحالي) ═══
@@ -311,7 +334,7 @@ export default function HuntScreen() {
     const s: Saved = { deg, at: Date.now(), rsrp: cur?.rsrp };
     setSaved(s); setJustSaved(true);
     try { await AsyncStorage.setItem(KEY(id), JSON.stringify(s)); } catch {}
-    Vibration.vibrate(Platform.OS === 'android' ? 30 : 10);
+    haptic.tick();
   };
 
   // ═══ الواجهة ═══
@@ -394,6 +417,17 @@ export default function HuntScreen() {
                     const a = ((saved.deg - heading - 90) * Math.PI) / 180;
                     return <Circle cx={150 + Math.cos(a) * 138} cy={150 + Math.sin(a) * 138} r={5} fill="#ffffff" stroke="#1f47c9" strokeWidth={2} />;
                   })()}
+                  {geo && (() => {
+                    // 📍 البرج الحقيقي بالـ GPS — مثبّت على جهته الجغرافية ويلف مع الجوال
+                    const a = ((geo.bearing - heading - 90) * Math.PI) / 180;
+                    const x = 150 + Math.cos(a) * (R - 26), y = 150 + Math.sin(a) * (R - 26);
+                    return (
+                      <G transform={`translate(${x}, ${y})`}>
+                        <Circle r={11} fill="#ffb648" stroke="#ffffff" strokeWidth={2.5} />
+                        <Circle r={3.5} fill="#0d2350" />
+                      </G>
+                    );
+                  })()}
                   {calc.ready && calc.bestDeg !== undefined && (() => {
                     // 🗼 اتجاه البرج التقريبي = أقوى إشارة مسحناها — يلف مع الجوال وما يتحرك عن مكانه الحقيقي
                     const a = ((calc.bestDeg - heading - 90) * Math.PI) / 180;
@@ -459,6 +493,13 @@ export default function HuntScreen() {
                   {calc.ready && (
                     <Text style={s.towerHint}>🗼 على الحلقة = اتجاه البرج التقريبي (أقوى إشارة) — لفّ لين السهم يخضرّ</Text>
                   )}
+                  {geo ? (
+                    <Text style={s.towerHint}>{`🟠 = برجك الحقيقي بالخريطة: ${geo.km < 1 ? `${Math.round(geo.km * 1000)} م` : `${geo.km.toFixed(1)} كم`} جهة ${dirName(geo.bearing)}`}</Text>
+                  ) : geoNote === 'perm' ? (
+                    <Pressable onPress={() => findGeo(true)} accessibilityRole="button">
+                      <Text style={[s.towerHint, { textDecorationLine: 'underline' }]}>📍 اعرض اتجاه برجك الحقيقي (يحتاج إذن الموقع)</Text>
+                    </Pressable>
+                  ) : null}
                   <View style={s.heatBox}>
                     <View style={s.heatTrack}>
                       <LinearGradient colors={['#3fd0d8', '#47e08a', '#e8e35a', '#ffb648', '#ff6b6b']}

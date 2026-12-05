@@ -30,12 +30,13 @@ export async function phonePos(ask = true): Promise<{ lat: number; lon: number }
   }
 }
 
-export async function towerDistance(sig: Signal | null, carrier: SaCarrier | null): Promise<TowerDistance> {
+/** ask=false: بدون نافذة إذن — لو الموقع ما انسمح قبل يرجع 'perm' (صيد الإشارة يعرض زر بدل ما يفاجئ العضو) */
+export async function towerDistance(sig: Signal | null, carrier: SaCarrier | null, ask = true): Promise<TowerDistance> {
   const tac = String(sig?.tac ?? '').trim();
   const eci = String(sig?.cellId ?? '').trim();
   // بدون TAC نكمل: السيرفر يدوّر البرج برقمه (eNB) في خريطة Bandly (٢٩ نوفمبر)
   if (!eci || !carrier) return { ok: false, why: 'ids' };
-  const me = await phonePos();
+  const me = await phonePos(ask);
   if (typeof me === 'string') return { ok: false, why: me };
   let t: any;
   try {

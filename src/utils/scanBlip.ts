@@ -1,5 +1,5 @@
-import { Vibration } from 'react-native';
 import { createAudioPlayer, setAudioModeAsync, AudioPlayer } from 'expo-audio';
+import { haptic } from './haptic';
 
 /** «بيب» + اهتزاز خفيف كل ما الرادار يلقط خلية جديدة وقت المسح */
 export class ScanBlip {
@@ -16,7 +16,7 @@ export class ScanBlip {
     if (now - this.last < 250) return; // كذا خلية بنفس القراءة ← بيب وحدة
     this.last = now;
     try { this.p?.seekTo(0).then(() => this.p?.play()).catch(() => {}); } catch {}
-    try { Vibration.vibrate(strong ? [0, 40, 60, 40] : 30); } catch {}
+    try { if (strong) haptic.success(); else haptic.tick(); } catch {}
   }
 
   stop() {
