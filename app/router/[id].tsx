@@ -54,7 +54,6 @@ import { ComboCard } from '../../src/ui/ComboCard';
 import { CodePairCard } from '../../src/ui/CodePairCard';
 import { EsimCard } from '../../src/ui/EsimCard';
 import { LabFixedCard } from '../../src/ui/LabFixedCard';
-import { RouterNewsCard } from '../../src/ui/RouterNewsCard';
 import { enbOf } from '../../src/utils/towerMap';
 import { BandChips } from '../../src/ui/BandChips';
 import { OperatorBadge } from '../../src/ui/OperatorBadge';
@@ -1189,7 +1188,6 @@ export default function RouterDashboard() {
             <TempCard r={info} />
             {feat.cellular && <AntennaPortsCard r={info} />}
             <LabFixedCard r={info} />
-            <RouterNewsCard r={info} />
             {feat.cellular && <EsimCard r={info} model={details?.model} />}
             {/* رجعت بطلب حسن (١٦ نوفمبر): المجموعتين و«باقتي» تبقى هنا، والباقي في «كل المزايا» */}
             {feat.cellular && (<>

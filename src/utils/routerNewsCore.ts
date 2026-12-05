@@ -4,7 +4,13 @@
  * البطاقة في صفحة الراوتر تعرض الجديد بعد آخر مرة قفلها العضو (bandly.routerNews.<routerId>)، وآخر ٣٠ يوم بس.
  * إضافة: سطر هنا مع نفس الـ commit اللي نزّل الميزة (الأحدث فوق)، ونص إنجليزي في src/i18n/en.ts.
  */
-export interface RouterNews { at: string; drivers: string[] | '*'; text: string }
+export interface RouterNews {
+  at: string; drivers: string[] | '*'; text: string;
+  /** للعام ('*') في نافذة «وش الجديد»: عنوان قصير + أيقونة + وين يودّي «جرّب» */
+  title?: string; icon?: string; go?: NewsGo;
+}
+/** وين يودّي «جرّب» في نافذة «وش الجديد» (يحتاج راوتر محفوظ إلا settings) */
+export type NewsGo = 'router' | 'device' | 'labs' | 'settings';
 
 export const ROUTER_NEWS: RouterNews[] = [
   { at: '2026-12-05', drivers: ['srt'], text: 'تثبيت ترددات 4G و5G (من صفحة راوترك المخفية)' },
@@ -13,9 +19,9 @@ export const ROUTER_NEWS: RouterNews[] = [
   { at: '2026-12-05', drivers: ['srt'], text: 'مزايا تجريبية: تثبيت الخلية الحالية، تسريع الألعاب، التجوال' },
   { at: '2026-12-05', drivers: ['nokia-fwa'], text: 'انصلحت مشكلة «منقطع» — قراءات الإشارة صارت تطلع' },
   { at: '2026-12-05', drivers: ['zte'], text: 'البحث عن الشبكات صار يصبر لين يخلص الراوتر (حتى ٥ دقايق)' },
-  { at: '2026-12-05', drivers: '*', text: 'حارس الدمج: يصحّي دمج الترددات بالخلفية حتى والتطبيق مقفل' },
-  { at: '2026-12-05', drivers: '*', text: 'سمِّ أجهزتك المتصلة واختر لها أيقونة' },
-  { at: '2026-12-05', drivers: '*', text: '«شارك قراءتي»: صورة إشارتك ترسلها لربعك' },
+  { at: '2026-12-05', drivers: '*', text: 'يصحّي دمج الترددات بالخلفية حتى والتطبيق مقفل', title: 'حارس الدمج', icon: 'layers', go: 'settings' },
+  { at: '2026-12-05', drivers: '*', text: 'سمِّ أجهزتك المتصلة واختر لها أيقونة', title: 'أسماء أجهزتك', icon: 'phone', go: 'device' },
+  { at: '2026-12-05', drivers: '*', text: 'صورة إشارتك ترسلها لربعك', title: 'شارك قراءتي', icon: 'share', go: 'router' },
   { at: '2026-12-04', drivers: ['luci'], text: 'أنتينا «ماكس سيقنال»: أرقام 4G تطلع مع 5G' },
   { at: '2026-12-04', drivers: ['luci'], text: 'الأساسي والثانوي، الأجهزة المتصلة والسرعة الحية' },
   { at: '2026-12-04', drivers: ['luci'], text: 'مزايا تجريبية: حارس النت وبنق من الراوتر' },
@@ -44,3 +50,29 @@ export function hasOwnNews(driverId: string, items: RouterNews[]): boolean {
 
 /** أحدث تاريخ في القائمة — ينحفظ لما يقفل البطاقة */
 export const latestAt = (items: RouterNews[]) => items.reduce((m, n) => (n.at > m ? n.at : m), '');
+
+/**
+ * نافذة «وش الجديد» (٥ ديسمبر — حسن: «أوضح ومرتب للكل» بدل البطاقة داخل صفحة الراوتر):
+ * العام لكل الأعضاء + لكل راوتر محفوظ جديد درايفره. الجديد بعد آخر مرة قفلها (seenAt) وخلال ٣٠ يوم.
+ */
+export interface PopupNews {
+  general: RouterNews[];
+  routers: { id: string; name: string; driverId: string; items: RouterNews[] }[];
+  latest: string;
+}
+export function popupNews(
+  routers: { id: string; name: string; driverId: string }[], seenAt: string | null, now: number,
+  list = ROUTER_NEWS, perRouter = 4,
+): PopupNews {
+  const general = newsFor('', seenAt, now, list, 6).filter(n => n.drivers === '*');
+  const done = new Set<string>();
+  const out: PopupNews['routers'] = [];
+  for (const r of routers) {
+    if (done.has(r.driverId)) continue; // راوترين بنفس الدرايفر = قسم واحد
+    const items = newsFor(r.driverId, seenAt, now, list, 99).filter(n => n.drivers !== '*').slice(0, perRouter);
+    if (!items.length) continue;
+    done.add(r.driverId);
+    out.push({ id: r.id, name: r.name, driverId: r.driverId, items });
+  }
+  return { general, routers: out, latest: latestAt([...general, ...out.flatMap(r => r.items)]) };
+}

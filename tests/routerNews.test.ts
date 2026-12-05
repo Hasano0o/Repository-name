@@ -1,7 +1,7 @@
 /** «جديد لراوترك» */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newsFor, hasOwnNews, latestAt, ROUTER_NEWS, RouterNews } from '../src/utils/routerNewsCore';
+import { newsFor, hasOwnNews, latestAt, popupNews, ROUTER_NEWS, RouterNews } from '../src/utils/routerNewsCore';
 
 const L: RouterNews[] = [
   { at: '2026-12-05', drivers: ['srt'], text: 'a' },
@@ -34,4 +34,19 @@ test('القائمة الحقيقية: تواريخ صحيحة ونصوص قصي
     assert.match(n.at, /^\d{4}-\d{2}-\d{2}$/);
     assert.ok(n.text.length <= 70, n.text);
   }
+});
+
+test('نافذة «وش الجديد»: العام + قسم لكل درايفر محفوظ، بدون تكرار', () => {
+  const rs = [{ id: '1', name: 'A', driverId: 'srt' }, { id: '2', name: 'B', driverId: 'srt' }, { id: '3', name: 'C', driverId: 'huawei-lte' }];
+  const p = popupNews(rs, null, NOW, L);
+  assert.deepEqual(p.general.map(n => n.text), ['all']);
+  assert.deepEqual(p.routers.map(r => [r.id, r.items.map(n => n.text)]), [['1', ['a', 'b']]]);
+  assert.equal(p.latest, '2026-12-05');
+  const q = popupNews(rs, '2026-12-05', NOW, L);
+  assert.equal(q.general.length + q.routers.length, 0);
+  assert.equal(q.latest, '');
+});
+
+test('العام في القائمة الحقيقية له عنوان وأيقونة', () => {
+  for (const n of ROUTER_NEWS) if (n.drivers === '*') assert.ok(n.title && n.icon, n.text);
 });
