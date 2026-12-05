@@ -97,6 +97,24 @@ Bandly: تطبيق Expo (SDK 57، expo-router، TypeScript strict) يدير را
   - سيرفر المسرّع: `accel/` (probe.py بدون مكتبات على 127.0.0.1:8099 + Caddy للـ HTTPS — الآيفون ما يقبل http؛ بدون دومين = `<IP>.sslip.io`). مناطقه `accel/regions.json` من latency.ts (`node accel/regions.cjs > accel/regions.json` — الاختبار يفشل لو اختلفت). التركيب من الرسيفر: `tar c accel | ssh root@IP 'tar x -C /root && bash /root/accel/install.sh'`.
 - المراقبة بالخلفية: `src/tasks/monitor.ts` (ومعها الوضع الذكي والصيانة الليلية في `src/tasks/automation.ts`).
 
+## بناء 1.1.3 + التسويق (٥ ديسمبر ٢٠٢٦) — الحالة الحالية
+- **النسخة 1.1.3 (مكتبات أصلية جديدة):** expo-haptics · react-native-maps · expo-widgets + @expo/ui. **أول bandly-update بعد أي git pull على سيرفر قديم يحتاج `npm ci` قبله** (والأفضل دايماً: `git checkout -- package-lock.json; npm ci --no-audit --no-fund` قبل البناء). سكربت `build-bandly.sh` **ما يسوي npm ci** — لو `expo config --json exited with non-zero code` = المكتبات ناقصة.
+- **لا تشغّل بناء الأندرويد والآيفون مع بعض** (نفس المجلد).
+- **الويدجتات (تصميم حسن — صورة ٥ ديسمبر «كذا اجمل بكثير»):**
+  - أندرويد: `modules/bandly-cell` — `SignalWidgetProvider.kt` (فيه `BandlyWidgets` + ٤ مزودين: hero «بطاقة الإشارة» ٤×٢ · slim «شريط الإشارة» ٤×١ · duo «4G و5G» ٤×٢ · full «تفاصيل متقدمة» ٤×٤ بأزرار إعدادات/تحديث/المزيد) · `res/layout/bw_*.xml` · `res/drawable/bw_*.xml` · شريط الإشارة صورة مرسومة بـ Canvas. البيانات: `BandlyCell.setWidget({data: JSON})` ← SharedPreferences `bandly_widget`. ⚠️ **RemoteViews يرفض `<View>`** (طيّح الويدجت أول مرة — «تعذرت إضافة تطبيق مصغّر») — FrameLayout/LinearLayout/TextView/ImageView بس.
+  - آيفون: `src/widgets/SignalWidget.tsx` (صغير = بطاقة الإشارة · متوسط = 4G و5G · كبير = تفاصيل · accessoryRectangular شاشة القفل). قواعد: الدالة تبدأ بـ 'widget'، بدون hooks/imports داخلها (مكونات @expo/ui وmodifiers تكون globals وقت التشغيل). ينحمّل بـ require داخل try على iOS بس. App Group `group.com.hasan.bandly` + هدف `com.hasan.bandly.ExpoWidgetsTarget` (EAS سوّى البروفايلات ٥ ديسمبر). `expo-widgets` مستثنى من autolinking الأندرويد (package.json).
+  - المنطق: `src/utils/widgetProps.ts` (+ اختبارات) · الإرسال `src/services/widget.ts` (`pushWidget` من صفحة الراوتر والمراقبة بالخلفية · `noteWidgetTemp` من TempCard/المراقبة).
+  - ألوان التصميم: بطاقة 5G زرقاء و4G بنفسجية (عكس التطبيق — مشينا على تصميم حسن). الحكم = الحقيقي (مو «ممتازة» دايماً مثل الصورة).
+- **خريطة الأبراج** (`src/ui/TowerMapView.tsx` داخل RealTowers، زر خريطة/رادار): آيفون خرائط آبل. **أندرويد بدون خريطة** — مفتاح Google Maps يحتاج فوترة، وجوجل يلزم حسابات السعودية بوكيل معتمد (CNTXT…) ← `extra.androidMaps` (app.config.js) = false ← رادار. بديل مقترح لاحقاً: MapLibre + OpenStreetMap.
+- **صيد الإشارة:** نقطة 🟠 = اتجاه البرج الحقيقي بالـGPS (`towerDistance(sig, carrier, ask)`)، زر إذن الموقع لو ما انعطى. اهتزاز `src/utils/haptic.ts`.
+- **OTA (من main، وصل للكل):** «📤 شارك قراءتي» (`src/ui/ShareReading.tsx` + `utils/shareReading.ts`) · «⭐ قيّم Bandly» بعد تثبيتين ناجحين (`src/ui/RateNudge.tsx` + `utils/rateAsk.ts`، `noteWin` في safeLock) · تسمية/أيقونة الأجهزة المتصلة بالـMAC (`src/ui/DeviceNameSheet.tsx` + `utils/devNames.ts` + `store/devNames.ts`).
+- **المتاجر (٥ ديسمبر):**
+  - جوجل بلاي: الاسم «Bandly: إشارة وتردد راوتر 5G» + وصف جديد + صفحة إنجليزية — **انرسلت للمراجعة**. النصوص في `docs/play-listing.md`. ⚠️ **AAB نسخة 1.1.3 ما انرفع على بلاي** — `play/build-play.sh` يبني `store.bandly.app` بينما تطبيق بلاي `com.hasan.bandly` (ID Console 4972712600190281849) — اسأل حسن كيف بنى build 8.
+  - آبل: نسخة **1.1.3** مسودة في App Store Connect (الاسم/العنوان الفرعي/الكلمات/الوصف/النص الترويجي/«وش الجديد» عربي+إنجليزي، marketing = bandly.store). **البناء 13** (الويدجتات الجديدة) وصل — البناء 12 قديم (الويدجت الأول) لا تختاره. الباقي: يجرّبه حسن من TestFlight ← اختيار 13 ← إرسال للمراجعة (بموافقته). تنبيه ITMS-90725 (SDK 27 من أبريل 2027) تحذير بس.
+  - store.config.json فيه نفس النصوص.
+- **الموقع:** `site/` (build.py + install.sh) — دليل الإشارة ٦ مقالات + llms.txt + sitemap في bandly.store (`bash site/install.sh`، التراجع `--undo`).
+- **معلّق:** APK 1.1.3 (versionCode 12) ما انثبت على جوال حسن («التطبيق ليس مثبتًا») — غالباً لأن النسخة اللي عنده من بلاي (توقيع/مصدر) أو تحميل ناقص؛ الحل حذف وتثبيت. الويدجتات الأربعة ما انجربت على جهاز حقيقي للحين.
+
 ## موصّل «الرسيفر» (٢٨ نوفمبر) — الجلسة تدوّر في ملفات الأعضاء بنفسها
 لو أدوات الموصّل موجودة في الجلسة (`search_files` · `list_recent` · `zip_list` · `read_file` · `recent_errors` — من موصّل حسن المخصص في claude.ai) **استخدمها أول** بدل `dumps-link.sh`: قراءة بس، الأسرار مخفية (IMEI/السيريال/الكلمات/الأرقام)، المسارات `dumps/…` · `archive/…` · `reports/…` · `knowledge/…` · `errors`. مثال: `search_files {query:"E5785"}` ← `zip_list` ← `read_file {member:"_bandly/diag.txt", grep:"login|signal"}`.
 - الكود: `live-server/mcp/bandly_mcp.py` (بدون مكتبات، 127.0.0.1:8094، nginx `/claude-mcp/<الرمز>`) · الاختبارات `python3 live-server/mcp/test_bandly_mcp.py`.
