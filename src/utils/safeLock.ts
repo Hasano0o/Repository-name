@@ -16,6 +16,7 @@ import { saveReleaseSnap, getReleaseSnap, clearReleaseSnap, releaseNeedsReboot, 
 import type { BandConfig } from '../drivers/types';
 import { savePending, getPending, clearPending, PENDING_MAX_AGE } from '../store/pendingRestore';
 import { startWatch } from '../store/lockWatch';
+import { noteWin } from '../store/rateAsk';
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 /** يرجّع undefined لو الخطوة طوّلت أكثر من المسموح (بدل ما يعلق المستخدم ٤٠ دقيقة) */
@@ -801,6 +802,7 @@ async function safeApplyInner(o: SafeApplyOpts, track: Tracker = progress.none):
     await clearPending(o.r.id);
     // «حارس التثبيت»: نحفظ القراءة وقت التثبيت + إعدادك قبله — لو صار أسوأ بعد ساعات نرجّعك (services/lockWatch)
     if (after) await startWatch(o.r.id, o.label, { rsrp: after.rsrp, sinr: after.sinr, pci: after.pci }, snap).catch(() => {});
+    if (verdict === 'better' && !userKeptAnyway) noteWin().catch(() => {});
   }
 
   const res: TrialResult = {

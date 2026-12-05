@@ -43,6 +43,8 @@ import { UsageRing } from '../../src/ui/UsageRing';
 import { PlanUsageStrip } from '../../src/ui/ManualPlanCard';
 import { recordUsage } from '../../src/store/usageLog';
 import { DeviceRow } from '../../src/ui/DeviceRow';
+import { ShareReadingButton } from '../../src/ui/ShareReading';
+import { RateNudge } from '../../src/ui/RateNudge';
 import { SyncIcon } from '../../src/ui/SyncIcon';
 import { FONT } from '../../src/ui/fonts';
 import { StoreAd } from '../../src/ui/StoreAd';
@@ -1016,6 +1018,7 @@ export default function RouterDashboard() {
             {showCards
               ? <>
                 <TechCards signal={signal} onDetails={() => router.push(`/details/${info.id}` as Href)} />
+                <ShareReadingButton signal={signal} carrier={details?.operator} />
                 {/* 5G مثبّت (أو الراوتر يقول متاح) بس ما فيه قراءات 5G ← نبيّنه بدل ما يختفي ونخلي البانر فوق يناقضه */}
                 {!hasNr && ((lock?.nrBands?.length ?? 0) > 0 || nrIdle) && (
                   <View style={s.nrPending}>
@@ -1130,6 +1133,8 @@ export default function RouterDashboard() {
             )}
           </LinearGradient>
         )}
+
+        {!loading && info && feat.cellular && !noService && <RateNudge />}
 
         {!loading && info && (noService || !!rescueStep) && (
           rescueStep ? (

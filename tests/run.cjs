@@ -14,6 +14,9 @@ const out = fs.mkdtempSync(path.join(os.tmpdir(), 'bandly-tests-'));
 const files = [
   'src/utils/carrierQuality.ts',
   'src/utils/devNames.ts',
+  'src/utils/shareReading.ts',
+  'src/utils/rateAsk.ts',
+  'src/store/rateAsk.ts',
   'src/utils/cellScan.ts',
   'src/utils/roaming.ts',
   'src/utils/towerDbCore.ts',

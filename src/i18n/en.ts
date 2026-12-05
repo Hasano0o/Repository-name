@@ -4,6 +4,17 @@
  * نص ما له ترجمة يطلع عربي — فزيد هنا بأي وقت.
  */
 export const EN: Record<string, string> = {
+  'شارك قراءتي': 'Share my reading',
+  '📤 شارك قراءتي': '📤 Share my reading',
+  '📶 قراءة راوتري': '📶 My router reading',
+  'الصورة تنرسل كما هي — بدون رقم البرج ولا أي بيانات خاصة.': 'The image is sent as is — no tower number or private data.',
+  'شارك الصورة': 'Share image',
+  'شارك نص مع رابط التحميل': 'Share text with download link',
+  'إغلاق': 'Close',
+  '⭐ Bandly ضبط إشارتك؟': '⭐ Did Bandly fix your signal?',
+  'تقييمك في المتجر يخلي غيرك يلقى التطبيق لما يدوّر على حل للنت.': 'Your store rating helps others find the app when they look for an internet fix.',
+  'قيّم في App Store': 'Rate on the App Store',
+  'قيّم في Google Play': 'Rate on Google Play',
   'عدّل الجهاز': 'Edit device',
   'الراوتر ما يعطي اسم لهالجهاز': "The router doesn't give this device a name",
   'مثال: جوال أبوي': "e.g. Dad's phone",
@@ -2929,6 +2940,8 @@ export const EN: Record<string, string> = {
 };
 
 export const EN_PATTERNS: Record<string, string> = {
+  'إشارة {0}': '{0} signal',
+  '📶 قراءة راوتري{0}': '📶 My router reading{0}',
   'اسمه في الراوتر: {0}': 'Name on the router: {0}',
   'راوترك ما فيه شبكة {0} نقدر نغيّر قناتها — ما غيّرنا شي.': 'Your router has no {0} network whose channel we can change — nothing was changed.',
   'القناة {0} مو من قنوات راوترك — ما غيّرنا شي.': 'Channel {0} isn\'t one of your router\'s channels — nothing was changed.',
