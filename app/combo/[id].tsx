@@ -208,6 +208,9 @@ export default function ComboScreen() {
                   : '✗ البرج ما شغّل الـ 5G — غالباً ما يدمجه مع هالأساسي',
                 auto ? (extraOn.length ? `✓ الثانوي (تلقائي): ${extraOn.map(b => bandLabel('LTE', b)).join(' + ')}` : '• الثانوي ما شبك للحين — البرج يضيفه وقت التحميل')
                   : extra.length ? (extraOn.length ? `✓ دمج 4G: ${extraOn.map(b => bandLabel('LTE', b)).join(' + ')}` : '✗ البرج ما دمج ترددات 4G الإضافية') : '',
+                // ٦ ديسمبر (عضو SRT858M: «اخترت B3 أساسي وطلع B20»): الراوتر بدون أدوار ما يحدد مين الأساسي
+                !pOk && !cfg.bandRoles ? `💡 راوترك ما يحدد مين الأساسي — البرج يختار من الترددات اللي سمحت فيها. تبي ${bandLabel('LTE', primary)} أساسي أكيد؟ اختره لحاله بدون دمج 4G.` : '',
+                !cfg.bandRoles && cfg.supported.length > 1 && cfg.supported.every(b => lte.includes(b)) ? '💡 اخترت كل ترددات 4G — يعني 4G بدون تثبيت (الراوتر يختار).' : '',
                 np !== null ? (list.some(c => c.tech === 'NR' && c.role === 'PCC' && c.band === np) || nrOn[0] === np ? `✓ أساسي 5G ${bandLabel('NR', np)}` : `• أساسي 5G ${bandLabel('NR', np)} — البرج شغّل ${nrOn.map(b => bandLabel('NR', b)).join(' + ') || 'غيره'}`) : '',
               ].filter(Boolean).join('\n'),
             });

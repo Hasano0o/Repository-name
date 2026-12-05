@@ -19,6 +19,8 @@ export const EN: Record<string, string> = {
   '📍 اعرض اتجاه برجك الحقيقي (يحتاج إذن الموقع)': '📍 Show your real tower direction (needs location permission)',
   'شارك قراءتي': 'Share my reading',
   'للكل': 'For everyone',
+  'انصلح «ما قبل التثبيت/وضع الشبكة» لما الراوتر يطرد الجلسة': 'Fixed “lock/network mode not accepted” when the router drops the session',
+  '💡 اخترت كل ترددات 4G — يعني 4G بدون تثبيت (الراوتر يختار).': '💡 You picked every 4G band — that means 4G isn\'t locked (the router chooses).',
   'زر «حظر» صار ظاهر جنب القلم في الأجهزة المتصلة': 'The “Block” button now shows next to the pencil in connected devices',
   'حظر أسهل': 'Easier blocking',
   '«—» = راوترك ما يعطي قراءة لهالتردد (حتى صفحته نفسها ما تعرضها) — نعرض اللي يعطيه بس.': '“—” = your router doesn\'t report a reading for this band (not even on its own page) — we show what it gives.',
@@ -2986,6 +2988,7 @@ export const EN: Record<string, string> = {
 };
 
 export const EN_PATTERNS: Record<string, string> = {
+  '💡 راوترك ما يحدد مين الأساسي — البرج يختار من الترددات اللي سمحت فيها. تبي {0} أساسي أكيد؟ اختره لحاله بدون دمج 4G.': '💡 Your router doesn\'t let you set the primary — the tower picks from the bands you allowed. Want {0} as primary for sure? Pick it alone without 4G CA.',
   'الخط المنقّط = برجك الحالي ({0} جهة {1})': 'Dashed line = your current tower ({0}, {1})',
   '🟠 = برجك الحقيقي بالخريطة: {0} جهة {1}': '🟠 = your real tower on the map: {0}, {1}',
   'إشارة {0}': '{0} signal',

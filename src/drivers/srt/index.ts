@@ -165,6 +165,44 @@ export class SrtDriver implements RouterDriver {
     return o.data;
   }
 
+  /**
+   * أمر كتابة (٦ ديسمبر — أعضاء: «التثبيت/وضع الشبكة ما يقبل»، والأخطاء «الجلسة انتهت» و408):
+   * الراوتر يطرد الجلسة (غالباً جهاز ثاني فيه Bandly أو صفحة الراوتر دخل على نفس الراوتر) — قبل الأمر نتأكد إننا داخلين،
+   * ولو رجع 408/بدون retcode ندخل من جديد ونعيده مرة وحدة. بدون حد الدقيقتين حق القراءة: العضو هو اللي ضغط.
+   */
+  private async write(path: string, body: string | null, timeout = 15000): Promise<any> {
+    const relog = async () => {
+      if (!this.creds) return false;
+      this.reloginAt = Date.now();
+      await this.login(this.host, this.creds.user, this.creds.password, { fresh: true });
+      return true;
+    };
+    await this.ensure(path);
+    let r = await this.call(path, body, true, timeout);
+    if (r?.retcode === undefined && (r?.__status === 408 || r?.__status === 401 || r?.__status === 403) && await relog().catch(() => false)) {
+      diag(`[srt] ${path}: رجع ${r.__status} — دخلنا من جديد وأعدناه`);
+      this.sessionKicks++;
+      r = await this.call(path, body, true, timeout);
+    }
+    return r;
+  }
+  /** قبل أي أمر/قراءة له: لو الجلسة طايحة ندخل من جديد (بدون حد الدقيقتين) */
+  private async ensure(why: string): Promise<void> {
+    try {
+      if (this.creds && !(await this.loggedIn())) {
+        diag(`[srt] ${why}: الجلسة طايحة — دخول جديد`);
+        this.reloginAt = Date.now();
+        this.sessionKicks++;
+        await this.login(this.host, this.creds.user, this.creds.password, { fresh: true });
+      }
+    } catch {}
+  }
+  /** كم مرة انطردت الجلسة وقت أمر — لو تكرر نقول للعضو يقفل Bandly/صفحة الراوتر في الأجهزة الثانية */
+  private sessionKicks = 0;
+  private kickHint(): string {
+    return this.sessionKicks ? ' — الراوتر يطرد الجلسة: لو Bandly مفتوح في جوال ثاني أو صفحة الراوتر مفتوحة، سكّرها وجرّب.' : '';
+  }
+
   /** الأرقام من نفس طلب صفحة rfparamters.js (قراءة بس) — يرجع الحالة بس لو الطلب ما رد */
   async getSignal(): Promise<Signal> {
     const d = await this.read();
@@ -233,7 +271,7 @@ export class SrtDriver implements RouterDriver {
     if (!r) throw noChange(`راوترك ما فيه شبكة ${band === '5' ? '5GHz' : '2.4GHz'} نقدر نغيّر قناتها — ما غيّرنا شي.`);
     if (r.allowed.length && !r.allowed.includes(channel)) throw noChange(`القناة ${channel} مو من قنوات راوترك — ما غيّرنا شي.`);
     if (r.channel === channel) return;
-    const res = await this.call('/action/wifi_set_advanced_params', JSON.stringify(srtWifiSetBody(r, channel)), true, 20000).catch(() => null);
+    const res = await this.write('/action/wifi_set_advanced_params', JSON.stringify(srtWifiSetBody(r, channel)), 20000).catch(() => null);
     if (res && res.retcode !== 0) {
       if (String(res.error) === '5007') throw noChange('الراوتر رفض القناة (رادار على قنوات 5GHz هذي) — جرّب قناة ثانية.');
       throw noChange(`الراوتر رفض تغيير القناة (${res.retcode ?? res.__status ?? '؟'}) — ما تغيّر شي.`);
@@ -310,7 +348,7 @@ export class SrtDriver implements RouterDriver {
     if (before !== 'on') throw noChange(before === 'off'
       ? 'بيانات الشريحة مطفية من صفحة الراوتر نفسها — ما لمسناها.'
       : 'ما قدرنا نقرأ حالة بيانات الشريحة من الراوتر — ما غيّرنا شي.');
-    const set = (v: 'on' | 'off') => this.call('/action/dialup_set_dataswitch', JSON.stringify({ dialup_dataswitch: v }), true, 12000);
+    const set = (v: 'on' | 'off') => this.write('/action/dialup_set_dataswitch', JSON.stringify({ dialup_dataswitch: v }), 12000);
     const off = await set('off');
     diag(`[srt] dataswitch off → retcode ${off?.retcode ?? off?.__status ?? '؟'}`);
     if (off?.retcode !== 0) throw noChange('الراوتر ما قبل قطع البيانات — ما تغيّر شي.');
@@ -394,6 +432,7 @@ export class SrtDriver implements RouterDriver {
   /** savebandData: POST /action/mnet_set_band_lock_switch ← نقرأ بعده ونقارن */
   async setBand(bands: number[] | 'keep', nrBands?: number[]): Promise<void> { return this.guard('setBand', () => this._setBand(bands, nrBands)); }
   private async _setBand(bands: number[] | 'keep', nrBands?: number[]): Promise<void> {
+    await this.ensure('setBand');
     const { b } = await this.bands();
     if (!b.show4 && !b.show5) throw noChange('راوترك ما يعرض قائمة ترددات بهالوضع — ما غيّرنا شي.');
     const all4 = srtNums(b.lte), all5 = srtNums(b.nr);
@@ -411,9 +450,9 @@ export class SrtDriver implements RouterDriver {
     const same = (a: number[], c: number[]) => a.length === c.length && a.every(x => c.includes(x));
     if (same(w4, srtNums(b.lock4)) && same(w5, srtNums(b.lock5))) { await this.noteSet(srtNums(b.lock4), srtNums(b.lock5)); return; }
     const body = srtBandBody(b, w4, w5);
-    const r = await this.call('/action/mnet_set_band_lock_switch', JSON.stringify(body), true, 15000);
+    const r = await this.write('/action/mnet_set_band_lock_switch', JSON.stringify(body));
     diag(`[srt] band_lock ${body.mnet_band_lock_type} ${body.mnet_band_lock_info || '(فك)'} → retcode ${r?.retcode ?? r?.__status ?? '؟'}`);
-    if (r?.retcode !== 0) throw new Error(`الراوتر رفض أمر الترددات (${r?.retcode ?? 'رد غير متوقع'})`);
+    if (r?.retcode !== 0) throw new Error(`الراوتر رفض أمر الترددات (${r?.retcode ?? r?.__status ?? 'رد غير متوقع'})${this.kickHint()}`);
     await sleep(3000);
     const a = (await this.bands()).b;
     if (!same(srtNums(a.lock4), b.show4 ? w4 : srtNums(a.lock4)) || !same(srtNums(a.lock5), b.show5 ? w5 : srtNums(a.lock5))) {
@@ -425,13 +464,14 @@ export class SrtDriver implements RouterDriver {
   /** saveNetworkData: POST /action/mnet_set_prefer_net_mode {mnet_acqorder, mnet_band:auto, mnet_scan_mode:auto} */
   async setNetworkMode(mode: string): Promise<void> { return this.guard('setNetworkMode', () => this._setNetworkMode(mode)); }
   private async _setNetworkMode(mode: string): Promise<void> {
+    await this.ensure('setNetworkMode');
     const { d } = await this.bands();
     const m = srtModes(d.mnet_acqorder_list).find(x => x.code === mode);
     if (!m) throw noChange('هالوضع مو موجود في قائمة راوترك — ما غيّرنا شي.');
     if (String(d.mnet_acqorder ?? '').toLowerCase() === m.value) return;
-    const r = await this.call('/action/mnet_set_prefer_net_mode', JSON.stringify({ mnet_acqorder: m.value, mnet_band: 'auto', mnet_scan_mode: 'auto' }), true, 15000);
+    const r = await this.write('/action/mnet_set_prefer_net_mode', JSON.stringify({ mnet_acqorder: m.value, mnet_band: 'auto', mnet_scan_mode: 'auto' }));
     diag(`[srt] net_mode ${m.value} → retcode ${r?.retcode ?? r?.__status ?? '؟'}`);
-    if (r?.retcode !== 0) throw new Error(`الراوتر رفض أمر وضع الشبكة (${r?.retcode ?? 'رد غير متوقع'})`);
+    if (r?.retcode !== 0) throw new Error(`الراوتر رفض أمر وضع الشبكة (${r?.retcode ?? r?.__status ?? 'رد غير متوقع'})${this.kickHint()}`);
     await sleep(3000);
     if (String((await this.mg(['mnet_acqorder'])).mnet_acqorder ?? '').toLowerCase() !== m.value) throw new Error('الراوتر قبل أمر وضع الشبكة بس ما تغيّر');
   }
@@ -504,7 +544,7 @@ export class SrtDriver implements RouterDriver {
       : id === 'roam' ? { path: '/action/dialup_set_roamswitch', key: 'dialup_roamswitch', val: on ? 'on' : 'off' }
       : null;
     if (!job) throw noChange('ميزة مو معروفة');
-    const r = await this.call(job.path, JSON.stringify({ [job.key]: job.val }), true, 12000);
+    const r = await this.write(job.path, JSON.stringify({ [job.key]: job.val }), 12000);
     if (r?.retcode !== 0) throw new Error(`${job.path.split('/').pop()}: الراوتر رفض (${r?.retcode ?? r?.__status ?? 'رد غير متوقع'})`);
     await sleep(1500);
     const got = String((await this.mg([job.key]))[job.key] ?? '');
