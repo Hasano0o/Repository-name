@@ -22,4 +22,6 @@ dependencies {
   implementation 'com.squareup.okhttp3:okhttp:4.9.2'
   // قراءة النص من ملصق الراوتر — نسخة خدمات Google (ما تكبّر التطبيق، النموذج ينزل مرة وحدة)
   implementation 'com.google.android.gms:play-services-mlkit-text-recognition:19.0.0'
+  // ويدجت «مرسوم من التطبيق» (٥ ديسمبر): يحوّل SVG من التطبيق لصورة — تعديل التصميم بالتحديث عن بعد
+  implementation 'com.caverock:androidsvg-aar:1.4'
 }

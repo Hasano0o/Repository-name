@@ -63,6 +63,7 @@ interface BandlyCellNative {
   wifiInfo?(): RawWifi;
   /** ويدجت الشاشة الرئيسية (بناء ١.١.٣) */
   setWidget?(data: Record<string, string | number | null>): boolean;
+  widgetSizes?(): Record<string, string>;
   isSupported(): boolean;
   hasPermission(): boolean;
   deviceInfo(): RawDeviceInfo;
@@ -107,4 +108,12 @@ export const wifiNativeAvailable = (): boolean => typeof Native?.wifiInfo === 'f
 export function setAndroidWidget(data: Record<string, string | number | null>): boolean {
   if (!Native || typeof Native.setWidget !== 'function') return false;
   try { return Native.setWidget(data); } catch { return false; }
+}
+
+/**
+ * مقاسات ويدجتات الأندرويد (dp) — بس في البناء اللي يرسم SVG (١.١.٤+). null = نسخة قديمة (ترسم التصميم الأصلي).
+ */
+export function androidWidgetSizes(): Record<string, string> | null {
+  if (!Native || typeof Native.widgetSizes !== 'function') return null;
+  try { return Native.widgetSizes() ?? {}; } catch { return null; }
 }

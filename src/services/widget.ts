@@ -6,7 +6,8 @@
 import { Platform } from 'react-native';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 import type { Signal, Carrier } from '../drivers/types';
-import { setAndroidWidget } from '../../modules/bandly-cell/src';
+import { setAndroidWidget, androidWidgetSizes } from '../../modules/bandly-cell/src';
+import { widgetArt, parseSizes, WidgetKind } from '../utils/widgetSvg';
 import { widgetProps, widgetChanged, WidgetProps } from '../utils/widgetProps';
 
 let last: WidgetProps | null = null;
@@ -38,10 +39,26 @@ export function pushWidget(
   const now = Date.now();
   const temp = lastTemp && lastTemp.id === o.id && now - lastTemp.at < 3600_000 ? lastTemp.c : null;
   const p = widgetProps(sig, { ...o, temp }, new Date(now));
-  if (!p || !widgetChanged(last, p, lastAt, now)) return;
-  last = p; lastAt = now;
+  if (!p) return;
+  const sizes = Platform.OS === 'android' ? androidWidgetSizes() : null;
+  const sizeKey = sizes ? JSON.stringify(sizes) : '';
+  if (!widgetChanged(last, p, lastAt, now) && sizeKey === lastSizes) return;
+  last = p; lastAt = now; lastSizes = sizeKey;
   try {
-    if (Platform.OS === 'android') setAndroidWidget({ data: JSON.stringify(p) });
+    if (Platform.OS === 'android') setAndroidWidget({ data: JSON.stringify(p), ...androidArt(p, sizes) });
     else ios()?.updateSnapshot(p);
   } catch {}
+}
+
+/** ويدجت الأندرويد مرسوم من التطبيق (البناء ١.١.٤+ — utils/widgetSvg): تعديل التصميم يوصل بالتحديث عن بعد */
+const ART_ON = true;
+let lastSizes = '';
+function androidArt(p: WidgetProps, sizes: Record<string, string> | null): Record<string, string | null> {
+  if (!sizes) return {}; // نسخة قديمة — التصميم الأصلي
+  const sz = parseSizes(sizes);
+  const out: Record<string, string | null> = {};
+  for (const k of ['hero', 'slim', 'duo', 'full'] as WidgetKind[]) {
+    try { out[`art_${k}`] = ART_ON ? JSON.stringify(widgetArt(k, p, sz[k])) : null; } catch { out[`art_${k}`] = null; }
+  }
+  return out;
 }

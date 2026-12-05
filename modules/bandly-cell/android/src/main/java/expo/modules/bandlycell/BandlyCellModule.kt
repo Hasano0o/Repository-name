@@ -117,6 +117,9 @@ class BandlyCellModule : Module() {
       true
     }
 
+    /** مقاسات الويدجتات اللي حاطها العضو (dp) — التطبيق يرسم الـ SVG عليها (src/utils/widgetSvg.ts) */
+    Function("widgetSizes") { BandlyWidgets.sizes(ctx.applicationContext) }
+
     Function("deviceInfo") {
       val t = tm()
       mapOf(

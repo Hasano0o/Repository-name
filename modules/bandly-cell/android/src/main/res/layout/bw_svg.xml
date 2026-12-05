@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ويدجت «مرسوم من التطبيق» (٥ ديسمبر): صورة SVG من src/utils/widgetSvg.ts + مناطق ضغط للشريط السفلي (تفاصيل متقدمة).
+     الارتفاع ٤٠ والهامش ١٠ = BOTTOM_H و PAD في widgetSvg.ts — لا تغيّرها لحالها. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/bw_root" android:layout_width="match_parent" android:layout_height="match_parent">
+  <ImageView android:id="@+id/bw_art" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:scaleType="fitCenter" android:contentDescription="Bandly" />
+  <LinearLayout android:id="@+id/bw_zones" android:layout_width="match_parent" android:layout_height="40dp"
+    android:layout_gravity="bottom" android:layout_marginStart="10dp" android:layout_marginEnd="10dp" android:layout_marginBottom="10dp"
+    android:orientation="horizontal" android:layoutDirection="ltr" android:visibility="gone">
+    <FrameLayout android:id="@+id/bw_z1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
+    <FrameLayout android:id="@+id/bw_z2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
+    <FrameLayout android:id="@+id/bw_z3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
+  </LinearLayout>
+</FrameLayout>

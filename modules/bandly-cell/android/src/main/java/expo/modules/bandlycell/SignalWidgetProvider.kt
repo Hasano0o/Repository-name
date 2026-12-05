@@ -14,6 +14,8 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
 import android.net.Uri
+import android.os.Bundle
+import com.caverock.androidsvg.SVG
 import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONObject
@@ -26,8 +28,15 @@ import org.json.JSONObject
  */
 open class BaseWidgetProvider(private val kind: String) : AppWidgetProvider() {
   override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-    val v = BandlyWidgets.build(context, kind)
-    for (id in ids) manager.updateAppWidget(id, v)
+    for (id in ids) {
+      BandlyWidgets.noteSize(context, manager, id, kind)
+      manager.updateAppWidget(id, BandlyWidgets.build(context, kind, manager, id))
+    }
+  }
+  /** العضو كبّر/صغّر الويدجت ← نحفظ المقاس (التطبيق يرسم عليه المرة الجاية) ونعيد الرسم */
+  override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, opts: Bundle) {
+    BandlyWidgets.noteSize(context, manager, id, kind)
+    manager.updateAppWidget(id, BandlyWidgets.build(context, kind, manager, id))
   }
 }
 
@@ -49,11 +58,67 @@ object BandlyWidgets {
       DuoWidgetProvider::class.java to "duo", FullWidgetProvider::class.java to "full",
     )) {
       val ids = m.getAppWidgetIds(ComponentName(context, cls))
-      if (ids.isEmpty()) continue
-      val v = build(context, kind)
-      for (id in ids) m.updateAppWidget(id, v)
+      for (id in ids) m.updateAppWidget(id, build(context, kind, m, id))
     }
   }
+
+  /** مقاس الويدجت بالـ dp (الوضع الطولي: أقل عرض × أكبر ارتفاع) */
+  private fun sizeOf(m: AppWidgetManager, id: Int): Pair<Int, Int>? = try {
+    val o = m.getAppWidgetOptions(id)
+    val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
+    val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+    if (w > 0 && h > 0) w to h else null
+  } catch (_: Exception) { null }
+
+  fun noteSize(context: Context, m: AppWidgetManager, id: Int, kind: String) {
+    val s = sizeOf(m, id) ?: return
+    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("size_$kind", "${s.first},${s.second}").apply()
+  }
+
+  /** المقاسات المحفوظة («hero» → "320,150") — التطبيق يرسم عليها */
+  fun sizes(context: Context): Map<String, String> {
+    val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    val out = mutableMapOf<String, String>()
+    for (k in listOf("hero", "slim", "duo", "full")) p.getString("size_$k", null)?.let { out[k] = it }
+    return out
+  }
+
+  /**
+   * الرسمة من التطبيق («art_<kind>» = {v, svg, open, bottom}) ← صورة. أي خطأ ← null والتصميم الأصلي (XML) يكمل.
+   * الصورة ما تتعدى ~١.٢ مليون بكسل (حد ذاكرة RemoteViews).
+   */
+  private fun art(context: Context, kind: String, m: AppWidgetManager?, id: Int): RemoteViews? = try {
+    val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("art_$kind", null)
+    if (raw.isNullOrEmpty()) null else {
+      val a = JSONObject(raw)
+      val svg = SVG.getFromString(a.getString("svg"))
+      val dens = context.resources.displayMetrics.density
+      val sz = (if (m != null) sizeOf(m, id) else null)
+      val vb = svg.documentViewBox
+      val wDp = sz?.first?.toFloat() ?: vb?.width() ?: 320f
+      val hDp = sz?.second?.toFloat() ?: vb?.height() ?: 150f
+      var scale = dens
+      val px = wDp * hDp * dens * dens
+      if (px > 1_200_000f) scale = dens * kotlin.math.sqrt(1_200_000f / px)
+      val bw = (wDp * scale).toInt().coerceAtLeast(1)
+      val bh = (hDp * scale).toInt().coerceAtLeast(1)
+      val bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+      svg.setDocumentWidth(bw.toFloat())
+      svg.setDocumentHeight(bh.toFloat())
+      svg.renderToCanvas(Canvas(bmp))
+      val v = RemoteViews(context.packageName, R.layout.bw_svg)
+      v.setImageViewBitmap(R.id.bw_art, bmp)
+      val req = when (kind) { "slim" -> 7101; "duo" -> 7102; "full" -> 7103; else -> 7100 }
+      v.setOnClickPendingIntent(R.id.bw_root, open(context, a.optString("open"), req))
+      val bottom = a.optJSONArray("bottom")
+      if (bottom != null && bottom.length() >= 3) {
+        v.setViewVisibility(R.id.bw_zones, View.VISIBLE)
+        val zones = arrayOf(R.id.bw_z1, R.id.bw_z2, R.id.bw_z3)
+        for (i in 0 until 3) v.setOnClickPendingIntent(zones[i], open(context, bottom.optString(i), 7201 + i))
+      } else v.setViewVisibility(R.id.bw_zones, View.GONE)
+      v
+    }
+  } catch (_: Throwable) { null }
 
   private fun data(context: Context): JSONObject? = try {
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("data", null)?.let { JSONObject(it) }
@@ -115,7 +180,8 @@ object BandlyWidgets {
     v.setTextViewText(qid, q(r))
   }
 
-  fun build(context: Context, kind: String): RemoteViews {
+  fun build(context: Context, kind: String, m: AppWidgetManager? = null, wid: Int = 0): RemoteViews {
+    art(context, kind, m, wid)?.let { return it }
     val d = data(context)
     val layout = when (kind) { "slim" -> R.layout.bw_slim; "duo" -> R.layout.bw_duo; "full" -> R.layout.bw_full; else -> R.layout.bw_hero }
     val v = RemoteViews(context.packageName, layout)
