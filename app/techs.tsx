@@ -518,9 +518,9 @@ export default function Techs() {
           <View style={[s.sheet, { paddingBottom: insets.bottom + 16 }]}>
             <View style={s.grip} />
             <Text style={s.sheetTitle}>ادخل بمفتاح الفني</Text>
-            <Text style={s.sheetSub}>المفتاح وصلك لما انقبلت (في التطبيق أو بوت Bandly) — يبدأ بحرف T، مثل T1A2B3C4D.</Text>
+            <Text style={s.sheetSub}>المفتاح وصلك لما انقبلت (في التطبيق أو بوت Bandly) — يبدأ بحرف T وبعده ٨ خانات (أرقام وحروف).</Text>
             <View style={s.keyRow}>
-              <TextInput value={keyIn ?? ''} onChangeText={v => setKeyIn(techKeyIn(v) ?? v)} placeholder="T1A2B3C4D" placeholderTextColor={P.faint} autoCapitalize="characters" autoCorrect={false}
+              <TextInput value={keyIn ?? ''} onChangeText={v => setKeyIn(techKeyIn(v) ?? v)} placeholder="T••••••••" placeholderTextColor={P.faint} autoCapitalize="characters" autoCorrect={false}
                 style={[s.input, { flex: 1, minWidth: 0, textAlign: 'center', letterSpacing: 2, writingDirection: 'ltr' }]} />
               <Pressable onPress={pasteKey} style={({ pressed }) => [s.pasteBtn, pressed && { opacity: 0.7 }]}>
                 <Text style={s.pasteTxt}>📋 الصق</Text>
