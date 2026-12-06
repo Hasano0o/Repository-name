@@ -226,10 +226,15 @@ function full(p: WidgetProps | null, s: WidgetSize): string {
 }
 
 /** الرسمة لحجم واحد — p = null ← «افتح Bandly مرة» */
+/** علامة «SVG ✓» الحمراء فوق الويدجت — تجربة مؤقتة، رجّعها false */
+export const ART_PROBE = true;
+
 export function widgetArt(kind: WidgetKind, p: WidgetProps | null, size?: Partial<WidgetSize> | null): WidgetArt {
   const d = DEFAULT_SIZE[kind];
   const s = { w: Math.max(120, Math.min(600, size?.w || d.w)), h: Math.max(40, Math.min(600, size?.h || d.h)) };
-  const svg = kind === 'slim' ? slim(p, s) : kind === 'duo' ? duo(p, s) : kind === 'full' ? full(p, s) : hero(p, s);
+  let svg = kind === 'slim' ? slim(p, s) : kind === 'duo' ? duo(p, s) : kind === 'full' ? full(p, s) : hero(p, s);
+  // علامة تجربة مؤقتة (٦ ديسمبر): تبيّن إن الويدجت مرسوم من التطبيق مو XML — تنشال بعد ما يتأكد حسن
+  if (ART_PROBE) svg = svg.replace(/<\/svg>$/, `<rect x="${s.w / 2 - 34}" y="4" width="68" height="18" rx="9" fill="#FF1744"/><text x="${s.w / 2}" y="17" font-family="sans-serif" font-size="11" font-weight="bold" fill="#FFFFFF" text-anchor="middle">SVG ✓</text></svg>`);
   const rp = routerPath(p);
   return { v: ART_VERSION, svg, open: rp, bottom: kind === 'full' ? ['settings', rp, p && p.id ? `features/${p.id}` : ''] : null };
 }
