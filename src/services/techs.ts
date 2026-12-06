@@ -146,3 +146,8 @@ export async function cancelSignup(v: TechSignup): Promise<void> {
   await post(`/live-api/app/techsignup/${encodeURIComponent(v.id)}/cancel?token=${encodeURIComponent(v.token)}`, {});
   await saveSignup(null);
 }
+
+/** نسيت المفتاح ← لو رقمه مسجّل، المفتاح يوصله في بوت Bandly (تليجرام)، وغيره يوصل المبرمج خبر */
+export async function forgotKey(phone: string): Promise<void> {
+  await post('/live-api/app/tech/forgot', { phone });
+}

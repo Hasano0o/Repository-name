@@ -11,7 +11,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   fetchTechs, sameCity, waNumber, Tech, requestTech, TechKind, KIND_LABEL, KIND_ICON, kindsOf,
-  TechSignup, loadSignup, signupTech, refreshSignup, clearSignup, techMe, techUpdate, techDelete, cancelSignup,
+  TechSignup, loadSignup, signupTech, refreshSignup, clearSignup, techMe, techUpdate, techDelete, cancelSignup, forgotKey,
 } from '../src/services/techs';
 import { getCity } from '../src/services/stats';
 import { listRouters } from '../src/store/routers';
@@ -87,8 +87,8 @@ function TechCard({ t, i, rid, mine, onOwner }: { t: Tech; i: number; rid: strin
         </Pressable>
       )}
       {!!onOwner && (
-        <Pressable onPress={onOwner} hitSlop={8} style={({ pressed }) => [s.ownerLink, pressed && { opacity: 0.6 }]}>
-          <Text style={[s.ownerTxt, mine && s.ownerMine]}>{mine ? '✏️ عدّل أو احذف بياناتي' : 'صاحب البطاقة؟ عدّل أو احذف بياناتك'}</Text>
+        <Pressable onPress={onOwner} hitSlop={6} style={({ pressed }) => [s.ownerBtn, mine && s.ownerBtnMine, pressed && { opacity: 0.7 }]}>
+          <Text style={[s.ownerTxt, mine && s.ownerMine]}>{mine ? '✏️ عدّل أو احذف بياناتي' : '✏️ صاحب البطاقة؟ عدّل أو احذف'}</Text>
         </Pressable>
       )}
     </View>
@@ -160,6 +160,18 @@ export default function Techs() {
     setKeyIn(signup?.key ?? '');
     // الآيفون يسأل «تسمح باللصق؟» كل مرة نقرأ الحافظة — هناك زر «الصق» بس
     if (!signup?.key && Platform.OS !== 'ios') { const k = techKeyIn(await pasteText()); if (k) setKeyIn(k); }
+  };
+  const [forgot, setForgot] = useState<string | null>(null);
+  const sendForgot = async () => {
+    if (!forgot?.trim()) return;
+    setKeyBusy(true);
+    try {
+      await forgotKey(forgot.replace(/[٠-٩]/g, c => String('٠١٢٣٤٥٦٧٨٩'.indexOf(c))));
+      setForgot(null);
+      Alert.alert('✓ وصل طلبك', 'لو رقمك مسجّل وعندك محادثة مع بوت Bandly في تليجرام، المفتاح يوصلك هناك الحين. غير كذا المبرمج بيتواصل معك.');
+    } catch (e: any) {
+      Alert.alert('ما انرسل', e?.message ?? 'جرّب بعد شوي');
+    } finally { setKeyBusy(false); }
   };
   const pasteKey = async () => {
     const t = await pasteText();
@@ -517,6 +529,22 @@ export default function Techs() {
             <Pressable onPress={loginKey} disabled={keyBusy} style={({ pressed }) => [s.sendBtn, (pressed || keyBusy) && { opacity: 0.85 }]}>
               {keyBusy ? <ActivityIndicator color="#fff" /> : <Text style={s.sendTxt}>ادخل</Text>}
             </Pressable>
+            {forgot === null ? (
+              <Pressable onPress={() => setForgot('')} style={({ pressed }) => [s.linkBtn, pressed && { opacity: 0.6 }]}>
+                <Text style={s.linkTxt}>نسيت المفتاح؟</Text>
+              </Pressable>
+            ) : (
+              <>
+                <Text style={s.label}>رقم جوالك المسجّل عندنا</Text>
+                <View style={s.keyRow}>
+                  <TextInput value={forgot} onChangeText={setForgot} placeholder="05xxxxxxxx" placeholderTextColor={P.faint} keyboardType="phone-pad"
+                    style={[s.input, { flex: 1, minWidth: 0, textAlign: 'left', writingDirection: 'ltr' }]} />
+                  <Pressable onPress={sendForgot} disabled={keyBusy} style={({ pressed }) => [s.pasteBtn, (pressed || keyBusy) && { opacity: 0.7 }]}>
+                    <Text style={s.pasteTxt}>أرسل لي المفتاح</Text>
+                  </Pressable>
+                </View>
+              </>
+            )}
           </View>
         </KeyboardAvoidingView>
       </Modal>
@@ -615,6 +643,8 @@ const s = sheet({
   pasteTxt: { color: tFg('#1d4ed8'), fontSize: 14, fontWeight: '900' },
   keyBtn2: { backgroundColor: tBg('#e7f8ef') },
   keyBtn2Txt: { color: tFg('#047857'), fontSize: 14, fontWeight: '900' },
-  ownerTxt: { color: P.faint, fontSize: 11.5, fontWeight: '700', textAlign: 'center' },
+  ownerTxt: { color: tFg('#475569'), fontSize: 12.5, fontWeight: '800', textAlign: 'center' },
+  ownerBtn: { alignItems: 'center', paddingVertical: 9, borderRadius: 12, borderWidth: 1, borderStyle: 'dashed', borderColor: C.cardBorder },
+  ownerBtnMine: { borderStyle: 'solid', borderColor: tBd('#93c5fd'), backgroundColor: tBg('#e8efff') },
   ownerMine: { color: tFg('#1d4ed8'), fontSize: 13, fontWeight: '900' },
 });

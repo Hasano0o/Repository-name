@@ -1476,6 +1476,33 @@ async def app_tech_delete(req: Request):
     return {"ok": True}
 
 
+@app.post("/live-api/app/tech/forgot")
+async def app_tech_forgot(req: Request):
+    """نسيت المفتاح: لو الرقم لفني مسجّل وعنده تليجرام ← البوت يرسل له مفتاحه هناك (ما يرجع في الرد أبد).
+    غيره ← خبر للمالك يتواصل معه. الرد نفسه للحالتين (ما نكشف مين مسجّل)."""
+    ip = req.headers.get("x-real-ip") or (req.client.host if req.client else "?")
+    if not _limit(TECH_ME_HITS, "forgot:" + ip, 3, 3600):
+        raise HTTPException(429, "محاولات كثيرة — جرّب بعد ساعة")
+    b = await req.json()
+    digits = re.sub(r"\D", "", _cl(b.get("phone"), 20))
+    if not re.fullmatch(r"(966|0)?5\d{8}", digits):
+        raise HTTPException(400, "اكتب رقم جوال صحيح")
+    tail = digits[-9:]
+    hit = [(k, t) for k, t in techs().items() if re.sub(r"\D", "", str(t.get("phone", "")))[-9:] == tail]
+    sent = False
+    for k, t in hit:
+        if t.get("tg"):
+            r = _tg("sendMessage", {"chat_id": t["tg"], "parse_mode": "HTML", "text":
+                f"🔑 مفتاح الفني حقك في Bandly: <code>{k}</code>\n(اضغط عليه ينسخ، والصقه في صفحة الفنيين بالتطبيق)"})
+            sent = sent or bool(r.get("ok"))
+    owner = _owner()
+    if owner:
+        who = "، ".join(f"{_esc(t.get('name', ''))} ({k})" for k, t in hit) or "ما فيه فني بهالرقم"
+        _tg("sendMessage", {"chat_id": owner, "parse_mode": "HTML", "text":
+            f"🔑 طلب «نسيت المفتاح» برقم <code>{_esc(digits)}</code>: {who}" + (" — انرسل له في البوت ✓" if sent else " — ما وصله شي (بدون تليجرام)، تواصل معه")})
+    return {"ok": True}
+
+
 @app.post("/live-api/app/techsignup/{rid}/cancel")
 async def app_tech_signup_cancel(rid: str, token: str = ""):
     p = HUB / f"{Path(rid).name}.json"

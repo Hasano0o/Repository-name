@@ -42,4 +42,11 @@ assert c.post(f"/live-api/app/techsignup/{rid}/cancel?token={tok}").status_code 
 rec = json.loads((A.HUB / f"{rid}.json").read_text())
 assert rec["status"] == "cancel" and "phone" not in rec["fields"] and "name" not in rec["fields"]
 assert c.get(f"/live-api/app/techsignup/{rid}?token={tok}").json()["status"] == "cancel"
+# نسيت المفتاح: يوصل التليجرام حقه بس، والرد ما فيه المفتاح
+A.TECHS_FILE.write_text(json.dumps({"T11112222": {"name": "عمر", "phone": "0553333333", "city": "الجبيل", "tg": 77}}, ensure_ascii=False))
+sent.clear()
+r = c.post("/live-api/app/tech/forgot", json={"phone": "+966553333333"})
+assert r.status_code == 200 and "T11112222" not in r.text
+assert any(p.get("chat_id") == 77 and "T11112222" in p["text"] for p in sent)
+assert c.post("/live-api/app/tech/forgot", json={"phone": "12"}).status_code == 400
 print("ok")

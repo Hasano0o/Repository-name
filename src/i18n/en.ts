@@ -3051,6 +3051,11 @@ export const EN: Record<string, string> = {
   "📋 الصق": "📋 Paste",
   "✓ انسخ المفتاح": "✓ Key copied",
   "📋 انسخ المفتاح": "📋 Copy key",
+  "✏️ صاحب البطاقة؟ عدّل أو احذف": "✏️ Is this you? Edit or delete",
+  "نسيت المفتاح؟": "Forgot the key?",
+  "رقم جوالك المسجّل عندنا": "Your registered mobile number",
+  "أرسل لي المفتاح": "Send me the key",
+  "لو رقمك مسجّل وعندك محادثة مع بوت Bandly في تليجرام، المفتاح يوصلك هناك الحين. غير كذا المبرمج بيتواصل معك.": "If your number is registered and you’ve chatted with the Bandly bot on Telegram, the key arrives there now. Otherwise the developer will contact you.",
 };
 
 export const EN_PATTERNS: Record<string, string> = {
