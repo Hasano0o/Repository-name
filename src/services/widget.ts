@@ -8,7 +8,7 @@ import { requireOptionalNativeModule } from 'expo-modules-core';
 import type { Signal, Carrier } from '../drivers/types';
 import { setAndroidWidget, androidWidgetSizes, lastWidgetError } from '../../modules/bandly-cell/src';
 import { widgetArt, parseSizes, WidgetKind } from '../utils/widgetSvg';
-import { widgetProps, widgetChanged, WidgetProps } from '../utils/widgetProps';
+import { widgetProps, widgetChanged, WidgetProps, dropNulls } from '../utils/widgetProps';
 
 let last: WidgetProps | null = null;
 let lastAt = 0;
@@ -22,8 +22,32 @@ function ios() {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     iosWidget = require('../widgets/SignalWidget').default;
-  } catch { iosWidget = null; }
+  } catch (e) { iosWidget = null; iosDiag(`require: ${String((e as Error)?.message ?? e).slice(0, 200)}`); }
   return iosWidget;
+}
+
+/**
+ * ٧ ديسمبر (حسن: ويدجت الآيفون أسود بمجرد ما ينضاف، والمعاينة «افتح Bandly»): المعاينة تطلع لأن آيفون يعطي
+ * قراءة فاضية لما ما فيه سجل، والأسود = سجل الويدجت فاضي ← التحديث ما انحفظ. expo-widgets يحفظ القراءة في
+ * UserDefaults، وأي null فيها (r5/temp/rsrq…) يخلي الحفظ يفشل ← نشيل null قبل الإرسال، ونبلّغ مرة بالنتيجة.
+ */
+let iosDiagSent = false;
+function iosDiag(msg: string) {
+  if (iosDiagSent) return;
+  iosDiagSent = true;
+  void import('./errors').then(m => m.reportError('widget-ios', msg)).catch(() => {});
+}
+function pushIos(p: WidgetProps) {
+  const w = ios() as (null | { updateSnapshot(p: WidgetProps): void; getTimeline?: () => Promise<unknown[]> });
+  if (!w) return;
+  try {
+    w.updateSnapshot(dropNulls(p));
+    if (!iosDiagSent && w.getTimeline) {
+      w.getTimeline().then(t => iosDiag(`ok · entries=${Array.isArray(t) ? t.length : '?'}`), e => iosDiag(`getTimeline: ${String(e?.message ?? e).slice(0, 200)}`));
+    }
+  } catch (e) {
+    iosDiag(`updateSnapshot: ${String((e as Error)?.message ?? e).slice(0, 200)}`);
+  }
 }
 
 /** أعلى حرارة قريتها (TempCard / المراقبة) — تطلع في «تفاصيل متقدمة» لين ساعة */
@@ -50,7 +74,7 @@ export function pushWidget(
       const ok = setAndroidWidget({ data: JSON.stringify(p), ...art });
       if (sizes && !ok) diagOnce(ok, sizes, art); // يبلّغ بس لو فشل (٦ ديسمبر: تأكدنا إنه شغال)
     }
-    else ios()?.updateSnapshot(p);
+    else pushIos(p);
   } catch {}
 }
 

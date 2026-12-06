@@ -1,7 +1,7 @@
 /** ويدجتات «إشارة راوترك» */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { widgetProps, widgetChanged, widgetBands, clockAr, barPos, splitBands, shortBand } from '../src/utils/widgetProps';
+import { widgetProps, widgetChanged, widgetBands, clockAr, barPos, splitBands, shortBand, dropNulls } from '../src/utils/widgetProps';
 
 const O = { id: 'r1', name: 'راوتر البيت', carrier: 'Mobily' };
 
@@ -60,4 +60,10 @@ test('دمج هواوي الطويل يصير ترددات قصيرة (صورة 
   const one = widgetProps({ band: '3', rsrp: -85 }, O, new Date())!;
   assert.equal(one.r4!.band, 'B3');
   assert.equal(one.sub, '');
+});
+
+test('dropNulls: ويدجت الآيفون ما يوصله null (٧ ديسمبر — كان أسود)', () => {
+  const o = dropNulls({ a: 1, b: null, c: { d: null, e: 'x', f: NaN }, g: [1, null, { h: null }], r5: null } as any);
+  assert.deepEqual(o, { a: 1, c: { e: 'x' }, g: [1, {}] });
+  assert.ok(!JSON.stringify(o).includes('null'));
 });

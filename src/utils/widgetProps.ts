@@ -121,3 +121,14 @@ export function widgetChanged(prev: WidgetProps | null, next: WidgetProps, prevA
   const key = (p: WidgetProps) => JSON.stringify([p.id, p.name, p.carrier, p.r4, p.r5, p.bands, p.temp, p.connected, p.sub]);
   return key(prev) !== key(next);
 }
+
+/** expo-widgets يحفظ القراءة في UserDefaults — null فيها يفشّل الحفظ (ويدجت الآيفون أسود، ٧ ديسمبر) */
+export function dropNulls<T>(v: T): T {
+  if (Array.isArray(v)) return v.filter(x => x != null).map(dropNulls) as unknown as T;
+  if (v && typeof v === 'object') {
+    const o: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(v as Record<string, unknown>)) if (x != null && !(typeof x === 'number' && !isFinite(x))) o[k] = dropNulls(x);
+    return o as T;
+  }
+  return v;
+}
