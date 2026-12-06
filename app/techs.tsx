@@ -1,6 +1,8 @@
 /**
  * فنيين قريبين منك — دليل الفنيين المعتمدين: فنيين أنتنا + صيانة أجهزة (فك وإضافة أسلاك وإصلاح).
  * التسجيل من التطبيق مباشرة، والموافقة توصل المالك في البوت. مدينة المستخدم أول، وبعدها باقي المدن.
+ * ٦ ديسمبر: الفني يعدّل بياناته أو يخفيها أو يحذفها بنفسه بمفتاح الفني (وفني البوت القديم يدخل بمفتاحه)،
+ * ويلغي تسجيله لو لسا عند المراجعة — كل تغيير يوصل المالك خبر (live-server: /live-api/app/tech/*).
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Linking, RefreshControl, Modal, Alert, KeyboardAvoidingView, Platform, Share } from 'react-native';
@@ -9,7 +11,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   fetchTechs, sameCity, waNumber, Tech, requestTech, TechKind, KIND_LABEL, KIND_ICON, kindsOf,
-  TechSignup, loadSignup, signupTech, refreshSignup, clearSignup,
+  TechSignup, loadSignup, signupTech, refreshSignup, clearSignup, techMe, techUpdate, techDelete, cancelSignup,
 } from '../src/services/techs';
 import { getCity } from '../src/services/stats';
 import { listRouters } from '../src/store/routers';
@@ -26,7 +28,9 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'repair', label: '🔧 صيانة أجهزة' },
 ];
 const KINDS: TechKind[] = ['antenna', 'repair'];
-type SignupForm = { name: string; phone: string; city: string; areas: string; services: string; years: string; kinds: TechKind[] };
+type SignupForm = { name: string; phone: string; city: string; areas: string; services: string; years: string; kinds: TechKind[];
+  /** موجود = تعديل بيانات فني مقبول (بمفتاحه) بدل تسجيل جديد */
+  editKey?: string; listed?: boolean };
 
 const AV = [['#38bdf8', '#2563eb'], ['#a78bfa', '#6d28d9'], ['#34d399', '#047857'], ['#fb923c', '#c2410c'], ['#f472b6', '#be185d']] as const;
 
@@ -100,6 +104,59 @@ export default function Techs() {
   const [join, setJoin] = useState<SignupForm | null>(null);
   const [joining, setJoining] = useState(false);
   const { join: joinParam } = useLocalSearchParams<{ join?: string }>();
+  const [keyIn, setKeyIn] = useState<string | null>(null);
+  const [keyBusy, setKeyBusy] = useState(false);
+  const [manageBusy, setManageBusy] = useState(false);
+
+  /** يفتح نموذج التعديل ببياناته الحالية من الرسيفر */
+  const openEdit = async (key: string) => {
+    setManageBusy(true);
+    try {
+      const p = await techMe(key);
+      setJoin({ name: p.name, phone: p.phone, city: p.city, areas: p.areas, services: p.services, years: p.years, kinds: p.kinds, editKey: p.key, listed: p.listed });
+    } catch (e: any) {
+      Alert.alert('ما قدرنا نجيب بياناتك', e?.message ?? 'جرّب بعد شوي');
+    } finally { setManageBusy(false); }
+  };
+  const loginKey = async () => {
+    if (!keyIn?.trim()) return;
+    setKeyBusy(true);
+    try {
+      const p = await techMe(keyIn, true);
+      setKeyIn(null);
+      setSignup(await loadSignup());
+      setJoin({ name: p.name, phone: p.phone, city: p.city, areas: p.areas, services: p.services, years: p.years, kinds: p.kinds, editKey: p.key, listed: p.listed });
+    } catch (e: any) {
+      Alert.alert('ما دخلت', e?.message ?? 'جرّب بعد شوي');
+    } finally { setKeyBusy(false); }
+  };
+  const askDelete = (key: string) => {
+    Alert.alert('تحذف بياناتك؟', 'اسمك ورقمك ينشالون من دليل الفنيين، ومفتاح الفني يتوقف (وضع الفني ما يشتغل فيه). ما تقدر ترجعها إلا بتسجيل جديد.', [
+      { text: 'لا', style: 'cancel' },
+      { text: 'احذف', style: 'destructive', onPress: async () => {
+        setManageBusy(true);
+        try {
+          await techDelete(key);
+          setJoin(null); setSignup(null);
+          Alert.alert('✓ انحذفت بياناتك', 'اسمك ما عاد يطلع في دليل الفنيين.');
+          load();
+        } catch (e: any) {
+          Alert.alert('ما انحذفت', e?.message ?? 'جرّب بعد شوي');
+        } finally { setManageBusy(false); }
+      } },
+    ]);
+  };
+  const askCancel = (v: TechSignup) => {
+    Alert.alert('تلغي تسجيلك؟', 'طلبك ينشال من المراجعة واسمك ورقمك ما ينحفظون عندنا.', [
+      { text: 'لا', style: 'cancel' },
+      { text: 'ألغِ التسجيل', style: 'destructive', onPress: async () => {
+        setManageBusy(true);
+        try { await cancelSignup(v); setSignup(null); }
+        catch (e: any) { Alert.alert('ما انلغى', e?.message ?? 'جرّب بعد شوي'); }
+        finally { setManageBusy(false); }
+      } },
+    ]);
+  };
 
   const sendJoin = async () => {
     if (!join) return;
@@ -109,6 +166,17 @@ export default function Techs() {
     if (!join.city.trim()) { Alert.alert('المدينة', 'اكتب مدينتك.'); return; }
     if (!join.kinds.length) { Alert.alert('التخصص', 'اختر تخصصك: فني أنتنا أو صيانة أجهزة أو الاثنين.'); return; }
     setJoining(true);
+    if (join.editKey) {
+      try {
+        await techUpdate(join.editKey, { name: join.name.trim(), phone, city: join.city.trim(), areas: join.areas.trim(), services: join.services.trim(), years: join.years.trim(), kinds: join.kinds, listed: join.listed !== false });
+        setJoin(null);
+        Alert.alert('✓ انحفظت بياناتك', join.listed === false ? 'اسمك مخفي من دليل الفنيين لين ترجّعه.' : 'التعديل يطلع للعملاء في الدليل الحين.');
+        load();
+      } catch (e: any) {
+        Alert.alert('ما انحفظ', e?.message ?? 'جرّب بعد شوي');
+      } finally { setJoining(false); }
+      return;
+    }
     try {
       const v = await signupTech({ ...join, phone, name: join.name.trim(), city: join.city.trim(), areas: join.areas.trim(), services: join.services.trim(), years: join.years.trim() });
       setSignup(v);
@@ -249,6 +317,9 @@ export default function Techs() {
           <View style={s.status}>
             <Text style={s.statusTitle}>⏳ تسجيلك عند المراجعة</Text>
             <Text style={s.statusSub}>وصلنا تسجيل {signup.name}. أول ما ينقبل يطلع اسمك للعملاء ويوصلك «مفتاح الفني» هنا — اسحب الصفحة لتحت عشان تحدّث.</Text>
+            <Pressable disabled={manageBusy} onPress={() => askCancel(signup)} style={({ pressed }) => [s.linkBtn, (pressed || manageBusy) && { opacity: 0.6 }]}>
+              <Text style={s.dangerTxt}>ألغِ التسجيل</Text>
+            </Pressable>
           </View>
         ) : signup?.status === 'ok' ? (
           <View style={[s.status, s.statusOk]}>
@@ -260,6 +331,16 @@ export default function Techs() {
                 onPress={() => Share.share({ message: `مفتاح الفني في Bandly: ${signup.key}` }).catch(() => {})}>
                 <Text style={s.keyBtnTxt}>احفظ المفتاح</Text>
               </Pressable>
+            )}
+            {!!signup.key && (
+              <View style={s.manageRow}>
+                <Pressable disabled={manageBusy} onPress={() => openEdit(signup.key!)} style={({ pressed }) => [s.manageBtn, (pressed || manageBusy) && { opacity: 0.6 }]}>
+                  <Text style={s.manageTxt}>✏️ عدّل بياناتي</Text>
+                </Pressable>
+                <Pressable disabled={manageBusy} onPress={() => askDelete(signup.key!)} style={({ pressed }) => [s.manageBtn, s.manageDanger, (pressed || manageBusy) && { opacity: 0.6 }]}>
+                  <Text style={s.dangerTxt}>🗑️ احذف بياناتي</Text>
+                </Pressable>
+              </View>
             )}
           </View>
         ) : (
@@ -277,6 +358,9 @@ export default function Techs() {
                 <Text style={s.joinTitle}>أنت فني أنتنا أو صيانة؟</Text>
                 <Text style={s.joinSub}>سجّل هنا — بعد الموافقة اسمك يطلع لعملاء مدينتك، وتاخذ مفتاح «الفني عن بُعد».</Text>
               </View>
+            </Pressable>
+            <Pressable onPress={() => setKeyIn('')} style={({ pressed }) => [s.linkBtn, pressed && { opacity: 0.6 }]}>
+              <Text style={s.linkTxt}>مسجّل كفني من قبل؟ عدّل أو احذف بياناتك بمفتاحك</Text>
             </Pressable>
           </>
         )}
@@ -330,8 +414,8 @@ export default function Techs() {
           {join && (
             <ScrollView style={{ maxHeight: '88%', flexGrow: 0 }} contentContainerStyle={[s.sheet, { paddingBottom: insets.bottom + 16 }]} keyboardShouldPersistTaps="handled">
               <View style={s.grip} />
-              <Text style={s.sheetTitle}>سجّل كفني</Text>
-              <Text style={s.sheetSub}>بياناتك تطلع للعملاء بعد موافقتنا.</Text>
+              <Text style={s.sheetTitle}>{join.editKey ? 'عدّل بياناتك' : 'سجّل كفني'}</Text>
+              <Text style={s.sheetSub}>{join.editKey ? 'التعديل يطلع للعملاء على طول.' : 'بياناتك تطلع للعملاء بعد موافقتنا.'}</Text>
 
               <Text style={s.label}>تخصصك</Text>
               <View style={s.needs}>
@@ -360,12 +444,48 @@ export default function Techs() {
                 style={[s.input, { minHeight: 64, textAlignVertical: 'top', paddingTop: 10 }]} multiline />
               <TextInput value={join.years} onChangeText={v => setJoin({ ...join, years: v })} placeholder="سنوات الخبرة (مثلاً: 5 سنوات)" placeholderTextColor={P.faint} style={[s.input, { marginTop: 8 }]} />
 
+              {!!join.editKey && (
+                <>
+                  <Text style={s.label}>الظهور في دليل الفنيين</Text>
+                  <View style={s.needs}>
+                    <Pressable style={[s.need, join.listed !== false && s.needOn]} onPress={() => setJoin({ ...join, listed: true })}>
+                      <Text style={[s.needTxt, join.listed !== false && s.needTxtOn]}>👁️ يطلع للعملاء</Text>
+                    </Pressable>
+                    <Pressable style={[s.need, join.listed === false && s.needOn]} onPress={() => setJoin({ ...join, listed: false })}>
+                      <Text style={[s.needTxt, join.listed === false && s.needTxtOn]}>🙈 خفّه مؤقتاً</Text>
+                    </Pressable>
+                  </View>
+                </>
+              )}
+
               <Pressable onPress={sendJoin} disabled={joining} style={({ pressed }) => [s.sendBtn, (pressed || joining) && { opacity: 0.85 }]}>
-                {joining ? <ActivityIndicator color="#fff" /> : <Text style={s.sendTxt}>أرسل التسجيل</Text>}
+                {joining ? <ActivityIndicator color="#fff" /> : <Text style={s.sendTxt}>{join.editKey ? 'احفظ التعديل' : 'أرسل التسجيل'}</Text>}
               </Pressable>
-              <Text style={s.privacy}>🔒 رقمك ما يطلع لأحد إلا بعد ما ننقبلك.</Text>
+              {join.editKey ? (
+                <Pressable disabled={manageBusy} onPress={() => askDelete(join.editKey!)} style={({ pressed }) => [s.linkBtn, (pressed || manageBusy) && { opacity: 0.6 }]}>
+                  <Text style={s.dangerTxt}>🗑️ احذف بياناتي من الدليل</Text>
+                </Pressable>
+              ) : (
+                <Text style={s.privacy}>🔒 رقمك ما يطلع لأحد إلا بعد ما ننقبلك.</Text>
+              )}
             </ScrollView>
           )}
+        </KeyboardAvoidingView>
+      </Modal>
+
+      <Modal visible={keyIn !== null} transparent animationType="slide" onRequestClose={() => setKeyIn(null)}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
+          <Pressable style={s.backdrop} onPress={() => setKeyIn(null)} />
+          <View style={[s.sheet, { paddingBottom: insets.bottom + 16 }]}>
+            <View style={s.grip} />
+            <Text style={s.sheetTitle}>ادخل بمفتاح الفني</Text>
+            <Text style={s.sheetSub}>المفتاح وصلك لما انقبلت (في التطبيق أو بوت Bandly) — يبدأ بحرف T، مثل T1A2B3C4D.</Text>
+            <TextInput value={keyIn ?? ''} onChangeText={setKeyIn} placeholder="T1A2B3C4D" placeholderTextColor={P.faint} autoCapitalize="characters" autoCorrect={false}
+              style={[s.input, { marginTop: 12, textAlign: 'center', letterSpacing: 2, writingDirection: 'ltr' }]} />
+            <Pressable onPress={loginKey} disabled={keyBusy} style={({ pressed }) => [s.sendBtn, (pressed || keyBusy) && { opacity: 0.85 }]}>
+              {keyBusy ? <ActivityIndicator color="#fff" /> : <Text style={s.sendTxt}>ادخل</Text>}
+            </Pressable>
+          </View>
         </KeyboardAvoidingView>
       </Modal>
     </View>
@@ -450,4 +570,11 @@ const s = sheet({
   keyTxt: { color: C.text, fontSize: 22, fontWeight: '900', textAlign: 'center', letterSpacing: 2, marginVertical: 4 },
   keyBtn: { alignSelf: 'center', backgroundColor: tBg('#047857'), borderRadius: 12, paddingVertical: 9, paddingHorizontal: 18 },
   keyBtnTxt: { color: tFg('#ffffff'), fontSize: 14, fontWeight: '900' },
+  manageRow: { flexDirection: 'row-reverse', gap: 8, marginTop: 8 },
+  manageBtn: { flex: 1, alignItems: 'center', paddingVertical: 11, borderRadius: 14, backgroundColor: tBg('#e8efff') },
+  manageDanger: { backgroundColor: tBg('#fef2f2') },
+  manageTxt: { color: tFg('#1d4ed8'), fontSize: 14, fontWeight: '900' },
+  dangerTxt: { color: tFg('#b91c1c'), fontSize: 13.5, fontWeight: '900', textAlign: 'center' },
+  linkBtn: { alignSelf: 'center', paddingVertical: 10, paddingHorizontal: 12 },
+  linkTxt: { color: tFg('#1d4ed8'), fontSize: 13, fontWeight: '800', textAlign: 'center' },
 });

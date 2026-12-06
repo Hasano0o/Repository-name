@@ -93,6 +93,7 @@ export async function refreshSignup(v: TechSignup): Promise<TechSignup> {
     const r = await fetch(`${LIVE_BASE}/live-api/app/techsignup/${encodeURIComponent(v.id)}?token=${encodeURIComponent(v.token)}`);
     if (!r.ok) return v;
     const j = await r.json();
+    if (j?.status === 'cancel') { await saveSignup(null); return { ...v, status: 'no' }; }
     if (j?.status === 'ok' || j?.status === 'no') {
       const next: TechSignup = { ...v, status: j.status, key: j.key };
       await saveSignup(next);
@@ -100,4 +101,48 @@ export async function refreshSignup(v: TechSignup): Promise<TechSignup> {
     }
   } catch {}
   return v;
+}
+
+// ═══ الفني يدير بياناته بمفتاحه (٦ ديسمبر — «الفنيين ما يقدرون يعدلون ولا يحذفون بياناتهم») ═══
+export interface TechProfile {
+  key: string; name: string; phone: string; city: string; areas: string; services: string; years: string;
+  kinds: TechKind[]; listed: boolean; active: boolean; expires?: number;
+}
+
+async function post(path: string, body: unknown): Promise<any> {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 15000);
+  try {
+    const res = await fetch(`${LIVE_BASE}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctrl.signal, body: JSON.stringify(body) });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(j?.detail || 'ما قدرنا نوصل — جرّب بعد شوي');
+    return j;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+/** بياناته الحالية — ولو دخل بمفتاحه (فني من البوت) ينحفظ هنا عشان ما يكتبه كل مرة */
+export async function techMe(key: string, remember = false): Promise<TechProfile> {
+  const p: TechProfile = await post('/live-api/app/tech/me', { key: key.trim().toUpperCase() });
+  if (remember) await saveSignup({ id: 'key', token: '', status: 'ok', key: p.key, name: p.name, at: Date.now() });
+  return p;
+}
+
+export async function techUpdate(key: string, f: Omit<TechProfile, 'key' | 'active' | 'expires'>): Promise<TechProfile> {
+  const j = await post('/live-api/app/tech/update', { key, ...f });
+  const cur = await loadSignup();
+  if (cur?.key === key) await saveSignup({ ...cur, name: f.name });
+  return j.tech;
+}
+
+export async function techDelete(key: string): Promise<void> {
+  await post('/live-api/app/tech/delete', { key });
+  await saveSignup(null);
+}
+
+/** يلغي تسجيل لسا عند المراجعة (رقمه واسمه ينشالون من الطلب) */
+export async function cancelSignup(v: TechSignup): Promise<void> {
+  await post(`/live-api/app/techsignup/${encodeURIComponent(v.id)}/cancel?token=${encodeURIComponent(v.token)}`, {});
+  await saveSignup(null);
 }

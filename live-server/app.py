@@ -1052,7 +1052,8 @@ async def hub_decide(rid: str, req: Request):
         raise HTTPException(404, "الطلب غير موجود")
     rec = json.loads(p.read_text("utf-8"))
     if rec["status"] not in ("new",) and action != "seen":
-        return {"ok": False, "msg": f"الطلب {('مقبول' if rec['status'] == 'ok' else 'مرفوض')} من قبل", "rec": rec}
+        st = {'ok': 'مقبول', 'cancel': 'ملغي من صاحبه'}.get(rec['status'], 'مرفوض')
+        return {"ok": False, "msg": f"الطلب {st} من قبل", "rec": rec}
     uid = rec["user"].get("id")
     from_app = rec.get("source") == "app"
     out = {"ok": True, "rec": rec}
@@ -1391,6 +1392,108 @@ async def app_tech_signup_status(rid: str, token: str = ""):
         raise HTTPException(403, "غير مصرح")
     st = rec.get("status", "new")
     return {"status": st, **({"key": rec.get("tech_key")} if st == "ok" else {})}
+
+
+# ═══ الفني يدير بياناته بنفسه (٦ ديسمبر — حسن: «الفنيين ما يقدرون يعدلون ولا يحذفون بياناتهم») ═══
+# الدخول بمفتاح الفني (يوصله بعد القبول — في التطبيق أو البوت). كل تعديل/حذف يوصل المالك خبر في البوت.
+#   POST /live-api/app/tech/me      {key}                      ← بياناته الحالية
+#   POST /live-api/app/tech/update  {key, name, phone, city, areas, services, years, kinds, listed}
+#   POST /live-api/app/tech/delete  {key}                      ← يشيل اسمه من الدليل ويلغي المفتاح
+#   POST /live-api/app/techsignup/{rid}/cancel?token=          ← يلغي تسجيل لسا عند المراجعة
+TECH_ME_HITS: dict[str, list[float]] = {}
+
+
+def _tech_by_key(req: Request, key: str) -> tuple[dict, dict]:
+    ip = req.headers.get("x-real-ip") or (req.client.host if req.client else "?")
+    if not _limit(TECH_ME_HITS, ip, 30, 3600):
+        raise HTTPException(429, "محاولات كثيرة — جرّب بعد ساعة")
+    key = _cl(key, 20).upper()
+    all_t = techs()
+    if not re.fullmatch(r"T[0-9A-F]{8}", key) or key not in all_t:
+        _bad_try(req)
+        raise HTTPException(404, "المفتاح غير صحيح — تأكد منه (يبدأ بحرف T)")
+    return all_t, {"key": key, **all_t[key]}
+
+
+def _tech_public(t: dict) -> dict:
+    return {"key": t["key"], "name": t.get("name", ""), "phone": t.get("phone", ""), "city": t.get("city", ""),
+            "areas": t.get("areas", ""), "services": t.get("note", ""), "years": t.get("years", ""),
+            "kinds": tech_kinds(t), "listed": bool(t.get("listed", True)), "active": bool(t.get("active", True)),
+            "expires": t.get("expires")}
+
+
+@app.post("/live-api/app/tech/me")
+async def app_tech_me(req: Request):
+    b = await req.json()
+    _, t = _tech_by_key(req, b.get("key"))
+    return _tech_public(t)
+
+
+@app.post("/live-api/app/tech/update")
+async def app_tech_update(req: Request):
+    b = await req.json()
+    all_t, t = _tech_by_key(req, b.get("key"))
+    key = t["key"]
+    name, phone, city = _cl(b.get("name"), 40), _cl(b.get("phone"), 20), _cl(b.get("city"), 30)
+    digits = re.sub(r"\D", "", phone)
+    if len(name) < 2 or not city or not re.fullmatch(r"(966|0)?5\d{8}", digits):
+        raise HTTPException(400, "الاسم والمدينة ورقم جوال صحيح مطلوبة")
+    kinds = [k for k in (b.get("kinds") or []) if k in TECH_KINDS][:2]
+    if not kinds:
+        raise HTTPException(400, "اختر تخصصك")
+    new = {"name": name, "phone": phone, "city": city, "areas": _cl(b.get("areas"), 200),
+           "note": _cl(b.get("services"), 400), "years": _cl(b.get("years"), 20), "kinds": kinds,
+           "listed": bool(b.get("listed", True))}
+    old = all_t[key]
+    changed = [FIELD_AR.get("services" if k == "note" else k, "التخصص" if k == "kinds" else "الظهور في الدليل" if k == "listed" else k)
+               for k, v in new.items() if old.get(k, True if k == "listed" else "") != v]
+    if not changed:
+        return {"ok": True, "tech": _tech_public({"key": key, **old})}
+    old.update(new)
+    old["edited"] = int(time.time())
+    TECHS_FILE.write_text(json.dumps(all_t, ensure_ascii=False, indent=1), "utf-8")
+    owner = _owner()
+    if owner:
+        _tg("sendMessage", {"chat_id": owner, "parse_mode": "HTML", "text":
+            f"✏️ فني عدّل بياناته من التطبيق: <b>{_esc(name)}</b> ({key})\nتغيّر: {_esc('، '.join(changed))}"
+            + ("" if new["listed"] else "\n🙈 أخفى نفسه من الدليل")})
+    return {"ok": True, "tech": _tech_public({"key": key, **old})}
+
+
+@app.post("/live-api/app/tech/delete")
+async def app_tech_delete(req: Request):
+    b = await req.json()
+    all_t, t = _tech_by_key(req, b.get("key"))
+    key = t["key"]
+    gone = all_t.pop(key)
+    TECHS_FILE.write_text(json.dumps(all_t, ensure_ascii=False, indent=1), "utf-8")
+    with (DATA / "techs_deleted.jsonl").open("a", encoding="utf-8") as f:  # سجل بسيط (الاسم والمدينة بس) لو احتجنا نعرف
+        f.write(json.dumps({"at": int(time.time()), "key": key, "name": gone.get("name"), "city": gone.get("city")}, ensure_ascii=False) + "\n")
+    owner = _owner()
+    if owner:
+        _tg("sendMessage", {"chat_id": owner, "parse_mode": "HTML", "text":
+            f"🗑️ فني حذف بياناته من التطبيق: <b>{_esc(gone.get('name', ''))}</b> — {_esc(gone.get('city', ''))} ({key})"})
+    return {"ok": True}
+
+
+@app.post("/live-api/app/techsignup/{rid}/cancel")
+async def app_tech_signup_cancel(rid: str, token: str = ""):
+    p = HUB / f"{Path(rid).name}.json"
+    if not p.exists():
+        raise HTTPException(404, "الطلب غير موجود")
+    rec = json.loads(p.read_text("utf-8"))
+    if rec.get("source") != "app" or not token or not secrets.compare_digest(str(rec.get("token", "")), token):
+        raise HTTPException(403, "غير مصرح")
+    if rec.get("status") != "new":
+        raise HTTPException(409, "الطلب انحسم — لو انقبلت احذف بياناتك بمفتاحك")
+    rec["status"] = "cancel"
+    rec["fields"] = {k: v for k, v in rec.get("fields", {}).items() if k in ("city", "kinds")}
+    rec["decided_at"] = int(time.time())
+    p.write_text(json.dumps(rec, ensure_ascii=False, indent=1), "utf-8")
+    owner = _owner()
+    if owner:
+        _tg("sendMessage", {"chat_id": owner, "text": f"↩️ فني ألغى تسجيله قبل المراجعة ({rid})"})
+    return {"ok": True}
 
 
 @app.post("/live-api/techreq")
