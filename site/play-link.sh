@@ -22,6 +22,7 @@ for f in $FILES; do
   [ -f "$BK/files/$rel" ] || { mkdir -p "$BK/files/$(dirname "$rel")"; cp -p "$f" "$BK/files/$rel"; }
   n=$(grep -oE 'https?://(www\.)?has-host\.com/dl/bandly\.apk|/dl/bandly\.apk' "$f" | wc -l)
   sed -i -E "s#https?://(www\.)?has-host\.com/dl/bandly\.apk#$PLAY#g; s#([\"'])/dl/bandly\.apk#\1$PLAY#g" "$f"
+  sed -i 's#حمّل ملف التطبيق مباشرة\.#حمّله من متجر Google Play.#g; s#Download the app file directly\.#Get it on Google Play.#g' "$f"
   echo "• $rel ← $n رابط"
 done
 
