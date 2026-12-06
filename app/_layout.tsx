@@ -100,6 +100,7 @@ const SCREENS: [string, string][] = [
   ['setup', 'المساعد يدخّلك'],
   ['autopilot/[id]', 'اضبط لي كل شي'],
   ['monitor', 'المراقبة والتنبيهات'],
+  ['moments', 'مختبر الحركات'],
   ['tech', 'وضع الفني'],
 ];
 
