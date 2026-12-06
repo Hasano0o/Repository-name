@@ -14,7 +14,7 @@ if [ "$1" = "--undo" ]; then
   echo "✓ رجع زر الأندرويد للـAPK مثل قبل"; exit 0
 fi
 
-FILES=$(grep -rlE 'dl/bandly\.apk' "$SITE" --include='*.html' --include='*.js' --include='*.json' --include='*.txt' 2>/dev/null | grep -v "^$SITE/guide/" || true)
+FILES=$(grep -rlE 'dl/bandly\.apk|ملف التطبيق مباشرة|app file directly' "$SITE" --include='*.html' --include='*.js' --include='*.json' --include='*.txt' 2>/dev/null | grep -v "^$SITE/guide/" || true)
 [ -n "$FILES" ] || { echo "✓ ما فيه أي رابط APK — الموقع أصلاً على المتجر"; exit 0; }
 
 for f in $FILES; do
