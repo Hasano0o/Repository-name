@@ -171,7 +171,7 @@ cd /root/router-manager/mobile && git checkout -- package-lock.json 2>/dev/null;
 ```
 التأكد من انتهاء البناء:
 ```
-grep -aE "BUILD (SUCCESSFUL|FAILED)" /root/bandly-build.log | tail -1; ls -l --time-style=+"%d/%m %H:%M" /var/www/has-host.com/dl/bandly.apk
+grep -aiE "BUILD (SUCCESSFUL|FAILED)|Build (successful|failed)|✅ جاهز" /root/bandly-build.log | tail -2; pgrep -f build-bandly.sh >/dev/null && echo "⏳ لسا يبني"; ls -l --time-style=+"%d/%m %H:%M" /var/www/has-host.com/dl/bandly.apk
 ```
 رابط التحميل الثابت: https://has-host.com/dl/bandly.apk
 
