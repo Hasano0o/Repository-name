@@ -160,6 +160,21 @@ test('ZLT X300A: الدمج بخانة وحدة «372+372+372» — الأساس
   assert.equal(P.signalFrom({ RSRP: '-90', PCI: '55' }).caCount, undefined);
 });
 
+test('ZLT X16: الدمج مفصول بـ «-» (PCI=158-158 · FREQ=2850-3000) ← خليتين B7 + الأساسي والثانوي', () => {
+  const raw = { network_type_str: '5G(NSA)', RSRP: '-63', RSRQ: '-9', SINR: '18', RSSI: '-28', PCI: '158-158', FREQ: '2850-3000', CELL_ID: '3F10718', ENODEBID: '258311', currentband: 'B7', bandwidth: '20MHz-20MHz',
+    RSRP_5G: '-70', RSRQ_5G: '-11', SINR_5G: '9', PCI_5G: '381', FREQ_5G: '636666', currentband_5g: 'n78', bandwidth_5g: '100MHz' };
+  const s = P.signalFrom(raw);
+  assert.equal(s.pci, '158'); assert.equal(s.earfcn, '2850'); assert.equal(s.rsrp, -63); assert.equal(s.dlBandwidth, '20MHz');
+  assert.equal(s.caCount, 3);
+  const c = P.carriersFrom(raw, s);
+  assert.deepEqual(c.map((x: any) => `${x.tech}${x.band}${x.role}${x.arfcn}:${x.bandwidth ?? ''}`), ['LTE7PCC2850:20', 'LTE7SCC3000:20', 'NR78PCC636666:100']);
+  // السالب ما ينقسم، والقيمة الوحدة تبقى وحدة
+  assert.deepEqual(P.parts('-63'), ['-63']);
+  assert.deepEqual(P.parts('372+372'), ['372', '372']);
+  assert.equal(P.signalFrom({ RSRP: '-90', PCI: '55' }).caCount, undefined);
+  assert.equal(P.signalFrom({ RSRP: '-90', network_type_str: '5G-NSA' }).network, '5G-NSA');
+});
+
 test('ZLT وضع الشبكة: القائمة من display_mode (مثل networkSet.js) · الكتابة cmd 256 ونتأكد بالقراءة', async () => {
   const m = P.zltModes('1E');
   assert.deepEqual(m.map((x: any) => x.value), ['4', '6', 'C', '10', '1C', '1E']);

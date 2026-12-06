@@ -3,7 +3,7 @@
  * من ملفات «مو مدعوم؟» للأعضاء (٣١ أكتوبر – ٨ نوفمبر ٢٠٢٦): index.html + js/main.js + js/login.js + js/info/sysInfo.js.
  * كل الأوامر POST JSON على /cgi-bin/http.cgi: { cmd, method:"GET"|"POST", language, sessionId, … }.
  */
-import type { Signal, CellTower } from '../types';
+import type { Signal, CellTower, Carrier } from '../types';
 import { bandOfArfcn } from '../../utils/arfcn';
 
 export const ZLT_CGI = '/cgi-bin/http.cgi';
@@ -56,11 +56,17 @@ export function bandNum(v: unknown): string | undefined {
   return m ? m[1] : undefined;
 }
 
-/** «372+372+372» / «647424+640704+501390» — الدمج يجي بخانة وحدة مفصولة بـ + (X300A du، ٢٢ نوفمبر). الأول = الأساسي */
+/** «372+372+372» / «647424+640704+501390» — الدمج يجي بخانة وحدة مفصولة بـ + (X300A du، ٢٢ نوفمبر). الأول = الأساسي.
+ *  ٦ ديسمبر (عضو ZLT X16 outdoor: «البرنامج يقول ما يدعم دمج الباند بس الراوتر يدعمه»): موديلات ثانية تفصل بـ «-»
+ *  (SYS_INFO_NETWORK: PCI=158-158 · FREQ=2850-3000 = خليتين B7) — «-» تنحسب فاصل بس بين حرفين/رقمين، والسالب في أوله (‎-63) يبقى. */
 export function parts(v: unknown): string[] {
   const t = str(v);
-  return t ? t.split(/\s*\+\s*/).map(x => x.trim()).filter(x => x && !/^(null|-+)$/i.test(x)) : [];
+  return t ? t.replace(/([0-9A-Za-z])-(?=[0-9A-Za-z])/g, '$1+').split(/\s*\+\s*/).map(x => x.trim()).filter(x => x && !/^(null|-+)$/i.test(x)) : [];
 }
+/** خانات الخلية اللي ممكن تجي «158-158» */
+const DASH_KEYS = /^(PCI|FREQ|CELL_ID|ENODEBID|currentband|bandwidth|EARFCN|ARFCN)(_5G|_5g)?$/i;
+/** فيها أكثر من قيمة (دمج)؟ — «+» أو «-» بين خانتين (مو السالب) */
+export const isMulti = (v: unknown): boolean => typeof v === 'string' && parts(v).length > 1;
 const first = (v: unknown) => parts(v)[0];
 
 /** رد SYS_INFO_NETWORK (205) ← قراءة الإشارة (نفس الحقول اللي تعرضها sysInfo.js) */
@@ -68,7 +74,8 @@ export function signalFrom(s0: any): Signal {
   if (!s0 || typeof s0 !== 'object') return {};
   // كل خانة فيها «+» نوخذ أولها (الأساسي) — الثانويات في caCellsFrom
   const s: any = {};
-  for (const [k, v] of Object.entries(s0)) s[k] = typeof v === 'string' && v.includes('+') && !/^\+?\d+$/.test(v) ? (first(v) ?? '') : v;
+  // «+» في أي خانة (مثل قبل)، و«-» بس في خانات الخلية (PCI/FREQ/…) — عشان «5G-NSA» أو اسم شركة فيه «-» ما ينقص
+  for (const [k, v] of Object.entries(s0)) s[k] = typeof v === 'string' && ((v.includes('+') && !/^\+?\d+$/.test(v)) || (DASH_KEYS.test(k) && isMulti(v))) ? (first(v) ?? '') : v;
   const out: Signal = {
     network: str(s.network_type_str),
     band: bandNum(s.currentband),
@@ -185,4 +192,25 @@ export function atBody(sessionId: string, at: string): string {
 }
 export function atText(j: any): string {
   return String(j?.flag ?? '').replace(/\r/g, '').split('\n').map(x => x.trim()).filter(x => x && x !== 'OK').join(' · ').slice(0, 200);
+}
+
+/** الأساسي والثانوي (getCarriers) من نفس SYS_INFO_NETWORK — الخلايا من caCellsFrom، والعرض من bandwidth لو مفصول بنفس العدد */
+export function carriersFrom(s0: any, sig: Signal): Carrier[] {
+  const cells = caCellsFrom(s0, sig);
+  const bw4 = parts(s0?.bandwidth).map(num), bw5 = parts(s0?.bandwidth_5g).map(num);
+  let i4 = 0, i5 = 0;
+  const out: Carrier[] = [];
+  for (const c of cells) {
+    const band = Number(c.band);
+    const idx = c.tech === 'LTE' ? i4++ : i5++;
+    if (!band) continue;
+    const bw = (c.tech === 'LTE' ? bw4 : bw5)[idx];
+    out.push({
+      tech: c.tech, band, role: c.kind === 'serving' ? 'PCC' : 'SCC', arfcn: c.arfcn, pci: c.pci,
+      ...(bw && bw > 0 ? { bandwidth: bw } : {}),
+      ...(c.kind === 'serving' ? { rsrp: c.rsrp, rsrq: c.rsrq, sinr: c.sinr } : {}),
+    });
+  }
+  // NSA: 5G الأساسي يتبع مرساة 4G — نخليه PCC للـ NR (مثل باقي الدرايفرات)
+  return out;
 }

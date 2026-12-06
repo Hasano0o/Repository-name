@@ -12,7 +12,7 @@
  *  • «NO_AUTH» بالرد = الجلسة راحت ← دخول جديد (مرة كل دقيقتين بالكثير)
  *  • صفحاتهم فيها LOCK_BAND 161 · LOCK_PHY_CELL 160 · NETWORKSET_MODE 218 · GET_SUPPORT_BANDS 157 — الكتابة بعد FULL من عضو (كود الصفحات بالجلسة).
  */
-import { RouterDriver, Capability, Signal, NetworkInfo, SignalSnapshot, CellTower, DeviceDetails, BandConfig } from '../types';
+import { RouterDriver, Capability, Signal, NetworkInfo, SignalSnapshot, CellTower, DeviceDetails, BandConfig, Carrier } from '../types';
 import { noChange } from '../noChange';
 import { sha256 } from '@noble/hashes/sha2';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
@@ -23,7 +23,7 @@ import { buildSnapshot } from '../../utils/snapshot';
 import { isBadPassword, markBadPassword } from '../zte/formulaStore';
 import type { ModelProfile } from '../models';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ZLT_CGI, ZCMD, isZltPage, parseZlt, isNoAuth, zltBody, signalFrom, caCellsFrom, loginFailMsg, str, zltModes, zltModeCode, AT_READ_ONLY, atBody, atText } from './parse';
+import { ZLT_CGI, ZCMD, isZltPage, parseZlt, isNoAuth, zltBody, signalFrom, caCellsFrom, carriersFrom, loginFailMsg, str, zltModes, zltModeCode, AT_READ_ONLY, atBody, atText } from './parse';
 
 export const zltPass = (token: string, pw: string) => bytesToHex(sha256(utf8ToBytes(token + pw)));
 
@@ -235,6 +235,12 @@ export class ZltDriver implements RouterDriver {
   async getSnapshot(): Promise<SignalSnapshot> {
     const sig = await this.getSignal();
     return buildSnapshot(sig, [], caCellsFrom(this.lastRaw, sig), { driverId: this.id, driverName: this.name });
+  }
+
+  /** الأساسي والثانوي من SYS_INFO_NETWORK (٦ ديسمبر — بدونها شاشة «الأساسي والثانوي» والدمج تقول راوترك ما يعرضه) */
+  async getCarriers(): Promise<Carrier[]> {
+    const sig = await this.getSignal();
+    return carriersFrom(this.lastRaw, sig);
   }
 
   async getCells(): Promise<CellTower[]> {
