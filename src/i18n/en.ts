@@ -3040,6 +3040,8 @@ export const EN: Record<string, string> = {
   "ادخل بمفتاح الفني": "Sign in with your tech key",
   "المفتاح وصلك لما انقبلت (في التطبيق أو بوت Bandly) — يبدأ بحرف T، مثل T1A2B3C4D.": "You got the key when you were approved (in the app or the Bandly bot) — it starts with T, like T1A2B3C4D.",
   "ادخل": "Sign in",
+  '✏️ عدّل أو احذف بياناتي': '✏️ Edit or delete my details',
+  'صاحب البطاقة؟ عدّل أو احذف بياناتك': 'Is this you? Edit or delete your details',
 };
 
 export const EN_PATTERNS: Record<string, string> = {

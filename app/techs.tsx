@@ -39,7 +39,7 @@ function Stars({ r, n }: { r: number | null; n: number }) {
   return <Text style={s.stars}>★ {r.toFixed(1)} <Text style={s.starsN}>({n})</Text></Text>;
 }
 
-function TechCard({ t, i, rid }: { t: Tech; i: number; rid: string | null }) {
+function TechCard({ t, i, rid, mine, onOwner }: { t: Tech; i: number; rid: string | null; mine?: boolean; onOwner?: () => void }) {
   const wa = waNumber(t.phone);
   const kinds = kindsOf(t);
   const msg = encodeURIComponent(kinds.includes('antenna')
@@ -83,6 +83,11 @@ function TechCard({ t, i, rid }: { t: Tech; i: number; rid: string | null }) {
           onPress={() => nav.push({ pathname: '/aim/[id]', params: { id: rid, share: '1', wa, tname: t.name } } as unknown as Href)}>
           <Text style={s.remoteTxt}>📹 ساعدني عن بُعد</Text>
           <Text style={s.remoteSub}>يشوف إشارتك مباشرة ويوجّهك</Text>
+        </Pressable>
+      )}
+      {!!onOwner && (
+        <Pressable onPress={onOwner} hitSlop={8} style={({ pressed }) => [s.ownerLink, pressed && { opacity: 0.6 }]}>
+          <Text style={[s.ownerTxt, mine && s.ownerMine]}>{mine ? '✏️ عدّل أو احذف بياناتي' : 'صاحب البطاقة؟ عدّل أو احذف بياناتك'}</Text>
         </Pressable>
       )}
     </View>
@@ -146,6 +151,9 @@ export default function Techs() {
       } },
     ]);
   };
+  /** بطاقته في الدليل (٦ ديسمبر — فني ما لقى زر التعديل): عنده مفتاح محفوظ بنفس الاسم ← التعديل على طول، غيره ← ادخل بمفتاحك */
+  const isMine = (t: Tech) => signup?.status === 'ok' && !!signup.key && signup.name.trim() === (t.name || '').trim();
+  const owner = (t: Tech) => (isMine(t) ? openEdit(signup!.key!) : setKeyIn(''));
   const askCancel = (v: TechSignup) => {
     Alert.alert('تلغي تسجيلك؟', 'طلبك ينشال من المراجعة واسمك ورقمك ما ينحفظون عندنا.', [
       { text: 'لا', style: 'cancel' },
@@ -298,7 +306,7 @@ export default function Techs() {
         ) : (
           <>
             {!!filter && <Text style={s.group}>في {filter} ({shown.length})</Text>}
-            {shown.length ? shown.map((t, i) => <TechCard key={t.name + t.phone} t={t} i={i} rid={rid} />) : (
+            {shown.length ? shown.map((t, i) => <TechCard key={t.name + t.phone} t={t} i={i} rid={rid} mine={isMine(t)} onOwner={() => owner(t)} />) : (
               <View style={s.empty}>
                 <Text style={s.emptyTitle}>{filter ? `ما فيه فنيين في ${filter} للحين` : 'ما فيه فنيين للحين'}</Text>
                 <Text style={s.emptySub}>تعرف فني شاطر؟ خلّه يسجّل من الزر تحت.</Text>
@@ -307,7 +315,7 @@ export default function Techs() {
             {others.length > 0 && (
               <>
                 <Text style={s.group}>مدن ثانية</Text>
-                {others.map((t, i) => <TechCard key={t.name + t.phone} t={t} i={i + shown.length} rid={rid} />)}
+                {others.map((t, i) => <TechCard key={t.name + t.phone} t={t} i={i + shown.length} rid={rid} mine={isMine(t)} onOwner={() => owner(t)} />)}
               </>
             )}
           </>
@@ -577,4 +585,7 @@ const s = sheet({
   dangerTxt: { color: tFg('#b91c1c'), fontSize: 13.5, fontWeight: '900', textAlign: 'center' },
   linkBtn: { alignSelf: 'center', paddingVertical: 10, paddingHorizontal: 12 },
   linkTxt: { color: tFg('#1d4ed8'), fontSize: 13, fontWeight: '800', textAlign: 'center' },
+  ownerLink: { alignSelf: 'center', paddingTop: 2 },
+  ownerTxt: { color: P.faint, fontSize: 11.5, fontWeight: '700', textAlign: 'center' },
+  ownerMine: { color: tFg('#1d4ed8'), fontSize: 13, fontWeight: '900' },
 });
