@@ -16,9 +16,12 @@ EAS=$(command -v eas || echo "npx --yes eas-cli")
 rm -f $K/bandly.aab
 $EAS build --local --platform android --profile play --non-interactive --output $K/bandly.aab
 [ -s $K/bandly.aab ] || { echo "✗ ما طلع الملف"; exit 1; }
-# رابط تحميل باسم عشوائي (عشان ترفعه من جوالك في Play Console)
-[ -f $K/dlname ] || echo "play-$(head -c 9 /dev/urandom | base64 | tr -dc a-z0-9 | head -c 10).aab" > $K/dlname
-cp -f $K/bandly.aab /var/www/has-host.com/dl/$(cat $K/dlname)
-echo "✓ AAB جاهز: https://has-host.com/dl/$(cat $K/dlname)"
-# التوقيع بمفتاح التطبيق 70:F8 (نفس build 8) — السكربت على الرسيفر بس
-if [ -x /root/bandly-adi/resign_aab.sh ]; then /root/bandly-adi/resign_aab.sh; else echo "⚠️ ما فيه /root/bandly-adi/resign_aab.sh — وقّعه قبل الرفع"; fi
+# التوقيع بمفتاح التطبيق 70:F8 (نفس build 8) — السكربت على الرسيفر بس، ويطبع رابط «✅ حمّله» للملف الموقّع.
+# ٦ ديسمبر: الملف قبل التوقيع (مفتاح upload.jks — SHA1 C3:76…) ما عاد ينحط برابط — بلاي رفضه («مفتاح غير صحيح»).
+if [ -x /root/bandly-adi/resign_aab.sh ]; then
+  rm -f /var/www/has-host.com/dl/$(cat $K/dlname 2>/dev/null || echo none)
+  /root/bandly-adi/resign_aab.sh
+  echo "👆 ارفع الملف اللي رابطه فيه «70f8» بس"
+else
+  echo "✗ ما فيه /root/bandly-adi/resign_aab.sh — الملف مو موقّع بمفتاح التطبيق، لا ترفعه لبلاي"
+fi
