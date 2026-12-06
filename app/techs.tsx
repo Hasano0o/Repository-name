@@ -20,6 +20,7 @@ import { P, shadow } from '../src/ui/Pro';
 import { C, tBd, tBg, tFg } from '../src/ui/theme';
 
 import { sheet } from '../src/i18n';
+import { copyText, pasteText, techKeyIn } from '../src/utils/clipboard';
 const NEEDS = ['تركيب أنتينا', 'توجيه الأنتينا', 'تمديد كيبل', 'فحص الإشارة', 'إضافة أسلاك أنتنا للراوتر', 'صيانة راوتر'];
 type Tab = 'near' | TechKind;
 const TABS: { id: Tab; label: string }[] = [
@@ -153,7 +154,19 @@ export default function Techs() {
   };
   /** بطاقته في الدليل (٦ ديسمبر — فني ما لقى زر التعديل): عنده مفتاح محفوظ بنفس الاسم ← التعديل على طول، غيره ← ادخل بمفتاحك */
   const isMine = (t: Tech) => signup?.status === 'ok' && !!signup.key && signup.name.trim() === (t.name || '').trim();
-  const owner = (t: Tech) => (isMine(t) ? openEdit(signup!.key!) : setKeyIn(''));
+  const owner = (t: Tech) => (isMine(t) ? openEdit(signup!.key!) : openKey());
+  /** نافذة المفتاح: المحفوظ عندنا أو اللي في الحافظة يتعبّى لحاله (طلب حسن ٦ ديسمبر: «لو يجي علامة نسخ او يكون المفتاح مكتوب») */
+  const openKey = async () => {
+    setKeyIn(signup?.key ?? '');
+    // الآيفون يسأل «تسمح باللصق؟» كل مرة نقرأ الحافظة — هناك زر «الصق» بس
+    if (!signup?.key && Platform.OS !== 'ios') { const k = techKeyIn(await pasteText()); if (k) setKeyIn(k); }
+  };
+  const pasteKey = async () => {
+    const t = await pasteText();
+    const k = techKeyIn(t);
+    if (k) setKeyIn(k);
+    else Alert.alert('ما لقينا مفتاح', t ? 'اللي منسوخ ما فيه مفتاح فني (يبدأ بحرف T وبعده ٨ خانات). انسخ المفتاح من رسالة القبول وجرّب.' : 'الحافظة فاضية — انسخ المفتاح من رسالة القبول (التطبيق أو البوت) وارجع.');
+  };
   const askCancel = (v: TechSignup) => {
     Alert.alert('تلغي تسجيلك؟', 'طلبك ينشال من المراجعة واسمك ورقمك ما ينحفظون عندنا.', [
       { text: 'لا', style: 'cancel' },
@@ -335,10 +348,16 @@ export default function Techs() {
             <Text style={s.statusSub}>اسمك يطلع للعملاء الحين. مفتاح الفني حقك (لـ«وضع الفني» وصفحة has-host.com/live):</Text>
             {!!signup.key && <Text selectable style={s.keyTxt}>{signup.key}</Text>}
             {!!signup.key && (
-              <Pressable style={({ pressed }) => [s.keyBtn, pressed && { opacity: 0.85 }]}
-                onPress={() => Share.share({ message: `مفتاح الفني في Bandly: ${signup.key}` }).catch(() => {})}>
-                <Text style={s.keyBtnTxt}>احفظ المفتاح</Text>
-              </Pressable>
+              <View style={s.manageRow}>
+                <Pressable style={({ pressed }) => [s.keyBtn, { flex: 1, alignItems: 'center' }, pressed && { opacity: 0.85 }]}
+                  onPress={async () => { if (await copyText(signup.key!)) Alert.alert('✓ انسخ المفتاح', signup.key!); }}>
+                  <Text style={s.keyBtnTxt}>📋 انسخ المفتاح</Text>
+                </Pressable>
+                <Pressable style={({ pressed }) => [s.keyBtn, s.keyBtn2, { flex: 1, alignItems: 'center' }, pressed && { opacity: 0.85 }]}
+                  onPress={() => Share.share({ message: `مفتاح الفني في Bandly: ${signup.key}` }).catch(() => {})}>
+                  <Text style={s.keyBtn2Txt}>احفظ المفتاح</Text>
+                </Pressable>
+              </View>
             )}
             {!!signup.key && (
               <View style={s.manageRow}>
@@ -367,7 +386,7 @@ export default function Techs() {
                 <Text style={s.joinSub}>سجّل هنا — بعد الموافقة اسمك يطلع لعملاء مدينتك، وتاخذ مفتاح «الفني عن بُعد».</Text>
               </View>
             </Pressable>
-            <Pressable onPress={() => setKeyIn('')} style={({ pressed }) => [s.linkBtn, pressed && { opacity: 0.6 }]}>
+            <Pressable onPress={openKey} style={({ pressed }) => [s.linkBtn, pressed && { opacity: 0.6 }]}>
               <Text style={s.linkTxt}>مسجّل كفني من قبل؟ عدّل أو احذف بياناتك بمفتاحك</Text>
             </Pressable>
           </>
@@ -488,8 +507,13 @@ export default function Techs() {
             <View style={s.grip} />
             <Text style={s.sheetTitle}>ادخل بمفتاح الفني</Text>
             <Text style={s.sheetSub}>المفتاح وصلك لما انقبلت (في التطبيق أو بوت Bandly) — يبدأ بحرف T، مثل T1A2B3C4D.</Text>
-            <TextInput value={keyIn ?? ''} onChangeText={setKeyIn} placeholder="T1A2B3C4D" placeholderTextColor={P.faint} autoCapitalize="characters" autoCorrect={false}
-              style={[s.input, { marginTop: 12, textAlign: 'center', letterSpacing: 2, writingDirection: 'ltr' }]} />
+            <View style={s.keyRow}>
+              <TextInput value={keyIn ?? ''} onChangeText={v => setKeyIn(techKeyIn(v) ?? v)} placeholder="T1A2B3C4D" placeholderTextColor={P.faint} autoCapitalize="characters" autoCorrect={false}
+                style={[s.input, { flex: 1, minWidth: 0, textAlign: 'center', letterSpacing: 2, writingDirection: 'ltr' }]} />
+              <Pressable onPress={pasteKey} style={({ pressed }) => [s.pasteBtn, pressed && { opacity: 0.7 }]}>
+                <Text style={s.pasteTxt}>📋 الصق</Text>
+              </Pressable>
+            </View>
             <Pressable onPress={loginKey} disabled={keyBusy} style={({ pressed }) => [s.sendBtn, (pressed || keyBusy) && { opacity: 0.85 }]}>
               {keyBusy ? <ActivityIndicator color="#fff" /> : <Text style={s.sendTxt}>ادخل</Text>}
             </Pressable>
@@ -586,6 +610,11 @@ const s = sheet({
   linkBtn: { alignSelf: 'center', paddingVertical: 10, paddingHorizontal: 12 },
   linkTxt: { color: tFg('#1d4ed8'), fontSize: 13, fontWeight: '800', textAlign: 'center' },
   ownerLink: { alignSelf: 'center', paddingTop: 2 },
+  keyRow: { flexDirection: 'row-reverse', gap: 8, marginTop: 12, alignItems: 'center', width: '100%' },
+  pasteBtn: { flexShrink: 0, minHeight: 46, paddingHorizontal: 14, borderRadius: 14, backgroundColor: tBg('#e8efff'), alignItems: 'center', justifyContent: 'center' },
+  pasteTxt: { color: tFg('#1d4ed8'), fontSize: 14, fontWeight: '900' },
+  keyBtn2: { backgroundColor: tBg('#e7f8ef') },
+  keyBtn2Txt: { color: tFg('#047857'), fontSize: 14, fontWeight: '900' },
   ownerTxt: { color: P.faint, fontSize: 11.5, fontWeight: '700', textAlign: 'center' },
   ownerMine: { color: tFg('#1d4ed8'), fontSize: 13, fontWeight: '900' },
 });

@@ -3042,6 +3042,12 @@ export const EN: Record<string, string> = {
   "ادخل": "Sign in",
   '✏️ عدّل أو احذف بياناتي': '✏️ Edit or delete my details',
   'صاحب البطاقة؟ عدّل أو احذف بياناتك': 'Is this you? Edit or delete your details',
+  "ما لقينا مفتاح": "No key found",
+  "اللي منسوخ ما فيه مفتاح فني (يبدأ بحرف T وبعده ٨ خانات). انسخ المفتاح من رسالة القبول وجرّب.": "The copied text has no tech key (T followed by 8 characters). Copy the key from your approval message and try again.",
+  "الحافظة فاضية — انسخ المفتاح من رسالة القبول (التطبيق أو البوت) وارجع.": "The clipboard is empty — copy the key from your approval message (app or bot) and come back.",
+  "📋 الصق": "📋 Paste",
+  "✓ انسخ المفتاح": "✓ Key copied",
+  "📋 انسخ المفتاح": "📋 Copy key",
 };
 
 export const EN_PATTERNS: Record<string, string> = {
