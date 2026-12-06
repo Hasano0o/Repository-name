@@ -107,8 +107,11 @@ export const wifiNativeAvailable = (): boolean => typeof Native?.wifiInfo === 'f
 /** ويدجت أندرويد (بناء ١.١.٣) — النسخ القديمة: false بدون ما تطيح */
 export function setAndroidWidget(data: Record<string, string | number | null>): boolean {
   if (!Native || typeof Native.setWidget !== 'function') return false;
-  try { return Native.setWidget(data); } catch { return false; }
+  try { widgetErr = null; return Native.setWidget(data); } catch (e) { widgetErr = String((e as Error)?.message ?? e).slice(0, 300); return false; }
 }
+/** آخر خطأ من setWidget (تشخيص الويدجت المرسوم) */
+let widgetErr: string | null = null;
+export const lastWidgetError = (): string | null => widgetErr;
 
 /**
  * مقاسات ويدجتات الأندرويد (dp) — بس في البناء اللي يرسم SVG (١.١.٤+). null = نسخة قديمة (ترسم التصميم الأصلي).

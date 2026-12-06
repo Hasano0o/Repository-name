@@ -6,7 +6,7 @@
 import { Platform } from 'react-native';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 import type { Signal, Carrier } from '../drivers/types';
-import { setAndroidWidget, androidWidgetSizes } from '../../modules/bandly-cell/src';
+import { setAndroidWidget, androidWidgetSizes, lastWidgetError } from '../../modules/bandly-cell/src';
 import { widgetArt, parseSizes, WidgetKind } from '../utils/widgetSvg';
 import { widgetProps, widgetChanged, WidgetProps } from '../utils/widgetProps';
 
@@ -45,7 +45,11 @@ export function pushWidget(
   if (!widgetChanged(last, p, lastAt, now) && sizeKey === lastSizes) return;
   last = p; lastAt = now; lastSizes = sizeKey;
   try {
-    if (Platform.OS === 'android') setAndroidWidget({ data: JSON.stringify(p), ...androidArt(p, sizes) });
+    if (Platform.OS === 'android') {
+      const art = androidArt(p, sizes);
+      const ok = setAndroidWidget({ data: JSON.stringify(p), ...art });
+      if (sizes) diagOnce(ok, sizes, art);
+    }
     else ios()?.updateSnapshot(p);
   } catch {}
 }
@@ -61,4 +65,17 @@ function androidArt(p: WidgetProps, sizes: Record<string, string> | null): Recor
     try { out[`art_${k}`] = ART_ON ? JSON.stringify(widgetArt(k, p, sz[k])) : null; } catch { out[`art_${k}`] = null; }
   }
   return out;
+}
+
+/**
+ * تشخيص الويدجت المرسوم (٦ ديسمبر — حسن ثبّت 1.1.4 والويدجت ما تغيّر): مرة كل فتحة للتطبيق ←
+ * errors.jsonl «widget-diag» (المقاسات · طول كل رسمة · نجح setWidget ولا وش الخطأ). بدون بيانات شخصية.
+ */
+let diagSent = false;
+function diagOnce(ok: boolean, sizes: Record<string, string>, art: Record<string, string | null>) {
+  if (diagSent) return;
+  diagSent = true;
+  const lens = Object.entries(art).map(([k, v]) => `${k.slice(4)}=${v ? v.length : 0}`).join(' ');
+  const msg = `ok=${ok} · sizes=${JSON.stringify(sizes)} · art ${lens || 'none'} · on=${ART_ON}${ok ? '' : ` · err=${lastWidgetError() ?? '?'}`}`;
+  void import('./errors').then(m => m.reportError('widget-diag', msg)).catch(() => {});
 }
