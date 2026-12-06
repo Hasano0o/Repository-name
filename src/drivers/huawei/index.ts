@@ -1590,6 +1590,7 @@ export class HuaweiDriver implements RouterDriver {
   }
   private async writeNetMode(patch: { mode?: string; bands?: number[] }) {
     const fields = await this.readNetModeFields();
+    const bandBefore = fields.find(f => f[0] === 'LTEBand')?.[1];
     const has = (k: string) => fields.some(f => f[0] === k);
     const setF = (k: string, v: string) => {
       const x = fields.find(f => f[0] === k);
@@ -1662,6 +1663,14 @@ export class HuaweiDriver implements RouterDriver {
       // التفاصيل في الرسالة عشان توصلنا في التقرير: وش طلبنا ووش رجّع الراوتر
       const got = bandsFromMask(big(getA('LTEBand') ?? '0')).map(b => 'B' + b).join('+') || '—';
       const why = ` (طلبنا ${patch.bands.map(b => 'B' + b).join('+')} · الراوتر: ${got} · الشبكة ${getA('NetworkMode') ?? '؟'} · خيار ${getA('LTEBandOption') ?? '—'})`;
+      // ٦ ديسمبر (عضو: المحسّن «طلبنا B3+B28 · الراوتر: B1…B63 · الشبكة 03 · خيار —»، ونفسها ٢٩ نوفمبر):
+      // الراوتر يقول OK بس LTEBand ما تحرك أبداً عن قيمته قبل الأمر ← فيرموير الشركة قافل تثبيت التردد من net-mode.
+      // نوقف نعرض اختيار ترددات 4G (نفس networkOption) بدل ما كل تجربة/محسّن يفشل بنفس الرسالة.
+      const ignored = bandBefore !== undefined && getA('LTEBand') === bandBefore && getA('NetworkMode') === '03';
+      if (ignored && !(this.lockFreq && !this.lockFreqDead)) {
+        netModeBandDead.add(this.host);
+        throw new Error('راوترك يقبل أمر الترددات ويتجاهله — نسخة الشركة فيه قافلة تثبيت تردد 4G (حتى من صفحته). المتاح «وضع الشبكة» تحت، والدمج يقرره البرج.' + why);
+      }
       if (has('networkOption')) {
         netModeBandDead.add(this.host);
         throw new Error('راوترك ما يقبل تثبيت تردد 4G معيّن من وضع الشبكة — صفحته تسمح بس بـ «4G FDD» أو «4G TDD» كامل. استخدم «وضع الشبكة» تحت.' + why);
@@ -1788,7 +1797,7 @@ export class HuaweiDriver implements RouterDriver {
     }
     if (bands === 'keep') return; // 5G بس (وفاضي) وما فيه شي 4G نغيّره
     if (bands.length && netModeBandDead.has(this.host)) {
-      throw noChange('راوترك ما يقبل تثبيت تردد 4G معيّن (جرّبناه وما طبّقه) — ما غيّرنا شي. استخدم «وضع الشبكة»: 4G FDD أو TDD.');
+      throw noChange('راوترك ما يقبل تثبيت تردد 4G معيّن (جرّبناه وما طبّقه) — ما غيّرنا شي. استخدم «وضع الشبكة» بدالها.');
     }
     await this.writeNetMode({ bands });
   }
