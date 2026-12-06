@@ -51,3 +51,24 @@ test('فقد أقل بس البنق أبطأ بوضوح ← مو «يفيد» (�
   // فقد أقل والبنق قريب ← يفيد
   assert.equal(accelVerdict(L2(80, 20), L2(50, 0), L2(30, 0)).kind, 'helps');
 });
+
+test('المسرّع للي يستفيد بس: الحكم من أكثر من فحص', () => {
+  const { accelStanding, addAccelRecord } = require('../src/utils/accelCore');
+  const now = Date.UTC(2026, 11, 6);
+  const r = (k: string, gain: number, dAgo = 0, direct = 60) => ({ at: now - dAgo * 86400_000, kind: k, gain, direct, via: direct - gain });
+  assert.equal(accelStanding([], now).state, 'none');
+  assert.equal(accelStanding([r('helps', 12)], now).state, 'unsure');
+  assert.equal(accelStanding([r('helps', 25)], now).state, 'helps');
+  assert.equal(accelStanding([r('helps', 0, 0, 0)], now).state, 'helps');
+  assert.equal(accelStanding([r('no', -10)], now).state, 'no');
+  assert.equal(accelStanding([r('no', -5, 2), r('helps', 15, 1), r('helps', 30)], now).state, 'helps');
+  assert.equal(accelStanding([r('no', -5, 2), r('helps', 15, 1), r('helps', 30)], now).gain, 30);
+  assert.equal(accelStanding([r('helps', 15, 2), r('no', -3, 1), r('small', 5)], now).state, 'unsure');
+  assert.equal(accelStanding([r('small', 5, 1), r('no', -3)], now).state, 'no');
+  assert.equal(accelStanding([r('helps', 40, 31)], now).state, 'none');
+  let l: any[] = [];
+  for (let i = 0; i < 8; i++) l = addAccelRecord(l, r('no', -1, 8 - i), now);
+  l = addAccelRecord(l, { ...r('helps', 9), kind: 'fail' }, now);
+  assert.equal(l.length, 5);
+  assert.ok(l.every((x: any) => x.kind !== 'fail'));
+});

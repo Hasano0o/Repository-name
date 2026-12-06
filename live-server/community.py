@@ -639,6 +639,26 @@ async def accel(req: Request):
     return {"ok": True}
 
 
+# POST /live-api/community/accel-want ← «بلّغني أول ما يجهز» (٦ ديسمبر — المسرّع للي يستفيد بس):
+#   العضو ضغطها بنفسه بعد ما فحوصه قالت يفيده. صف واحد لكل (جهاز، منطقة) — الملخص في accel_report.py («🙋 طالبين»).
+@router.post("/accel-want")
+async def accel_want(req: Request):
+    b = await req.json()
+    dev = _dev(b.get("device"))
+    _limit(dev)
+    area = _area(b.get("area"))
+    region = _clean(b.get("region"), 10)
+    if not region:
+        raise HTTPException(400, "bad region")
+    with _accel_db() as c:
+        c.execute("""CREATE TABLE IF NOT EXISTS accel_want(
+            dev TEXT, region TEXT, op TEXT, city TEXT, gain INTEGER, checks INTEGER, at INTEGER, PRIMARY KEY(dev, region))""")
+        c.execute("INSERT OR REPLACE INTO accel_want VALUES (?,?,?,?,?,?,?)",
+                  (dev, region, _op(b.get("operator")), _city(area), _opt(b.get("gain"), -10000, 10000),
+                   _opt(b.get("checks"), 0, 100), int(time.time())))
+    return {"ok": True}
+
+
 # ═══ الشريحة الإلكترونية (eSIM) — ٢٧ نوفمبر (قرار حسن: «نشغّلها ونشوف المستخدمين») ═══
 # POST /live-api/community/esim {device, kind, model, brand, esim}
 #   want  = ضغط «أبغاها» في بطاقة الشريحة (أي راوتر جوال)

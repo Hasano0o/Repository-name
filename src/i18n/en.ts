@@ -3008,6 +3008,11 @@ export const EN: Record<string, string> = {
   "ما قدرنا نقرأ إشارتها الحين — افتح صفحتها.": "Couldn't read its signal right now — open its page.",
   "افتح صفحة الأنتينا ‹": "Open the antenna page ›",
   "راوترك ما فيه شريحة — النت داخل له بكيبل. لو قبله أنتينا شريحة، أضفها من «إضافة راوتر» عشان تشوف إشارتها.": "Your router has no SIM — internet comes in by cable. If there is a SIM antenna before it, add it from \"Add router\" to see its signal.",
+  '✅ أنت من اللي يستفيدون من المسرّع': '✅ You’re one of the members the accelerator helps',
+  'المسرّع لسا ما نزل — بنفتحه أول للي فحوصهم تقول يفيدهم': 'The accelerator isn’t live yet — members whose checks show it helps get it first',
+  '✓ بنبلغك أول ما يجهز': '✓ We’ll tell you as soon as it’s ready',
+  'بلّغني أول ما يجهز': 'Tell me when it’s ready',
+  'نتايج فحوصك مختلفة — افحص مرة ثانية وقت الزحمة (الليل) عشان نتأكد': 'Your checks disagree — check again at peak time (night) to be sure',
 };
 
 export const EN_PATTERNS: Record<string, string> = {
@@ -3644,6 +3649,10 @@ export const EN_PATTERNS: Record<string, string> = {
   // «هل يفيدك مسرّع؟» (١٦ نوفمبر)
   'نقارن طريقك المباشر لسيرفرات {0} مع الطريق عن طريق سيرفر Bandly في السعودية': 'We compare your direct route to {0} servers with the route through Bandly\'s server in Saudi Arabia',
   'المسرّع ينقص بنقك {0}ms ✅': 'The accelerator cuts your ping by {0}ms ✅',
+  '🚀 المسرّع ما يفيدك لسيرفرات {0} — طريقك المباشر أحسن': '🚀 The accelerator won’t help for {0} servers — your direct route is better',
+  '✅ أنت من اللي يستفيدون من المسرّع{0}': '✅ You’re one of the members the accelerator helps{0}',
+  ' (ينقص تقريباً {0}ms)': ' (about {0}ms less)',
+  '(ينقص تقريباً {0}ms)': '(about {0}ms less)',
   'فرق بسيط ({0}ms) — ما بتحس فيه كثير': 'Small difference ({0}ms) — you won\'t feel it much',
   'فقد {0}%': 'Loss {0}%',
   'طريقك لسيرفر {0}: {1}ms + منه لسيرفر اللعبة: {2}ms': 'Your route to the {0} server: {1}ms + from it to the game server: {2}ms',

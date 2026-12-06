@@ -52,3 +52,46 @@ export function parseAccelConfig(j: any): AccelServer[] {
     .filter((x: any) => x && typeof x.id === 'string' && typeof x.name === 'string' && typeof x.url === 'string' && /^https:\/\/[^\s/]+$/.test(x.url.replace(/\/+$/, '')))
     .map((x: any) => ({ id: x.id.slice(0, 20), name: x.name.slice(0, 40), url: x.url.replace(/\/+$/, '') }));
 }
+
+/**
+ * «المسرّع للي يستفيد بس» (٦ ديسمبر — تقرير المسرّع: ١١٪ بس يستفيدون، والعضو العادي أبطأ ١٩ms):
+ * نحفظ آخر فحوص العضو لكل منطقة ونحكم من أكثر من فحص — فحص واحد ممكن يطلع بوقت زحمة/صحوة الجوال.
+ *  • helps  = آخر فحصين أو أكثر من ٣ يقولون يفيد (أو فحص واحد يفيد بفرق ٢٠ms فأكثر / طريقه المباشر ما يوصل)
+ *  • no     = أغلب الفحوص «ما يفيد/فرق بسيط» ← البطاقة تصغر لسطر وما نزعجه
+ *  • unsure = مختلطة ← نطلب فحص بوقت ثاني (الليل وقت الزحمة)
+ *  • none   = ما فحص للحين / آخر فحص أقدم من ٣٠ يوم
+ */
+export interface AccelRecord { at: number; kind: AccelKind; gain: number; direct: number; via: number }
+export type AccelStanding = { state: 'helps' | 'no' | 'unsure' | 'none'; gain?: number; ageDays?: number; checks: number };
+
+export const ACCEL_KEEP_DAYS = 30;
+export const ACCEL_KEEP_N = 5;
+
+export function addAccelRecord(list: AccelRecord[], rec: AccelRecord, now = Date.now()): AccelRecord[] {
+  if (rec.kind === 'fail') return pruneAccel(list, now);
+  return pruneAccel([...list, rec], now);
+}
+export function pruneAccel(list: AccelRecord[], now = Date.now()): AccelRecord[] {
+  return list.filter(r => r && now - r.at < ACCEL_KEEP_DAYS * 86400_000 && r.kind !== 'fail')
+    .sort((a, b) => a.at - b.at).slice(-ACCEL_KEEP_N);
+}
+
+export function accelStanding(list: AccelRecord[], now = Date.now()): AccelStanding {
+  const recs = pruneAccel(list, now);
+  if (!recs.length) return { state: 'none', checks: 0 };
+  const last3 = recs.slice(-3);
+  const ageDays = Math.floor((now - recs[recs.length - 1].at) / 86400_000);
+  const helps = last3.filter(r => r.kind === 'helps');
+  const gains = helps.map(r => r.gain).filter(g => g > 0).sort((a, b) => a - b);
+  const gain = gains.length ? gains[Math.floor(gains.length / 2)] : undefined;
+  const base = { ageDays, checks: recs.length };
+  if (last3.length === 1) {
+    const r = last3[0];
+    if (r.kind === 'helps' && (r.gain >= 20 || r.direct === 0)) return { state: 'helps', gain, ...base };
+    if (r.kind === 'helps') return { state: 'unsure', gain, ...base };
+    return { state: 'no', ...base };
+  }
+  if (helps.length * 2 > last3.length) return { state: 'helps', gain, ...base };
+  if (helps.length === 0) return { state: 'no', ...base };
+  return { state: 'unsure', gain, ...base };
+}

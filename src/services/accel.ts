@@ -8,7 +8,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LIVE_BASE } from './live';
 import { deviceId, getArea, getConsent } from './community';
 import { GameRegion, LatencyResult, measureUrl, regionUrls } from '../utils/latency';
-import { AccelServer, AccelVerdict, Leg, accelVerdict, parseAccelConfig } from '../utils/accelCore';
+import { AccelServer, AccelVerdict, Leg, accelVerdict, parseAccelConfig, AccelRecord, addAccelRecord, pruneAccel } from '../utils/accelCore';
 
 const CFG_KEY = 'bandly.accelCfg';
 const CFG_TTL = 6 * 3600_000;
@@ -86,4 +86,36 @@ export async function reportAccel(x: AccelResult, region: string, operator: stri
       signal: ctrl.signal,
     });
   } catch {} finally { clearTimeout(t); }
+}
+
+// ═══ «المسرّع للي يستفيد بس» (٦ ديسمبر) — تاريخ فحوص العضو لكل منطقة + «بلّغني أول ما يجهز» ═══
+const HIST_KEY = (reg: string) => `bandly.accel.hist.${reg}`;
+const WANT_KEY = (reg: string) => `bandly.accel.want.${reg}`;
+
+export async function accelHistory(reg: string): Promise<AccelRecord[]> {
+  try { const raw = await AsyncStorage.getItem(HIST_KEY(reg)); return raw ? pruneAccel(JSON.parse(raw)) : []; } catch { return []; }
+}
+export async function saveAccelResult(reg: string, x: AccelResult): Promise<AccelRecord[]> {
+  const v = x.verdict;
+  const list = addAccelRecord(await accelHistory(reg), { at: Date.now(), kind: v.kind, gain: v.gain, direct: v.direct, via: v.via });
+  try { await AsyncStorage.setItem(HIST_KEY(reg), JSON.stringify(list)); } catch {}
+  return list;
+}
+export async function accelWanted(reg: string): Promise<boolean> {
+  try { return !!(await AsyncStorage.getItem(WANT_KEY(reg))); } catch { return false; }
+}
+/** «بلّغني أول ما يجهز» — العضو ضغطها بنفسه (يستفيد حسب فحوصه) ← الرسيفر يعدّ الطالبين */
+export async function wantAccel(reg: string, gain: number | undefined, checks: number, operator: string): Promise<boolean> {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    const r = await fetch(`${LIVE_BASE}/live-api/community/accel-want`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ device: await deviceId(), area: await getArea(), operator, region: reg, gain: gain ?? null, checks }),
+      signal: ctrl.signal,
+    });
+    if (!r.ok) return false;
+    try { await AsyncStorage.setItem(WANT_KEY(reg), String(Date.now())); } catch {}
+    return true;
+  } catch { return false; } finally { clearTimeout(t); }
 }

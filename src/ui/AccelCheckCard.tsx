@@ -1,14 +1,16 @@
 /**
  * «هل يفيدك مسرّع؟» — في مُحسّن الألعاب. تطلع بس لو فيه سيرفر مسرّع في إعدادات الرسيفر.
  * المنطق: src/utils/accelCore.ts · القياس والإرسال: src/services/accel.ts
+ * ٦ ديسمبر («المسرّع للي يستفيد بس»): الحكم من آخر الفحوص (accelStanding) — ما يفيد ← البطاقة تصغر لسطر،
+ * يفيد ← «بلّغني أول ما يجهز» (الرسيفر يعدّ الطالبين)، مختلط ← نطلب فحص بوقت الزحمة.
  */
 import { useEffect, useState } from 'react';
 import { ActivityIndicator } from 'react-native';
 import { View, Text, Pressable } from '../i18n/rn';
 import { SavedRouter } from '../store/routers';
 import { GameRegion } from '../utils/latency';
-import { AccelServer } from '../utils/accelCore';
-import { AccelResult, accelServers, checkAccel, reportAccel } from '../services/accel';
+import { AccelServer, AccelStanding, accelStanding } from '../utils/accelCore';
+import { AccelResult, accelServers, checkAccel, reportAccel, accelHistory, saveAccelResult, accelWanted, wantAccel } from '../services/accel';
 import { currentNet } from '../services/community';
 import { GlassCard } from './GlassCard';
 import { C } from './theme';
@@ -20,9 +22,17 @@ export function AccelCheckCard({ info, reg, disabled }: { info: SavedRouter; reg
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState('');
   const [res, setRes] = useState<AccelResult | null>(null);
+  const [stand, setStand] = useState<AccelStanding>({ state: 'none', checks: 0 });
+  const [wanted, setWanted] = useState(false);
+  const [wantBusy, setWantBusy] = useState(false);
+  const [open, setOpen] = useState(false);
 
   useEffect(() => { accelServers().then(setServers).catch(() => {}); }, []);
-  useEffect(() => { setRes(null); }, [reg.id]);
+  useEffect(() => {
+    setRes(null); setOpen(false);
+    accelHistory(reg.id).then(h => setStand(accelStanding(h))).catch(() => {});
+    accelWanted(reg.id).then(setWanted).catch(() => {});
+  }, [reg.id]);
 
   if (!servers.length || reg.id === 'cf') return null;
 
@@ -38,10 +48,29 @@ export function AccelCheckCard({ info, reg, disabled }: { info: SavedRouter; reg
         reportAccel(r, reg.id, op).catch(() => {});
       }
       setRes(best);
+      if (best) setStand(accelStanding(await saveAccelResult(reg.id, best)));
     } finally {
       setBusy(false); setStep('');
     }
   };
+
+  const want = async () => {
+    setWantBusy(true);
+    try {
+      const op = (await currentNet(info).catch(() => null))?.operator ?? '';
+      if (await wantAccel(reg.id, stand.gain, stand.checks, op)) setWanted(true);
+    } finally { setWantBusy(false); }
+  };
+
+  // ما يفيده (من فحوصه) ← سطر صغير بس، والفحص لو حب
+  if (stand.state === 'no' && !res && !busy && !open) {
+    return (
+      <Pressable style={s.mini} onPress={() => setOpen(true)}>
+        <Text style={s.miniTxt}>🚀 المسرّع ما يفيدك لسيرفرات {reg.name} — طريقك المباشر أحسن</Text>
+        <Text style={s.miniLink}>افحص مرة ثانية</Text>
+      </Pressable>
+    );
+  }
 
   const v = res?.verdict;
   const color = !v ? C.text : v.kind === 'helps' ? C.green : v.kind === 'small' ? '#e0a100' : v.kind === 'no' ? C.blue : C.red;
@@ -49,6 +78,19 @@ export function AccelCheckCard({ info, reg, disabled }: { info: SavedRouter; reg
   return (
     <GlassCard title="هل يفيدك مسرّع؟" icon="🚀" tint={C.cyanSoft} collapsible={false}>
       <Text style={s.sub}>نقارن طريقك المباشر لسيرفرات {reg.name} مع الطريق عن طريق سيرفر Bandly في السعودية</Text>
+
+      {stand.state === 'helps' && (
+        <View style={[s.box, s.goodBox]}>
+          <Text style={[s.lead, { color: C.green }]}>✅ أنت من اللي يستفيدون من المسرّع{stand.gain ? ` (ينقص تقريباً ${stand.gain}ms)` : ''}</Text>
+          <Text style={s.hint}>المسرّع لسا ما نزل — بنفتحه أول للي فحوصهم تقول يفيدهم</Text>
+          <Pressable style={[s.btn2, (wanted || wantBusy) && s.dim]} onPress={want} disabled={wanted || wantBusy}>
+            <Text style={s.btn2Txt}>{wanted ? '✓ بنبلغك أول ما يجهز' : wantBusy ? '...' : 'بلّغني أول ما يجهز'}</Text>
+          </Pressable>
+        </View>
+      )}
+      {stand.state === 'unsure' && !busy && (
+        <Text style={s.note}>نتايج فحوصك مختلفة — افحص مرة ثانية وقت الزحمة (الليل) عشان نتأكد</Text>
+      )}
 
       {!!res && v && (
         <View style={s.box}>
@@ -106,4 +148,11 @@ const s = sheet({
   btn: { backgroundColor: C.blue, borderRadius: 14, padding: 13, alignItems: 'center', marginTop: 12 },
   btnTxt: { color: C.onAccent, fontWeight: '800', fontSize: 14 },
   dim: { opacity: 0.5 },
+  goodBox: { borderWidth: 1, borderColor: C.green, borderRadius: 14, padding: 10 },
+  btn2: { borderWidth: 1, borderColor: C.green, borderRadius: 12, padding: 10, alignItems: 'center' },
+  btn2Txt: { color: C.green, fontWeight: '800', fontSize: 13 },
+  note: { color: '#e0a100', fontSize: 12, textAlign: 'right', marginTop: 8 },
+  mini: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: C.track, marginVertical: 6 },
+  miniTxt: { color: C.sub, fontSize: 12, flex: 1, textAlign: 'right' },
+  miniLink: { color: C.blue, fontSize: 12, fontWeight: '800' },
 });
