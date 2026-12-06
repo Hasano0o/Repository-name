@@ -26,6 +26,7 @@ import { getCity, setCity } from '../src/services/stats';
 import { myPlace } from '../src/services/community';
 import { BlockerAsk } from '../src/ui/BlockerAsk';
 import { WhatsNew } from '../src/ui/WhatsNew';
+import { StoreUpdate } from '../src/ui/StoreUpdate';
 import { LangAsk, LangLink } from '../src/ui/LangPicker';
 import { HomeFooter } from '../src/ui/HomeFooter';
 import { HomeHeader, HeaderChip, HeaderTone } from '../src/ui/HomeHeader';
@@ -270,6 +271,7 @@ export default function RoutersList() {
   return (
     <View style={{ flex: 1, backgroundColor: P.bg }}>
       <WhatsNew />
+      <StoreUpdate />
       <FlatList
         data={items}
         keyExtractor={i => i.id}

@@ -4,6 +4,11 @@
  * نص ما له ترجمة يطلع عربي — فزيد هنا بأي وقت.
  */
 export const EN: Record<string, string> = {
+  // «فيه تحديث في المتجر» (٦ ديسمبر)
+  'تحديث مهم': 'Important update',
+  'تحديث جديد في المتجر': 'New update in the store',
+  'فيه نسخة جديدة من Bandly': 'A new version of Bandly is out',
+  'حدّث من المتجر عشان توصلك آخر المزايا والإصلاحات.': 'Update from the store to get the latest features and fixes.',
   // زين SRT858M — مزايا تجريبية (٥ ديسمبر)
   'ثبّت على الخلية الحالية': 'Lock to the current cell',
   'من صفحة الراوتر المخفية (Cell Lock) — يمسك الخلية اللي متصل عليها الحين. لو ضعف النت طفّها.': "From the router's hidden Cell Lock page — holds the cell you're on now. Turn it off if the internet gets weaker.",

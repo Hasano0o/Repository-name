@@ -20,6 +20,7 @@ import { Icon, IconName } from './Icon';
 import { FONT } from './fonts';
 import { C, tBg, tFg } from './theme';
 import { sheet } from '../i18n';
+import { checkStoreUpdate } from '../services/storeUpdate';
 
 const KEY = 'bandly.whatsnew.at';
 const FIRST_KEY = 'bandly.firstSeen';
@@ -39,6 +40,8 @@ export function WhatsNew() {
   useEffect(() => {
     (async () => {
       try {
+        // نافذة «فيه تحديث في المتجر» أولى — ما يطلعون فوق بعض («وش الجديد» يطلع الفتحة الجاية)
+        if (await checkStoreUpdate().catch(() => null)) return;
         const rs = (await listRouters().catch(() => [])).filter(r => r.driverId !== DEMO_DRIVER_ID);
         const p = popupNews(rs, await AsyncStorage.getItem(KEY), Date.now());
         if (!p.latest) return;
