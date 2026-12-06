@@ -31,19 +31,21 @@ const SignalWidget = (p: WidgetProps, env: WidgetEnvironment) => {
   );
   const card = (r: WidgetProps['r4'], tech: string, g: any) => (
     <VStack alignment="leading" spacing={4} modifiers={[padding({ all: 10 }), frame({ maxWidth: 9999, maxHeight: 9999, alignment: 'topLeading' }), background(g), cornerRadius(16)]}>
-      <HStack><Spacer />{chip(r ? `${tech} · ${r.band}` : tech, '#2E7BFF')}</HStack>
+      <HStack><Spacer />{chip(r && r.band ? `${tech} · ${r.band}` : tech, '#2E7BFF')}</HStack>
       <HStack alignment="bottom" spacing={3}>
-        <Text modifiers={[font({ size: 24, weight: 'bold', design: 'rounded' }), foregroundStyle('#ffffff'), minimumScaleFactor(0.6), lineLimit(1)]}>{r ? String(r.rsrp) : '—'}</Text>
+        <Text modifiers={[font({ size: 24, weight: 'bold', design: 'rounded' }), foregroundStyle('#ffffff'), minimumScaleFactor(0.6), lineLimit(1)]}>{r && r.rsrp != null ? String(r.rsrp) : '—'}</Text>
         {r ? <Text modifiers={[font({ size: 11 }), foregroundStyle('#DCE3FF')]}>dBm</Text> : null}
       </HStack>
-      {r ? bar(r.pos, 120) : null}
+      {r ? bar(typeof r.pos === 'number' ? r.pos : 0, 120) : null}
       <Text modifiers={[font({ size: 10 }), foregroundStyle('#E5EDFF'), lineLimit(1)]}>
-        {r ? [r.sinr !== null ? `SINR ${r.sinr}` : '', r.rsrq !== null ? `RSRQ ${r.rsrq}` : ''].filter(Boolean).join(' • ') : tech === '5G' ? '5G ما شبك' : 'ما فيه قراءة'}
+        {r ? [r.sinr != null ? `SINR ${r.sinr}` : '', r.rsrq != null ? `RSRQ ${r.rsrq}` : ''].filter(Boolean).join(' • ') : tech === '5G' ? '5G ما شبك' : 'ما فيه قراءة'}
       </Text>
     </VStack>
   );
 
-  if (!p || p.empty) {
+  // ٦ ديسمبر (حسن: الكبير أسود والمتوسط «undefined»): قبل أول قراءة الويدجت يوصله props فاضي {} (المعاينة + أول ما ينضاف)
+  // ← نعامله «ما فيه قراءة»، وأي خانة ناقصة لها قيمة بديلة — خطأ واحد في الدالة يخلي الويدجت أسود.
+  if (!p || p.empty || typeof p.tech !== 'string' || typeof p.rsrp === 'undefined') {
     return (
       <VStack spacing={6} modifiers={[containerBackground(HERO, 'widget'), widgetURL('bandly://')]}>
         <Text modifiers={[font({ size: 16, weight: 'bold' }), foregroundStyle('#ffffff')]}>Bandly</Text>
@@ -52,13 +54,21 @@ const SignalWidget = (p: WidgetProps, env: WidgetEnvironment) => {
     );
   }
 
+  const carrier = p.carrier || '—';
+  const at = p.at || '';
+  const meta = at ? `${carrier} · ${at}` : carrier;
+  const bands = Array.isArray(p.bands) ? p.bands : [];
+  const pos = typeof p.pos === 'number' && p.pos >= 0 ? p.pos : 0;
+  const level = typeof p.level === 'number' ? Math.max(0, Math.min(3, p.level)) : 0;
+  const verdict = p.verdict || '';
+
   // شاشة القفل — الشريط
   if (env.widgetFamily === 'accessoryRectangular' || env.widgetFamily === 'accessoryInline') {
     return (
       <VStack alignment="leading" spacing={2} modifiers={[widgetURL(url)]}>
-        <Text modifiers={[font({ size: 13, weight: 'bold' })]}>{`Bandly · ${p.carrier}`}</Text>
+        <Text modifiers={[font({ size: 13, weight: 'bold' })]}>{`Bandly · ${carrier}`}</Text>
         <Text modifiers={[font({ size: 13 }), lineLimit(1)]}>{[p.r4 ? `${p.r4.band} ${p.r4.rsrp}` : '', p.r5 ? `${p.r5.band} ${p.r5.rsrp}` : ''].filter(Boolean).join(' · ')}</Text>
-        <Text modifiers={[font({ size: 12 })]}>{p.verdict}</Text>
+        <Text modifiers={[font({ size: 12 })]}>{verdict}</Text>
       </VStack>
     );
   }
@@ -76,10 +86,10 @@ const SignalWidget = (p: WidgetProps, env: WidgetEnvironment) => {
           <Text modifiers={[font({ size: 34, weight: 'bold', design: 'rounded' }), foregroundStyle('#ffffff'), minimumScaleFactor(0.6), lineLimit(1)]}>{p.rsrp}</Text>
           <Text modifiers={[font({ size: 12 }), foregroundStyle('#DCE3FF')]}>dBm</Text>
         </HStack>
-        {bar(p.pos, 120)}
-        <Text modifiers={[font({ size: 12, weight: 'bold' }), foregroundStyle('#ffffff'), padding({ horizontal: 8, vertical: 2 }), background(LVL[Math.max(0, Math.min(3, p.level))]), cornerRadius(10), lineLimit(1)]}>{`✓ ${p.verdict}`}</Text>
+        {bar(pos, 120)}
+        <Text modifiers={[font({ size: 12, weight: 'bold' }), foregroundStyle('#ffffff'), padding({ horizontal: 8, vertical: 2 }), background(LVL[level]), cornerRadius(10), lineLimit(1)]}>{`✓ ${verdict}`}</Text>
         <Spacer />
-        <Text modifiers={[font({ size: 10 }), foregroundStyle('#C7D2FE'), lineLimit(1)]}>{`${p.carrier} · ${p.at}`}</Text>
+        <Text modifiers={[font({ size: 10 }), foregroundStyle('#C7D2FE'), lineLimit(1)]}>{meta}</Text>
       </VStack>
     );
   }
@@ -96,7 +106,7 @@ const SignalWidget = (p: WidgetProps, env: WidgetEnvironment) => {
     return (
       <VStack spacing={6} modifiers={[containerBackground(LIGHT, 'widget'), widgetURL(url)]}>
         <HStack>
-          <Text modifiers={[font({ size: 11 }), foregroundStyle('#70799B'), lineLimit(1)]}>{`${p.carrier} · ${p.at}`}</Text>
+          <Text modifiers={[font({ size: 11 }), foregroundStyle('#70799B'), lineLimit(1)]}>{meta}</Text>
           <Spacer />
           <Text modifiers={[font({ size: 13, weight: 'bold' }), foregroundStyle('#1E2D4D')]}>معلومات إضافية</Text>
         </HStack>
@@ -116,7 +126,7 @@ const SignalWidget = (p: WidgetProps, env: WidgetEnvironment) => {
       </HStack>
       <HStack>
         <Spacer />
-        <Text modifiers={[font({ size: 11 }), foregroundStyle('#70799B'), lineLimit(1)]}>{`${p.name} · ${p.carrier} · ${p.at}`}</Text>
+        <Text modifiers={[font({ size: 11 }), foregroundStyle('#70799B'), lineLimit(1)]}>{[p.name, carrier, at].filter(Boolean).join(' · ')}</Text>
       </HStack>
       {cards}
       <HStack spacing={6}>
@@ -124,7 +134,7 @@ const SignalWidget = (p: WidgetProps, env: WidgetEnvironment) => {
           <Text modifiers={[font({ size: 9 }), foregroundStyle('#ffffff')]}>درجة الحرارة</Text>
           <Text modifiers={[font({ size: 14, weight: 'bold' }), foregroundStyle('#ffffff')]}>{p.temp ? `${p.temp}°C` : '—'}</Text>
         </VStack>
-        {p.bands.map((b, i) => (
+        {bands.map((b, i) => (
           <VStack key={i} spacing={1} modifiers={[frame({ maxWidth: 9999, height: 44 }), background(tileBg(b.kind)), cornerRadius(14)]}>
             <Text modifiers={[font({ size: 14, weight: 'bold' }), foregroundStyle('#ffffff')]}>{b.label}</Text>
             <Text modifiers={[font({ size: 9 }), foregroundStyle('#ffffff')]}>{b.kind === 'p' ? 'الأساسي' : b.kind === 's' ? 'الثانوي' : '5G'}</Text>
