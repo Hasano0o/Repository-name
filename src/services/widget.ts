@@ -48,7 +48,7 @@ export function pushWidget(
     if (Platform.OS === 'android') {
       const art = androidArt(p, sizes);
       const ok = setAndroidWidget({ data: JSON.stringify(p), ...art });
-      if (sizes) diagOnce(ok, sizes, art);
+      if (sizes && !ok) diagOnce(ok, sizes, art); // يبلّغ بس لو فشل (٦ ديسمبر: تأكدنا إنه شغال)
     }
     else ios()?.updateSnapshot(p);
   } catch {}

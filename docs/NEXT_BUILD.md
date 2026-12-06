@@ -13,6 +13,8 @@
   - النسخ القديمة: ما فيها `widgetSizes` ← التطبيق ما يرسل رسمة (يكمل XML).
   - إيقاف الرسم بالتحديث عن بعد: `ART_ON = false` في `src/services/widget.ts` (يمسح `art_*` ← يرجع XML).
   - بعد البناء: جرّب الأحجام الأربعة + تكبير/تصغير الويدجت + النص العربي (اتجاهه) + أزرار «تفاصيل متقدمة».
+  - ✅ **٦ ديسمبر ٣:٥٠ ص: APK 1.1.4 (versionCode 16) — حسن ثبّته والرسمة ظاهرة** (تأكدنا بعلامة «SVG ✓» مؤقتة — `ART_PROBE` في widgetSvg.ts). الشكل نفس XML لأن الرسمة على نفس التصميم. فشل setWidget ← `widget-diag` في errors.jsonl.
+  - ⚠️ عدّاد بروفايل preview (APK) وصل 16 وبلاي 14 ← قبل AAB الجاي: `eas build:version:set -p android --profile play` = 16 (يطلع 17) عشان اللي عندهم الـAPK يتحدّثون من بلاي.
 - **📍 المسافة الحقيقية لبرجك** — بالكود (28 نوفمبر 2026): مربع «المسافة الحقيقية» في نظرة سريعة بشاشة الأبراج.
   - المكتبة: `expo-location@~57.0.24` + plugin في `app.json` (`locationWhenInUsePermission`) — إذن الموقع وقت الضغط بس.
   - موقع البرج من OpenCelliD عبر الرسيفر (`live-server/towerloc.py` — أرقام البرج بس: MNC/TAC/Cell ID)، وموقع الجوال ما يطلع من الجوال؛ المسافة والاتجاه تنحسب فيه (`src/services/towerLoc.ts`).
