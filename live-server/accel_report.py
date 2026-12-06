@@ -66,12 +66,24 @@ def rows_since(c, since):
 
 
 def per_user(rows):
-    """(جهاز، منطقة) ← وسيط نتايجه"""
-    g = {}
+    """(جهاز، منطقة) ← وسيط نتايجه.
+    ٦ ديسمبر: الطريق المكسور يتحكم عليه لكل فحص بوقته (مو وسيط ١٤ يوم) — تقرير ٥ ديسمبر قال «الدمام +9 طريق مكسور»
+    وطريق سيرفرنا للدمام الحين 18ms: كانت فحوص ١٦–٢٧ نوفمبر (886ms) تخرب حكم العضو كله. الحين الفحوص المكسورة
+    تنشال ونحكم من الباقي، والعضو يصير «مكسور» بس لو كل فحوصه كانت وقت الكسر (broken_at = آخر فحص مكسور)."""
+    g, bad = {}, {}
     for at, dev, op, city, region, direct, via, gain, kind, to_s, route in rows:
+        if (route or 0) > ROUTE_BAD_MS:
+            bad.setdefault((dev, region), []).append((at, norm_op(op), CITIES.get((city or "").strip(), (city or "").strip()) or "—"))
+            continue
         g.setdefault((dev, region), []).append((norm_op(op), CITIES.get((city or "").strip(), (city or "").strip()) or "—",
                                                 direct, via, gain, kind, to_s, route))
     out = []
+    for (dev, region), lst in bad.items():
+        if (dev, region) in g:
+            continue
+        last = max(x[0] for x in lst)
+        out.append(dict(dev=dev, region=region, op=lst[-1][1], city=lst[-1][2], direct=None, via=None, gain=None,
+                        to_s=None, route=None, helps=False, noisy=False, broken=True, broken_at=last))
     for (dev, region), lst in g.items():
         d = dict(dev=dev, region=region, op=lst[-1][0], city=lst[-1][1],
                  direct=med([x[2] for x in lst]), via=med([x[3] for x in lst]),
@@ -80,8 +92,8 @@ def per_user(rows):
         d["noisy"] = (d["direct"] or 0) > NOISE_MS
         # طريق سيرفرنا ← سيرفر اللعبة مكسور (الدمام ٨٨٨ms) ← «يستفيد» هنا كان من «فقد أقل» مع إن البنق أبطأ (٢٧ نوفمبر: الدمام
         # «يستفيد 52 (51%)» ووسيطه −-4ms، مباشر 113 ← عبرنا 203) — ما نحسبه لا فايدة ولا ضرر
-        d["broken"] = (d["route"] or 0) > ROUTE_BAD_MS
-        if d["noisy"] or d["broken"]:
+        d["broken"] = False
+        if d["noisy"]:
             d["helps"] = False
         out.append(d)
     return out
@@ -108,10 +120,12 @@ def block(title, users, key, top=6, name=lambda k: k):
             continue
         h = [u for u in ok if u["helps"]]
         gm = med([u["gain"] for u in h])
+        last = max((u.get("broken_at") or 0) for u in us)
+        when = f" آخرها {datetime.fromtimestamp(last, RIYADH).strftime('%m-%d')}" if br and last else ""
         out.append(f"• {name(k)}: {len(ok)} · يستفيد {len(h)} ({round(100 * len(h) / len(ok))}%)"
                    + fmt_gain(gm)
                    + f" · مباشر {med([u['direct'] for u in ok])} ← عبرنا {med([u['via'] for u in ok])}"
-                   + (f" · (+{br} طريق مكسور ما انحسب)" if br else ""))
+                   + (f" · (+{br} فحصوا بس وقت ما كان طريقنا مكسور{when})" if br else ""))
     return out
 
 
@@ -201,6 +215,12 @@ def build(days=14):
             L.append("\n🏆 أكبر فايدة:")
             L += [f"• {u['op']} · {u['city']} → {REGION.get(u['region'], u['region'])}: {u['direct']} ← {u['via']}ms (−{u['gain']})"
                   for u in best]
+    try:
+        w = c.execute("SELECT COUNT(*), COUNT(DISTINCT dev) FROM accel_want").fetchone()
+        if w and w[0]:
+            L.append(f"\n🙋 طالبين المسرّع («بلّغني أول ما يجهز»): {w[1]} جهاز · {w[0]} منطقة")
+    except sqlite3.OperationalError:
+        pass
     L += servers_now()
     L.append("\n" + verdict(users))
     return "\n".join(L)
