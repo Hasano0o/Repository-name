@@ -209,3 +209,9 @@ test('«انصلحت — جرّبها»: بس اللي فشل قبل الإصل�
   assert.deepEqual(pendingFixes('r2', 'zte', fails, {}, fixes), []);
   assert.deepEqual(pendingFixes('r1', 'zte', fails, { 'r1|zte:speed': 1 }, fixes), []);
 });
+
+import { U30_WRITES } from '../src/drivers/zte/u30';
+test('U30 Pro/Air: اختيار الشبكة مسموح (نفس أوامر service.js حقهم) والواي فاي لسا محجوب', () => {
+  for (const c of ['SCAN_NETWORK', 'SET_NETWORK', 'SET_BEARER_PREFERENCE']) assert.ok(U30_WRITES.includes(c), c);
+  assert.ok(!U30_WRITES.includes('SET_WIFI_INFO'));
+});

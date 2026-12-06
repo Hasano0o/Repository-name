@@ -17,6 +17,9 @@ export const U30_WRITES = [
   'REBOOT_DEVICE', 'DISCONNECT_NETWORK', 'CONNECT_NETWORK',
   // الرسائل (٣١ أكتوبر): نفس service.js — المفتاح web_http_enstr_set ثم SEND_SMS مشفّر (u30crypto)، والحذف/القراءة بـ msg_id عادي
   'web_http_enstr_set', 'SEND_SMS', 'DELETE_SMS', 'SET_MSG_READ',
+  // اختيار الشبكة (٦ ديسمبر، lab-net-scan U30 Pro): service.js حق U30 Pro/Air فيه نفس الصيغة اللي في zte/labs.ts —
+  // SCAN_NETWORK (+AD) ← m_netselect_status ← network_m_netselect_contents · SET_NETWORK {NetworkNumber, Rat 0/2/7/12} ← m_netselect_result
+  'SCAN_NETWORK', 'SET_NETWORK',
 ];
 
 /** القيم الافتراضية في config.js لو الراوتر ما رجّع قائمته */
