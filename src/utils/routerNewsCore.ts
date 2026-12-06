@@ -13,6 +13,8 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-06', drivers: ['aurora'], text: 'دعم جديد: الإشارة 4G/5G والدمج والأجهزة والاستهلاك من صفحة راوترك' },
+  { at: '2026-12-06', drivers: ['aurora'], text: 'تثبيت ترددات 4G و5G، قناة الواي فاي، الرسائل، وآي بي جديد (تجريبي)' },
   { at: '2026-12-06', drivers: ['zte'], text: 'يكشف مشكلة الشريحة أو قفل الشركة، مع خانة كود الفك' },
   { at: '2026-12-06', drivers: ['srt'], text: 'انصلح «ما قبل التثبيت/وضع الشبكة» لما الراوتر يطرد الجلسة' },
   { at: '2026-12-06', drivers: '*', text: 'زر «حظر» صار ظاهر جنب القلم في الأجهزة المتصلة', title: 'حظر أسهل', icon: 'lock', go: 'device' },

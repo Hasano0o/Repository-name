@@ -160,6 +160,8 @@ const files = [
   'src/drivers/atel/index.ts',
   'src/drivers/zlt/parse.ts',
   'src/drivers/zlt/index.ts',
+  'src/drivers/aurora/parse.ts',
+  'src/drivers/aurora/index.ts',
   'src/drivers/tpmr/parse.ts',
   'src/drivers/tpmr/index.ts',
   'src/drivers/fg360/parse.ts',

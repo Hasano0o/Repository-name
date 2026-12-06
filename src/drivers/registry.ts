@@ -23,6 +23,7 @@ import { TplinkMrDriver } from './tpmr';
 import { JrdDriver } from './jrd';
 import { HuaweiGwDriver } from './hwgw';
 import { SrtDriver } from './srt';
+import { AuroraDriver } from './aurora';
 import { AtelSchdDriver } from './atel';
 import { ZltDriver } from './zlt';
 import { UnknownDriver } from './unknown';
@@ -93,6 +94,9 @@ const factories: (() => RouterDriver)[] = [
   () => new HuaweiGwDriver(),
   // زين SRT858M (واجهة «5G Device»: goform/action JSON + تشفير MG اختياري، دخول hmac-md5) — من ملفات «مو مدعوم؟» (١٧ نوفمبر). دخول + الحالة + FULL
   () => new SrtDriver(),
+  // STC 5G CPE «Aurora C082 Pro» (5G Enterprise — ubus عبر /api.cgi، دخول hex_md5(rand+كلمة)) — من ملف «مو مدعوم؟» عضو (٢ نوفمبر، البناء ٦ ديسمبر).
+  // الإشارة/الدمج/الأجهزة/الاستهلاك/الترددات/الواي فاي/الرسائل من كود صفحته — لسا ما انجرّب ميداني
+  () => new AuroraDriver(),
   () => new UnknownDriver(),
 ];
 

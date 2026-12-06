@@ -40,6 +40,8 @@ export const EN: Record<string, string> = {
   "✓ انفك القفل — الراوتر يدوّر على الشبكة الحين": "✓ Unlocked — the router is searching for the network now",
   "كود الفك": "Unlock code",
   "المشكلة في الشريحة — شوف التفاصيل تحت": "The problem is the SIM — see details below",
+  'دعم جديد: الإشارة 4G/5G والدمج والأجهزة والاستهلاك من صفحة راوترك': 'New support: 4G/5G signal, carrier aggregation, devices and usage from your router page',
+  'تثبيت ترددات 4G و5G، قناة الواي فاي، الرسائل، وآي بي جديد (تجريبي)': '4G/5G band lock, Wi-Fi channel, SMS and new IP (experimental)',
   'انصلح «ما قبل التثبيت/وضع الشبكة» لما الراوتر يطرد الجلسة': 'Fixed “lock/network mode not accepted” when the router drops the session',
   '💡 اخترت كل ترددات 4G — يعني 4G بدون تثبيت (الراوتر يختار).': '💡 You picked every 4G band — that means 4G isn\'t locked (the router chooses).',
   'زر «حظر» صار ظاهر جنب القلم في الأجهزة المتصلة': 'The “Block” button now shows next to the pencil in connected devices',

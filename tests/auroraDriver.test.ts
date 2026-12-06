@@ -1,0 +1,179 @@
+/**
+ * STC 5G CPE «Aurora C082 Pro» — راوتر محاكى بنفس ردود /api.cgi (ubus) من كود صفحته:
+ * الدخول hex_md5(rand + الكلمة) · _token = hex_md5(token|_ts) · الإشارة/الدمج/الأجهزة/الترددات/الواي فاي/الرسائل.
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+declare const require: any;
+declare const process: any;
+const Module = require('module');
+const origLoad = Module._load;
+Module._load = function (req: string, ...rest: unknown[]) {
+  if (req === '@react-native-async-storage/async-storage') {
+    const m = new Map<string, string>();
+    return { __esModule: true, default: { getItem: async (k: string) => m.get(k) ?? null, setItem: async (k: string, v: string) => { m.set(k, v); }, removeItem: async (k: string) => { m.delete(k); } } };
+  }
+  if (/^@noble\//.test(req)) return origLoad.call(this, require.resolve(req, { paths: [process.cwd()] }), ...rest);
+  return origLoad.call(this, req, ...rest);
+};
+(globalThis as any).__DEV__ = false;
+const crypto = require('crypto');
+const P = require('../src/drivers/aurora/parse');
+const { AuroraDriver } = require('../src/drivers/aurora/index');
+const md5 = (s: string) => crypto.createHash('md5').update(Buffer.from(s, 'latin1')).digest('hex');
+
+const INDEX = '<script src="js/base/xml_helper.js?_=5G240401"></script><script src="js/base/ajax_calls.js?_=5G240401"></script><script>if (typeof G_IS_OUTDOOR_CPE == "undefined") {}</script>';
+
+test('Aurora: md5 الصفحة · التوكن · جسم الطلب', () => {
+  assert.equal(P.pageMd5('abc'), '900150983cd24fb0d6963f7d28e17f72'); // md5_vm_test في الصفحة
+  assert.equal(P.auroraPass('r4nd', '%FT^5L3s'), md5('r4nd%FT^5L3s'));
+  assert.equal(P.auroraToken('', 5), '');
+  assert.equal(P.auroraToken('tok', 1700000000), md5('tok|1700000000'));
+  const b = JSON.parse(P.auroraBody({ a: 1, sms: { id: -1 } }, 'tok', 12));
+  assert.deepEqual(b, { a: '1', sms: { id: '-1' }, _ts: '12', _token: md5('tok|12') });
+  const raw = JSON.parse(P.auroraBody({ bands: { lte: [1, 3] } }, '', 12, false));
+  assert.deepEqual(raw.bands.lte, [1, 3]);
+  assert.match(P.auroraUserId(), /^[0-9a-z]{8}$/);
+  assert.ok(P.isAuroraPage(INDEX));
+  assert.equal(P.isAuroraPage('<html>/api/webserver/SesTokInfo</html>'), false);
+});
+
+test('Aurora: الإشارة من query_eng_info (NSA) · الدمج · الشبكة', () => {
+  const eng = { rat: 'nr5g-nsa', data: {
+    lte: { plmn: '42001', pci: '101', rsrp: '-88', rsrq: '-11', band: '3', dl_bandwidth: '20MHz', dl_earfcn: '1300', cell_id: '28411393', sinr: '13.4', rssi: '-60' },
+    'nr5g-nsa': { pci: '512', rsrp: '-84', rsrq: '-10', sinr: '18', arfcn: '627264', band: 'n78', dl_bandwidth: '100' } } };
+  const s = P.auroraSignal(eng, 22);
+  assert.equal(s.network, '5G NSA'); assert.equal(s.rsrp, -88); assert.equal(s.sinr, 13.4); assert.equal(s.band, 'B3'); assert.equal(s.dlBandwidth, '20');
+  assert.equal(s.nrRsrp, -84); assert.equal(s.nrBand, 'n78'); assert.equal(s.nrPci, '512'); assert.equal(s.nrArfcn, '627264');
+  const sa = P.auroraSignal({ rat: 'nr5g-sa', data: { rsrp: '-95', sinr: '0', band: '78', pci: '7', tac: '1234', cell_id: '99' } }, 21);
+  assert.equal(sa.network, '5G'); assert.equal(sa.nrRsrp, -95); assert.equal(sa.nrSinr, undefined); assert.equal(sa.rsrp, undefined); assert.equal(sa.tac, '1234');
+  const ca = P.auroraCarriers({ ca_info: [{ is_pcc: 1, freq: '1300', band_width: '20', band: '3', pcid: '101', rsrp: '-88' }, { is_pcc: 0, freq: '100', band_width: '10', band: 'B1', pcid: '5' }], nr_ca_info: [{ is_pcc: true, freq: '627264', band_width: '100', band: 'n78', pcid: '512' }] });
+  assert.deepEqual(ca.map((c: any) => `${c.tech}${c.band}${c.role}${c.bandwidth}`), ['LTE3PCC20', 'LTE1SCC10', 'NR78PCC100']);
+  assert.equal(P.auroraNetwork(14), '4G');
+  assert.equal(P.auroraSim({ pin_puk: { sim_status: 0 } }), 'absent');
+  assert.deepEqual(P.auroraWan({ contextlist: [{ connection_status: 1, ipv4_ip: '10.1.2.3', ipv4_dns1: '1.1.1.1' }] }), { connected: true, ip: '10.1.2.3', dns: ['1.1.1.1'] });
+});
+
+test('Aurora: جسم الترددات ما يرسل قسم فاضي · 5G على nsa و sa · الفك = كل المدعوم', () => {
+  const b = P.auroraBands({ bands: { wcdma: { support: [1], config: [1] }, lte: { support: [1, 3, 8, 28], config: [1, 3, 8, 28] }, 'nr-nsa': { support: [41, 78], config: [41, 78] }, nr: { support: [41, 78], config: [78] } } });
+  assert.deepEqual(P.lockedOf(b.lte), []); assert.deepEqual(P.lockedOf(b.sa), [78]);
+  const x = P.auroraBandBody(b, [3], [78]);
+  assert.deepEqual(x.bands, { wcdma: [1], lte: [3], 'nr-nsa': [78], nr: [78] });
+  const keep = P.auroraBandBody(b, undefined, undefined);
+  assert.deepEqual(keep.bands.nr, [78]);
+  const free = P.auroraBandBody(b, [], []);
+  assert.deepEqual(free.bands.lte, [1, 3, 8, 28]); assert.deepEqual(free.bands.nr, [41, 78]);
+  assert.deepEqual(P.auroraBandBody(b, [99], undefined).bands.lte, [1, 3, 8, 28]);
+});
+
+test('Aurora: الرسائل · الواي فاي · إخفاء الأسرار', () => {
+  assert.equal(P.uniDecode(P.uniEncode('مرحبا Hi')), 'مرحبا Hi');
+  const l = P.auroraSmsList({ sms: { count: '2', node_list: { s1: { id: '7', address: '900,', body: P.uniEncode('رصيدك'), date: '26,12,6,8,19,3,+3', read: '0' }, s2: { id: '8', protocol: '-2147483648', body: '' } } } });
+  assert.deepEqual(l, [{ index: '7', phone: '900', content: 'رصيدك', date: '2026/12/06 08:19', unread: true }]);
+  const cfg = { switch: 'on', maxassoc: '32', mode: '2.4G 5G GUEST', wifi_if_24G: { ssid: 'A', key: 'k', encryption: 'psk2+ccmp', hidden: '0', net_mode: '11bgn', channel: '6', bandwidth: 'HT20', isolate: '0', channel_list: { non_dfs: '1 2 3 4 5 6 7 8 9 10 11' } }, wifi_if_5G: { ssid: 'B', key: 'k5', channel: '0', bandwidth: 'HT80', channel_list: { non_dfs: '36 40 44 48', dfs: '52 56' } } };
+  const r = P.auroraWifiRadios(cfg);
+  assert.deepEqual(r.map((x: any) => `${x.band}:${x.channel}:${x.allowed.length}`), ['2.4:6:11', '5:0:6']);
+  const body = P.auroraWifiBody(cfg, '5', '44');
+  assert.deepEqual(body.wifi_if_5G, { ssid: 'B', encryption: undefined, key: 'k5', hidden: undefined, net_mode: undefined, channel: '44', bandwidth: 'HT80', isolate: undefined });
+  assert.equal(body.wifi_if_24G, undefined); assert.equal(body.mode, '2.4G 5G GUEST');
+  const dual = P.auroraWifiBody({ ...cfg, mode: 'DUAL', wifi_if_DUAL: { ssid: 'D', key: 'kd' } }, '2.4', '11');
+  assert.equal(dual.wifi_if_24G.channel, '11'); assert.equal(dual.wifi_if_5G.channel, '0'); assert.equal(dual.wifi_if_DUAL.ssid, 'D');
+  const m = P.auroraMask({ imei: '860556060106176', a: { key: 'pw', ssid: 'x', iccid: '8996601234567890123' }, n: '12345678901234567' });
+  assert.equal(m.imei, '«محذوف»'); assert.equal(m.a.key, '«محذوف»'); assert.equal(m.a.ssid, 'x'); assert.equal(m.n, '«محذوف»');
+});
+
+/** راوتر محاكى */
+function aurora(pw: string) {
+  const log: string[] = [];
+  let tok = '', sid = '', retry = 5, rand = '';
+  const bands = { wcdma: { support: [1], config: [1] }, lte: { support: [1, 3, 8, 28], config: [1, 3, 8, 28] }, 'nr-nsa': { support: [41, 78], config: [41, 78] }, nr: { support: [41, 78], config: [41, 78] } };
+  let blocked: string[] = [];
+  (globalThis as any).fetch = async (url: string, init?: any) => {
+    const u = new URL(url);
+    const headers = new Map<string, string>();
+    const res = (o: any) => ({ ok: true, status: 200, url, headers: { get: (k: string) => headers.get(k.toLowerCase()) ?? null }, text: async () => typeof o === 'string' ? o : JSON.stringify(o) } as any);
+    if (u.pathname === '/') return res(INDEX);
+    if (u.pathname === '/data/config.json') return res({ PLATFORM: 'WW_OPERATOR_STC', MODEL: 'WW_PRODUCT_MODEL_C082', SUBMODEL: 'WW_STC_TOB' });
+    if (u.pathname !== '/api.cgi') return res('');
+    const p = u.searchParams.get('path'), m = u.searchParams.get('method');
+    const body = init?.body ? JSON.parse(init.body) : null;
+    log.push(`${init?.method ?? 'GET'} ${p}.${m}`);
+    if (body && tok) assert.equal(body._token, md5(tok + '|' + body._ts), 'التوكن لازم يطابق ajax_calls.js');
+    if (p === 'router' && m === 'get_feature_list') return res({ features: { username: 1 } });
+    if (p === 'account' && m === 'get_retrytimes_and_time') return res({ result: 0, retry_times: retry, remain_time: 0 });
+    if (p === 'account' && m === 'get_rand') { rand = 'R' + body.user_id; return res({ result: 0, rand }); }
+    if (p === 'account' && m === 'login') {
+      if (body.username === 'admin' && body.password === md5(rand + pw)) { sid = 'S1'; tok = 'T0K'; headers.set('set-cookie', 'CGISID=abc123; path=/'); return res({ result: 3, _token: tok }); }
+      retry--; return res({ result: 1 });
+    }
+    if (!sid || init?.headers?.Cookie !== 'CGISID=abc123') return res({ system_err: 'session no exist' });
+    if (p === 'cm' && m === 'get_cell_info') return res({ celluar_basic_info: { data_mode: 22, network_name: 'STC', roaming: 0 }, signal_info: [{ rat: '4g', level: 4 }] });
+    if (p === 'cm' && m === 'query_eng_info') return res({ result: 0, eng_info: { rat: 'nr5g-nsa', data: { lte: { rsrp: '-90', sinr: '10', band: '3', pci: '1' }, 'nr5g-nsa': { rsrp: '-85', sinr: '15', band: '78', pci: '9' } } } });
+    if (p === 'cm' && m === 'get_current_wan_info') return res({ wan_type: 'mobile', contextlist: [{ connection_status: 1, ipv4_ip: '10.0.0.5', ipv4_dns1: '8.8.8.8' }] });
+    if (p === 'sim' && m === 'get_sim_status') return res({ pin_puk: { sim_status: 1, pin_status: 5 } });
+    if (p === 'cm' && m === 'eng_get_bands') return res({ result: 0, bands });
+    if (p === 'cm' && m === 'eng_set_bands') {
+      assert.equal(typeof body.bands.lte[0], 'number', 'eng_set_bands أرقام مو نص (toStringData:false)');
+      for (const [k, v] of Object.entries(body.bands)) { assert.ok((v as number[]).length, 'قسم فاضي: ' + k); (bands as any)[k].config = v; }
+      return res({ result: 0, cm: { setting_response: 'OK' } });
+    }
+    if (p === 'statistics' && m === 'get_conn_clients_info') {
+      if (body.request_type === 'get_forbidden_users') return res({ result: 0, clients_info: blocked.map(mac => ({ mac })) });
+      return res({ result: 0, clients_info: [{ mac: 'aa:bb:cc:dd:ee:ff', ip: '192.168.8.100', name: 'phone', type: 'WIFI' }] });
+    }
+    if (p === 'statistics' && m === 'get_black_white_mode') return res({ result: 0, mode: 'black' });
+    if (p === 'statistics' && m === 'set_forbidden') { blocked = body.enable === '1' ? [body.mac] : []; return res({ result: 0 }); }
+    if (p === 'statistics' && m === 'stat_get_common_data') return res({ statistics: { rx_bytes: '100', tx_bytes: '50', duration: '60', total_rx_bytes: '1000', total_tx_bytes: '500' } });
+    return res({ result: 9 });
+  };
+  return { log, bands, expire: () => { sid = ''; } };
+}
+
+test('Aurora: دخول ← الإشارة والشبكة والجهاز · الجلسة راحت ← دخول جديد', async () => {
+  const r = aurora('%FT^5L3s');
+  const d = new AuroraDriver();
+  assert.ok(await d.detect('192.168.8.1'));
+  await d.login('192.168.8.1', 'admin', '%FT^5L3s', { fresh: true });
+  const s = await d.getSignal();
+  assert.equal(s.rsrp, -90); assert.equal(s.nrRsrp, -85); assert.equal(s.network, '5G NSA');
+  const n = await d.getNetworkInfo();
+  assert.equal(n.operator, 'STC'); assert.equal(n.connected, true);
+  const det = await d.getDeviceDetails();
+  assert.equal(det.model, 'C082'); assert.equal(det.wanIp, '10.0.0.5');
+  assert.deepEqual((await d.getUsage()), { downloadBytes: 1000, uploadBytes: 500, monthSecs: undefined });
+  r.expire();
+  assert.equal((await d.getDevices())[0].mac, 'AA:BB:CC:DD:EE:FF');
+  assert.equal(r.log.filter(x => x === 'POST account.login').length, 2);
+});
+
+test('Aurora: كلمة غلط ← رسالة واضحة · الخلفية ما تعيد الكلمة المرفوضة', async () => {
+  const r = aurora('good');
+  const d = new AuroraDriver();
+  await assert.rejects(d.login('192.168.8.1', 'admin', 'bad', { fresh: true }), /رفض الكلمة.*باقي 4/);
+  await assert.rejects(d.login('192.168.8.1', 'admin', 'bad'), /رفضها الراوتر قبل/);
+  assert.equal(r.log.filter(x => x === 'POST account.login').length, 1);
+});
+
+test('Aurora: تثبيت ترددات 4G/5G ← نتأكد بالقراءة · لقطة وإرجاع · الحظر', async () => {
+  const r = aurora('pw');
+  const d = new AuroraDriver();
+  await d.login('192.168.8.1', 'admin', 'pw', { fresh: true });
+  const snap = await d.readLockState();
+  await d.setBand([3], [78]);
+  assert.deepEqual(r.bands.lte.config, [3]); assert.deepEqual(r.bands['nr-nsa'].config, [78]); assert.deepEqual(r.bands.wcdma.config, [1]);
+  const c = await d.getBandConfig();
+  assert.deepEqual(c.locked, [3]); assert.deepEqual(c.nrLocked, [78]);
+  await d.setBand('keep', []);
+  assert.deepEqual(r.bands.lte.config, [3]); assert.deepEqual(r.bands.nr.config, [41, 78]);
+  await d.restoreLockState(snap);
+  assert.deepEqual(r.bands.lte.config, [1, 3, 8, 28]);
+  await d.blockDevice('aa-bb-cc-dd-ee-ff', true);
+  assert.equal((await d.getBlockedDevices())[0].blocked, true);
+});
+
+test('Aurora: صفحات FULL ما فيها شي خطر · فيها صفحة وضع الشبكة والردود الخام', () => {
+  const pages: string[] = new AuroraDriver().afterLoginPages();
+  assert.ok(pages.includes('/html/set_network.html') && pages.includes('/_bandly/aurora/cm.eng_get_bands.json') && pages.includes('/data/config.json'));
+  assert.ok(!pages.filter(p => !p.startsWith('/_bandly/')).some(p => /reboot|reset|upgrade|logout|restore|firmware/i.test(p)));
+});
