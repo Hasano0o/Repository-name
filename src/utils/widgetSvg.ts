@@ -190,7 +190,10 @@ function duo(p: WidgetProps | null, s: WidgetSize): string {
   b += card(PAD, PAD, cw, ch, p?.r5 ?? null, '5G');
   b += card(PAD + cw + 8, PAD, cw, ch, p?.r4 ?? null, '4G');
   b += txt(w - PAD - 4, h - PAD - 3, p ? [p.carrier, p.at].filter(Boolean).join(' · ') : OPEN_ONCE, 11, '#70799B', { anchor: 'end' });
-  b += txt(PAD + 4, h - PAD - 3, 'Bandly', 12, '#0F1B3D', { bold: true });
+  // ٦ ديسمبر (حسن): حالة الدمج تحت البطاقتين في الخانة اليسار (بدل «Bandly») — «دمج 3 · 45MHz» / «تردد واحد»
+  const caSub = p?.sub ?? '';
+  if (caSub) b += subLine(PAD + (w / 2 - PAD) / 2, h - PAD - 3, caSub, 11, caSub.startsWith('دمج') ? '#1D4ED8' : '#70799B');
+  else b += txt(PAD + 4, h - PAD - 3, 'Bandly', 12, '#0F1B3D', { bold: true });
   return wrap(s, b);
 }
 

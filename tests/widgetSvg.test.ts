@@ -60,3 +60,11 @@ test('widgetSvg: أدوات', () => {
   assert.equal(esc('a<b>&"'), 'a&lt;b&gt;&amp;&quot;');
   assert.ok(textW('-93', 20, true) > textW('-9', 20, true));
 });
+
+test('widgetSvg: حالة الدمج تحت بطاقتي «4G و5G» (حسن ٦ ديسمبر)', () => {
+  const duo = widgetArt('duo', p, { w: 360, h: 170 }).svg;
+  assert.match(duo, />دمج \d</);
+  assert.ok(!/>Bandly</.test(duo), 'الخانة اليسار صارت للدمج');
+  const single = widgetArt('duo', { ...p, sub: '' }, { w: 360, h: 170 }).svg;
+  assert.match(single, />Bandly</);
+});

@@ -61,6 +61,7 @@ const SignalWidget = (p: WidgetProps, env: WidgetEnvironment) => {
   const pos = typeof p.pos === 'number' && p.pos >= 0 ? p.pos : 0;
   const level = typeof p.level === 'number' ? Math.max(0, Math.min(3, p.level)) : 0;
   const verdict = p.verdict || '';
+  const ca = typeof p.sub === 'string' ? p.sub : '';
 
   // شاشة القفل — الشريط
   if (env.widgetFamily === 'accessoryRectangular' || env.widgetFamily === 'accessoryInline') {
@@ -105,12 +106,13 @@ const SignalWidget = (p: WidgetProps, env: WidgetEnvironment) => {
   if (env.widgetFamily === 'systemMedium') {
     return (
       <VStack spacing={6} modifiers={[containerBackground(LIGHT, 'widget'), widgetURL(url)]}>
-        <HStack>
-          <Text modifiers={[font({ size: 11 }), foregroundStyle('#70799B'), lineLimit(1)]}>{meta}</Text>
-          <Spacer />
-          <Text modifiers={[font({ size: 13, weight: 'bold' }), foregroundStyle('#1E2D4D')]}>معلومات إضافية</Text>
-        </HStack>
         {cards}
+        {/* ٦ ديسمبر (حسن): حالة الدمج تحت البطاقتين يسار · الشركة والوقت يمين */}
+        <HStack>
+          <Text modifiers={[font({ size: 11, weight: 'bold' }), foregroundStyle(ca.startsWith('دمج') ? '#1D4ED8' : '#70799B'), lineLimit(1), minimumScaleFactor(0.7)]}>{ca || 'Bandly'}</Text>
+          <Spacer />
+          <Text modifiers={[font({ size: 11 }), foregroundStyle('#70799B'), lineLimit(1)]}>{meta}</Text>
+        </HStack>
       </VStack>
     );
   }
