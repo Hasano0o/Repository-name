@@ -110,3 +110,27 @@ test('ZTE جيب 4G: الأجهزة والحظر بالقائمة السوداء
   await d.reconnectData({ holdSecs: 2 });
   assert.deepEqual(st.posts.slice(-2), ['DISCONNECT_NETWORK', 'CONNECT_NETWORK']);
 });
+
+test('ZTE جيب 4G (XFNJ): PASSWORD_ENCODE=false في js/set.js ← الكلمة عادية بدون username مثل الصفحة', async () => {
+  router({ password: '12345678' });
+  const inner = (globalThis as any).fetch;
+  const logins: Record<string, string>[] = [];
+  (globalThis as any).fetch = async (url: string, init?: any) => {
+    const u = new URL(url);
+    if (u.pathname === '/js/set.js') return { ok: true, status: 200, url, headers: { get: () => null }, text: async () => 'define(function(){return{PASSWORD_ENCODE:false,MAX_LOGIN_COUNT:5}})' } as any;
+    if (u.pathname === '/goform/goform_set_cmd_process') {
+      const b: Record<string, string> = Object.fromEntries(new URLSearchParams(init.body));
+      if (b.goformId === 'LOGIN') {
+        logins.push(b);
+        const ok = b.password === '12345678' && b.username === undefined;
+        return { ok: true, status: 200, url, headers: { get: () => null }, text: async () => JSON.stringify({ result: ok ? '0' : '3' }) } as any;
+      }
+    }
+    return inner(url, init);
+  };
+  const d = driver();
+  assert.equal(await d.detect('192.168.8.1'), true);
+  await d.login('192.168.8.1', 'admin', '12345678', { fresh: true });
+  assert.equal(logins.length, 1);
+  assert.equal(logins[0].password, '12345678');
+});

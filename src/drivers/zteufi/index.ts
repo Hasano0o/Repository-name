@@ -16,6 +16,7 @@ import {
 import { LockSnapshot, restoreMismatch } from '../lockSnapshot';
 import { noChange } from '../noChange';
 import { http } from '../http';
+import { diag } from '../../services/diag';
 import { buildSnapshot } from '../../utils/snapshot';
 import { ModelProfile } from '../models';
 
@@ -37,6 +38,16 @@ const num = (v: unknown, lo: number, hi: number) => {
   return Number.isFinite(x) && x >= lo && x <= hi ? x : undefined;
 };
 const str = (v: unknown) => { const s = String(v ?? '').trim(); return s && s !== '--' && s !== '— —' ? s : undefined; };
+
+/**
+ * PASSWORD_ENCODE من js/set.js (إعدادات الصفحة — require «set») — null = ما لقيناه.
+ * com.js في الصفحة: LOGIN {password: PASSWORD_ENCODE ? Base64.encode(كلمة) : كلمة} (XFNJ ٧ ديسمبر: كل محاولة result=3 بـ base64)
+ */
+export function ufiPasswordEncode(t: string): boolean | null {
+  const m = /PASSWORD_ENCODE\s*[:=]\s*(!0|!1|true|false|1|0)\b/.exec(t ?? '');
+  if (!m) return null;
+  return m[1] === '!0' || m[1] === 'true' || m[1] === '1';
+}
 
 /** المتاح = اللي الراوتر يرجّع له 0 أو 1 (والأربعة اللي تقراها الصفحة دايماً) */
 export function ufiAvailable(r: Record<string, string>): number[] {
@@ -68,6 +79,17 @@ export class ZteUfiDriver implements RouterDriver {
   capabilities: Capability[] = ['signal', 'cells', 'reboot', 'bandLock', 'devices', 'block'];
 
   private host = '';
+  private encode: boolean | null = null;
+
+  /** PASSWORD_ENCODE من js/set.js (مرة) — ما لقيناه ← base64 مثل قبل */
+  private async readEncode(): Promise<boolean> {
+    if (this.encode !== null) return this.encode;
+    let f: boolean | null = null;
+    try { f = ufiPasswordEncode(await (await http(`${this.base()}/js/set.js`, { headers: this.headers() }, 6000)).text()); } catch {}
+    this.encode = f ?? true;
+    diag(`[zte-ufi] PASSWORD_ENCODE = ${f === null ? 'ما لقيناه ← base64' : f ? '1' : '0'}`);
+    return this.encode;
+  }
 
   private base() { return 'http://' + this.host.replace(/^https?:\/\//, '').replace(/\/+$/, ''); }
   private headers(extra: Record<string, string> = {}) {
@@ -132,7 +154,11 @@ export class ZteUfiDriver implements RouterDriver {
       (e as any).code = 'LAST_TRY'; (e as any).left = 1;
       throw e;
     }
-    const j = await this.post({ goformId: 'LOGIN', username: b64((username || '').trim() || 'admin'), password: b64(password) }, 'LOGIN');
+    const enc = await this.readEncode();
+    // بدون تشفير ← مثل الصفحة بالضبط (كلمة بس)؛ مع base64 نخلي اسم المستخدم مثل قبل (MF971R)
+    const j = await this.post(enc
+      ? { goformId: 'LOGIN', username: b64((username || '').trim() || 'admin'), password: b64(password) }
+      : { goformId: 'LOGIN', password }, 'LOGIN');
     const res = String(j?.result ?? '');
     if (res === '0' || res === '4') return;
     if (res === '3') throw new Error('كلمة المرور غلط — تأكد منها من الملصق أو اللي غيّرتها');

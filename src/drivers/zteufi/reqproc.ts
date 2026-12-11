@@ -15,7 +15,7 @@ import { isLanHost } from '../../utils/host';
 import { buildSnapshot } from '../../utils/snapshot';
 import { scrubLive } from '../../services/routerDump';
 import type { ModelProfile } from '../models';
-import { ufiSignal } from './index';
+import { ufiSignal, ufiPasswordEncode } from './index';
 
 const str = (v: unknown) => { const s = String(v ?? '').trim(); return s && s !== '--' ? s : undefined; };
 const b64 = (s: string) => {
@@ -26,11 +26,7 @@ const b64 = (s: string) => {
 };
 
 /** PASSWORD_ENCODE من js/set.js — null = ما لقيناه */
-export function rpPasswordEncode(t: string): boolean | null {
-  const m = /PASSWORD_ENCODE\s*[:=]\s*(!0|!1|true|false|1|0)\b/.exec(t ?? '');
-  if (!m) return null;
-  return m[1] === '!0' || m[1] === 'true' || m[1] === '1';
-}
+export const rpPasswordEncode = ufiPasswordEncode;
 
 /** حقول الإشارة من رد proc_get ← صيغة ufiSignal (nv_cellid / lte_sinr) */
 export function rpSignal(r: Record<string, string>): Signal {
