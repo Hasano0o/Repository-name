@@ -151,3 +151,47 @@ test('MR: الجامع ما يفتح الخطر، وردود الأوامر تط
   assert.ok(r.text.includes('rfInfoRsrp=-97'));
   assert.equal((await d.fetchAuthPage('/cgi/reboot')).ok, false);
 });
+
+/** راوتر يربط الجلسة بالآي بي (مثل 700E/MR6400): لو فيه جلسة، getParm POST و /cgi/login يردون 500 لين /cgi/logout برأس TokenID */
+function stickyRouter() {
+  const st = router();
+  const inner = (globalThis as any).fetch;
+  const ex = { logouts: 0, logins: 0 };
+  (globalThis as any).fetch = async (url: string, init?: any) => {
+    const u = new URL(url);
+    const m = (init?.method ?? 'GET').toUpperCase();
+    if (u.pathname === '/cgi/logout') {
+      if (init?.headers?.TokenID === 'tok123') { st.logged = false; ex.logouts++; }
+      return { ok: true, status: 200, url, headers: { get: () => null }, text: async () => '$.ret=0;' } as any;
+    }
+    if (st.logged && ((u.pathname === '/cgi/getParm' && m === 'POST') || u.pathname === '/cgi/login')) {
+      return { ok: false, status: 500, url, headers: { get: () => null }, text: async () => '<html><head><title>500 Internal Server Error</title></head></html>' } as any;
+    }
+    if (u.pathname === '/cgi/login') ex.logins++;
+    return inner(url, init);
+  };
+  return { st, ex };
+}
+
+test('MR: نسخة ثانية من الدرايفر تكمّل على الجلسة القائمة بدون دخول جديد (كان 500)', async () => {
+  const { ex } = stickyRouter();
+  const a = new TplinkMrDriver();
+  await a.login('192.168.1.1', '', 'admin123', { fresh: true });
+  assert.equal(ex.logins, 1);
+  const b = new TplinkMrDriver();
+  await b.login('192.168.1.1', '', 'admin123');
+  assert.equal(ex.logins, 1, 'ما فيه دخول ثاني');
+  assert.equal((await b.getSignal()).rsrp, -97);
+});
+
+test('MR: جلسة قائمة من تشغيل سابق (مفاتيحها ضايعة) ← /cgi/logout برأس TokenID ثم دخول مرة', async () => {
+  const { st, ex } = stickyRouter();
+  const a = new TplinkMrDriver();
+  await a.login('192.168.1.1', '', 'admin123', { fresh: true });
+  st.key = 'x'.repeat(16); // الراوتر غيّر المفاتيح (كأن الجلسة من تشغيل ثاني) — القراءة بالمفاتيح القديمة ما تنفع
+  const b = new TplinkMrDriver();
+  await b.login('192.168.1.1', '', 'admin123', { fresh: true });
+  assert.equal(ex.logouts, 1);
+  assert.equal(ex.logins, 2);
+  assert.equal((await b.getSignal()).rsrp, -97);
+});

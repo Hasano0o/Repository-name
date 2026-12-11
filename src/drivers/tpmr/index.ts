@@ -31,6 +31,16 @@ import { mrIsLoginPage, mrGdprFlag, mrReq, mrParse, mrRet, mrToken, mrSignal, mr
 /** صفحات تغيّر شي — ما تنفتح */
 const MR_DANGER = /reboot|reset|restore|factory|upgrade|firmware|logout|backup|config\.bin/i;
 
+/**
+ * جلسة الراوتر مشتركة بين نسخ الدرايفر (١١ ديسمبر — nsacombo عضو TP-Link 700E/MR6400):
+ * الراوتر يربط الجلسة بآي بي الجوال. «إضافة راوتر» دخلت بنسخة (ret=0)، وبعدها طبقة الجلسات سوّت نسخة ثانية
+ * ودخلت من جديد بمفاتيح AES جديدة ← الراوتر رد 500 على getParm و /cgi/login (فيه جلسة قائمة) وفشلت كل محاولة.
+ * الحين: النسخة الجديدة تاخذ مفاتيح الجلسة القائمة (نفس الراوتر ونفس الكلمة) وتتأكد بقراءة قبل أي دخول.
+ */
+interface MrShared { st: TpState | null; token: string; gdpr: boolean; fp: string; at: number }
+const SHARED = new Map<string, MrShared>();
+const SHARED_AGE = 4 * 60 * 1000;
+
 export class TplinkMrDriver implements RouterDriver {
   readonly id = 'tplink-mr';
   name = 'TP-Link MR';
@@ -105,14 +115,34 @@ export class TplinkMrDriver implements RouterDriver {
     if (!opts?.fresh && !opts?.lastTry && await isBadPassword(key, fp)) {
       throw new Error('كلمة المرور المحفوظة رفضها الراوتر قبل — ما جرّبناها مرة ثانية عشان ما ينقفل. عدّلها من إعدادات الراوتر.');
     }
-    this.st = null; this.token = ''; this.logged = false;
+    // جلسة قائمة من نسخة ثانية (نفس الراوتر والكلمة) ← نكمّل عليها بدون دخول جديد
+    const sh = SHARED.get(host);
+    if (sh && !opts?.fresh && sh.fp === fp && Date.now() - sh.at < SHARED_AGE) {
+      this.st = sh.st; this.token = sh.token; this.gdpr = sh.gdpr; this.creds = { password }; this.logged = true; this.last = null;
+      const ok = await this.read(false).catch(() => null);
+      diag(`[tpmr] جلسة قائمة ← ${ok ? 'كمّلنا عليها ✓' : 'ما ردت — دخول جديد'}`);
+      if (ok) return;
+      SHARED.delete(host);
+    }
+    this.st = null; this.token = ''; this.logged = false; this.last = null;
+    await this.doLogin(host, password, fp, key, true);
+  }
+
+  /**
+   * الدخول نفسه. retry = لو الراوتر رد 500 (فيه جلسة قائمة لآي بي الجوال من قبل — التطبيق انقفل/نسخة ثانية)
+   * نسوي مثل صفحة الراوتر لما ما تقدر تكمّل على الجلسة (lib.js initIndex): $.cgi("/cgi/logout") برأس TokenID ثم نعيد مرة وحدة.
+   */
+  private async doLogin(host: string, password: string, fp: string, key: string, retry: boolean): Promise<void> {
     const page = (await this.raw('/', {}, 10000)).text;
     const v = tpPageVars(page);
     if (v.model) this.setModel(v.model);
     if ((v.forbidTime ?? 0) > 0) throw new Error(`الراوتر قافل الدخول بعد محاولات غلط — انتظر ${Math.ceil((v.forbidTime ?? 0) / 60) || 1} دقيقة وجرّب مرة وحدة.`);
     await this.readFlag(page);
     const p = await this.parm();
-    if (!p) throw new Error('الراوتر ما أعطى مفتاح الدخول (getParm) — اضغط «أرسل الخطأ للمطوّر»');
+    if (!p) {
+      if (retry && await this.dropStale(page)) return this.doLogin(host, password, fp, key, false);
+      throw new Error('الراوتر ما أعطى مفتاح الدخول (getParm) — اضغط «أرسل الخطأ للمطوّر»');
+    }
 
     let url: string;
     if (this.gdpr) {
@@ -129,6 +159,7 @@ export class TplinkMrDriver implements RouterDriver {
     let ret = mrRet(r.text);
     if (ret === null && this.st && r.text.trim()) { try { ret = mrRet(tpAesDecrypt(r.text, this.st.keys)); } catch {} }
     diag(`[tpmr] login (${this.gdpr ? 'مشفّر' : 'RSA'}، طول الكلمة ${password.length}) → ${r.status} · ret=${ret ?? '—'} · ${r.text.length}B`);
+    if (r.status >= 500 && ret === null && retry && await this.dropStale(page)) return this.doLogin(host, password, fp, key, false);
     if (ret === MR_ERR_PWD || (ret !== null && ret !== 0)) {
       await markBadPassword(key, fp);
       const after = tpPageVars((await this.raw('/', {}, 6000).catch(() => ({ text: '' }))).text);
@@ -143,12 +174,27 @@ export class TplinkMrDriver implements RouterDriver {
     this.creds = { password };
     this.logged = true;
     // نتأكد بقراءة
-    const f = await this.read().catch(() => null);
+    const f = await this.read(false).catch(() => null);
     if (!f) {
       if (r.status >= 400) { this.logged = false; throw new Error(`الدخول فشل (HTTP ${r.status}) — اضغط «أرسل الخطأ للمطوّر»`); }
       diag('[tpmr] بعد الدخول: القراءة ما ردت (نكمّل — الأسماء تنشاف في FULL)');
     }
+    SHARED.set(host, { st: this.st, token: this.token, gdpr: this.gdpr, fp, at: Date.now() });
     await markBadPassword(key, null);
+  }
+
+  /** فيه جلسة قائمة؟ (var token في الصفحة) ← GET /cgi/logout برأس TokenID مثل صفحة الراوتر · true = سوّيناه */
+  private async dropStale(page: string): Promise<boolean> {
+    let tok = mrToken(page);
+    if (!tok) { try { tok = mrToken((await this.raw('/', {}, 6000)).text); } catch {} }
+    if (!tok) return false;
+    SHARED.delete(this.host);
+    try {
+      const r = await this.raw('/cgi/logout', { headers: { TokenID: tok } }, 8000);
+      diag(`[tpmr] الراوتر رد 500 وفيه جلسة قائمة ← خروج منها (/cgi/logout) → ${r.status} · نعيد الدخول مرة`);
+    } catch (e: any) { diag(`[tpmr] /cgi/logout ✗ ${String(e?.message ?? e).slice(0, 60)}`); }
+    await new Promise(res => setTimeout(res, 800));
+    return true;
   }
 
   async logout(): Promise<void> { /* ما نرسل خروج — الصفحة نفسها تتعامل مع جلسة وحدة */ }
@@ -171,6 +217,7 @@ export class TplinkMrDriver implements RouterDriver {
       status = r.status; text = r.text;
     }
     const parsed = mrParse(text);
+    if (parsed.blocks.length) { const sh = SHARED.get(this.host); if (sh && sh.st === this.st) sh.at = Date.now(); }
     if ((status === 403 || status === 401 || !parsed.blocks.length && parsed.error === null) && again && this.creds && Date.now() - this.reloginAt > 120_000) {
       this.reloginAt = Date.now();
       diag(`[tpmr] الأمر رجع ${status} بدون بيانات — الجلسة انتهت؟ دخول جديد`);
@@ -183,12 +230,12 @@ export class TplinkMrDriver implements RouterDriver {
 
   /** LTE_NET_STATUS + WAN_LTE_LINK_CFG (كل الحقول) — مرة كل ٣ ثواني بالكثير */
   private logged1 = false;
-  private async read(): Promise<Record<string, string> | null> {
+  private async read(again = true): Promise<Record<string, string> | null> {
     if (this.last && Date.now() - this.last.at < 3000) return this.last.f;
     const { parsed } = await this.exe([
       { type: ACT.GET, oid: 'LTE_NET_STATUS', stack: '2,1,0,0,0,0' },
       { type: ACT.GET, oid: 'WAN_LTE_LINK_CFG', stack: '2,1,0,0,0,0' },
-    ]);
+    ], again);
     if (!parsed.blocks.length) { diag(`[tpmr] القراءة: بدون كتل (error ${parsed.error ?? '—'})`); return null; }
     const f: Record<string, string> = {};
     for (const b of parsed.blocks) Object.assign(f, b.f);
