@@ -516,3 +516,16 @@ test('الملخص: ملفات الدخول أول (login.js / login.html) قب�
   const line = s.split('\n').find((l: string) => l.startsWith('صفحة/كود الدخول'))!;
   assert.ok(line.indexOf('/tmpl/login.html') < line.indexOf('/js/service.js') && line.indexOf('/js/service.js') < line.indexOf('wifi_basic'), line);
 });
+
+test('الجامع: راوتر يرجّع صفحة الدخول لأي رابط (سلام ١١ ديسمبر) ← ما يدور على js/js/js… ولا يكرر نفس الصفحة', async () => {
+  const LOGIN = '<html><head><title>login</title><script src="js/subpage.js"></script><script src="js/define.js"></script><script src="js/config.js"></script></head><body><form action="/action/login"><input type="password"></form>' + 'x'.repeat(2000) + '</body></html>';
+  (globalThis as any).fetch = async (url: string) => {
+    const p = url.replace(/^https?:\/\/[^/]+/, '').split('?')[0];
+    const t = p === '/' ? '<html><script src="jquery-1.8.3.min.js"></script><script>location.href="/index.html"</script></html>' : LOGIN;
+    return { ok: true, status: 200, url, headers: { get: () => null }, text: async () => t } as any;
+  };
+  const { files } = await collectRouterFiles('192.168.100.1');
+  const real = files.filter(f => !f.p.startsWith('/_bandly/'));
+  assert.ok(real.length <= 4, 'ملفات: ' + real.map(f => f.p).join(','));
+  assert.ok(!files.some(f => /\/js\/js\//.test(f.p)));
+});

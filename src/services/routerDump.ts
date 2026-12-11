@@ -322,6 +322,15 @@ export function isHttpsWelcome(text: string): boolean {
 }
 
 /** أسماء صفحات الدخول المشهورة — تنجرّب (GET) لو ما لقينا خانة كلمة مرور في الملفات */
+/** مسار فيه نفس المجلد ٣ مرات ورا بعض (js/js/js/) = روابط نسبية تدور على نفسها */
+const LOOP_PATH = /(\/[^/]+)\1\1\//;
+/** بصمة سريعة للمحتوى (الطول + FNV-1a) — بدون مكتبات */
+export function contentKey(t: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return `${t.length}:${h.toString(16)}`;
+}
+
 export const LOGIN_GUESS = ['/login.html', '/login.htm', '/login.asp', '/login.php', '/html/login.html', '/html/login.htm', '/index.asp', '/index.htm',
   '/home.asp', '/main.html', '/webpages/login.html', '/web/login.html', '/admin/login.html', '/ui/login.html', '/cgi-bin/luci/', '/login/login.html'];
 /** فيه صفحة دخول بين الملفات؟ (خانة كلمة مرور أو كود دخول معروف) */
@@ -417,6 +426,8 @@ export async function collectRouterFiles(host: string, onStep?: (n: number) => v
   let total = 0;
   let homeSample = '';
   let homeLen = 0;
+  /** بصمة كل محتوى جمعناه ← أول مسار جاب هالمحتوى */
+  const bodies = new Map<string, string>();
   /** إعداد RequireJS (المسار الأساسي + paths) — لو الصفحة تستخدمه */
   let amd: AmdConfig | null = null;
   /** مجلد <base href> لو الصفحة تحدده */
@@ -437,6 +448,7 @@ export async function collectRouterFiles(host: string, onStep?: (n: number) => v
     if (seen.has(p)) continue;
     seen.add(p);
     if (SKIP.test(p)) { skipped.push(p); continue; }
+    if (LOOP_PATH.test(p)) { skipped.push(`${p} (مسار مكرر)`); continue; }
     // LuCI بعد الدخول: روابط القائمة فيها خروج/إعادة تشغيل/ضبط مصنع… — ما نفتحها (الخروج يقتل الجلسة ونخسر الباقي)
     if (LUCI_DANGER.test(p) || (/\/admin\//.test(p) && LUCI_ACTION.test(p))) { skipped.push(`${p} (ما نفتحه — أمر)`); continue; }
     if (ES5_TWIN.test(p) && (seen.has(p.replace(/-es5\./i, '-es2015.')) || queue.includes(p.replace(/-es5\./i, '-es2015.')))) { skipped.push(p); continue; }
@@ -454,6 +466,12 @@ export async function collectRouterFiles(host: string, onStep?: (n: number) => v
     const hwErr = huaweiErrorCode(r.text);
     if (hwErr) { misses.push(`✗ ${p} ← رد هواوي ${hwErr}${hwErr === '100002' ? ' (مو موجود)' : hwErr === '100003' ? ' (يحتاج دخول)' : ''}`); continue; }
     if (p === '/') { homeSample = r.text.slice(0, 400); homeLen = r.text.length; }
+    // نفس محتوى ملف جمعناه (الراوتر يرجّع صفحة الدخول لأي رابط — سلام JW515 ١١ ديسمبر: js/config.js ← js/js/config.js ← …
+    // ١٤٨ نسخة من نفس الصفحة وضاع الحد). ما نحفظه ولا نلحق روابطه.
+    const fp = contentKey(r.text);
+    const dupOf = r.text.length > 512 ? bodies.get(fp) : undefined;
+    if (dupOf) { misses.push(`✗ ${p} ← نفس محتوى ${dupOf} (الراوتر يرجّع نفس الصفحة)`); continue; }
+    if (r.text.length > 512) bodies.set(fp, p);
     const t = scrub(r.text.slice(0, MAX_FILE));
     // مسار بدون امتداد (صفحات LuCI: /cgi-bin/luci و /cgi-bin/luci/;stok=X/admin/…) ← نحفظه <المسار>/index.html.
     // قبل: «/cgi-bin/luci/;stok=X» ينحفظ ملف، وبعدين «…/;stok=X/admin/status/nr» يبي نفس الاسم مجلد ← السيرفر
