@@ -24,7 +24,7 @@ const DONE = [
   // الدفعة ٣
   'app/ping/[id].tsx', 'app/hunt/[id].tsx', 'app/combo/[id].tsx', 'app/tech.tsx', 'app/wifich/[id].tsx', 'app/esim/[id].tsx', 'app/settings.tsx',
   // الدفعة ٤
-  'app/newdevice.tsx', 'app/autopilot/[id].tsx', 'app/places/[id].tsx', 'app/assistant/[id].tsx',
+  'app/newdevice.tsx', 'app/record.tsx', 'app/autopilot/[id].tsx', 'app/places/[id].tsx', 'app/assistant/[id].tsx',
   'app/nrdual/[id].tsx', 'app/techs.tsx', 'src/ui/BandPicker.tsx',
   // الاستهلاك اليومي (١٣ نوفمبر)
   'src/ui/UsageDaysCard.tsx',
