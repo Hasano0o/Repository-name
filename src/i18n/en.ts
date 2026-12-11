@@ -4,6 +4,25 @@
  * نص ما له ترجمة يطلع عربي — فزيد هنا بأي وقت.
  */
 export const EN: Record<string, string> = {
+  // صيد الإشارة — اكتشف الأبراج تلقائياً (١١ ديسمبر)
+  "أسهم الخريطة (مواقع الأبراج الحقيقية) تحتاج آخر نسخة من المتجر.": "Map arrows (real tower locations) need the latest version from the store.",
+  "ما انعطى إذن الموقع، فالأسهم من لفّتك بس. أعطه الإذن وتطلع لك الأبراج المسجّلة حولك.": "Location permission wasn't given, so arrows come from your sweep only. Allow it to see the registered towers around you.",
+  "ما قدرنا نجيب موقعك — شغّل الموقع (GPS) ودوّر مرة ثانية.": "Couldn't get your location — turn on GPS and search again.",
+  "ما قدرنا نوصل لخريطة الأبراج — تأكد من النت.": "Couldn't reach the tower map — check your internet.",
+  "ما فيه أبراج مسجّلة بخريطة Bandly قريب منك للحين.": "No towers registered on the Bandly map near you yet.",
+  "لف الأنتينا والجوال عليها ببطء دورة كاملة — كذا نعرف جهة كل خلية": "Slowly turn the antenna (with the phone on it) a full circle — that's how we learn each cell's direction",
+  "دوّر على الأبراج مرة ثانية": "Search for towers again",
+  "اكتشف الأبراج تلقائياً": "Auto-detect towers",
+  "الأبراج اللي لقيناها للحين": "Towers found so far",
+  "الأبراج حولك — اضغط برج ونوجّهك له": "Towers around you — tap one and we'll guide you to it",
+  "ما لقينا اتجاه برج": "No tower direction found",
+  "من لفّتك": "from your sweep",
+  "من لفّتك · تقريبي": "from your sweep · approximate",
+  "من الخريطة": "from the map",
+  "وجّهني": "Guide me",
+  "صيد الإشارة: سهم لكل برج حولك ويوجّهك له": "Signal Hunt: an arrow for every tower around you, and guidance to it",
+  "اكتشف الأبراج": "Detect towers",
+  "🛰️ يدوّر على الأبراج… ": "🛰️ Searching for towers… ",
   'راوترك صار بصفحة دخول جديدة (غالباً تحديث من الشركة) وBandly ما يدعمها للحين — أرسله من «راوتري مو مدعوم؟» ونضيفه.': 'Your router now has a new login page (likely a carrier update) that Bandly doesn\'t support yet — send it from «My router isn\'t supported?» and we\'ll add it.',
   'دعم جديد: جيب 4G بإطار ASR (SAM 4G) — الدخول والشبكة (تجريبي)': 'New: ASR 4G pocket routers (SAM 4G) — login and network (beta)',
   'إصلاح «كلمة المرور غلط» في بعض راوترات الجيب 4G (XFNJ وغيره)': 'Fixed "wrong password" on some 4G pocket routers (XFNJ and others)',
@@ -3126,6 +3145,15 @@ export const EN: Record<string, string> = {
 };
 
 export const EN_PATTERNS: Record<string, string> = {
+  // صيد الإشارة — اكتشف الأبراج تلقائياً (١١ ديسمبر)
+  "لفّيت {0}° بس — لف الأنتينا دورة كاملة وقت البحث عشان نعرف جهة الخلايا اللي يسمعها راوترك.": "You only turned {0}° — turn the antenna a full circle during the search so we can tell the direction of the cells your router hears.",
+  "الأنتينا مقابل {0} — ثبّتها": "Antenna is facing {0} — fix it here",
+  "لف {0} لين تقابل {1}": "Turn {0} until you face {1}",
+  "عن {0}": "from {0}",
+  "🛰️ يدوّر على الأبراج… {0}": "🛰️ Searching for towers… {0}",
+  "لقينا {0}": "found {0}",
+  "{0} · متصل عليه": "{0} · connected",
+  "✅ يوصل راوترك ({0} dBm)": "✅ Reaches your router ({0} dBm)",
   'صفحة Locator في راوترك مختلفة عن اللي نعرفه — ما غيّرنا شي. ({0})': 'The Locator page on your router is different from what we know — nothing was changed. ({0})',
   "المختار: {0}": "Selected: {0}",
   "{0}كل كود غلط ينقص محاولة، ولو خلصت ممكن الجهاز ينقفل نهائياً. متأكد إن الكود صحيح؟": "{0}Each wrong code uses up an attempt, and when they run out the device may lock permanently. Are you sure the code is right?",

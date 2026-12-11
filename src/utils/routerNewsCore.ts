@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-11', drivers: '*', text: 'صيد الإشارة: سهم لكل برج حولك ويوجّهك له', title: 'اكتشف الأبراج', icon: 'tower', go: 'router' },
   { at: '2026-12-11', drivers: ['asr-mifi'], text: 'دعم جديد: جيب 4G بإطار ASR (SAM 4G) — الدخول والشبكة (تجريبي)' },
   { at: '2026-12-11', drivers: ['zte-ufi'], text: 'إصلاح «كلمة المرور غلط» في بعض راوترات الجيب 4G (XFNJ وغيره)' },
   { at: '2026-12-11', drivers: ['zte-reqproc'], text: 'دعم جديد: Cool4G — الدخول وقراءة إشارة 4G (تجريبي)' },

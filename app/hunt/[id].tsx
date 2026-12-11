@@ -6,14 +6,19 @@
  * توصلها هالشاشة بالتحديث عن بُعد وتعرض «حدّث التطبيق» بدل ما يطيح.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Platform, Vibration } from 'react-native';
+import { ActivityIndicator, Alert, Animated, Easing, Platform, Vibration } from 'react-native';
 import { ScrollView, View, Text, Pressable } from '../../src/i18n/rn';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useFocusEffect, useRouter } from 'expo-router';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import Svg, { Circle, G, Path } from 'react-native-svg';
+import Svg, { Circle, G, Path, Text as SvgText } from 'react-native-svg';
+import { towersNear } from '../../src/services/towerDb';
+import { SweepSound } from '../../src/utils/scanBlip';
+import { notePeaks, coverage, sweepArrows, CellPeak, SweepArrow, ARROW_COLORS } from '../../src/utils/towerSweepCore';
+import { fmtKm, RealTower } from '../../src/utils/towerDbCore';
+import { enbOf } from '../../src/utils/towerMap';
 import { SavedRouter, getRouter } from '../../src/store/routers';
 import { withSession } from '../../src/store/sessions';
 import { CellTower, Signal } from '../../src/drivers/types';
@@ -61,6 +66,8 @@ const norm = (d: number) => ((d % 360) + 360) % 360;
 /** الفرق من -180 لـ 180 (موجب = يمين / مع عقارب الساعة) */
 const diff = (to: number, from: number) => ((to - from + 540) % 360) - 180;
 const dirName = (deg: number) => DIRS[Math.round(norm(deg) / 45) % 8];
+/** متوسط اتجاهين (يتعامل مع ٣٥٩° ↔ ١°) — اتجاه الجوال بين بداية ونهاية قراءة الخلايا */
+const midDeg = (a: number, b: number) => norm((Math.atan2(Math.sin(a * Math.PI / 180) + Math.sin(b * Math.PI / 180), Math.cos(a * Math.PI / 180) + Math.cos(b * Math.PI / 180)) * 180) / Math.PI);
 const scoreOf = (rsrp?: number, sinr?: number) => (rsrp === undefined ? undefined : rsrp + 0.5 * (sinr ?? 0));
 
 function readOf(sig: Signal | null, tech: Tech): { rsrp?: number; sinr?: number } | null {
@@ -116,6 +123,97 @@ export default function HuntScreen() {
     setGeoNote(r.why === 'perm' && !ask ? 'perm' : '');
     if (ask) Alert.alert('اتجاه برجك', WHY_TEXT[r.why]);
   };
+
+  // ═══ 🛰️ اكتشف الأبراج تلقائياً — شعاع يلف + صوت خفيف + سهم لكل برج ═══
+  const SWEEP_MS = 20_000;
+  const [sweep, setSweep] = useState<'idle' | 'run' | 'done'>('idle');
+  const [sweepPct, setSweepPct] = useState(0);
+  const [sweepRes, setSweepRes] = useState<{ real: RealTower[]; mine: { bearing: number; km: number } | null; turned: number; why: string }>(
+    { real: [], mine: null, turned: 0, why: '' });
+  const [peakVer, setPeakVer] = useState(0);
+  const [pick, setPick] = useState<string | null>(null);
+  const peaks = useRef(new Map<string, CellPeak>());
+  const heads = useRef<number[]>([]);
+  const sweepAlive = useRef(false);
+  const spin = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (sweep !== 'run') { spin.stopAnimation(); return; }
+    spin.setValue(0);
+    const loop = Animated.loop(Animated.timing(spin, { toValue: 1, duration: 2600, easing: Easing.linear, useNativeDriver: true }));
+    loop.start();
+    return () => loop.stop();
+  }, [sweep, spin]);
+  useEffect(() => () => { sweepAlive.current = false; }, []);
+
+  const runSweep = async () => {
+    if (!info || sweepAlive.current) return;
+    sweepAlive.current = true;
+    peaks.current = new Map(); heads.current = [];
+    setPick(null); setSweepPct(0); setPeakVer(v => v + 1);
+    setSweepRes({ real: [], mine: geo, turned: 0, why: '' });
+    setSweep('run');
+    const snd = new SweepSound();
+    await snd.start();
+    // الأبراج المعروف موقعها (خريطة Bandly) — بالتوازي مع اللف
+    (async () => {
+      if (!hasLocation()) { setSweepRes(r => ({ ...r, why: 'old' })); return; }
+      const net = await withSession(info, d => (d.getNetworkInfo ? d.getNetworkInfo() : Promise.resolve(null as any))).catch(() => null);
+      const carrier = carrierOf(net?.operator) as SaCarrier | null;
+      const near = await towersNear(carrier, 10);
+      const mine = geo ?? await towerDistance(lastSig.current, carrier, false).then(r => (r.ok ? { bearing: r.bearing, km: r.km } : null)).catch(() => null);
+      if (mine && !geo) setGeo(mine);
+      setSweepRes(r => ({ ...r, real: near.ok ? near.towers : [], mine, why: near.ok ? '' : near.why }));
+      if (near.ok && near.towers.some(t => t.located)) snd.hit();
+    })().catch(() => setSweepRes(r => ({ ...r, why: 'net' })));
+
+    const t0 = Date.now();
+    let n = 0;
+    try {
+      while (sweepAlive.current && Date.now() - t0 < SWEEP_MS) {
+        const h = headRef.current;
+        heads.current.push(h);
+        const cs = await withSession(info, d => (d.getCells ? d.getCells() : Promise.resolve([] as CellTower[]))).catch(() => [] as CellTower[]);
+        if (!sweepAlive.current) break;
+        if (cs?.length) {
+          notePeaks(peaks.current, cs, midDeg(h, headRef.current));
+          setCells(cs);
+        }
+        heads.current.push(headRef.current);
+        const size = peaks.current.size;
+        if (size > n) { n = size; snd.hit(); } else snd.tick();
+        setPeakVer(v => v + 1);
+        setSweepRes(r => ({ ...r, turned: coverage(heads.current) }));
+        setSweepPct(Math.min(1, (Date.now() - t0) / SWEEP_MS));
+        await new Promise(res => setTimeout(res, 900));
+      }
+    } finally {
+      snd.stop();
+      const done = sweepAlive.current;
+      sweepAlive.current = false;
+      setSweep('done');
+      setSweepPct(1);
+      if (done) haptic.success();
+    }
+  };
+  const stopSweep = () => { sweepAlive.current = false; };
+
+  const arrows: SweepArrow[] = useMemo(() => (sweep === 'idle' ? [] : sweepArrows({
+    real: sweepRes.real, peaks: peaks.current, cells, turned: sweepRes.turned,
+    servingGeo: sweepRes.mine, servingEnb: enbOf(lastSig.current), tech,
+  })), [sweep, sweepRes, peakVer, cells, tech]); // eslint-disable-line react-hooks/exhaustive-deps
+  const picked = pick ? arrows.find(a => a.key === pick) ?? null : null;
+  const sweepNotes = useMemo(() => {
+    const out: string[] = [];
+    if (sweepRes.why === 'old') out.push('أسهم الخريطة (مواقع الأبراج الحقيقية) تحتاج آخر نسخة من المتجر.');
+    else if (sweepRes.why === 'perm') out.push('ما انعطى إذن الموقع، فالأسهم من لفّتك بس. أعطه الإذن وتطلع لك الأبراج المسجّلة حولك.');
+    else if (sweepRes.why === 'gps') out.push('ما قدرنا نجيب موقعك — شغّل الموقع (GPS) ودوّر مرة ثانية.');
+    else if (sweepRes.why === 'net') out.push('ما قدرنا نوصل لخريطة الأبراج — تأكد من النت.');
+    else if (!sweepRes.real.some(t => t.located)) out.push('ما فيه أبراج مسجّلة بخريطة Bandly قريب منك للحين.');
+    if (sweepRes.turned < 8) out.push(`لفّيت ${sweepRes.turned * 15}° بس — لف الأنتينا دورة كاملة وقت البحث عشان نعرف جهة الخلايا اللي يسمعها راوترك.`);
+    return out;
+  }, [sweepRes]);
+  const aligned = useRef(false);
 
   // ═══ تحميل الراوتر والاتجاه المحفوظ ═══
   useEffect(() => {
@@ -278,18 +376,19 @@ export default function HuntScreen() {
     bins.forEach((v, i) => { if (v !== null && (best < 0 || v > (bins[best] as number))) best = i; });
     const bestDeg = best >= 0 ? best * STEP : undefined;
     const ready = scanned >= 4 && max - min >= 2;
-    const target = ready ? bestDeg : saved?.deg;
+    // برج اخترته من «اكتشف الأبراج» يغلب على أقوى اتجاه
+    const target = picked ? picked.bearing : ready ? bestDeg : saved?.deg;
     const delta = target === undefined ? undefined : Math.round(diff(target, heading));
     const sc = scoreOf(cur?.rsrp, cur?.sinr);
     const warm = sc === undefined || !ready ? 0 : Math.max(0, Math.min(1, (sc - min) / Math.max(1, max - min)));
     return { scanned, min, max, bestDeg, ready, target, delta, warm, sc };
-  }, [bins, heading, cur, saved]);
+  }, [bins, heading, cur, saved, picked]);
 
   // ═══ لقينا الاتجاه / ابتعدنا عنه ═══
   useEffect(() => {
     if (phase !== 'scan' && phase !== 'found') return;
     const { ready, delta, sc, max } = calc;
-    if (phase === 'scan' && ready && delta !== undefined && Math.abs(delta) <= 12 && sc !== undefined && sc >= max - 1.5) {
+    if (phase === 'scan' && !picked && ready && delta !== undefined && Math.abs(delta) <= 12 && sc !== undefined && sc >= max - 1.5) {
       setPhase('found');
       if (!foundBuzzed.current) {
         foundBuzzed.current = true;
@@ -299,7 +398,7 @@ export default function HuntScreen() {
       setPhase('scan');
       foundBuzzed.current = false;
     }
-  }, [calc, phase]);
+  }, [calc, phase, picked]);
 
   // ═══ حامي / بارد بالاهتزاز ═══
   useEffect(() => {
@@ -307,6 +406,14 @@ export default function HuntScreen() {
     if (calc.warm >= 0.85) haptic.warm(true);
     else if (calc.warm >= 0.65) haptic.warm(false);
   }, [cur]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ═══ وصلت للبرج اللي اخترته ← اهتزاز مرة ═══
+  useEffect(() => {
+    if (!picked || calc.delta === undefined) { aligned.current = false; return; }
+    const ok = Math.abs(calc.delta) <= 10;
+    if (ok && !aligned.current) haptic.success();
+    if (ok) aligned.current = true; else if (Math.abs(calc.delta) > 25) aligned.current = false;
+  }, [calc.delta, picked]);
 
   // ═══ برج مجاور أقوى من البرج الحالي؟ (في الاتجاه الحالي) ═══
   const betterCell = useMemo(() => {
@@ -345,12 +452,14 @@ export default function HuntScreen() {
       ? { t: 'دافي', dot: '#34ce83', bg: tBg('#ffffff'), bd: tBd('#bdeed7'), fg: tFg('#1d8f58') }
       : { t: 'يمسح', dot: '#34ce83', bg: tBg('#ffffff'), bd: tBd('#bdeed7'), fg: tFg('#1d8f58') };
 
-  const instruction = !calc.ready
+  const instruction = picked && calc.delta !== undefined
+    ? (Math.abs(calc.delta) <= 10 ? `الأنتينا مقابل ${picked.title} — ثبّتها` : `لف ${calc.delta > 0 ? 'يمين' : 'يسار'} لين تقابل ${picked.title}`)
+    : !calc.ready
     ? (calc.scanned === 0 && saved ? 'ارجع لاتجاهك المحفوظ' : 'لف الأنتينا ببطء دورة كاملة')
     : calc.delta === undefined ? '' : Math.abs(calc.delta) <= 12
       ? 'قرّبت — ثبّت يدك شوي'
       : `لف الأنتينا ${calc.delta > 0 ? 'يمين' : 'يسار'}${Math.abs(calc.delta) < 45 ? ' شوي' : ''}`;
-  const turnLeft = calc.ready && calc.delta !== undefined && calc.delta < -12;
+  const turnLeft = (calc.ready || !!picked) && calc.delta !== undefined && calc.delta < -12;
 
   if (phase === 'nomod' || phase === 'nosensor') {
     return (
@@ -443,6 +552,22 @@ export default function HuntScreen() {
                   })()}
                   <Path d="M150 4 L158 17 L142 17 Z" fill="#ffffff" />
                   <Circle cx={150} cy={150} r={98} fill="rgba(12,36,120,0.42)" stroke="rgba(255,255,255,0.14)" strokeWidth={1.5} />
+                  {arrows.map((ar, i) => {
+                    // 🛰️ سهم لكل برج — برا الحلقة، يأشر لجهته الحقيقية ويلف مع الجوال
+                    const a = ((ar.bearing - heading - 90) * Math.PI) / 180;
+                    const c = ARROW_COLORS[i % ARROW_COLORS.length];
+                    const on = !picked || picked.key === ar.key;
+                    const px = (r: number, o = 0) => `${150 + Math.cos(a) * r - Math.sin(a) * o},${150 + Math.sin(a) * r + Math.cos(a) * o}`;
+                    const bx = 150 + Math.cos(a) * 84, by = 150 + Math.sin(a) * 84;
+                    return (
+                      <G key={ar.key} opacity={on ? 1 : 0.35}>
+                        <Path d={`M${px(149)} L${px(132, -9)} L${px(136)} L${px(132, 9)} Z`} fill={c}
+                          stroke="#0d2350" strokeWidth={1.2} strokeDasharray={ar.sure ? undefined : '3 2'} />
+                        <Circle cx={bx} cy={by} r={9.5} fill={c} stroke="#ffffff" strokeWidth={1.5} />
+                        <SvgText x={bx} y={by + 4} fontSize={11} fontWeight="800" fill="#0d2350" textAnchor="middle">{String(i + 1)}</SvgText>
+                      </G>
+                    );
+                  })}
                   {found ? (
                     <>
                       <Circle cx={150} cy={150} r={88} fill="rgba(124,233,143,0.25)" />
@@ -454,18 +579,29 @@ export default function HuntScreen() {
                       <Circle cx={150} cy={150} r={78} fill="rgba(255,255,255,0.07)" />
                       {calc.delta !== undefined && (
                         <G transform={`translate(150, 104) rotate(${calc.delta})`}>
-                          <Path d="M0 -32 L24 28 L0 14 L-24 28 Z" fill={calc.ready ? arrowColor(calc.delta) : '#ffffff'} />
+                          <Path d="M0 -32 L24 28 L0 14 L-24 28 Z" fill={calc.ready || picked ? arrowColor(calc.delta) : '#ffffff'} />
                         </G>
                       )}
                     </>
                   )}
                 </Svg>
+                {sweep === 'run' && (
+                  <Animated.View pointerEvents="none" style={[s.beam, { transform: [{ rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }] }]}>
+                    <Svg width={300} height={300} viewBox="0 0 300 300">
+                      {[[0, 14, 0.34], [14, 30, 0.2], [30, 50, 0.1]].map(([a0, a1, op]) => {
+                        const p = (d: number) => `${150 + Math.sin((d * Math.PI) / 180) * 134},${150 - Math.cos((d * Math.PI) / 180) * 134}`;
+                        return <Path key={a0} d={`M150,150 L${p(-a0)} A134,134 0 0,0 ${p(-a1)} Z`} fill="#bfe6ff" opacity={op} />;
+                      })}
+                      <Path d="M150 150 L150 16" stroke="#e8f7ff" strokeWidth={2.5} strokeLinecap="round" opacity={0.9} />
+                    </Svg>
+                  </Animated.View>
+                )}
                 {!found && (
                   <View pointerEvents="none" style={s.center}>
                     {calc.delta !== undefined ? (
                       <>
                         <Text style={s.deg}>{`${Math.abs(calc.delta)}°`}</Text>
-                        <Text style={s.degSub}>{calc.ready ? 'عن اتجاه جوالك' : 'عن اتجاهك المحفوظ'}</Text>
+                        <Text style={s.degSub}>{picked ? `عن ${picked.title}` : calc.ready ? 'عن اتجاه جوالك' : 'عن اتجاهك المحفوظ'}</Text>
                       </>
                     ) : (
                       <>
@@ -510,6 +646,25 @@ export default function HuntScreen() {
                       <Text style={s.heatLbl}>بارد</Text><Text style={s.heatLbl}>دافي</Text><Text style={s.heatLbl}>حار</Text>
                     </View>
                   </View>
+                  {sweep === 'run' ? (
+                    <View style={s.sweepBox}>
+                      <View style={s.rowBetween}>
+                        <Text style={s.sweepTxt}>{`🛰️ يدوّر على الأبراج… ${arrows.length ? `لقينا ${arrows.length}` : ''}`}</Text>
+                        <Pressable onPress={stopSweep} hitSlop={8} accessibilityRole="button">
+                          <Text style={[s.sweepTxt, { textDecorationLine: 'underline' }]}>وقّف</Text>
+                        </Pressable>
+                      </View>
+                      <View style={s.heatTrack}>
+                        <View style={{ width: `${Math.max(4, Math.round(sweepPct * 100))}%`, height: '100%', borderRadius: 999, backgroundColor: '#bfe6ff' }} />
+                      </View>
+                      <Text style={s.sweepSub}>لف الأنتينا والجوال عليها ببطء دورة كاملة — كذا نعرف جهة كل خلية</Text>
+                    </View>
+                  ) : (
+                    <Pressable onPress={runSweep} accessibilityRole="button" style={({ pressed }) => [s.sweepBtn, pressed && { opacity: 0.85 }]}>
+                      <Icon name="tower" size={20} color="#0d2350" stroke={2.2} />
+                      <Text style={s.sweepBtnTxt}>{sweep === 'done' ? 'دوّر على الأبراج مرة ثانية' : 'اكتشف الأبراج تلقائياً'}</Text>
+                    </Pressable>
+                  )}
                 </>
               )}
             </>
@@ -544,6 +699,36 @@ export default function HuntScreen() {
           </View>
         ) : (
           <>
+            {sweep !== 'idle' && (
+              <View style={s.card}>
+                <Text style={s.h2}>{sweep === 'run' ? 'الأبراج اللي لقيناها للحين' : arrows.length ? 'الأبراج حولك — اضغط برج ونوجّهك له' : 'ما لقينا اتجاه برج'}</Text>
+                {arrows.map((ar, i) => {
+                  const on = picked?.key === ar.key;
+                  const c = ARROW_COLORS[i % ARROW_COLORS.length];
+                  return (
+                    <Pressable key={ar.key} onPress={() => { setPick(on ? null : ar.key); haptic.tick(); }}
+                      style={[s.cellRow, on && { borderWidth: 1.5, borderColor: P.blue }]} accessibilityRole="button">
+                      <View style={[s.iconBubble, { width: 34, height: 34, backgroundColor: c }]}>
+                        <Text style={{ fontSize: 14, fontWeight: '800', color: '#0d2350' }}>{String(i + 1)}</Text>
+                      </View>
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <Text style={s.cellTitle}>{ar.serving ? `${ar.title} · متصل عليه` : ar.title}</Text>
+                        <Text style={s.cellSub}>
+                          {[`${dirName(ar.bearing)} ${Math.round(ar.bearing)}°`, ar.km !== undefined ? fmtKm(ar.km) : '', ar.src === 'sweep' ? (ar.sure ? 'من لفّتك' : 'من لفّتك · تقريبي') : 'من الخريطة'].filter(Boolean).join(' · ')}
+                        </Text>
+                        <Text style={s.cellSub}>
+                          {ar.heard ? `✅ يوصل راوترك (${ar.heard.rsrp ?? '—'} dBm)` : '📡 ما يوصل راوترك الحين'}
+                        </Text>
+                      </View>
+                      <View style={[s.chip, { alignSelf: 'center', backgroundColor: on ? P.blue : P.blueSoft }]}>
+                        <Text style={[s.chipTxt, { color: on ? tFg('#ffffff') : P.blue }]}>{on ? 'إلغاء' : 'وجّهني'}</Text>
+                      </View>
+                    </Pressable>
+                  );
+                })}
+                {sweep === 'done' && sweepNotes.map(t => <Text key={t} style={s.cellSub}>{t}</Text>)}
+              </View>
+            )}
             {betterCell && (
               <View style={[s.card, { borderWidth: 1.5, borderColor: P.green }]}>
                 <Text style={s.h2}>فيه برج أقوى من برجك</Text>
@@ -788,5 +973,17 @@ const s = sheet({
     flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 10, alignSelf: 'stretch', paddingHorizontal: 20,
   },
   ghostTxt: { fontSize: 16, fontWeight: '700', color: P.blue },
+  beam: { position: 'absolute', left: 0, top: 0, width: 300, height: 300 },
+  sweepBtn: {
+    alignSelf: 'stretch', height: 50, borderRadius: 999, backgroundColor: '#ffffff',
+    flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 18,
+  },
+  sweepBtnTxt: { fontSize: 16, fontWeight: '800', color: '#0d2350' },
+  sweepBox: {
+    alignSelf: 'stretch', padding: 12, borderRadius: 18, gap: 8,
+    backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)',
+  },
+  sweepTxt: { fontSize: 14, fontWeight: '800', color: '#ffffff', textAlign: 'right' },
+  sweepSub: { fontSize: 12, color: 'rgba(255,255,255,0.85)', textAlign: 'right' },
   tip: { fontSize: 12.5, lineHeight: 20, color: P.sub, textAlign: 'center', paddingHorizontal: 8 },
 });

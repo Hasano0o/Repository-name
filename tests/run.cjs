@@ -26,6 +26,7 @@ const files = [
   'src/utils/cellScan.ts',
   'src/utils/roaming.ts',
   'src/utils/towerDbCore.ts',
+  'src/utils/towerSweepCore.ts',
   'src/utils/antennaPorts.ts',
   'src/drivers/noChange.ts',
   'src/drivers/zte/ussd.ts',
