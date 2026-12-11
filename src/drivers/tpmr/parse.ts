@@ -20,6 +20,24 @@ export function mrGdprFlag(t: string): boolean | null {
   return m[1] === '!0' || m[1] === 'true' || (/^\d$/.test(m[1]) && m[1] !== '0');
 }
 
+/**
+ * صيغة دخول ثانية (Archer C50 v6 وأخواته — ١١ ديسمبر ٢٠٢٦، ملف add-error عضو): PCSubWin في صفحة الدخول ترسل
+ *   $.act(ACT_CGI,"/cgi/login",null,null,{username,password}) ثم $.exe(null,false,1)
+ * ← نفس صيغة الأوامر مشفّرة على POST /cgi_gdpr (توقيع «دخول» فيه key/iv) — مو /cgi/login?data=… (يرد 500 عندهم).
+ */
+export function mrLoginViaGdpr(t: string): boolean {
+  return /\$\.act\(\s*ACT_CGI\s*,\s*["']\/cgi\/login["']/.test(t);
+}
+/** خانة اسم المستخدم في صفحة الدخول (C50 فيها، MR100 كلمة بس) */
+export function mrHasUserField(t: string): boolean {
+  return /id=["']userName["']/.test(t);
+}
+/** oid_str.js فيه أوامر الشريحة؟ (C50 = راوتر واي فاي بدون LTE_NET_STATUS) — null = ما قدرنا نقرأه */
+export function mrHasLte(oidStr: string): boolean | null {
+  if (!/var\s+[A-Z0-9_]+\s*=/.test(oidStr)) return null;
+  return /\bLTE_NET_STATUS\b/.test(oidStr);
+}
+
 /** أنواع الأوامر في lib.js */
 export const ACT = { GET: 1, SET: 2, ADD: 3, DEL: 4, GL: 5, GS: 6, OP: 7, CGI: 8 } as const;
 export interface MrAct { type: number; oid: string; stack?: string; pstack?: string; attrs?: string[] }

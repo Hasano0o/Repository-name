@@ -28,6 +28,8 @@ export const EN: Record<string, string> = {
   'إصلاح «كلمة المرور غلط» في بعض راوترات الجيب 4G (XFNJ وغيره)': 'Fixed "wrong password" on some 4G pocket routers (XFNJ and others)',
   'دعم جديد: Cool4G — الدخول وقراءة إشارة 4G (تجريبي)': 'New: Cool4G — login and 4G signal reading (beta)',
   'إصلاح «الدخول فشل (HTTP 500)» في راوترات TP-Link 4G': 'Fixed "Login failed (HTTP 500)" on TP-Link 4G routers',
+  'Archer C50: إصلاح الدخول (كان HTTP 500)': 'Archer C50: login fixed (was HTTP 500)',
+  'راوتر واي فاي بدون شريحة — الدعم: الدخول ومعلومات الجهاز. الإشارة والترددات تحتاج راوتر فيه شريحة.': 'Wi-Fi router without a SIM — supported: login and device info. Signal and bands need a router with a SIM.',
   // «مختبر الحركات» — مكتبة لحظات Bandly (٦ ديسمبر)
   "مختبر الحركات": "Motion lab",
   "اتصل بالواي فاي": "Join Wi-Fi",
@@ -3154,6 +3156,7 @@ export const EN_PATTERNS: Record<string, string> = {
   "لقينا {0}": "found {0}",
   "{0} · متصل عليه": "{0} · connected",
   "✅ يوصل راوترك ({0} dBm)": "✅ Reaches your router ({0} dBm)",
+  'الراوتر باقي له محاولة وحدة قبل ما يقفل الدخول ساعتين ({0} محاولات غلط) — تأكد من الاسم والكلمة بصفحة الراوتر أول.': 'The router has one try left before it locks login for two hours ({0} wrong tries) — check the username and password on the router page first.',
   'صفحة Locator في راوترك مختلفة عن اللي نعرفه — ما غيّرنا شي. ({0})': 'The Locator page on your router is different from what we know — nothing was changed. ({0})',
   "المختار: {0}": "Selected: {0}",
   "{0}كل كود غلط ينقص محاولة، ولو خلصت ممكن الجهاز ينقفل نهائياً. متأكد إن الكود صحيح؟": "{0}Each wrong code uses up an attempt, and when they run out the device may lock permanently. Are you sure the code is right?",

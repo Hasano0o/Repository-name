@@ -195,3 +195,79 @@ test('MR: جلسة قائمة من تشغيل سابق (مفاتيحها ضاي�
   assert.equal(ex.logins, 2);
   assert.equal((await b.getSignal()).rsrp, -97);
 });
+
+/**
+ * Archer C50 v6 (١١ ديسمبر ٢٠٢٦ — ملف add-error عضو): الدخول نفسه أمر مشفّر على /cgi_gdpr
+ * ([/cgi/login#…]0,2 username/password بتوقيع «دخول») — /cgi/login يرد 500. واي فاي بدون شريحة (oid_str بدون LTE_NET_STATUS).
+ */
+const C50 = `<html><head><script src="../js/oid_str.js"></script><script src="../js/encrypt.js"></script><script src="../js/tpEncrypt.js"></script><script src="../js/lib.js"></script></head>
+<body><input class="text" id="userName" type="text"/><input id="pcPassword" type="password"/>
+<script>function PCSubWin(){if(INCLUDE_LOGIN_GDPR_ENCRYPT){$.act(ACT_CGI,"/cgi/getParm");$.exe(null,false,0);var tmpcount={};tmpcount.username=userName;$.act(ACT_CGI,"/cgi/login",null,null,tmpcount);if(!$.exe(null,false,1)){window.location.reload()}}}</script>
+<script type="text/javascript"> var authTimes=AUTH; var forbidTime=0; var modelName="Archer C50"; var modelDesc="AC1200 Wireless Dual Band Router "; var forbidAdminLogin=0;</script></body></html>`;
+
+function c50(o: { user?: string; password?: string; authTimes?: number } = {}) {
+  const seq = 99001;
+  const st = { key: '', iv: '', hash: '', logged: false, fails: 0, posts: [] as string[], loginBodies: 0 };
+  const res = (status: number, text: string) => ({ ok: status < 400, status, url: 'http://192.168.0.1/', headers: { get: () => null }, text: async () => text } as any);
+  (globalThis as any).fetch = async (url: string, init?: any) => {
+    const u = new URL(url);
+    const m = (init?.method ?? 'GET').toUpperCase();
+    if (m === 'POST') st.posts.push(u.pathname);
+    const page = C50.replace('AUTH', String(o.authTimes ?? 0));
+    if (u.pathname === '/') return res(200, st.logged ? page.replace('</body>', '<script>var token="c50tok";</script></body>') : page);
+    if (u.pathname === '/js/oid_str.js') return res(200, 'var INCLUDE_LOGIN_GDPR_ENCRYPT=1;var IGD_DEV_INFO="IGD_DEV_INFO";var LAN_HOSTS="LAN_HOSTS";');
+    if (u.pathname === '/cgi/getParm') return res(200, `var ee="${eeHex}";\nvar nn="${nnHex}";\nvar seq="${seq}";\n$.ret=0;`);
+    if (u.pathname === '/cgi/login') return res(500, '<html><head><title>500 Internal Server Error</title></head></html>');
+    if (u.pathname === '/cgi_gdpr') {
+      const body = String(init.body);
+      const sp = new URLSearchParams(unsign(/sign=([0-9a-f]+)/.exec(body)![1]));
+      const data = /data=([^\r\n]+)/.exec(body)![1];
+      assert.equal(Number(sp.get('s')), seq + data.length, 's = seq + طول البيانات');
+      if (sp.get('key')) { st.key = sp.get('key')!; st.iv = sp.get('iv')!; }
+      const req = aesDec(data, st.key, st.iv);
+      if (/\[\/cgi\/login#/.test(req)) {
+        st.loginBodies++;
+        assert.match(req, /^8\r\n\[\/cgi\/login#0,0,0,0,0,0#0,0,0,0,0,0\]0,2\r\nusername=[^\r\n]*\r\npassword=[^\r\n]*\r\n$/);
+        const user = /username=([^\r\n]*)/.exec(req)![1], pwd = /password=([^\r\n]*)/.exec(req)![1];
+        if (user !== (o.user ?? 'admin') || pwd !== (o.password ?? 'pass1234') || sp.get('h') !== md5(user + pwd)) { st.fails++; return res(200, aesEnc('[error]71233', st.key, st.iv)); }
+        st.hash = sp.get('h')!; st.logged = true;
+        return res(200, aesEnc('$.ret=0;\r\n[error]0', st.key, st.iv));
+      }
+      if (!st.logged) return res(403, '');
+      assert.equal(init?.headers?.TokenID, 'c50tok');
+      assert.equal(sp.get('h'), st.hash);
+      let out = '';
+      for (const b of req.matchAll(/\[([A-Z0-9_]+)#([\d,]+)#[\d,]+\](\d+),\d+/g)) {
+        if (b[1] === 'IGD_DEV_INFO') out += `[${b[2]}]${b[3]}\r\nmodelName=Archer C50\r\nsoftwareVersion=1.0.4 Build 200214\r\n`;
+      }
+      return res(200, aesEnc(out + '[error]0', st.key, st.iv));
+    }
+    return res(404, '');
+  };
+  return st;
+}
+
+test('C50: الدخول على /cgi_gdpr بالاسم المخصص (مو /cgi/login) ← بدون شريحة = واي فاي', async () => {
+  const st = c50({ user: 'hasan' });
+  const d = new TplinkMrDriver();
+  assert.equal(await d.detect('192.168.0.1'), true);
+  await d.login('192.168.0.1', 'hasan', 'pass1234', { fresh: true });
+  assert.equal(st.loginBodies, 1);
+  assert.ok(!st.posts.includes('/cgi/login'), 'ما ينرسل /cgi/login');
+  assert.equal((d as any).getSignal, undefined, 'بدون شريحة ← ما فيه getSignal');
+  const det = await d.getDeviceDetails();
+  assert.equal(det.model, 'TP-Link Archer C50');
+  assert.match(String(det.software), /^1\.0\.4/);
+  assert.match(String((await d.identify())?.note), /بدون شريحة/);
+});
+
+test('C50: كلمة غلط ← رسالة الاسم/الكلمة، ومحاولة وحدة باقية قبل القفل ← ما نرسل', async () => {
+  const st = c50({ user: 'hasan' });
+  const d = new TplinkMrDriver();
+  await d.detect('192.168.0.1');
+  await assert.rejects(d.login('192.168.0.1', 'hasan', 'wrong', { fresh: true }), /اسم المستخدم أو كلمة المرور غلط/);
+  assert.equal(st.fails, 1);
+  const st2 = c50({ authTimes: 9 });
+  await assert.rejects(new TplinkMrDriver().login('192.168.0.1', 'admin', 'pass1234', { fresh: true }), /محاولة وحدة/);
+  assert.equal(st2.loginBodies, 0);
+});
