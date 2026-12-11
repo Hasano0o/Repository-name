@@ -370,7 +370,9 @@ const FAMILY_SIGS: [string, RegExp][] = [
 export function dumpSummary(base: string, files: DumpFile[], misses: string[], o: { afterLogin: boolean; full: boolean }): string {
   const all = files.map(f => f.t).join('\n');
   const fam = FAMILY_SIGS.filter(([, re]) => re.test(all)).map(([n]) => n);
-  const loginFiles = files.filter(f => /type\s*=\s*["']?password|goformId\s*:\s*["']LOGIN|challenge_login|\/cgi\/login|account\W+login|luci_password/i.test(f.t)).map(f => f.p);
+  // ترتيب: اسم الملف فيه login ← كود دخول معروف ← أي خانة كلمة (شاشات الواي فاي فيها خانات كلمة كثير — MU5001 ١١ ديسمبر)
+  const loginScore = (f: DumpFile) => (/login/i.test(f.p) ? 4 : 0) + (/goformId\s*:\s*["']LOGIN|challenge_login|\/cgi\/login|account\W+login|luci_password|user_login/i.test(f.t) ? 2 : 0) + (/type\s*=\s*["']?password/i.test(f.t) ? 1 : 0);
+  const loginFiles = files.map(f => ({ p: f.p, n: loginScore(f) })).filter(x => x.n > 0).sort((a, b) => b.n - a.n).map(x => x.p);
   const obf = files.filter(f => /var _0x[0-9a-f]{3,}\s*=\s*\[/.test(f.t)).map(f => f.p);
   const apis = new Set<string>();
   for (const m of all.matchAll(/["'`](\/?(?:cgi-bin\/[\w./-]+|api\/[\w./-]+|goform\/[\w.-]+|reqproc\/[\w.-]+|[\w-]+\.cgi))(?:[?"'`])/g)) apis.add(m[1].replace(/^\/?/, '/'));

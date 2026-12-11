@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { collectRouterFiles, findRefs } from '../src/services/routerDump';
+import { collectRouterFiles, findRefs, dumpSummary } from '../src/services/routerDump';
 
 const fx = (f: string) => fs.readFileSync(path.join(process.cwd(), 'tests', 'fixtures', 'zte-u30pro', f), 'utf8');
 
@@ -505,4 +505,14 @@ test('الجامع العميق: set.js من require("…".split(" ")) · قوا
   const live = files.find(f => f.p === '/_bandly/live.txt')!.t;
   assert.match(live, /server=GoAhead-Webs/);
   assert.match(live, /reqproc إصدارات/);
+});
+
+test('الملخص: ملفات الدخول أول (login.js / login.html) قبل شاشات الواي فاي اللي فيها خانة كلمة', () => {
+  const s = dumpSummary('http://192.168.0.1', [
+    { p: '/tmpl/wifi/wifi_basic.html', t: '<input type="password" id="pass">' },
+    { p: '/js/service.js', t: 'var d={goformId:"LOGIN",password:x}' },
+    { p: '/tmpl/login.html', t: '<input type="password" id="txtPwd">' },
+  ], [], { afterLogin: false, full: false });
+  const line = s.split('\n').find((l: string) => l.startsWith('صفحة/كود الدخول'))!;
+  assert.ok(line.indexOf('/tmpl/login.html') < line.indexOf('/js/service.js') && line.indexOf('/js/service.js') < line.indexOf('wifi_basic'), line);
 });
