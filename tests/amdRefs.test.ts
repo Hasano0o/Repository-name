@@ -44,3 +44,10 @@ test('ZTE: DEVICE بصيغة الإسناد (config.DEVICE = "...") بعد', () 
   const f = findAmdIds('define(["jquery"],function(){var config={};config.DEVICE = "u30pro";return config})', '/js/config/config.js').map(i => idToFile(i, cfg));
   assert.ok(f.includes('js/config/u30pro/menu.js'));
 });
+
+test('findAmdIds: require("a b c".split(" ")) و define("x","a b".split(" ")) · DEVICE+"/set" بدون config/', () => {
+  const ids = findAmdIds('require("set service lib".split(" "),function(){});define("service","underscore jquery CryptoJS".split(" "),function(){})', '/js/main.js');
+  for (const x of ['set', 'service', 'lib', 'underscore', 'CryptoJS']) assert.ok(ids.includes(x), x);
+  const dev = findAmdIds('define(function(){return{DEVICE:"e815a"}})', '/js/set.js');
+  assert.ok(dev.includes('e815a/set') && dev.includes('e815a/menu') && dev.includes('config/e815a/menu'));
+});

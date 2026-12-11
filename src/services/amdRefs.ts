@@ -62,6 +62,11 @@ export function findAmdIds(text: string, filePath: string): string[] {
     for (const x of strings(m[1])) ids.add(x);
   }
   for (const m of text.matchAll(/\brequire\s*\(\s*["']([^"']{1,160})["']\s*\)/g)) ids.add(m[1]);
+  // مضغوط: require("set service lib".split(" ")) · define("service","underscore jquery set".split(" "),…)
+  // (Cool4G / S8ID / XFNJ — ١١ ديسمبر: js/set.js فيه PASSWORD_ENCODE و DEVICE وما كان ينجمع)
+  for (const m of text.matchAll(/\b(?:require|define|requirejs)\s*\(\s*(?:["'][^"']*["']\s*,\s*)?["']([\w./ -]{1,600})["']\s*\.split\(\s*["'] ["']\s*\)/g)) {
+    for (const x of m[1].split(' ')) if (x) ids.add(x);
+  }
   // paths نفسها ملفات (jquery، text…) — المكتبات المعروفة يتخطاها الجامع
   const p = text.match(/\b(?:require|requirejs)\.config\s*\(\s*\{[\s\S]{0,8000}?paths\s*:\s*\{([^}]{0,6000})\}/)?.[1];
   if (p) for (const m of p.matchAll(/["']?([\w./-]+)["']?\s*:\s*["'][^"']+["']/g)) ids.add(m[1]);
@@ -69,6 +74,8 @@ export function findAmdIds(text: string, filePath: string): string[] {
   // DEVICE:"ufi" (كائن) أو config.DEVICE = "ufi" (إسناد) — الشكلين موجودين في فيرمويرات ZTE
   const dev = text.match(/\bDEVICE\s*[:=]\s*["']([\w./-]{1,40})["']/)?.[1];
   if (dev) for (const f of ['menu', 'config', 'menu_4ggateway', 'menu_bridge', 'menu_pppoe', 'menu_multiwan']) ids.add(`config/${dev}/${f}`);
+  // نفس الفكرة بدون config/: e.DEVICE+"/set" و e.DEVICE+"/menu" (عائلة knockout — Cool4G)
+  if (dev) for (const f of ['set', 'menu', 'menu_pppoe', 'menu_bridge', 'menu_4ggateway']) ids.add(`${dev}/${f}`);
   // ملفات القوائم: مسارات الصفحات نصوص مثل "wifi/ssid" أو "home"
   if (/\/menu[\w-]*\.js$/i.test(filePath)) {
     for (const s of strings(text)) if (/^[a-z][\w-]*(\/[\w-]+){1,3}$/i.test(s) && !/^(https?|www)/i.test(s)) ids.add(s);

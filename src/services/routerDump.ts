@@ -321,6 +321,70 @@ export function isHttpsWelcome(text: string): boolean {
   return /\/cgi\/welcome/.test(text) && /go-https-modal|visitHttpsNote/.test(text);
 }
 
+/** أسماء صفحات الدخول المشهورة — تنجرّب (GET) لو ما لقينا خانة كلمة مرور في الملفات */
+export const LOGIN_GUESS = ['/login.html', '/login.htm', '/login.asp', '/login.php', '/html/login.html', '/html/login.htm', '/index.asp', '/index.htm',
+  '/home.asp', '/main.html', '/webpages/login.html', '/web/login.html', '/admin/login.html', '/ui/login.html', '/cgi-bin/luci/', '/login/login.html'];
+/** فيه صفحة دخول بين الملفات؟ (خانة كلمة مرور أو كود دخول معروف) */
+export function hasLoginForm(files: DumpFile[]): boolean {
+  return files.some(f => /type\s*=\s*["']?password|name\s*=\s*["']?(?:\w*pass\w*|luci_password)\b|goformId\s*:\s*["']LOGIN|challenge_login|\/cgi\/login|account\W+login/i.test(f.t));
+}
+/** شاشات «text!tmpl/<اسم>.html» من paths (بدون المكتبات) */
+export function tmplScreens(amd: AmdConfig): string[] {
+  const LIB = /3rd|\blib\b|libs?\/|jquery|knockout|underscore|echarts|crypto|base64|require|bootstrap|i18n|tmpl|text$/i;
+  const out: string[] = [];
+  for (const [k, v] of Object.entries(amd.paths)) {
+    if (!/^[a-z][\w]{2,40}$/i.test(k) || LIB.test(k) || LIB.test(v) || ['text', 'tmpl', 'service', 'set', 'lib', 'main'].includes(k)) continue;
+    const f = idToFile(`text!tmpl/${k}.html`, amd);
+    const rp = f ? resolvePath(f, '/index.html') : null;
+    if (rp) out.push(rp);
+  }
+  // الشبكة والترددات أول (الحد ١٥٠ ملف)
+  const key = /net|band|lock|cell|signal|apn|lte|mode|status|info|device|sim|wifi/i;
+  return [...out.filter(f => key.test(f)), ...out.filter(f => !key.test(f))].slice(0, 60);
+}
+/** بصمات العائلات — من كود الدرايفرات (يساعد نعرف الراوتر من نظرة) */
+const FAMILY_SIGS: [string, RegExp][] = [
+  ['ZTE goform', /goform_get_cmd_process|goform_set_cmd_process/],
+  ['ZTE reqproc (Cool4G)', /reqproc\/proc_(get|post)/],
+  ['ZTE ubus (G5/U60)', /\/ubus\/?["'?]|ubus_rpc_session/],
+  ['هواوي /api/', /\/api\/webserver|SesTokInfo|challenge_login/],
+  ['هواوي ONT', /\/asp\/GetRandCount|LoadFrame|hwonttable/],
+  ['ASR api.cgi (Aurora / SAM)', /api\.cgi\?path=|ajax_calls\.js/],
+  ['TP-Link MR (oid)', /oid_str\.js|\/cgi_gdpr/],
+  ['TP-Link GDPR', /getGDPRParm|gdprProxy/],
+  ['TP-Link Vue (webpages)', /\/webpages\/js\//],
+  ['OpenWrt LuCI', /\/cgi-bin\/luci|luci-static/],
+  ['ZLT war', /\/cgi-bin\/http\.cgi|\\war\\|simcom_war/],
+  ['SRT / 5G Device', /\/goform\/login|get_mgdb_params/],
+  ['Asiatelco /schd/', /\/rest\/1\.0\/|\/schd\//],
+  ['Gemtek sysconf', /sysconf\.cgi/],
+  ['Nokia FastMile', /_web_app\.cgi|service_function_web_app/],
+  ['FiberHome', /FHNCAPIS|DO_WEB_LOGIN/],
+  ['Zyxel', /\/cgi-bin\/DAL\?oid=|UserLogin/],
+  ['Inseego', /\/srv\/status|mondo/i],
+  ['Green Packet', /\/web\/v1\//],
+  ['OPPO', /\/api\/web\/|cpe-oppo/i],
+  ['Tenda', /reasy-ui|goform\/getHomePageInfo/],
+  ['Ubiquiti airOS', /UBNT\.|uisp/i],
+];
+export function dumpSummary(base: string, files: DumpFile[], misses: string[], o: { afterLogin: boolean; full: boolean }): string {
+  const all = files.map(f => f.t).join('\n');
+  const fam = FAMILY_SIGS.filter(([, re]) => re.test(all)).map(([n]) => n);
+  const loginFiles = files.filter(f => /type\s*=\s*["']?password|goformId\s*:\s*["']LOGIN|challenge_login|\/cgi\/login|account\W+login|luci_password/i.test(f.t)).map(f => f.p);
+  const obf = files.filter(f => /var _0x[0-9a-f]{3,}\s*=\s*\[/.test(f.t)).map(f => f.p);
+  const apis = new Set<string>();
+  for (const m of all.matchAll(/["'`](\/?(?:cgi-bin\/[\w./-]+|api\/[\w./-]+|goform\/[\w.-]+|reqproc\/[\w.-]+|[\w-]+\.cgi))(?:[?"'`])/g)) apis.add(m[1].replace(/^\/?/, '/'));
+  const kb = Math.round(files.reduce((n, f) => n + f.t.length, 0) / 1024);
+  return [
+    `Bandly — ملخص الجمع · ${base} · ${o.afterLogin ? 'بعد الدخول' : 'بدون دخول'}`,
+    `الملفات: ${files.length} (${kb}KB)${o.full ? ' — وصلنا الحد (فيه ملفات ما انجمعت)' : ''} · ما وصل: ${misses.length}`,
+    `العائلة المحتملة: ${fam.join(' · ') || 'ما عرفناها'}`,
+    `صفحة/كود الدخول: ${loginFiles.slice(0, 8).join(' · ') || '✗ ما لقيناها'}`,
+    obf.length ? `ملفات مموّهة (_0x): ${obf.slice(0, 8).join(' · ')}` : '',
+    `روابط الأوامر في الكود (${apis.size}): ${[...apis].slice(0, 60).join(' · ')}`,
+  ].filter(Boolean).join('\n');
+}
+
 export async function collectRouterFiles(host: string, onStep?: (n: number) => void, opts?: { start?: string[]; afterLogin?: boolean; headers?: Record<string, string>; fetcher?: (path: string) => Promise<{ ok: boolean; status: number; text: string; type: string }> }): Promise<{ files: DumpFile[]; skipped: string[] }> {
   if (!isLanHost(host)) throw new Error('العنوان لازم يكون محلي');
   authHdr = opts?.headers ?? {};
@@ -359,6 +423,13 @@ export async function collectRouterFiles(host: string, onStep?: (n: number) => v
   let dmBase = '';
   /** مجلد آخر صفحة HTML حمّلت سكربتات (هواوي القديم: /html/index.html ← ../js/main.js) — أسماء الصفحات داخل السكربت تنحسب منها */
   let pageDir = '';
+  for (let pass = 0; pass < 2; pass++) {
+  if (pass === 1) {
+    // ما لقينا صفحة دخول (خانة كلمة مرور) ← نجرّب أسماءها المشهورة (GET بس). Tfqq-124gn ١١ ديسمبر: login.asp
+    // ما كانت مذكورة كرابط عادي، وبدونها ما نعرف كيف الراوتر يبي الكلمة ونرجع نطلب الملفات مرة ثانية.
+    if (opts?.afterLogin || authFetch || hasLoginForm(files)) break;
+    for (const g of LOGIN_GUESS) if (!seen.has(g) && !queue.includes(g)) queue.push(g);
+  }
   while (queue.length && files.length < MAX_FILES && total < MAX_TOTAL) {
     const p = queue.shift()!;
     if (seen.has(p)) continue;
@@ -430,6 +501,11 @@ export async function collectRouterFiles(host: string, onStep?: (n: number) => v
       if (rp && !seen.has(rp) && !queue.includes(rp)) queue.push(rp);
     }
     amd = readAmdConfig(r.text, amd);
+    // قوالب الشاشات بالاسم وقت التشغيل: require(["text!tmpl/"+path+".html", path]) — كل اسم في paths = شاشة
+    // (knockout: Cool4G / S8ID / XFNJ — ١١ ديسمبر: /subpg/<شاشة>.html فيها خانات الترددات والشبكة وما كانت تنجمع)
+    if (amd && /["']text!tmpl\/["']\s*\+/.test(r.text)) {
+      for (const f of tmplScreens(amd)) if (!seen.has(f) && !queue.includes(f)) queue.push(f);
+    }
     // data-main معروف (FiberHome: /src/) ← الموديولات من مجلده مو من الجذر (كانت طلبات 400 زايدة)
     if (amd && dmBase) amd = { ...amd, base: dmBase };
     if (amd) {
@@ -439,6 +515,7 @@ export async function collectRouterFiles(host: string, onStep?: (n: number) => v
         if (rp && !seen.has(rp) && !queue.includes(rp)) queue.push(rp);
       }
     }
+  }
   }
   // FiberHome: أسماء الإعدادات (x_NetworkSettings_obj… ٥٩٢ اسم) ما هي ملف ثابت — الصفحة تطلبها وقت التشغيل
   // بـ get_xmlnode_js_file (بدون دخول، «nocheck») وتسوي لها eval. نطلبها بنفس الطريقة ونحفظ النص بس.
@@ -471,6 +548,8 @@ export async function collectRouterFiles(host: string, onStep?: (n: number) => v
     const live = await liveChecks(base, files.map(f => f.t).join('\n'));
     if (live) { files.push({ p: '/_bandly/live.txt', t: live }); onStep?.(files.length); }
   } catch {}
+  // ملخص للمبرمج: وش العائلة المحتملة، وين صفحة الدخول، وش ناقص — عشان ما نرجع نطلب من العضو
+  try { files.push({ p: '/_bandly/summary.txt', t: dumpSummary(base, files, [...new Set(misses)], { afterLogin: !!opts?.afterLogin, full: files.length >= MAX_FILES || total >= MAX_TOTAL }) }); } catch {}
   return { files, skipped: [...new Set(skipped), ...topMisses([...new Set(misses)])] };
 }
 
@@ -487,17 +566,30 @@ export function scrubLive(text: string): string {
     .replace(/\b([\w.-]{1,60})=([^&\s"'<]+)/g, (all, k, v) => (LIVE_SECRET.test(k) ? `${k}=«محذوف»` : all));
 }
 
-async function req(url: string, method: 'GET' | 'POST' = 'GET', body?: string, ms = 5000): Promise<string> {
+/** ترويسات الرد اللي تكشف نوع الراوتر — بدون قيم الكوكي */
+export function headerHints(h: { get(k: string): string | null } | undefined, status: number): string {
+  if (!h) return '';
+  const out: string[] = [];
+  const sv = h.get('server'); if (sv) out.push(`server=${sv.slice(0, 60)}`);
+  const wa = h.get('www-authenticate'); if (wa) out.push(`www-authenticate=${wa.replace(/nonce="[^"]*"/i, 'nonce="«محذوف»"').slice(0, 100)}`);
+  const xp = h.get('x-powered-by'); if (xp) out.push(`x-powered-by=${xp.slice(0, 40)}`);
+  const sc = h.get('set-cookie'); if (sc) out.push(`cookies=${[...sc.matchAll(/(?:^|[,;]\s*)([\w.-]{1,40})=/g)].map(m => m[1]).filter(n => !/^(path|domain|expires|max-age|samesite)$/i.test(n)).join(',')}`);
+  const loc = h.get('location'); if (loc && status >= 300 && status < 400) out.push(`location=${loc.slice(0, 100)}`);
+  return out.join(' · ');
+}
+
+async function req(url: string, method: 'GET' | 'POST' = 'GET', body?: string, ms = 5000, ctype = 'application/json'): Promise<string> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), ms);
   const t0 = Date.now();
   try {
     const r = await fetch(url, {
       method, body, signal: ctrl.signal, cache: 'no-store',
-      headers: { Referer: originOf(url) + '/', 'X-Requested-With': 'XMLHttpRequest', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      headers: { Referer: originOf(url) + '/', 'X-Requested-With': 'XMLHttpRequest', ...(body ? { 'Content-Type': ctype } : {}) },
     } as any);
     const text = await r.text();
-    return `${r.status} · ${r.headers.get('content-type') || '?'} · ${text.length}B · ${Date.now() - t0}ms · ${scrubLive(text).replace(/\s+/g, ' ').slice(0, 400)}`;
+    const hh = headerHints(r.headers, r.status);
+    return `${r.status} · ${r.headers.get('content-type') || '?'} · ${text.length}B · ${Date.now() - t0}ms${hh ? ` · [${hh}]` : ''} · ${scrubLive(text).replace(/\s+/g, ' ').slice(0, 400)}`;
   } catch (e: any) {
     return `فشل (${e?.name === 'AbortError' ? 'ما رد خلال ' + ms / 1000 + 'ث' : String(e?.message ?? e).slice(0, 80)}) · ${Date.now() - t0}ms`;
   } finally {
@@ -522,6 +614,20 @@ export async function liveChecks(base: string, allText: string): Promise<string>
     await add('ZTE ubus', base + '/ubus/', 'POST', '[]');
     await add('ZTE ubus GET', base + '/ubus');
     await add('ZTE شرايح الواي فاي', `${base}/goform/goform_get_cmd_process?isTest=false&cmd=queryWiFiChipAdvancedInfo`);
+  }
+  // Cool4G / S8ID (ZTE على reqproc) — نفس حقول ZTE العامة
+  if (/reqproc\/proc_get/.test(allText)) {
+    await add('reqproc إصدارات', `${base}/reqproc/proc_get?multi_data=1&cmd=${encodeURIComponent('cr_version,hw_version,loginfo,modem_main_state,network_type,network_provider,psw_fail_num_str,login_lock_time')}`);
+  }
+  // ASR (Aurora / SAM 4G) — أوامر قراءة عامة تستخدمها صفحة الدخول قبل الدخول
+  if (/api\.cgi\?path=|ajax_calls\.js/.test(allText)) {
+    await add('ASR الميزات', `${base}/api.cgi?path=router&method=get_feature_list&timeout=10`);
+    await add('ASR محاولات الدخول', `${base}/api.cgi?path=account&method=get_retrytimes_and_time&timeout=10`, 'POST', JSON.stringify({ type: 'admin' }));
+    await add('ASR حالة', `${base}/api.cgi?path=cm&method=get_link_context&timeout=10`);
+  }
+  // ZLT / SIMCom war — cmd 232 (وقت الدخول الجاي) قراءة عامة قبل الدخول
+  if (/\/cgi-bin\/http\.cgi/.test(allText)) {
+    await add('ZLT قبل الدخول', `${base}/cgi-bin/http.cgi`, 'POST', JSON.stringify({ cmd: 232, method: 'GET', language: 'EN', sessionId: '' }));
   }
   if (/\/api\/webserver|SesTokInfo|api\/device/.test(allText)) {
     await add('هواوي الجهاز', base + '/api/device/basic_information');

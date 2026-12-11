@@ -308,7 +308,8 @@ test('بعد الدخول: يبدأ من main.html ويسحب سكربتاتها
     '/': '<html>home</html>',
   });
   const { files } = await collectRouterFiles('192.168.8.1', undefined, { start: ['/main.html'], afterLogin: true });
-  assert.deepEqual(files.map(f => f.p), ['/main.html', '/js/app.js']);
+  assert.deepEqual(files.map(f => f.p).filter(p => !p.startsWith('/_bandly/')), ['/main.html', '/js/app.js']);
+  assert.ok(files.some(f => f.p === '/_bandly/summary.txt'));
   assert.ok(asked.every(a => a.endsWith('#include')), 'الكوكي ينرسل: ' + asked.join(', '));
   assert.ok(!asked.some(a => /FHNCAPIS|_bandly|^\/#/.test(a)), 'ما فيه probe/live بعد الدخول: ' + asked.join(', '));
 });
@@ -474,4 +475,34 @@ test('findRefs: صفحات ASP المذكورة كنصوص تنجمع (login.asp
   assert.ok(r.includes('/login.asp'));
   assert.ok(r.includes('engineering_status.asp'));
   assert.ok(!r.some((x: string) => /reboot/.test(x)));
+});
+
+test('الجامع العميق: set.js من require("…".split(" ")) · قوالب text!tmpl · صفحة دخول مخمّنة · ملخص بالعائلة', async () => {
+  const served: Record<string, string> = {
+    '/': '<html><script>document.write("<script data-main=\'js/main\' src=\'js/3rd/require-jquery.js?random=" + Math.random() + "\'></s"+"cript>");</script></html>',
+    '/js/main.js': 'require.config({paths:{service:"com",tmpl:"../subpg",text:"3rd/require-text",locknet:"net",network_net_select:"net",wifi_main:"wifi"}});require("set service lib".split(" "),function(e){})',
+    '/js/com.js': 'define("service","underscore jquery set".split(" "),function(){$.ajax({url:"/reqproc/proc_get"});var o="text!tmpl/"+q.path+".html";require([o,q.path])})',
+    '/js/set.js': 'define(function(){return{DEVICE:"e815a",PASSWORD_ENCODE:true}})',
+    '/js/net.js': 'x', '/js/wifi.js': 'x',
+    '/subpg/locknet.html': '<div>lock</div>', '/subpg/network_net_select.html': '<div>sel</div>',
+    '/login.asp': '<form><input type="password" name="pwd"></form>',
+  };
+  const asked: string[] = [];
+  (globalThis as any).fetch = async (url: string) => {
+    const p = url.replace(/^https?:\/\/[^/]+/, '').split('?')[0];
+    asked.push(p);
+    const t = served[p];
+    return { ok: t !== undefined, status: t !== undefined ? 200 : 404, url, headers: { get: (k: string) => k === 'server' ? 'GoAhead-Webs' : null }, text: async () => t ?? '' } as any;
+  };
+  const { files } = await collectRouterFiles('192.168.100.1');
+  const ps = files.map(f => f.p);
+  assert.ok(ps.includes('/js/set.js'), 'set.js: ' + ps.join(','));
+  assert.ok(ps.includes('/subpg/locknet.html') && ps.includes('/subpg/network_net_select.html'), 'القوالب: ' + ps.join(','));
+  assert.ok(ps.includes('/login.asp'), 'صفحة الدخول المخمّنة: ' + ps.join(','));
+  const sum = files.find(f => f.p === '/_bandly/summary.txt')!.t;
+  assert.match(sum, /reqproc/);
+  assert.match(sum, /login\.asp/);
+  const live = files.find(f => f.p === '/_bandly/live.txt')!.t;
+  assert.match(live, /server=GoAhead-Webs/);
+  assert.match(live, /reqproc إصدارات/);
 });
