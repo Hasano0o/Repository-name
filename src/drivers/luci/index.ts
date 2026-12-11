@@ -14,6 +14,7 @@ import { buildSnapshot } from '../../utils/snapshot';
 import { pro7Signal, pro7Network, Pro7Status } from './pro7';
 import { isSaltedLuci, saltedLoginBody, luciFormAction } from './cudy';
 import { qmSection, qmEntries, qmSignal, qmNetwork, qmOperator, qmNeighbours, qmBands, qmLocked, qmLockArg, qmPrefer, qmModes, qmScs, QmBandList, bandixRanking } from './qmodem';
+import { SalamModem, salamSignal, salamNetwork, salamSim, salamMask } from './salam';
 import { WisInfo, WisConfig, WisCell, isWisPage, wisSignal, wisNetwork, wisIs5g, wisNeighbours, wisLocked, wisBandPath, wisModePath, wisPageBands, wisCellCfg, wisCellPath, wisAtPath, wisAtReadPath, wisAtReply, qengLte, QengLte, WIS_QENG, WIS_QCA, qcaCarriers, wisCarriersFromSignal, WIS_LTE, WIS_NR, WIS_MODES } from './wis';
 
 /**
@@ -194,6 +195,8 @@ export class LuciDriver implements RouterDriver {
       '/luci-static/resources/view/status/index.js',
       // أسماء خدمات ubus (list — قراءة أسماء بس) عشان نعرف خدمة المودم (qmodem / modem / mmcli …)
       '/_bandly/ubus-list.json',
+      // سلام (Digitech S1): رد صفحة Modem Status (بدون IMEI/IMSI)
+      '/_bandly/salam/modem.json',
       // ردود QModem الخام (قراءة) — نتأكد من أسماء الخانات. base_info/sim_info فيها IMEI/ICCID ← ما نسحبها
       ...['cell_info', 'network_info', 'get_lockband', 'get_network_prefer', 'get_neighborcell', 'get_mode'].map(m => `/_bandly/qmodem/${m}.json`),
       // superos (WIS): الحالة JSON + صفحات المودم من قائمته (٧ نوفمبر)
@@ -220,6 +223,10 @@ export class LuciDriver implements RouterDriver {
       if (!sec) return { ok: false, status: 404, text: 'ما فيه قسم qmodem', type: 'text/plain' };
       const data = await this.ubus('qmodem', qm[1], { config_section: sec }).catch(() => null);
       return data ? { ok: true, status: 200, text: JSON.stringify(data, null, 1), type: 'application/json' } : { ok: false, status: 500, text: 'ما رد', type: 'text/plain' };
+    }
+    if (path === '/_bandly/salam/modem.json') {
+      const j = await this.salam().catch(() => null);
+      return j ? { ok: true, status: 200, text: JSON.stringify(salamMask(j), null, 1), type: 'application/json' } : { ok: false, status: 404, text: '', type: '' };
     }
     if (path === '/_bandly/ubus-list.json') {
       const page = await get(`${this.base()}${this.root()}/admin/status/overview`);
@@ -251,7 +258,7 @@ export class LuciDriver implements RouterDriver {
    * فلما نضيف صفحات جديدة للجامع نرفع الرقم ويرجع الكرت مرة وحدة. (2 = صفحات المودم بالاسم، 3 = بعد إصلاح تصادم الأسماء — ١ نوفمبر، 5 = نلحق قائمة LuCI كلها — ٢٠ نوفمبر، 6 = LuCI الحديث: القائمة JSON + صفحات view + أسماء ubus — ٢٩ نوفمبر)
    */
   async getDeviceDetails(): Promise<DeviceDetails> {
-    return { model: this.name.replace(/ \(OpenWrt\)$/, ''), software: 'luci-pages-7' };
+    return { model: this.name.replace(/ \(OpenWrt\)$/, ''), software: 'luci-pages-8' };
   }
 
   /**
@@ -269,6 +276,26 @@ export class LuciDriver implements RouterDriver {
       if (/name=["']?luci_password/i.test(t)) throw new Error('انتهت الجلسة');
       const j = JSON.parse(t);
       return j && typeof j === 'object' ? j : null;
+    } catch (e) {
+      if (String((e as any)?.message ?? '').includes('انتهت الجلسة')) throw e;
+      return null;
+    }
+  }
+
+  /** سلام (Digitech S1 — ثيم atmaterial_red): admin/status/modem?status=1 ← JSON (salam.ts). null لو ما فيه الصفحة */
+  private salamLogged = '';
+  private async salam(): Promise<SalamModem | null> {
+    try {
+      if (this.no404.has('salam')) return null;
+      const r = await http(`${this.base()}${this.root()}/admin/status/modem?status=1`, {}, 12000);
+      if (r.status === 404) { this.no404.add('salam'); return null; }
+      const t = await r.text();
+      if (/name=["']?luci_password/i.test(t)) throw new Error('انتهت الجلسة');
+      const j = JSON.parse(t);
+      if (!j || typeof j !== 'object' || !('pwr' in j || 'band' in j || 'mode' in j)) { this.no404.add('salam'); return null; }
+      const raw = JSON.stringify(salamMask(j));
+      if (raw !== this.salamLogged) { this.salamLogged = raw; diag(`[salam] modem خام: ${raw.slice(0, 300)}`); }
+      return j as SalamModem;
     } catch (e) {
       if (String((e as any)?.message ?? '').includes('انتهت الجلسة')) throw e;
       return null;
@@ -587,6 +614,8 @@ export class LuciDriver implements RouterDriver {
     }
     const j = await this.status();
     if (j) return pro7Signal(j);
+    const sl = await this.salam();
+    if (sl) return salamSignal(sl);
     // احتياط: نوع الشبكة بس من أيقونات الهيدر
     const st = await this.icons();
     return { network: pro7Network(st?.mode), nrActiveFromStatus: /NR5G|^5G$/i.test(String(st?.mode ?? '')) || undefined };
@@ -610,6 +639,8 @@ export class LuciDriver implements RouterDriver {
         mode: pro7Network(j.mode), supports5g: true,
       };
     }
+    const sl = await this.salam();
+    if (sl) return { operator: String(sl.name ?? '').trim() || undefined, mode: salamNetwork(sl.mode), sim: salamSim(sl.sim), supports5g: true };
     const st = await this.icons();
     return { mode: pro7Network(st?.mode), supports5g: true };
   }

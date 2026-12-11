@@ -1131,6 +1131,7 @@ export const EN: Record<string, string> = {
   'يصحّي دمج الترددات بالخلفية حتى والتطبيق مقفل': 'Wakes carrier aggregation in the background, even with the app closed',
   'صورة إشارتك ترسلها لربعك': 'Send an image of your signal to friends',
   'أنتينا «ماكس سيقنال»: أرقام 4G تطلع مع 5G': 'Max Signal antenna: 4G numbers now show with 5G',
+  'راوتر سلام (Digitech S1): قوة الإشارة والتردد والشركة صارت تطلع': 'Salam router (Digitech S1): signal strength, band and carrier now show',
   'الأساسي والثانوي، الأجهزة المتصلة والسرعة الحية': 'Primary & Secondary, connected devices and live speed',
   'مزايا تجريبية: حارس النت وبنق من الراوتر': 'Labs: internet watchdog and ping from the router',
   'دعم هواوي WiFi BE3: الدخول والأجهزة المتصلة': 'Huawei WiFi BE3 support: login and connected devices',
