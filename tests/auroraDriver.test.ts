@@ -177,3 +177,40 @@ test('Aurora: صفحات FULL ما فيها شي خطر · فيها صفحة و�
   assert.ok(pages.includes('/html/set_network.html') && pages.includes('/_bandly/aurora/cm.eng_get_bands.json') && pages.includes('/data/config.json'));
   assert.ok(!pages.filter(p => !p.startsWith('/_bandly/')).some(p => /reboot|reset|upgrade|logout|restore|firmware/i.test(p)));
 });
+
+test('جيب ASR (SAM 4G): التعرّف بعلامة asr، الدخول بالكلمة صغيرة، الشبكة من get_link_context، وما يمسك صفحة Aurora', async () => {
+  const SAM = '<script src="js/base/xml_helper.js?_=asr001"></script><script src="js/base/ajax_calls.js?_=asr002"></script>';
+  assert.equal(P.isAsrMifiPage(SAM), true);
+  assert.equal(P.isAsrMifiPage(INDEX), false);
+  assert.equal(P.isAuroraPage(SAM), false);
+  let rand = '', logged = false;
+  const logins: any[] = [];
+  (globalThis as any).fetch = async (url: string, init?: any) => {
+    const u = new URL(url);
+    const headers = new Map<string, string>();
+    const res = (o: any) => ({ ok: true, status: 200, url, headers: { get: (k: string) => headers.get(k.toLowerCase()) ?? null }, text: async () => typeof o === 'string' ? o : JSON.stringify(o) } as any);
+    if (u.pathname === '/') return res(SAM);
+    const p = u.searchParams.get('path'), m = u.searchParams.get('method');
+    const body = init?.body ? JSON.parse(init.body) : null;
+    if (p === 'account' && m === 'get_retrytimes_and_time') return res({ result: 0, retry_times: 5, remain_time: 0 });
+    if (p === 'account' && m === 'get_rand') { rand = 'R' + body.user_id; return res({ result: 0, rand }); }
+    if (p === 'account' && m === 'login') {
+      logins.push(body);
+      logged = body.password === md5(rand + 'abcd1234');
+      if (logged) headers.set('set-cookie', 'CGISID=x; path=/');
+      return res(logged ? { result: 3, _token: 'T' } : { result: 1 });
+    }
+    if (!logged) return res({ system_err: 'session no exist' });
+    if (p === 'cm' && m === 'get_link_context') return res({ result: 0, signal_info: { level: 4, rat: '4g' } });
+    if (p === 'cm' && m === 'get_cell_info') return res({ result: 9 });
+    return res({ result: 9 });
+  };
+  assert.equal(await new AuroraDriver().detect('192.168.8.1'), false);
+  const d = new AuroraDriver('asr');
+  assert.equal(d.id, 'asr-mifi');
+  assert.equal(await d.detect('192.168.8.1'), true);
+  assert.equal((await d.identify()).writeUnverified, true);
+  await d.login('192.168.8.1', 'admin', 'ABCD1234', { fresh: true });
+  assert.equal(logins.length, 1);
+  assert.equal((await d.getSignal()).network, '4G');
+});

@@ -24,7 +24,7 @@ import { isLanHost } from '../../utils/host';
 import { isBadPassword, markBadPassword } from '../zte/formulaStore';
 import type { ModelProfile } from '../models';
 import {
-  isAuroraPage, auroraUrl, auroraBody, isSessionErr, auroraPass, auroraUserId, loginResultMsg, auroraSignal, auroraNetwork,
+  isAuroraPage, isAsrMifiPage, asrNetwork, auroraUrl, auroraBody, isSessionErr, auroraPass, auroraUserId, loginResultMsg, auroraSignal, auroraNetwork,
   auroraCarriers, auroraClients, auroraBands, AuroraBands, lockedOf, union, auroraBandBody, sameSet, auroraWifiRadios, auroraWifiBody,
   auroraSmsList, uniDecode, uniEncode, isGsm7, smsTime, smsDate, auroraWan, auroraSim, auroraMask, num,
 } from './parse';
@@ -37,13 +37,23 @@ const RAW_READS: [string, string][] = [
   ['cm', 'query_eng_info'], ['cm', 'get_cell_info'], ['cm', 'get_ca_info'], ['cm', 'eng_get_bands'], ['cm', 'get_network_settings'],
   ['cm', 'get_current_wan_info'], ['cm', 'get_wan_settings'], ['sim', 'get_sim_status'], ['sim', 'get_lock_status'], ['router', 'get_feature_list'],
   ['router', 'router_get_work_mode'], ['router', 'get_runtime_info'], ['statistics', 'stat_get_common_data'], ['package', 'get_package_status'],
-  ['wireless', 'wifi_get_ap_config'], ['statistics', 'get_black_white_mode'],
+  ['wireless', 'wifi_get_ap_config'], ['statistics', 'get_black_white_mode'], ['cm', 'get_link_context'],
 ];
 
 export class AuroraDriver implements RouterDriver {
-  readonly id = 'aurora';
-  readonly name = 'STC 5G CPE (Aurora)';
-  readonly capabilities: Capability[] = ['signal', 'devices', 'bandLock', 'reboot', 'sms', 'usage', 'block', 'traffic'];
+  readonly id: string;
+  readonly name: string;
+  readonly capabilities: Capability[];
+
+  /**
+   * 'asr' = جيب 4G بنفس إطار ASR (SAM 4G — ٧ ديسمبر): دخول + قراءة بس (writeUnverified في identify)، id لحاله
+   * عشان «وش الجديد» وأي إصلاح لـ Aurora ما يختلط معه.
+   */
+  constructor(private readonly variant: 'aurora' | 'asr' = 'aurora') {
+    this.id = variant === 'asr' ? 'asr-mifi' : 'aurora';
+    this.name = variant === 'asr' ? 'جيب 4G (ASR)' : 'STC 5G CPE (Aurora)';
+    this.capabilities = variant === 'asr' ? ['signal'] : ['signal', 'devices', 'bandLock', 'reboot', 'sms', 'usage', 'block', 'traffic'];
+  }
 
   private host = '';
   private token = '';
@@ -97,11 +107,16 @@ export class AuroraDriver implements RouterDriver {
     this.host = host;
     try {
       const r = await http(this.base() + '/', { method: 'GET' }, 4000);
-      return isAuroraPage(await r.text());
+      const t = await r.text();
+      return this.variant === 'asr' ? isAsrMifiPage(t) : isAuroraPage(t);
     } catch { return false; }
   }
 
   async identify(): Promise<ModelProfile | null> {
+    if (this.variant === 'asr') return {
+      id: 'asr-mifi', label: 'جيب 4G (ASR)', brand: 'aurora', tech: '4G', writeUnverified: true,
+      note: 'جيب 4G بإطار ASR (SAM 4G وأمثاله). الدعم للحين: الدخول والشبكة — أرسل ملفات راوترك (الكرت تحت) عشان نضيف أرقام الإشارة والباقي.',
+    };
     return {
       id: 'stc-aurora-c082', label: 'STC 5G CPE (Aurora C082 Pro)', brand: 'aurora', tech: '5G',
       note: 'من صفحة الراوتر نفسها: الإشارة 4G/5G والدمج · الأجهزة والحظر · الاستهلاك · تثبيت ترددات 4G و5G · قناة الواي فاي · الرسائل · آي بي جديد · إعادة التشغيل. كل أمر نتأكد منه بالقراءة بعده — لسا ما انجرّب على جهاز حقيقي.',
@@ -140,7 +155,7 @@ export class AuroraDriver implements RouterDriver {
       diag(`[aurora] get_rand → result ${rand?.result ?? '؟'}${rand?.__raw !== undefined ? ` · رد مو JSON (${rand.__status}): ${rand.__raw}` : ''}`);
       throw new Error('الراوتر ما عطانا رمز الدخول — تأكد إنك متصل بشبكته وجرّب.');
     }
-    const o = await this.raw('account', 'login', { type: 'admin', username: user, password: auroraPass(String(rand.rand), password), user_id: uid }, { timeout: 15000 });
+    const o = await this.raw('account', 'login', { type: 'admin', username: user, password: auroraPass(String(rand.rand), this.variant === 'asr' ? password.toLowerCase() : password), user_id: uid }, { timeout: 15000 });
     diag(`[aurora] login (${user || 'بدون اسم'}) → result ${o?.result ?? '؟'} · token ${this.token ? '✓' : '✗'} · كوكي ${this.cookie ? '✓' : '✗'}${left !== undefined ? ` · باقي ${left}` : ''}`);
     const msg = loginResultMsg(o?.result, left !== undefined ? Math.max(0, left - 1) : undefined);
     if (!msg) {
@@ -174,10 +189,20 @@ export class AuroraDriver implements RouterDriver {
       const d = e?.eng_info?.data ?? {};
       diag(`[aurora] eng_info: result ${e?.result} · rat ${e?.eng_info?.rat ?? '؟'} · أقسام ${Object.keys(d).join(',').slice(0, 120)} · data_mode ${cell?.celluar_basic_info?.data_mode ?? '؟'}`);
     }
-    if (e?.result !== 0 || !e?.eng_info) return { network: auroraNetwork(cell?.celluar_basic_info?.data_mode) };
+    if (e?.result !== 0 || !e?.eng_info) {
+      // جيب ASR: الصفحة تقرأ الإشارة من get_link_context (signal_info: level · rat) — الأرقام بعد FULL
+      if (this.variant === 'asr') {
+        const l = await this.call('cm', 'get_link_context').catch(() => ({} as any));
+        const si = l?.signal_info ?? {};
+        if (!this.linkLogged) { this.linkLogged = true; diag(`[asr] get_link_context: result ${l?.result ?? '؟'} · مفاتيح ${Object.keys(l ?? {}).join(',').slice(0, 120)} · signal_info ${Object.keys(si).join(',').slice(0, 80)}`); }
+        return { network: asrNetwork(si.rat) ?? auroraNetwork(cell?.celluar_basic_info?.data_mode) };
+      }
+      return { network: auroraNetwork(cell?.celluar_basic_info?.data_mode) };
+    }
     return auroraSignal(e.eng_info, cell?.celluar_basic_info?.data_mode);
   }
   private engLogged = false;
+  private linkLogged = false;
 
   async getNetworkInfo(): Promise<NetworkInfo> {
     const c = await this.cellInfo();
@@ -186,7 +211,7 @@ export class AuroraDriver implements RouterDriver {
     const sim = auroraSim(await this.call('sim', 'get_sim_status').catch(() => ({})));
     return {
       operator: (Number(b.roaming) === 1 ? b.roaming_network_name : b.network_name) || undefined,
-      connected: w.connected, mode: auroraNetwork(b.data_mode), supports5g: true, ...(sim ? { sim } : {}),
+      connected: w.connected, mode: auroraNetwork(b.data_mode), supports5g: this.variant !== 'asr', ...(sim ? { sim } : {}),
     };
   }
 

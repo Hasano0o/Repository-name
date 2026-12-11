@@ -100,6 +100,8 @@ const factories: (() => RouterDriver)[] = [
   // STC 5G CPE «Aurora C082 Pro» (5G Enterprise — ubus عبر /api.cgi، دخول hex_md5(rand+كلمة)) — من ملف «مو مدعوم؟» عضو (٢ نوفمبر، البناء ٦ ديسمبر).
   // الإشارة/الدمج/الأجهزة/الاستهلاك/الترددات/الواي فاي/الرسائل من كود صفحته — لسا ما انجرّب ميداني
   () => new AuroraDriver(),
+  // جيب 4G بإطار ASR نفسه (SAM 4G، ملف «مو مدعوم؟» ٧ ديسمبر) — دخول (md5(rand+كلمة صغيرة)) + الشبكة، بدون كتابة
+  () => new AuroraDriver('asr'),
   () => new UnknownDriver(),
 ];
 

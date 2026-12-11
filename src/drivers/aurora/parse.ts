@@ -43,6 +43,20 @@ export function isAuroraPage(html: string): boolean {
   return /js\/base\/ajax_calls\.js/.test(h) && /js\/base\/xml_helper\.js/.test(h) && /G_IS_OUTDOOR_CPE|cmCelluarInfo/.test(h);
 }
 
+/**
+ * نفس إطار ASR (api.cgi + ajax_calls.js + xml_helper.js) بس جيب 4G — «SAM 4G» (192.168.8.1، ملف «مو مدعوم؟» ٧ ديسمبر):
+ * ملفات الصفحة بعلامة «?_=asr00N» وبدون علامات Aurora. الدخول في login.html: hex_md5(rand + الكلمة.toLowerCase())
+ */
+export function isAsrMifiPage(html: string): boolean {
+  const h = String(html ?? '');
+  return /js\/base\/ajax_calls\.js/.test(h) && /js\/base\/xml_helper\.js/.test(h) && /[?&]_=asr\d/.test(h) && !isAuroraPage(h);
+}
+/** get_link_context.signal_info.rat ← الشبكة */
+export function asrNetwork(rat: unknown): string | undefined {
+  const r = String(rat ?? '').toLowerCase();
+  return /5g|nr/.test(r) ? '5G' : /4g|lte/.test(r) ? '4G' : /3g|wcdma|umts/.test(r) ? '3G' : /2g|gsm/.test(r) ? '2G' : undefined;
+}
+
 /** رابط الأمر — نفس ajaxHandler */
 export function auroraUrl(path: string, method: string, timeoutSec = 10): string {
   return `/api.cgi?path=${encodeURIComponent(path)}&method=${encodeURIComponent(method)}&timeout=${timeoutSec}`;
