@@ -85,3 +85,24 @@ export function salamMask(j: SalamModem): SalamModem {
   for (const k of Object.keys(o)) if (/imei|imsi|iccid|msisdn|phone/i.test(k)) o[k] = s(o[k]) ? '•••' : '';
   return o;
 }
+
+/** صفحة سلام؟ (عنوان «Salam - …» أو ثيم atmaterial_red) */
+export const isSalamPage = (html: string) => /<title>\s*Salam\s*-|luci-static\/atmaterial_red\//i.test(html);
+
+/**
+ * Wan Status (admin/status/wan?status=1): {ipv4list:[{ifname, ipaddr, mask, gw, dns1, dns2}], ipv6list, portlist}
+ * الشريحة = ifname «rmnet_mhi0.1» (من كود الصفحة: MOBILE). غيره ETH.
+ */
+export function salamWan(text: string): { ip?: string; dns?: string } {
+  let j: any;
+  try { j = JSON.parse(text); } catch { return {}; }
+  const list: any[] = Array.isArray(j?.ipv4list) ? j.ipv4list : [];
+  const m = list.find(x => /^rmnet/.test(s(x?.ifname))) ?? list[0];
+  if (!m) return {};
+  const ip = s(m.ipaddr).split('/')[0];
+  const dns = [s(m.dns1), s(m.dns2)].filter(x => /^\d+\.\d+\.\d+\.\d+$/.test(x)).join(' · ');
+  return { ip: /^\d+\.\d+\.\d+\.\d+$/.test(ip) ? ip : undefined, dns: dns || undefined };
+}
+
+/** واجهة الشريحة لعدّاد السرعة (Realtime Graphs → Traffic: تبويبات rmnet_mhi0 و rmnet_mhi0.1) */
+export const SALAM_WAN_IFS = ['rmnet_mhi0.1', 'rmnet_mhi0'];

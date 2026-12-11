@@ -55,7 +55,15 @@ test('salam: الدرايفر يقرأ صفحة Modem Status لما admin/status
     if (u.pathname.endsWith('/admin/status/modem') && u.searchParams.get('status') === '1') {
       return res(200, '{"mode":"13","pwr":"-88","name":"SALAM","band":"LTE BAND 3","ati":"x","imei":"86","sim":"READY","imsi":"420"}');
     }
-    if (/admin\/status\/nr/.test(u.pathname)) return res(404, 'Not Found');
+    if (u.pathname.endsWith('/admin/status/lan') && u.searchParams.get('status') === '1') {
+      return res(200, '{"portlist":[],"leases":[{"hostname":"iPhone","ipaddr":"192.168.1.20","macaddr":"aa:bb:cc:dd:ee:ff","expires":3000},{"hostname":"","ipaddr":"192.168.1.21","macaddr":"11:22:33:44:55:66","expires":10}]}');
+    }
+    if (u.pathname.endsWith('/admin/status/wan') && u.searchParams.get('status') === '1') {
+      return res(200, '{"ipv4list":[{"ifname":"eth0","ipaddr":"10.0.0.2"},{"ifname":"rmnet_mhi0.1","ipaddr":"100.64.3.9","mask":"255.255.255.252","gw":"100.64.3.10","dns1":"8.8.8.8","dns2":"1.1.1.1"}],"ipv6list":[]}');
+    }
+    if (u.pathname.endsWith('/admin/status/realtime/bandwidth_status/rmnet_mhi0.1')) return res(200, '[[100,1000,1,500,1],[103,4000,2,800,2]]');
+    if (u.pathname.endsWith(`;stok=${stok}`) && u.searchParams.get('status') === '1') return res(200, '{"uptime":3600}');
+    if (/admin\/status\/nr|admin\/modem\//.test(u.pathname)) return res(404, 'Not Found');
     return res(200, '<html>ok</html>');
   };
   const d = new LuciDriver();
@@ -67,4 +75,23 @@ test('salam: الدرايفر يقرأ صفحة Modem Status لما admin/status
   const n = await d.getNetworkInfo();
   assert.equal(n.operator, 'SALAM');
   assert.equal(n.sim, undefined);
+  const dev = await d.getDevices!();
+  assert.equal(dev.length, 2);
+  assert.equal(dev[0].mac, 'AA:BB:CC:DD:EE:FF');
+  assert.equal(dev[0].name, 'iPhone');
+  const tr = await d.getTraffic!();
+  assert.equal(tr.downBytesPerSec, 1000);
+  assert.equal(tr.upBytesPerSec, 100);
+  assert.equal(tr.connectedSecs, 3600);
+  const det = await d.getDeviceDetails();
+  assert.equal(det.wanIp, '100.64.3.9');
+  assert.equal(det.dns, '8.8.8.8 · 1.1.1.1');
+  assert.equal(det.operator, 'SALAM');
+  // ما فيه تثبيت بصفحته ← رسالة واضحة بدون أي طلب لصفحات المودم
+  const bc = await d.getBandConfig();
+  assert.deepEqual(bc.supported, []);
+  await assert.rejects(d.setBand([3]), /ما يسمح بتثبيت/);
+  await assert.rejects(d.lockCell({ tech: 'LTE', pci: '1', arfcn: '1' } as any), /ما يسمح بتثبيت/);
+  const snap = await d.readLockState();
+  await d.restoreLockState(snap);
 });

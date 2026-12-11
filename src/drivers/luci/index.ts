@@ -14,7 +14,7 @@ import { buildSnapshot } from '../../utils/snapshot';
 import { pro7Signal, pro7Network, Pro7Status } from './pro7';
 import { isSaltedLuci, saltedLoginBody, luciFormAction } from './cudy';
 import { qmSection, qmEntries, qmSignal, qmNetwork, qmOperator, qmNeighbours, qmBands, qmLocked, qmLockArg, qmPrefer, qmModes, qmScs, QmBandList, bandixRanking } from './qmodem';
-import { SalamModem, salamSignal, salamNetwork, salamSim, salamMask } from './salam';
+import { SalamModem, salamSignal, salamNetwork, salamSim, salamMask, isSalamPage, salamWan, SALAM_WAN_IFS } from './salam';
 import { WisInfo, WisConfig, WisCell, isWisPage, wisSignal, wisNetwork, wisIs5g, wisNeighbours, wisLocked, wisBandPath, wisModePath, wisPageBands, wisCellCfg, wisCellPath, wisAtPath, wisAtReadPath, wisAtReply, qengLte, QengLte, WIS_QENG, WIS_QCA, qcaCarriers, wisCarriersFromSignal, WIS_LTE, WIS_NR, WIS_MODES } from './wis';
 
 /**
@@ -115,6 +115,7 @@ export class LuciDriver implements RouterDriver {
     this.host = host;
     this.stok = '';
     this.wis = false;
+    this.salamUi = false;
     this.reboot = undefined;
     this.getDevices = this.getTraffic = this.getLabs = this.runLab = this.getCarriers = undefined;
     this.noWifi = undefined;
@@ -154,6 +155,12 @@ export class LuciDriver implements RouterDriver {
       this.modern = /"ubuspath"/.test(t);
       this.sid = t.match(/"sessionid"\s*:\s*"([0-9a-f]{16,64})"/i)?.[1] ?? '';
       this.qm = undefined;
+      this.salamUi = isSalamPage(t);
+      if (this.salamUi) {
+        // سلام (Digitech S1): الأجهزة من Lan Status · السرعة من Realtime Graphs — صفحاتهم (AUTH ٩ ديسمبر)
+        this.getDevices = () => this.salamDevices();
+        this.getTraffic = () => this.salamTraffic();
+      }
       if (isWisPage(t)) {
         this.wis = true;
         this.reboot = () => this.wisReboot();
@@ -258,7 +265,17 @@ export class LuciDriver implements RouterDriver {
    * فلما نضيف صفحات جديدة للجامع نرفع الرقم ويرجع الكرت مرة وحدة. (2 = صفحات المودم بالاسم، 3 = بعد إصلاح تصادم الأسماء — ١ نوفمبر، 5 = نلحق قائمة LuCI كلها — ٢٠ نوفمبر، 6 = LuCI الحديث: القائمة JSON + صفحات view + أسماء ubus — ٢٩ نوفمبر)
    */
   async getDeviceDetails(): Promise<DeviceDetails> {
-    return { model: this.name.replace(/ \(OpenWrt\)$/, ''), software: 'luci-pages-8' };
+    const model = this.name.replace(/ \(OpenWrt\)$/, '');
+    const sl = await this.salam().catch(() => null);
+    if (sl) {
+      const w = salamWan(await http(`${this.base()}${this.root()}/admin/status/wan?status=1`, {}, 12000).then(r => r.text()).catch(() => ''));
+      return {
+        model, software: 'luci-pages-8', hardware: String(sl.ati ?? '').trim() || undefined,
+        operator: String(sl.name ?? '').trim() || undefined, simStatus: String(sl.sim ?? '').trim() || undefined,
+        wanIp: w.ip, dns: w.dns,
+      };
+    }
+    return { model, software: 'luci-pages-8' };
   }
 
   /**
@@ -300,6 +317,33 @@ export class LuciDriver implements RouterDriver {
       if (String((e as any)?.message ?? '').includes('انتهت الجلسة')) throw e;
       return null;
     }
+  }
+
+  /** سلام: Lan Status ← {leases:[{hostname, ipaddr, macaddr, expires}], portlist} — نفس شكل DHCP في WIS */
+  private async salamDevices(): Promise<ConnectedDevice[]> {
+    const r = await http(`${this.base()}${this.root()}/admin/status/lan?status=1`, {}, 12000);
+    const t = await r.text();
+    if (/name=["']?luci_password/i.test(t)) throw new Error('انتهت الجلسة');
+    return wisLeases(t);
+  }
+  /** سلام: Realtime Graphs → bandwidth_status/<واجهة الشريحة> ([[ts, rx, rxp, tx, txp]…]) + مدة التشغيل من «?status=1» */
+  private salamIf = '';
+  /** صفحة سلام (Digitech S1): ما فيها تثبيت ترددات ولا برج — «Model» فيه خيار وحيد Auto(5G/LTE/3G) */
+  private salamUi = false;
+  private salamNo() {
+    return noChange('راوتر سلام هذا ما يسمح بتثبيت الترددات ولا البرج — صفحته نفسها ما فيها هالخيارات (وضع الشبكة فيه «تلقائي» بس). ما غيّرنا شي.');
+  }
+  private async salamTraffic(): Promise<Traffic> {
+    const get = (p: string) => http(`${this.base()}${this.root()}${p}`, {}, 12000).then(r => r.text()).catch(() => '');
+    let rate: { down: number; up: number } | null = null;
+    for (const ifn of this.salamIf ? [this.salamIf] : SALAM_WAN_IFS) {
+      rate = wisRate(await get(`/admin/status/realtime/bandwidth_status/${ifn}`));
+      if (rate) { this.salamIf = ifn; break; }
+    }
+    if (!rate) throw new Error('الراوتر ما رجّع عدّاد السرعة');
+    let up = 0;
+    try { up = Number(JSON.parse(await get('?status=1'))?.uptime) || 0; } catch {}
+    return { downBytesPerSec: rate.down, upBytesPerSec: rate.up, connectedSecs: up };
   }
 
   /** Pro7: admin/status/nr?status=1 ← JSON بالأرقام (pro7.ts). null لو الراوتر ما عنده هالصفحة (LuCI ثاني) */
@@ -759,6 +803,9 @@ export class LuciDriver implements RouterDriver {
   }
 
   async getBandConfig(): Promise<BandConfig> {
+    if (this.salamUi && !this.modern && !this.wis) {
+      return { supported: [], locked: [], nrSupported: [], nrLocked: [], nrLockable: false, mode: '0', modes: [{ value: '0', label: 'تلقائي (5G/4G/3G)' }] };
+    }
     if (await this.qmodem().catch(() => null)) return this.qmBandConfig();
     if (this.wis) return this.wisBandCfg(await this.wisCfg());
     const [b, n] = await Promise.all([this.page('band'), this.page('network').catch(() => null)]);
@@ -777,6 +824,7 @@ export class LuciDriver implements RouterDriver {
    * ما نشغّل «Enable» بقائمة فاضية أبداً.
    */
   async setBand(bands: number[] | 'keep', nrBands?: number[]): Promise<void> {
+    if (this.salamUi && !this.modern && !this.wis) throw this.salamNo();
     if (await this.qmodem().catch(() => null)) {
       const b = await this.qmBandsNow();
       if (bands !== 'keep') {
@@ -828,6 +876,7 @@ export class LuciDriver implements RouterDriver {
 
   /** mode = قيمة الخيار في صفحة الراوتر (0 تلقائي … 6) — من getBandConfig().modes */
   async setNetworkMode(mode: string): Promise<void> {
+    if (this.salamUi && !this.modern && !this.wis) { if (mode === '0') return; throw this.salamNo(); }
     if (await this.qmodem().catch(() => null)) {
       const pref = qmPrefer(await this.qmCall('get_network_prefer'));
       const want = mode.split(',').map(x => x.trim()).filter(Boolean);
@@ -847,6 +896,7 @@ export class LuciDriver implements RouterDriver {
   }
 
   async getCellLocks(): Promise<CellLockState[]> {
+    if (this.salamUi && !this.modern && !this.wis) return [];
     if (await this.qmodem().catch(() => null)) {
       const nb = await this.qmCall('get_neighborcell').catch(() => null);
       const st = nb?.neighborcell?.lockcell_status ?? {};
@@ -879,6 +929,7 @@ export class LuciDriver implements RouterDriver {
   async getCellLock(): Promise<CellLockState | null> { return (await this.getCellLocks())[0] ?? null; }
 
   async lockCell(t: CellLockTarget): Promise<void> {
+    if (this.salamUi && !this.modern && !this.wis) throw this.salamNo();
     if (await this.qmodem().catch(() => null)) {
       const pci = String(t.pci ?? '').trim(), arfcn = String(t.arfcn ?? '').trim();
       if (!/^\d{1,4}$/.test(pci) || Number(pci) > 1007) throw noChange('رقم الخلية (PCI) ناقص أو غلط — ما غيّرنا شي.');
@@ -941,6 +992,7 @@ export class LuciDriver implements RouterDriver {
 
   /** بدون tech = يفك الاثنين. نطفي «Enable» بس ونخلي الأرقام (مثل صفحة الراوتر) */
   async unlockCell(tech?: 'LTE' | 'NR'): Promise<void> {
+    if (this.salamUi && !this.modern && !this.wis) return;
     if (await this.qmodem().catch(() => null)) {
       // نفس زر «Unlock» في الصفحة: rat '0' وكل شي فاضي
       await this.qmCall('set_neighborcell', { rat: '0', pci: '', arfcn: '', band: '', scs: '', en_boot_hook: '0' });
@@ -973,6 +1025,7 @@ export class LuciDriver implements RouterDriver {
 
   // ═══ لقطة + إرجاع: كل خانات الصفحات الثلاث كما هي ═══
   async readLockState(): Promise<LockSnapshot> {
+    if (this.salamUi && !this.modern && !this.wis) return { driver: this.id, at: Date.now(), summary: 'تلقائي (صفحته ما فيها تثبيت)', data: { salam: true } };
     if (await this.qmodem().catch(() => null)) {
       const b = await this.qmBandsNow();
       const pref = qmPrefer(await this.qmCall('get_network_prefer'));
@@ -1009,6 +1062,7 @@ export class LuciDriver implements RouterDriver {
 
   async restoreLockState(snap: LockSnapshot): Promise<void> {
     if (snap.driver !== this.id) throw new Error('اللقطة من نوع راوتر ثاني — ما نرجّعها');
+    if (this.salamUi && !this.modern && !this.wis || (snap.data as any)?.salam) return;
     const q = snap.data as { qm?: boolean; bands?: Record<string, number[]>; prefer?: string[]; cellLocked?: boolean };
     if (q?.qm) {
       const miss: string[] = [];
