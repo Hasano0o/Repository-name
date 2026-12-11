@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { collectRouterFiles } from '../src/services/routerDump';
+import { collectRouterFiles, findRefs } from '../src/services/routerDump';
 
 const fx = (f: string) => fs.readFileSync(path.join(process.cwd(), 'tests', 'fixtures', 'zte-u30pro', f), 'utf8');
 
@@ -423,7 +423,6 @@ test('هواوي/Soyealink: lib/libjquery.js ينجمع (فيه SCRAM حق ال�
 });
 
 test('findRefs: صفحات hash تنحمّل بـ jQuery (#/bandSelect ← bandSelect.html) — جيب M2A-77', () => {
-  const { findRefs } = require('../src/services/routerDump');
   const html = `<a href="#/bandSelect" class="x">b</a><a href="#/channelLock">c</a><a href="#/deviceinformation">d</a>
   <script>$('#main').load(\`\${$(this).attr('href').substring(2)}.html\`)</script>`;
   const r = findRefs(html);
@@ -467,4 +466,12 @@ test('LuCI بعد الدخول: نلحق روابط القائمة (عرض) ون
   const s = scrub('<input type="text" name="luci_username" value="root" /><input name="x" value="secret" />');
   assert.ok(s.includes('value="root"'));
   assert.ok(!s.includes('secret'));
+});
+
+test('findRefs: صفحات ASP المذكورة كنصوص تنجمع (login.asp · engineering_status.asp) والأوامر لا (reboot.asp)', () => {
+  const js = 'location.href = "http://"+redirect_lan_ip+":"+http_port+"/login.asp?"+(new Date()).getTime(); var mainweb = new Array("index.asp", "login.asp", "reboot.asp"); var e = new Array("engineering_status.asp", "engineering_wimax_setting.asp");';
+  const r = findRefs(js);
+  assert.ok(r.includes('/login.asp'));
+  assert.ok(r.includes('engineering_status.asp'));
+  assert.ok(!r.some((x: string) => /reboot/.test(x)));
 });

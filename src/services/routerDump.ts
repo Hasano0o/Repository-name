@@ -130,12 +130,20 @@ export function luciModernRefs(path: string, text: string): string[] {
   return [...out];
 }
 
+/** صفحات ASP اللي اسمها أمر — ما تنفتح في الجامع */
+export const ASP_ACTION = /(reboot|logout|loginout|reset|restore|factory|upgrade|firmware|backup|apply|save|commit|delete|del_|restart|shutdown)/i;
+
 export function findRefs(text: string): string[] {
   const refs = new Set<string>();
   for (const m of text.matchAll(/<script[^>]+src=["']?([^"'\s>]+)/gi)) refs.add(m[1]);
   // Vue/Webpack: <link href=/js/chunk-xxxx.js rel=prefetch> (بدون علامات تنصيص) — فيها صفحات الإعدادات (OPPO T1a، ٢٦ أكتوبر)
   for (const m of text.matchAll(/<link[^>]+href=["']?([^"'\s>]+\.js)(?:[?#][^"'\s>]*)?["']?/gi)) refs.add(m[1]);
   for (const m of text.matchAll(/["'`]([\w./-]{1,120}\.(?:js|html?))(?:[?#][^"'`]*)?["'`]/gi)) refs.add(m[1]);
+  // صفحات ASP (Gemtek «sysconf.cgi» — Tfqq-124gn موبايلي، ١١ ديسمبر: login.asp و engineering_status.asp تنذكر بس كنصوص
+  // في init.js/redirect.js، فما كانت تنجمع وضاعت صفحة الدخول). GET بس، وأي اسم فيه أمر ما ينفتح.
+  for (const m of text.matchAll(/["'`]([\w./-]{1,100}\.asp)(?:[?#][^"'`]*)?["'`]/gi)) {
+    if (!ASP_ACTION.test(m[1])) refs.add(m[1]);
+  }
   // صفحات بروابط hash تنحمّل بـ jQuery: href="#/bandSelect" + $('#main').load(`${href.substring(2)}.html`)
   // (جيب M2A-77، ٨ نوفمبر — ~٤٠ صفحة: الترددات وقفل البرج ومعلومات الشبكة ما تبان كروابط عادية)
   if (/\.load\(/.test(text) && /substring\(2\)[^;]{0,40}\.html/.test(text)) {
