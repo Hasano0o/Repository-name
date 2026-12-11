@@ -6,6 +6,27 @@
 > **⏸️ قرار حسن (٢٩ نوفمبر ٢٠٢٦): البناء الجاي مؤجّل لين يعتمد قوقل بلاي التطبيق** (الإنتاج — بعد ١٤ يوم الاختبار المغلق).
 > لين ذاك الوقت: تحديثات JS عن بُعد بس. وأي ميزة تحتاج مكتبة أصلية تنضاف هنا وتنتظر — منها **اتجاه البرج في الرادار** (من موقع البرج بالـGPS + البوصلة، وبالتدوير على الأنتنا الخارجية).
 
+## بناء 1.1.5 — فرع `build-1.1.5` (١٢ ديسمبر ٢٠٢٦، طلب حسن «نعم»)
+> main يبقى للتحديثات عن بعد. وقت البناء: `git merge build-1.1.5` في main ← على السيرفر `git checkout -- package-lock.json; npm ci --no-audit --no-fund` ← APK/AAB + iOS.
+> ⚠️ **قبل البناء لازم سيرفر التحديثات يكون مركّب ومنشور عليه** (الخطوة ٢ تحت) — وإلا النسخة الجديدة ما تلقى تحديثات لين ينركّب.
+
+- **🌐 «سجّل صفحة راوترك»** (`ab5feb7`) — `react-native-webview@13.16.1` · `app/record.tsx` · المنطق `src/utils/pageRecorderCore.ts` + `tests/pageRecorder.test.ts`.
+  - المدخل: «مو مدعوم؟» ← «سجّل صفحة راوترك (الأدق)». العضو يفتح صفحة راوتره داخل التطبيق، يدخل ويتنقّل، ثم «أرسل للمبرمج».
+  - السكربت المحقون (كل الإطارات، قبل تحميل الصفحة) يلف XHR + fetch + submit، ويرسل HTML الصفحة وسكربتاتها (نفس الأصل). التكرار ينعد (×N) بدل ما ينحفظ.
+  - الحذف قبل الإرسال: الكلمة اللي انكتبت في خانة password (نصاً/base64/مرمّزة) + أي قيمة اسمها pass/pwd/token/session/sid/csrf/key/imei/iccid/mac/ssid/serial… (JSON/XML/form/خانات HTML).
+  - الوصول: نفس `/live-api/app/dump` — الموديل ينكتب «… (تسجيل الصفحة)»، الملفات `/_bandly/rec/NNN-<نوع>-<طريقة>-<مسار>.txt` + `index.txt`.
+  - النسخ القديمة: `TurboModuleRegistry.get('RNCWebViewModule')` = null ← «تحتاج آخر نسخة» (المكتبة ما تنطلب أبداً).
+  - حدود: ٢٠٠ ك لكل رد · ٨ ميقا · ٨٠٠ طلب. صفحات https بشهادة ذاتية: الـ WebView يرفضها (ما فيه خيار تجاوز في المكتبة) — نادر، والجامع العادي يغطيها.
+  - بعد البناء: جرّبه على MU5001 (دخول + صفحة الإشارة) وشيك إن الكلمة مو موجودة في الـ zip.
+- **🔁 سيرفر التحديثات الخاص بدل Expo** — `live-server/ota_publish.py` + `ota-publish.sh` + `ota-install.sh` + `test_ota_publish.py`؛ `app.json` → `updates.url = https://has-host.com/ota/manifest`.
+  - ملفات ثابتة يخدمها nginx (بدون خدمة بايثون): `/ota/manifest` ← `/var/www/has-host.com/ota/<runtime>/manifest-<ios|android>.json` حسب ترويسات الجوال (map في `/etc/nginx/conf.d/bandly-ota-map.conf`، قيم معروفة بس) · `/ota/assets/<sha256>` (immutable).
+  - **الخطوة ٢ (مرة وحدة على الرسيفر):** `bash /root/router-manager/mobile/live-server/ota-install.sh` — نسخة احتياطية + `nginx -t` (يرجّع لو فشل) + سطر في آخر `/root/bandly-update.sh` + أول نشر + فحص 200. التراجع: `--uninstall`.
+  - بعدها كل `bandly-update.sh` ينشر لـ Expo (النسخ القديمة) **و**سيرفرنا (1.1.5+). رجوع تحديث: `python3 live-server/ota_publish.py rollback` · الحالة: `… status`.
+  - الرسيفر طاح؟ النسخة الجديدة تشتغل بآخر تحديث نزل عندها — بس ما ياخذ جديد لين يرجع.
+  - ⚠️ بعد البناء تأكد إن الرابط ما تغيّر: `grep -c "GET /ota/manifest" /var/log/nginx/access.log` يزيد لما تفتح النسخة الجديدة. لو EAS رجّع رابط Expo بالبناء (ما يفترض)، النسخة تكمل على Expo وما يضيع شي.
+  - إلغاء اشتراك Expo Starter: بس بعد ما أغلب الأعضاء يحدّثون للبناء الجديد (شوف الإحصائيات).
+- `app.json` version ← 1.1.5 (runtimeVersion ثابت 1.0.0).
+
 ## مؤكدة
 - **🎨 ويدجت الأندرويد «مرسوم من التطبيق» (1.1.4 — طلب حسن ٥ ديسمبر: تعديل تصميم الويدجت بدون بناء، نفس الآيفون)**
   - المكتبة: `com.caverock:androidsvg-aar:1.4` في `modules/bandly-cell/android/build.gradle` + `res/layout/bw_svg.xml` (صورة + ٣ مناطق ضغط للشريط السفلي، ارتفاع ٤٠ وهامش ١٠ = `BOTTOM_H`/`PAD`).

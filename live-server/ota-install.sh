@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# تركيب سيرفر التحديثات الخاص (مرة وحدة، آمن للتكرار) — ١٢ ديسمبر.
+#   bash /root/router-manager/mobile/live-server/ota-install.sh
+# يسوي:
+#   ١. /etc/nginx/conf.d/bandly-ota-map.conf  ← يحوّل ترويسات الجوال (المنصة + runtime) لاسم ملف آمن
+#   ٢. قاعدة /ota/ داخل إعداد has-host.com (نسخة احتياطية + nginx -t، ولو فشل يرجّع كل شي)
+#   ٣. سطر في آخر /root/bandly-update.sh ينشر على سيرفرنا بعد Expo (نسخة احتياطية)
+#   ٤. أول نشر — عشان البناء الجديد يلقى تحديث من أول يوم
+# التراجع الكامل:  bash /root/router-manager/mobile/live-server/ota-install.sh --uninstall
+set -uo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+WEB=/var/www/has-host.com
+OUT=$WEB/ota
+MAP=/etc/nginx/conf.d/bandly-ota-map.conf
+UPD=/root/bandly-update.sh
+MARK="# bandly-ota"
+ok(){ echo "  ✓ $*"; }
+die(){ echo "  ✗ $*"; exit 1; }
+
+CONF=$(grep -lE "server_name[^;]*[[:space:]]has-host\.com([[:space:];]|$)" /etc/nginx/sites-enabled/* 2>/dev/null | head -1)
+CONF=$(readlink -f "$CONF" 2>/dev/null || echo "$CONF")
+
+if [ "${1:-}" = "--uninstall" ]; then
+  [ -n "$CONF" ] && python3 - "$CONF" <<'PY'
+import re, sys
+p = sys.argv[1]; s = open(p).read()
+s2 = re.sub(r"\n?[ \t]*# bandly-ota-begin.*?# bandly-ota-end[ \t]*\n?", "\n", s, flags=re.S)
+open(p, "w").write(s2)
+PY
+  rm -f "$MAP"
+  [ -f "$UPD" ] && sed -i "/$MARK/d" "$UPD"
+  nginx -t >/dev/null 2>&1 && systemctl reload nginx && ok "انشال (الملفات في $OUT باقية — احذفها لو تبي)"
+  exit 0
+fi
+
+[ -n "$CONF" ] || die "ما لقيت إعداد nginx حق has-host.com"
+mkdir -p "$OUT"
+TS=$(date +%m%d-%H%M)
+BK=/root/bandly-backups/nginx-has-host-$TS.conf
+mkdir -p /root/bandly-backups && cp "$CONF" "$BK" && ok "نسخة احتياطية: $BK"
+
+cat >"$MAP" <<'NG'
+# Bandly OTA — ترويسات expo-updates ← اسم ملف (قيم معروفة بس، أي شي ثاني = none)
+map $http_expo_platform $bandly_ota_plat { ios ios; android android; default none; }
+map $http_expo_runtime_version $bandly_ota_rt { "~^[0-9]+(\.[0-9]+){0,3}$" $http_expo_runtime_version; default none; }
+NG
+ok "$MAP"
+
+if ! grep -q "bandly-ota-begin" "$CONF"; then
+  python3 - "$CONF" "$OUT" <<'PY'
+import sys
+p, out = sys.argv[1], sys.argv[2]
+s = open(p).read()
+block = f"""
+    # bandly-ota-begin — سيرفر التحديثات الخاص (ota-install.sh)
+    location = /ota/manifest {{
+        types {{ }}
+        default_type application/expo+json;
+        add_header expo-protocol-version 1 always;
+        add_header expo-sfv-version 0 always;
+        add_header Cache-Control "private, max-age=0" always;
+        alias {out}/$bandly_ota_rt/manifest-$bandly_ota_plat.json;
+    }}
+    location /ota/assets/ {{
+        alias {out}/assets/;
+        default_type application/octet-stream;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+    }}
+    location /ota/ {{ return 404; }}
+    # bandly-ota-end
+"""
+# داخل server{} اللي فيه has-host.com و listen 443 — قبل أول location
+import re
+servers = [m for m in re.finditer(r"server\s*\{", s)]
+idx = None
+for m in servers:
+    seg = s[m.end(): m.end() + 4000]
+    if re.search(r"server_name[^;]*\shas-host\.com[\s;]", seg) and "443" in seg.split("server {")[0]:
+        loc = s.find("location", m.end())
+        idx = loc if loc != -1 else m.end()
+        break
+if idx is None:
+    sys.exit("no-443-server")
+s = s[:idx] + block.lstrip("\n") + "\n    " + s[idx:]
+open(p, "w").write(s)
+PY
+  [ $? -eq 0 ] || { cp "$BK" "$CONF"; rm -f "$MAP"; die "ما لقيت server 443 حق has-host.com — ما تغيّر شي"; }
+fi
+if nginx -t >/dev/null 2>&1; then
+  systemctl reload nginx && ok "nginx: /ota/ شغّال"
+else
+  nginx -t 2>&1 | tail -3
+  cp "$BK" "$CONF"; rm -f "$MAP"; nginx -t >/dev/null 2>&1 && systemctl reload nginx
+  die "nginx رفض الإعداد — رجّعت النسخة الاحتياطية، ما تغيّر شي"
+fi
+
+if [ -f "$UPD" ] && ! grep -q "$MARK" "$UPD"; then
+  cp "$UPD" "/root/bandly-backups/bandly-update-$TS.sh"
+  printf '\nbash %s/ota-publish.sh "${1:-تحديث}" || echo "  ⚠ OTA سيرفرنا فشل — Expo ما تأثر" %s\n' "$HERE" "$MARK" >>"$UPD"
+  ok "bandly-update.sh صار ينشر على سيرفرنا بعد Expo (نسخة: /root/bandly-backups/bandly-update-$TS.sh)"
+fi
+
+echo "🚀 أول نشر…"
+bash "$HERE/ota-publish.sh" "أول نشر على سيرفرنا" || die "النشر الأول فشل — شوف السطور فوق"
+
+CODE=$(curl -s -o /tmp/ota-check.json -w "%{http_code}" -H "expo-platform: android" -H "expo-runtime-version: 1.0.0" -H "expo-protocol-version: 1" https://has-host.com/ota/manifest)
+if [ "$CODE" = "200" ] && python3 -c "import json;m=json.load(open('/tmp/ota-check.json'));assert m['launchAsset']['url']" 2>/dev/null; then
+  URL=$(python3 -c "import json;print(json.load(open('/tmp/ota-check.json'))['launchAsset']['url'])")
+  C2=$(curl -s -o /dev/null -w "%{http_code}" "$URL")
+  [ "$C2" = "200" ] && ok "المانيفست 200 والحزمة 200 — جاهز للبناء الجديد" || die "المانيفست شغّال بس الحزمة ردت $C2"
+else
+  die "المانيفست رد $CODE"
+fi
