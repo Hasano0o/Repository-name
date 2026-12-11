@@ -16,7 +16,7 @@ import { THEME_PREF, ThemePref, setThemePref, tBg, tBd, tFg, isDark } from './th
 import { desktop } from '../desktop/bridge';
 import { invite } from './InviteCard';
 import { sheet, LANG, Lang, setLang, EN_MODE } from '../i18n';
-import { diagText, sendSupportReport } from '../services/errors';
+import { diagText, sendSupportReport, reportError } from '../services/errors';
 import { sendAfterLoginPages } from '../services/authDump';
 import { isUnlocked, setUnlocked } from '../assistant/store';
 
@@ -175,7 +175,12 @@ export function VersionRow() {
         setReady(true); setMsg('✓ التحديث جاهز');
       }
     } catch (e: any) {
-      setMsg(`ما قدرنا نتحقق: ${String(e?.message ?? e).slice(0, 80)}`);
+      // ١١ ديسمبر (حسن + عضو): «Call to function 'ExpoUpdates…' has been rejected» والسبب الحقيقي في آخر الرسالة
+      // (Caused by: …) — كان ينقص عند ٨٠ حرف. الحين: السبب بس على الشاشة + الرسالة كاملة تنحفظ وتنرسل للمطوّر.
+      const full = String(e?.message ?? e).replace(/\s+/g, ' ').trim();
+      const cause = full.match(/Caused by:?\s*(.+)$/i)?.[1] ?? full.replace(/^Call to function '[^']+' has been rejected\.?\s*/i, '');
+      setMsg(`ما قدرنا نتحقق: ${(cause || full).slice(0, 140)}`);
+      reportError('ota-check', `${full} · قناة ${Updates.channel ?? '؟'} · runtime ${Updates.runtimeVersion ?? '؟'} · ${Updates.isEmbeddedLaunch ? 'الأصلية' : 'تحديث ' + (Updates.updateId ?? '').slice(0, 8)}`).catch(() => {});
     } finally { setBusy(false); }
   };
 

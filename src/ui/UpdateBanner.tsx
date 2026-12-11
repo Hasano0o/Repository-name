@@ -26,7 +26,9 @@ export function UpdateBanner() {
   useEffect(() => {
     if (!Updates.isEnabled || __DEV__) return;
     if (isUpdateAvailable && !isUpdatePending && !isDownloading) {
-      Updates.fetchUpdateAsync().catch(() => {});
+      Updates.fetchUpdateAsync().catch((e: any) => {
+        import('../services/errors').then(m => m.reportError('ota-fetch', `${String(e?.message ?? e)} · قناة ${Updates.channel ?? '؟'}`)).catch(() => {});
+      });
     }
   }, [isUpdateAvailable, isUpdatePending, isDownloading]);
 
@@ -40,7 +42,10 @@ export function UpdateBanner() {
     const check = (minGap: number) => {
       if (Date.now() - lastCheck.current < minGap) return;
       lastCheck.current = Date.now();
-      Updates.checkForUpdateAsync().catch(() => {});
+      // فشل التحقق (الشبكة/حد Expo/القناة) كان ينبلع — الحين يوصل للمطوّر (reportError يكتم التكرار بنفس اليوم)
+      Updates.checkForUpdateAsync().catch((e: any) => {
+        import('../services/errors').then(m => m.reportError('ota-auto', `${String(e?.message ?? e)} · قناة ${Updates.channel ?? '؟'} · runtime ${Updates.runtimeVersion ?? '؟'}`)).catch(() => {});
+      });
     };
     const sub = AppState.addEventListener('change', (st) => {
       if (st === 'background') { leftAt.current = Date.now(); return; }
