@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LuciDriver } from '../src/drivers/luci';
-import { salamSignal, salamBands, salamNetwork, salamMask } from '../src/drivers/luci/salam';
+import { salamSignal, salamBands, salamNetwork, salamMask, salamProbeLine } from '../src/drivers/luci/salam';
 
 (globalThis as any).__DEV__ = false;
 
@@ -94,4 +94,65 @@ test('salam: الدرايفر يقرأ صفحة Modem Status لما admin/status
   await assert.rejects(d.lockCell({ tech: 'LTE', pci: '1', arfcn: '1' } as any), /ما يسمح بتثبيت/);
   const snap = await d.readLockState();
   await d.restoreLockState(snap);
+});
+
+/** صفحة Locator الحقيقية (AUTH ٩ ديسمبر) — نفس الخانات */
+const LOCATOR = (stok: string, checked: boolean) => `<html><head><title>Salam - Locator - LuCI</title></head><body>
+<form method="post" name="cbi" action="/cgi-bin/luci/;stok=${stok}/admin/network/modem/locator" enctype="multipart/form-data">
+<div><input type="hidden" name="cbi.submit" value="1" /><input type="submit" value="Save" class="hidden" /></div>
+<div class="cbi-value cbi-value-last" id="cbi-network-modem-celllock"><label class="cbi-value-title" for="cbid.network.modem.celllock">Locator</label>
+<div class="cbi-value-field"><input type="hidden" value="1" name="cbi.cbe.network.modem.celllock" />
+<input class="cbi-input-checkbox" type="checkbox" id="cbid.network.modem.celllock" name="cbid.network.modem.celllock" value="1"${checked ? ' checked="checked"' : ''} />
+</div></div>
+<div class="cbi-page-actions"><input class="cbi-button cbi-button-apply" type="submit" name="cbi.apply" value="Save &#38; Apply" /></div></form></body></html>`;
+
+test('salam: تثبيت الخلية من Locator — نفس خانات الصفحة + تأكيد قبل', async () => {
+  const stok = '0123456789abcdef';
+  let locked = false;
+  const posts: string[] = [];
+  (globalThis as any).fetch = async (url: string, init?: any) => {
+    const u = new URL(url);
+    const res = (status: number, body: string, finalUrl = url) => ({ ok: status < 400, status, url: finalUrl, headers: { get: () => 'text/html' }, text: async () => body } as any);
+    if (u.pathname === '/cgi-bin/luci' && init?.method === 'POST') return res(200, `<html><head><title>Salam - System Status - LuCI</title></head><body>ok</body></html>`, `http://${u.host}/cgi-bin/luci/;stok=${stok}/`);
+    if (u.pathname.endsWith('/admin/network/modem/locator')) {
+      if (init?.method === 'POST') { posts.push(String(init.body)); locked = /name="cbid\.network\.modem\.celllock"/.test(String(init.body)); return res(200, LOCATOR(stok, locked)); }
+      return res(200, LOCATOR(stok, locked));
+    }
+    if (/\/admin\/(network\/modem\/band|status\/cellinfo)/.test(u.pathname)) return res(404, 'Not Found');
+    return res(200, '<html>ok</html>');
+  };
+  const d = new LuciDriver();
+  await d.login('192.168.1.1', 'admin', 'pw');
+  const labs = await d.getLabs!();
+  assert.equal(labs[0].id, 'salam-celllock');
+  assert.equal(labs[0].value, '0');
+  assert.ok(labs[0].confirm);
+  const msg = await d.runLab!('salam-celllock', '1');
+  assert.match(String(msg), /انرسل/);
+  assert.equal(posts.length, 1);
+  for (const f of ['cbi.submit', 'cbi.cbe.network.modem.celllock', 'cbid.network.modem.celllock', 'cbi.apply']) assert.ok(posts[0].includes(`name="${f}"`), f);
+  // نفس الحالة ← ما نرسل
+  assert.match(String(await d.runLab!('salam-celllock', '1')), /أصلاً/);
+  assert.equal(posts.length, 1);
+  // الفك: المربع ما ينرسل، والباقي ينرسل
+  await d.runLab!('salam-celllock', '0');
+  assert.equal(posts.length, 2);
+  assert.ok(!posts[1].includes('name="cbid.network.modem.celllock"'));
+  assert.ok(posts[1].includes('name="cbi.cbe.network.modem.celllock"'));
+  // الفحص المخفي: عرض بس (GET)، ويسجّل الموجود والمفقود
+  const pr = await d.fetchAuthPage!('/_bandly/salam/probe.txt');
+  assert.equal(pr.ok, true);
+  assert.match(pr.text, /network\/modem\/band → 404/);
+  assert.match(pr.text, /Locator: مربع celllock/);
+  assert.equal(posts.length, 2);
+});
+
+test('salam: سطر الفحص يطلّع الخانات والخيارات بدون قيم', () => {
+  const html = '<title>Salam - Band - LuCI</title><select name="cbid.network.modem.band"><option value="3">B3</option><option value="1">B1</option></select><input type="checkbox" name="cbid.network.modem.lte" value="1"><input type="checkbox" name="cbid.network.modem.lte" value="3"> XHR.poll(5, \'/cgi-bin/luci/;stok=abcdef0123/admin/x\', {})';
+  const l = salamProbeLine('network/modem/band', 200, html);
+  assert.match(l, /cbid\.network\.modem\.band\(select\)/);
+  assert.match(l, /cbid\.network\.modem\.lte\(checkbox×\)/);
+  assert.match(l, /3=B3/);
+  assert.match(l, /stok=•••/);
+  assert.equal(salamProbeLine('x', 404, ''), 'x → 404');
 });

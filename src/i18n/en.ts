@@ -1137,6 +1137,20 @@ export const EN: Record<string, string> = {
   'راوتر سلام (Digitech S1): الأجهزة المتصلة والسرعة الحية وآي بي الشريحة': 'Salam router (Digitech S1): connected devices, live speed and SIM IP',
   'راوتر سلام هذا ما يسمح بتثبيت الترددات ولا البرج — صفحته نفسها ما فيها هالخيارات (وضع الشبكة فيه «تلقائي» بس). ما غيّرنا شي.': "This Salam router doesn't allow band or tower locking — its own page has no such options (network mode is Auto only). Nothing was changed.",
   'تلقائي (صفحته ما فيها تثبيت)': 'Auto (its page has no locking)',
+  'راوتر سلام (Digitech S1): تثبيت على الخلية الحالية (مزايا تجريبية)': 'Salam router (Digitech S1): lock to current cell (Labs)',
+  'تثبيت الخلية (Locator)': 'Cell lock (Locator)',
+  'ما لقينا صفحة Locator في راوترك.': "We couldn't find the Locator page on your router.",
+  'من صفحة Locator في راوترك: يثبّته على الخلية اللي ماسكها الحين (ما تختار خلية ولا تردد). الراوتر يعيد التشغيل بعد كل تغيير — دقيقتين تقريباً.': "From your router's Locator page: locks it to the cell it's on now (you can't pick a cell or band). The router restarts after each change — about two minutes.",
+  'الراوتر بيعيد التشغيل وينقطع النت دقيقتين تقريباً. تكمّل؟': 'The router will restart and the internet will drop for about two minutes. Continue?',
+  'ميزة غير معروفة — ما غيّرنا شي.': 'Unknown feature — nothing was changed.',
+  'ما لقينا صفحة Locator في راوترك — ما غيّرنا شي.': "We couldn't find the Locator page on your router — nothing was changed.",
+  'مثبّت أصلاً ✓': 'Already locked ✓',
+  'مو مثبّت أصلاً ✓': 'Already unlocked ✓',
+  'انرسل ✓ — الراوتر يعيد التشغيل الحين (دقيقتين تقريباً). بعدها افتح صفحة الراوتر وشيك القراءة.': 'Sent ✓ — the router is restarting now (about two minutes). Then open the router page and check the reading.',
+  'انتهت الجلسة وقت الحفظ — ادخل مرة ثانية': 'Session expired while saving — log in again',
+  'الراوتر رفض الحفظ (POST admin/network/modem/locator)': 'The router rejected the save (POST admin/network/modem/locator)',
+  'انرسل ✓ — الراوتر يعيد التشغيل ويثبت على الخلية الحالية (دقيقتين تقريباً). لو صار النت أسوأ طفّ المفتاح.': 'Sent ✓ — the router restarts and locks to the current cell (about two minutes). If the internet gets worse, turn the switch off.',
+  'انرسل ✓ — الراوتر يعيد التشغيل ويرجع يختار الخلية تلقائي (دقيقتين تقريباً).': 'Sent ✓ — the router restarts and picks the cell automatically again (about two minutes).',
   'الأساسي والثانوي، الأجهزة المتصلة والسرعة الحية': 'Primary & Secondary, connected devices and live speed',
   'مزايا تجريبية: حارس النت وبنق من الراوتر': 'Labs: internet watchdog and ping from the router',
   'دعم هواوي WiFi BE3: الدخول والأجهزة المتصلة': 'Huawei WiFi BE3 support: login and connected devices',
@@ -3111,6 +3125,7 @@ export const EN: Record<string, string> = {
 };
 
 export const EN_PATTERNS: Record<string, string> = {
+  'صفحة Locator في راوترك مختلفة عن اللي نعرفه — ما غيّرنا شي. ({0})': 'The Locator page on your router is different from what we know — nothing was changed. ({0})',
   "المختار: {0}": "Selected: {0}",
   "{0}كل كود غلط ينقص محاولة، ولو خلصت ممكن الجهاز ينقفل نهائياً. متأكد إن الكود صحيح؟": "{0}Each wrong code uses up an attempt, and when they run out the device may lock permanently. Are you sure the code is right?",
   "باقي لك {0} محاولات. ": "{0} attempts left. ",

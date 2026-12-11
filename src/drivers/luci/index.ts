@@ -14,7 +14,7 @@ import { buildSnapshot } from '../../utils/snapshot';
 import { pro7Signal, pro7Network, Pro7Status } from './pro7';
 import { isSaltedLuci, saltedLoginBody, luciFormAction } from './cudy';
 import { qmSection, qmEntries, qmSignal, qmNetwork, qmOperator, qmNeighbours, qmBands, qmLocked, qmLockArg, qmPrefer, qmModes, qmScs, QmBandList, bandixRanking } from './qmodem';
-import { SalamModem, salamSignal, salamNetwork, salamSim, salamMask, isSalamPage, salamWan, SALAM_WAN_IFS } from './salam';
+import { SalamModem, salamSignal, salamNetwork, salamSim, salamMask, isSalamPage, salamWan, SALAM_WAN_IFS, SALAM_PROBE, salamProbeLine, SALAM_LOCK } from './salam';
 import { WisInfo, WisConfig, WisCell, isWisPage, wisSignal, wisNetwork, wisIs5g, wisNeighbours, wisLocked, wisBandPath, wisModePath, wisPageBands, wisCellCfg, wisCellPath, wisAtPath, wisAtReadPath, wisAtReply, qengLte, QengLte, WIS_QENG, WIS_QCA, qcaCarriers, wisCarriersFromSignal, WIS_LTE, WIS_NR, WIS_MODES } from './wis';
 
 /**
@@ -31,6 +31,9 @@ import { WisInfo, WisConfig, WisCell, isWisPage, wisSignal, wisNetwork, wisIs5g,
  *   كلها نماذج CBI — نقرأ النموذج من الصفحة الحية ونرسله مثل المتصفح (cbi.ts)، ونتأكد بالقراءة بعده (pro7lock.ts).
  *   الراوتر اللي ما فيه هالصفحات (LuCI ثاني) ← noChange بدون أي إرسال. لا نرسل أي أمر تخميني.
  */
+/** 9 = سلام: فحص صفحات المودم المخفية + رد Modem Status (١١ ديسمبر) */
+const SW = 'luci-pages-9';
+
 export class LuciDriver implements RouterDriver {
   readonly id = 'luci';
   name = 'OpenWrt (LuCI)';
@@ -160,6 +163,8 @@ export class LuciDriver implements RouterDriver {
         // سلام (Digitech S1): الأجهزة من Lan Status · السرعة من Realtime Graphs — صفحاتهم (AUTH ٩ ديسمبر)
         this.getDevices = () => this.salamDevices();
         this.getTraffic = () => this.salamTraffic();
+        this.getLabs = () => this.salamLabs();
+        this.runLab = (id, value) => this.salamRunLab(id, value);
       }
       if (isWisPage(t)) {
         this.wis = true;
@@ -204,6 +209,7 @@ export class LuciDriver implements RouterDriver {
       '/_bandly/ubus-list.json',
       // سلام (Digitech S1): رد صفحة Modem Status (بدون IMEI/IMSI)
       '/_bandly/salam/modem.json',
+      '/_bandly/salam/probe.txt',
       // ردود QModem الخام (قراءة) — نتأكد من أسماء الخانات. base_info/sim_info فيها IMEI/ICCID ← ما نسحبها
       ...['cell_info', 'network_info', 'get_lockband', 'get_network_prefer', 'get_neighborcell', 'get_mode'].map(m => `/_bandly/qmodem/${m}.json`),
       // superos (WIS): الحالة JSON + صفحات المودم من قائمته (٧ نوفمبر)
@@ -230,6 +236,17 @@ export class LuciDriver implements RouterDriver {
       if (!sec) return { ok: false, status: 404, text: 'ما فيه قسم qmodem', type: 'text/plain' };
       const data = await this.ubus('qmodem', qm[1], { config_section: sec }).catch(() => null);
       return data ? { ok: true, status: 200, text: JSON.stringify(data, null, 1), type: 'application/json' } : { ok: false, status: 500, text: 'ما رد', type: 'text/plain' };
+    }
+    if (path === '/_bandly/salam/probe.txt') {
+      if (!this.salamUi) return { ok: false, status: 404, text: '', type: '' };
+      const lines = [`سلام — فحص صفحات مخفية (GET عرض بس) · ${new Date().toISOString()}`];
+      for (const p of SALAM_PROBE) {
+        const r = await get(`${this.base()}${this.root()}/admin/${p}`);
+        lines.push(salamProbeLine(p, r.status, r.text));
+      }
+      const loc = await this.salamLocator().catch(() => null);
+      lines.push(`Locator: ${loc ? `مربع celllock ${cbiState(loc).flags[SALAM_LOCK] ? 'مؤشّر ✓' : 'مو مؤشّر'}` : 'ما قرينا الصفحة'}`);
+      return { ok: true, status: 200, text: lines.join('\n'), type: 'text/plain' };
     }
     if (path === '/_bandly/salam/modem.json') {
       const j = await this.salam().catch(() => null);
@@ -270,12 +287,12 @@ export class LuciDriver implements RouterDriver {
     if (sl) {
       const w = salamWan(await http(`${this.base()}${this.root()}/admin/status/wan?status=1`, {}, 12000).then(r => r.text()).catch(() => ''));
       return {
-        model, software: 'luci-pages-8', hardware: String(sl.ati ?? '').trim() || undefined,
+        model, software: SW, hardware: String(sl.ati ?? '').trim() || undefined,
         operator: String(sl.name ?? '').trim() || undefined, simStatus: String(sl.sim ?? '').trim() || undefined,
         wanIp: w.ip, dns: w.dns,
       };
     }
-    return { model, software: 'luci-pages-8' };
+    return { model, software: SW };
   }
 
   /**
@@ -328,6 +345,58 @@ export class LuciDriver implements RouterDriver {
   }
   /** سلام: Realtime Graphs → bandwidth_status/<واجهة الشريحة> ([[ts, rx, rxp, tx, txp]…]) + مدة التشغيل من «?status=1» */
   private salamIf = '';
+  /** صفحة Locator (CBI) — null لو ما فيها مربع celllock */
+  private async salamLocator(): Promise<CbiForm | null> {
+    const r = await http(`${this.base()}${this.root()}/admin/network/modem/locator`, {}, 15000);
+    const t = await r.text();
+    if (/name=["']?luci_password/i.test(t)) throw noChange('انتهت الجلسة مع الراوتر — ما غيّرنا شي. ادخل مرة ثانية.');
+    if (r.status === 404) return null;
+    const f = parseCbiForm(t);
+    return f && f.fields.some(x => x.name === SALAM_LOCK && x.type === 'checkbox') ? f : null;
+  }
+  private async salamLabs(): Promise<LabItem[]> {
+    const f = await this.salamLocator().catch(() => null);
+    if (!f) return [{ id: 'salam-lock-info', group: 'الشريحة', kind: 'info', title: 'تثبيت الخلية (Locator)', desc: 'ما لقينا صفحة Locator في راوترك.', cmd: 'admin/network/modem/locator' }];
+    return [{
+      id: 'salam-celllock', group: 'الشريحة', kind: 'toggle', title: 'ثبّت على الخلية الحالية',
+      desc: 'من صفحة Locator في راوترك: يثبّته على الخلية اللي ماسكها الحين (ما تختار خلية ولا تردد). الراوتر يعيد التشغيل بعد كل تغيير — دقيقتين تقريباً.',
+      value: cbiState(f).flags[SALAM_LOCK] ? '1' : '0',
+      confirm: 'الراوتر بيعيد التشغيل وينقطع النت دقيقتين تقريباً. تكمّل؟',
+      cmd: 'admin/network/modem/locator celllock',
+    }];
+  }
+  private async salamRunLab(id: string, value?: string): Promise<string | void> {
+    if (id !== 'salam-celllock') throw noChange('ميزة غير معروفة — ما غيّرنا شي.');
+    const on = value === '1';
+    const f = await this.salamLocator();
+    if (!f) throw noChange('ما لقينا صفحة Locator في راوترك — ما غيّرنا شي.');
+    if (!!cbiState(f).flags[SALAM_LOCK] === on) return on ? 'مثبّت أصلاً ✓' : 'مو مثبّت أصلاً ✓';
+    let pairs: [string, string][];
+    try { pairs = cbiPairs(cbiApply(f, { flags: { [SALAM_LOCK]: on } })); } catch (e) {
+      throw noChange(`صفحة Locator في راوترك مختلفة عن اللي نعرفه — ما غيّرنا شي. (${(e as any)?.message ?? e})`);
+    }
+    const page = `${this.root()}/admin/network/modem/locator`;
+    const { body, type } = multipart(pairs);
+    diag(`[salam] locator ← celllock=${on ? 1 : 0} (${pairs.map(p => p[0]).join(',')})`);
+    let t = '';
+    try {
+      const r = await http(`${this.base()}${/^\//.test(f.action) ? f.action : page}`, {
+        method: 'POST', headers: { 'Content-Type': type, Referer: `${this.base()}${page}` }, body,
+      }, 20000);
+      t = await r.text().catch(() => '');
+      diag(`[salam] locator رد ${r.status} · ${t.length}B`);
+    } catch (e) {
+      // الراوتر يعيد التشغيل — ممكن يقطع قبل الرد
+      diag(`[salam] locator ما رد (غالباً يعيد التشغيل): ${(e as any)?.message ?? e}`);
+      return 'انرسل ✓ — الراوتر يعيد التشغيل الحين (دقيقتين تقريباً). بعدها افتح صفحة الراوتر وشيك القراءة.';
+    }
+    if (/name=["']?luci_password/i.test(t)) throw new Error('انتهت الجلسة وقت الحفظ — ادخل مرة ثانية');
+    if (/cbi-section-error|cbi-value-error/.test(t)) throw new Error('الراوتر رفض الحفظ (POST admin/network/modem/locator)');
+    return on
+      ? 'انرسل ✓ — الراوتر يعيد التشغيل ويثبت على الخلية الحالية (دقيقتين تقريباً). لو صار النت أسوأ طفّ المفتاح.'
+      : 'انرسل ✓ — الراوتر يعيد التشغيل ويرجع يختار الخلية تلقائي (دقيقتين تقريباً).';
+  }
+
   /** صفحة سلام (Digitech S1): ما فيها تثبيت ترددات ولا برج — «Model» فيه خيار وحيد Auto(5G/LTE/3G) */
   private salamUi = false;
   private salamNo() {

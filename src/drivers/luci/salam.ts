@@ -106,3 +106,43 @@ export function salamWan(text: string): { ip?: string; dns?: string } {
 
 /** واجهة الشريحة لعدّاد السرعة (Realtime Graphs → Traffic: تبويبات rmnet_mhi0 و rmnet_mhi0.1) */
 export const SALAM_WAN_IFS = ['rmnet_mhi0.1', 'rmnet_mhi0'];
+
+/**
+ * فحص الصفحات المخفية (١١ ديسمبر — طلب حسن): قائمة Modem Settings فيها Apn · Model · Locator بس.
+ * نجرّب أسماء صفحات محتملة لتثبيت الترددات/الخلية (عرض بس — GET لصفحة LuCI ما يطبّق شي بدون cbi.submit).
+ * ما فيه أي اسم أمر (reboot/apply/scan…) في القائمة.
+ */
+export const SALAM_PROBE = [
+  'network/modem/band', 'network/modem/lockband', 'network/modem/bandlock', 'network/modem/bands',
+  'network/modem/cell', 'network/modem/celllock', 'network/modem/cellinfo', 'network/modem/freq', 'network/modem/pci',
+  'network/modem/network', 'network/modem/mode', 'network/modem/advanced', 'network/modem/debug', 'network/modem/engineer',
+  'network/modem/at', 'network/modem/atcmd', 'network/modem/info', 'network/modem/nr', 'network/modem/lte',
+  'network/band', 'network/lockband', 'network/cell', 'network/at',
+  'modem/band', 'modem/cell', 'modem/network', 'modem/lockband', 'modem/debug',
+  'status/cellinfo', 'status/cell', 'status/neighbor', 'status/nr', 'status/engineering', 'status/debug',
+  'system/debug', 'system/engineer', 'services/at', 'debug', 'engineer',
+];
+
+/** سطر واحد لكل صفحة: الحالة · العنوان · خانات النموذج (أسماء + خيارات، بدون قيم نصية) · روابط XHR */
+export function salamProbeLine(path: string, status: number, html: string): string {
+  if (status !== 200) return `${path} → ${status || 'ما رد'}`;
+  if (/name=["']?luci_password/i.test(html)) return `${path} → 200 (صفحة الدخول — الجلسة راحت)`;
+  const title = html.match(/<title>\s*([^<]{1,80}?)\s*<\/title>/i)?.[1] ?? '';
+  const names = new Map<string, string>();
+  for (const m of html.matchAll(/<(input|select)\b[^>]*name=["'](cbid\.[^"']+)["'][^>]*>/gi)) {
+    const type = m[1].toLowerCase() === 'select' ? 'select' : (m[0].match(/type=["'](\w+)/i)?.[1] ?? 'text');
+    const prev = names.get(m[2]);
+    names.set(m[2], prev ? (prev.endsWith('×') ? prev : prev + '×') : type);
+  }
+  const opts: string[] = [];
+  for (const m of html.matchAll(/<option\b[^>]*value=["']([^"']*)["'][^>]*>([^<]{0,40})/gi)) opts.push(`${m[1]}=${m[2].trim()}`);
+  const xhr = [...html.matchAll(/XHR\.(?:poll|get)\(\s*\d*\s*,?\s*['"]([^'"]+)['"]/g)].map(m => m[1].replace(/;stok=[0-9a-f]+/, ';stok=•••'));
+  const tab = [...html.matchAll(/luciLocation\s*=\s*(\[[^\]]*\])/g)].map(m => m[1]);
+  return `${path} → 200 · «${title}» · ${tab.join(' ')}`
+    + (names.size ? ` · خانات: ${[...names].map(([n, t]) => `${n}(${t})`).join(' ')}` : '')
+    + (opts.length ? ` · خيارات: ${opts.slice(0, 60).join(' | ')}` : '')
+    + (xhr.length ? ` · XHR: ${xhr.join(' ')}` : '');
+}
+
+/** صفحة Locator: مربع واحد cbid.network.modem.celllock (+ cbi.cbe) — «if you select, the device will reboot» */
+export const SALAM_LOCK = 'cbid.network.modem.celllock';
