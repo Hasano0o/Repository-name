@@ -170,3 +170,15 @@ test('schd: راوتر ZTE goform ما يتعرّف عليه', async () => {
   (globalThis as any).fetch = async () => ({ ok: true, status: 200, url: 'http://192.168.0.1/', headers: { get: () => null }, text: async () => '<html><script src="js/service.js"></script></html>' });
   assert.equal(await new AtelSchdDriver().detect('192.168.0.1'), false);
 });
+
+test('سلام: الراوتر يرجّع صفحة دخول جديدة (/action/login + RSA) بدل JSON ← رسالة «فيرموير جديد» واضحة بدون أي POST', async () => {
+  const posts: string[] = [];
+  (globalThis as any).fetch = async (url: string, init?: any) => {
+    if ((init?.method ?? 'GET') === 'POST') posts.push(url);
+    const html = '<html><script src="js/jsencrypt.js"></script><form action="/action/login"></form><textarea id="pubkey">-----BEGIN PUBLIC KEY-----</textarea></html>';
+    return { ok: true, status: 200, url, headers: { get: () => null }, text: async () => html } as any;
+  };
+  const d = new AtelSchdDriver();
+  await assert.rejects(d.login('192.168.100.1', 'admin', 'Abc1d2', { fresh: true }), (e: any) => e.code === 'NEW_FIRMWARE' && /صفحة دخول جديدة/.test(e.message));
+  assert.equal(posts.length, 0);
+});

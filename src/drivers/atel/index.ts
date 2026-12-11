@@ -57,11 +57,11 @@ export class AtelSchdDriver implements RouterDriver {
     const r = await http(this.base() + this.withSid(path), { ...init, headers }, timeout);
     return { status: r.status, text: await r.text() };
   }
-  private async json(path: string, init: RequestInit = {}, timeout = 8000): Promise<{ status: number; j: any }> {
+  private async json(path: string, init: RequestInit = {}, timeout = 8000): Promise<{ status: number; j: any; html?: string }> {
     const r = await this.req(path, { ...init, headers: { Accept: 'application/json, text/javascript, */*', 'Content-Type': 'application/json', ...(init.headers as any ?? {}) } }, timeout);
     let j: any = null;
     try { j = JSON.parse(r.text); } catch {}
-    return { status: r.status, j };
+    return { status: r.status, j, html: j === null ? r.text.slice(0, 30000) : undefined };
   }
 
   private async header(): Promise<any | null> {
@@ -115,7 +115,17 @@ export class AtelSchdDriver implements RouterDriver {
     const token = String(t.j?.SecureToken ?? '');
     diag(`[atel] AccessControl → ${t.status} · token ${token ? token.length + ' خانة' : '✗'} · session ${t.j?.SessionIdentifier ? '✓' : '✗'}`);
     if (t.status === 403) throw new Error('الراوتر قافل الدخول بعد محاولات غلط كثيرة — انتظر ٥ دقايق (أو طفّه وشغّله) وجرّب مرة وحدة بكلمة الملصق.');
-    if (!token) throw new Error('صفحة الدخول في راوترك ما أعطت الرمز — اضغط «أرسل الخطأ للمطوّر» عشان نشوف ردها');
+    if (!token) {
+      // ١١ ديسمبر (عضو آيفون): نفس الجهاز اللي كان يرد JSON صار يرجّع صفحة دخول جديدة لأي رابط
+      // («/action/login» + كلمة مشفّرة RSA بمفتاح الصفحة) — غالباً تحديث فيرموير من الشركة. ما عندنا ملفات صفحاته بعد الدخول للحين.
+      if (t.html && /action\/login/.test(t.html) && /JSEncrypt|pubkey/.test(t.html)) {
+        diag('[atel] الراوتر يرجّع صفحة دخول جديدة (/action/login + RSA) بدل /rest/ — فيرموير ثاني');
+        const e = new Error('راوترك صار بصفحة دخول جديدة (غالباً تحديث من الشركة) وBandly ما يدعمها للحين — أرسله من «راوتري مو مدعوم؟» ونضيفه.');
+        (e as any).code = 'NEW_FIRMWARE';
+        throw e;
+      }
+      throw new Error('صفحة الدخول في راوترك ما أعطت الرمز — اضغط «أرسل الخطأ للمطوّر» عشان نشوف ردها');
+    }
 
     let r: { status: number; j: any };
     try {

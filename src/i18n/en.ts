@@ -4,6 +4,7 @@
  * نص ما له ترجمة يطلع عربي — فزيد هنا بأي وقت.
  */
 export const EN: Record<string, string> = {
+  'راوترك صار بصفحة دخول جديدة (غالباً تحديث من الشركة) وBandly ما يدعمها للحين — أرسله من «راوتري مو مدعوم؟» ونضيفه.': 'Your router now has a new login page (likely a carrier update) that Bandly doesn\'t support yet — send it from «My router isn\'t supported?» and we\'ll add it.',
   'دعم جديد: جيب 4G بإطار ASR (SAM 4G) — الدخول والشبكة (تجريبي)': 'New: ASR 4G pocket routers (SAM 4G) — login and network (beta)',
   'إصلاح «كلمة المرور غلط» في بعض راوترات الجيب 4G (XFNJ وغيره)': 'Fixed "wrong password" on some 4G pocket routers (XFNJ and others)',
   'دعم جديد: Cool4G — الدخول وقراءة إشارة 4G (تجريبي)': 'New: Cool4G — login and 4G signal reading (beta)',
