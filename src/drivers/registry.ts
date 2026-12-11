@@ -9,6 +9,7 @@ import { GreenPacketDriver } from './greenpacket';
 import { NokiaDriver } from './nokia';
 import { NokiaFwaDriver } from './nokia/fwa';
 import { ZteUfiDriver } from './zteufi';
+import { ZteReqprocDriver } from './zteufi/reqproc';
 import { LuciDriver } from './luci';
 import { StcAxDriver } from './stcax';
 import { DlinkDriver } from './dlink';
@@ -56,6 +57,8 @@ const factories: (() => RouterDriver)[] = [
   () => new ZteNgDriver(),
   // ZTE القديم (راوترات الجيب 4G «UFI» — بدون wa_inner_version، دخول بـ username) — درايفر لحاله عشان ما يلمس MU5001
   () => new ZteUfiDriver(),
+  // نفس واجهة ZTE القديمة بس على /reqproc/proc_get · proc_post (Cool4G E815A، 192.168.100.1) — من ملفات «مو مدعوم؟» لعضوين (٤ و١٠ ديسمبر). دخول + إشارة + FULL
+  () => new ZteReqprocDriver(),
   // زيكسل (صفحة Web-Based Configurator الجديدة) — قراءة بس للحين
   () => new ZyxelDriver(),
   // FiberHome 5G CPE (واجهة Vue، /api/tmp/FHAPIS) — من ملفات صفحة حقيقية (٢٦ أكتوبر)، لسا ما انجرّب ميداني

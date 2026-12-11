@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-11', drivers: ['zte-reqproc'], text: 'دعم جديد: Cool4G — الدخول وقراءة إشارة 4G (تجريبي)' },
   { at: '2026-12-11', drivers: ['tplink-mr'], text: 'إصلاح «الدخول فشل (HTTP 500)» في راوترات TP-Link 4G' },
   { at: '2026-12-06', drivers: ['zlt'], text: 'الأساسي والثانوي ودمج الترددات صار يطلع لراوترك (X16 وغيره)' },
   { at: '2026-12-06', drivers: ['aurora'], text: 'دعم جديد: الإشارة 4G/5G والدمج والأجهزة والاستهلاك من صفحة راوترك' },

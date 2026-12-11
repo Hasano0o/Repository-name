@@ -89,6 +89,7 @@ const files = [
   'src/drivers/nokia/index.ts',
   'src/drivers/nokia/fwa.ts',
   'src/drivers/zteufi/index.ts',
+  'src/drivers/zteufi/reqproc.ts',
   'src/drivers/jrd/crypto.ts',
   'src/drivers/jrd/index.ts',
   'src/services/amdRefs.ts',
