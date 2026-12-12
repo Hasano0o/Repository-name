@@ -69,6 +69,7 @@ const SCREENS: [string, string][] = [
   ['combo/[id]', 'الأساسي والثانوي'],
   ['probe', 'استكشاف جهاز'],
   ['newdevice', 'نضيف راوترك'],
+  ['record', 'سجّل صفحة راوترك'],
   ['profiles/[id]', 'ملفاتي'],
   ['optimize/[id]', 'المُحسِّن التلقائي'],
   ['report/[id]', 'تقرير الاتصال'],

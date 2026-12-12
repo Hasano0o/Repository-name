@@ -8,7 +8,7 @@ import { ActivityIndicator, Alert, Linking, Platform, TurboModuleRegistry } from
 import { router, useLocalSearchParams } from 'expo-router';
 import Constants from 'expo-constants';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { View, Text, TextInput, Pressable } from '../src/i18n/rn';
+import { View, Text, TextInput, Pressable, ScrollView } from '../src/i18n/rn';
 import { sheet } from '../src/i18n';
 import { Icon } from '../src/ui/Icon';
 import { C, R, S, tBg, tFg } from '../src/ui/theme';
@@ -108,7 +108,8 @@ export default function RecordScreen() {
 
   if (!started || !WV) {
     return (
-      <View style={[s.page, { flex: 1, backgroundColor: C.bg, paddingBottom: insets.bottom + 20 }]}>
+      <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={[s.page, { paddingBottom: 24 }]} keyboardShouldPersistTaps="handled">
         <View style={s.hero}>
           <View style={s.heroIcon}><Icon name="globe" size={30} color={tFg('#ea580c')} /></View>
           <Text style={s.title}>سجّل صفحة راوترك</Text>
@@ -128,12 +129,14 @@ export default function RecordScreen() {
           <Text style={[s.rowSub, { color: tFg('#b45309') }]}>لا تضغط حفظ أو تطبيق أو إعادة تشغيل داخل الصفحة — التنقّل بس يكفي.</Text>
           <Text style={s.rowSub}>كلمتك تنحذف قبل الإرسال، ومعها أي رمز جلسة أو IMEI أو اسم الواي فاي.</Text>
         </View>
+      </ScrollView>
+      <View style={[s.bar, { paddingBottom: insets.bottom + 10 }]}>
         <Pressable style={[s.btn, !isLanHost(host.replace(/^https?:\/\//, '').split('/')[0]) && { opacity: 0.45 }]}
           disabled={!isLanHost(host.replace(/^https?:\/\//, '').split('/')[0])}
           onPress={() => { setLoadErr(''); setStarted(true); }} accessibilityRole="button">
           <Icon name="globe" size={17} color={C.onAccent} /><Text style={s.btnTxt}>افتح صفحة الراوتر</Text>
         </Pressable>
-        <Pressable onPress={() => router.back()} style={s.link}><Text style={s.linkTxt}>رجوع</Text></Pressable>
+      </View>
       </View>
     );
   }
