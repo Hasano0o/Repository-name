@@ -567,11 +567,18 @@ def _known_full() -> dict:
                 if not n:
                     continue
                 kv = {}
+                names = z.namelist()
                 for line in z.read(n).decode("utf-8", "ignore").splitlines():
                     if ":" in line:
                         k, v = line.split(":", 1)
                         kv[k.strip()] = v.strip()
         except Exception:
+            continue
+        # ١٢ ديسمبر: FULL «فاضي» (الجلسة ما ثبتت — صفحة دخول/SessionTimeout) ما يحسب معروف، وإلا الكرت ينخفي عن الكل
+        if kv.get("quality", "").startswith("thin") or "-THIN" in p.name:
+            continue
+        real = [x for x in names if not x.startswith("_bandly/") and x not in ("README.txt", "index.html") and not x.endswith("/")]
+        if len(real) < 2:
             continue
         if kv.get("fingerprint"):
             fps.add(kv["fingerprint"])

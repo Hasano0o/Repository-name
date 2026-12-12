@@ -6,7 +6,7 @@
  * باسم فيه «AUTH». والصفحة اللي ما وصلت تنكتب في README مع رد الراوتر (عشان نعرف ليش).
  */
 import { listRouters, SavedRouter } from '../store/routers';
-import { connect } from '../store/sessions';
+import { connect, dropSession } from '../store/sessions';
 import { driverById } from '../drivers/registry';
 import { collectRouterFiles, sendRouterFiles, scrub, DumpFile } from './routerDump';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -15,6 +15,8 @@ import { MODELS, ModelProfile } from '../drivers/models';
 import { diagText } from './errors';
 import { fullDumpEligible, fullDumpFingerprint, fullDumpKnown } from './fullDumpRule';
 import { LIVE_BASE } from './live';
+import { judgeDump } from '../utils/dumpQuality';
+import { reportError } from './errors';
 
 /** راوتر واحد (زر صفحة الراوتر) — null = درايفره ما يحتاج شي */
 export async function sendAfterLoginPagesFor(r: SavedRouter, onStep?: (msg: string) => void): Promise<string | null> {
@@ -29,6 +31,8 @@ export async function sendAfterLoginPagesFor(r: SavedRouter, onStep?: (msg: stri
   // الراوتر ممكن يحوّل main.html لصفحة البداية/الدخول (302 يتبعه fetch لحاله) ← هذا مو صفحة الإعدادات
   const loginish = (t: string) => t.length < 6000 && /frmLoad\s*\(|login\.html\?|js\/login\.js|DO_WEB_LOGIN/.test(t);
   const got = pages.filter(p => files.some(f => f.p === p && !loginish(f.t)));
+  const authVerdict = judgeDump(files, { need: pages });
+  if (!authVerdict.ok) reportError('auth-thin', `${r.driverId} · ${authVerdict.why} · حقيقي ${authVerdict.real} من ${authVerdict.total}`, r);
   // حتى لو ما وصل شي نرسل ملف صغير فيه السبب — عشان يبان في البوت وما نخمّن
   const send = files.length ? files : [{ p: '/_bandly/auth-miss.txt', t: skipped.filter(x => x.startsWith('✗')).join('\n') || 'ما وصل ولا ملف' }];
   // تفاصيل الجهاز (الموديل/الفيرموير/المودم — ZLT يقرأ المودم بأوامر AT قراءة بس) + التشخيص — كانت تجي في FULL بس،
@@ -41,7 +45,8 @@ export async function sendAfterLoginPagesFor(r: SavedRouter, onStep?: (msg: stri
   onStep?.(`نرسل ${send.length} ملف…`);
   const res = await sendRouterFiles(send, { model, host: r.host, skipped });
   if (!res.ok) return 'صفحة الإعدادات ما وصلت للمطوّر — تأكد من النت وجرّب مرة ثانية';
-  if (got.length) return `✓ وصلت صفحة الإعدادات للمطوّر (${res.sent} ملف) — شكراً لك. نشتغل على الأجهزة بالدور، ونعلن في القروب أول ما يجهز`;
+  if (got.length && authVerdict.ok) return `✓ وصلت صفحة الإعدادات للمطوّر (${res.sent} ملف) — شكراً لك. نشتغل على الأجهزة بالدور، ونعلن في القروب أول ما يجهز`;
+  if (got.length) return `⚠️ وصلت ملفات بس ${authVerdict.why} — وصل السبب للمطوّر ويصلحه`;
   return 'الراوتر ما عطى صفحة الإعدادات — وصل السبب للمطوّر';
 }
 
@@ -109,14 +114,32 @@ export async function sendFullRouterFiles(r: SavedRouter, fp: string, onStep?: (
   if ((d.afterLoginPages?.() ?? []).length) await d.prepareAfterLogin?.().catch(() => {});
   const start = ['/', ...(d.afterLoginPages?.() ?? [])];
   const { files, skipped } = await collectRouterFiles(r.host, n => onStep?.(`نجمع ملفات الراوتر… ${n}`), { start, headers: d.authHeaders?.(), fetcher: d.fetchAuthPage ? (x: string) => d.fetchAuthPage!(x) : undefined });
+  // ١٢ ديسمبر: نحكم بالمحتوى قبل ما نقول «وصلت» — لو ما فيه صفحات بعد الدخول حقيقية (صفحة دخول/SessionTimeout/404)
+  // نعيد الجمع مرة (دخول جديد)، ولو بقى فاضي نرسله «thin» (الرسيفر ما يحسبه معروف) وما نخفي الكرت
+  let got = { files, skipped };
+  let verdict = judgeDump(files);
+  if (!verdict.ok) {
+    onStep?.('ما وصلنا لصفحات الإعدادات — نعيد الدخول ونجرّب مرة ثانية…');
+    try {
+      dropSession(r.id);
+      const d2 = await connect(r);   // دخول جديد بالكلمة المحفوظة
+      if ((d2.afterLoginPages?.() ?? []).length) await d2.prepareAfterLogin?.().catch(() => {});
+      const again = await collectRouterFiles(r.host, n => onStep?.(`نجمع ملفات الراوتر… ${n}`), { start: ['/', ...(d2.afterLoginPages?.() ?? [])], headers: d2.authHeaders?.(), fetcher: d2.fetchAuthPage ? (x: string) => d2.fetchAuthPage!(x) : undefined });
+      const v2 = judgeDump(again.files);
+      if (v2.real >= verdict.real) { got = again; verdict = v2; }
+    } catch {}
+  }
+  const thin = !verdict.ok;
+  if (thin) reportError('full-thin', `${r.driverId} · ${verdict.why} · حقيقي ${verdict.real} من ${verdict.total}`, r);
   const extra: DumpFile[] = [
-    { p: '/_bandly/router.txt', t: scrub([`driver: ${r.driverId}`, `model: ${label}`, `profile: ${prof?.id ?? '—'}`, `fingerprint: ${fp}`].join('\n')) },
+    { p: '/_bandly/router.txt', t: scrub([`driver: ${r.driverId}`, `model: ${label}`, `profile: ${prof?.id ?? '—'}`, `fingerprint: ${fp}`, `quality: ${thin ? 'thin' : 'ok'} (real ${verdict.real}/${verdict.total})`].join('\n')) },
     { p: '/_bandly/diag.txt', t: scrub(diagText('ملفات الراوتر الشاملة', { driverName: label })) },
   ];
-  const send = [...files, ...extra];
+  const send = [...got.files, ...extra];
   onStep?.(`نرسل ${send.length} ملف…`);
-  const res = await sendRouterFiles(send, { model: `${label}-FULL`, host: r.host, skipped });
+  const res = await sendRouterFiles(send, { model: `${label}-FULL${thin ? '-THIN' : ''}`, host: r.host, skipped: got.skipped });
   if (!res.ok) return 'ما وصلت الملفات للمطوّر — تأكد من النت وجرّب مرة ثانية';
+  if (thin) return `⚠️ دخلنا راوترك بس ${verdict.why} — وصل السبب للمطوّر ويصلحه، والكرت يبقى عشان ترسلها بضغطة بعد التحديث`;
   try { await AsyncStorage.setItem(FULL_KEY(r.id), fp); } catch {}
   return `✓ وصلت ملفات راوترك للمطوّر (${res.sent} ملف) — شكراً لك. نشتغل على الأجهزة بالدور، ونعلن في القروب أول ما يجهز`;
 }
