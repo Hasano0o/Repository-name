@@ -17,6 +17,9 @@
 import { RouterDriver, Capability, Signal, NetworkInfo, SignalSnapshot, CellTower, BandConfig, ActiveLock, CellLockTarget, CellLockState, DeviceDetails, RouterExtras, WifiRadio, Carrier, ConnectedDevice, Usage, SmsMessage, ApnProfile, DnsConfig, AntennaInfo } from '../types';
 import { carriersFromCA, devicesFrom, blockedFrom, smsFrom, smsRef, smsSchema, apnsFrom, dnsFrom, DNS_OPERATORS, antennaFrom, antennaValues, FhCellRaw, FhHost } from './v2extra';
 import { LockSnapshot, restoreMismatch } from '../lockSnapshot';
+import { diag } from '../../services/diag';
+
+const str0 = (v: unknown) => (v === undefined || v === null ? '' : String(v)).slice(0, 24);
 import { noChange } from '../noChange';
 import { http } from '../http';
 import { buildSnapshot } from '../../utils/snapshot';
@@ -69,6 +72,7 @@ export class FiberhomeDriver implements RouterDriver {
   name = 'FiberHome';
   capabilities: Capability[] = ['signal', 'cells', 'reboot', 'bandLock'];
 
+  private lastSccSig = '';
   private host = '';
   private user = 'admin';
   private password = '';
@@ -796,8 +800,13 @@ export class FiberhomeDriver implements RouterDriver {
     if (n.x_SCCInfo_Arfcn) node.Arfcn = n.x_SCCInfo_Arfcn;
     if (n.x_SCCInfo_DlBandWidth) node.DlBandWidth = n.x_SCCInfo_DlBandWidth;
     let scc: FhCellRaw[] = [];
-    try { scc = listOf(await this.post('get_xml_childnode_value', { url: n.x_SCCInfo_obj, num: 4, node })) as FhCellRaw[]; } catch {}
-    return carriersFromCA(pcc, pcc2, scc);
+    try { scc = listOf(await this.post('get_xml_childnode_value', { url: n.x_SCCInfo_obj, num: 4, node })) as FhCellRaw[]; } catch (e: any) { diag(`[fiberhome] SCC فشل: ${String(e?.message ?? e).slice(0, 120)}`); }
+    // عدد الثانويات مثل الصفحة (getsccNumbers) — لو ما رد نعتمد على State والتردد بس
+    let nums: number | undefined;
+    if (n.x_SCCInfo_Nums) { try { const v = Number((await this.readMany({ k: n.x_SCCInfo_obj + n.x_SCCInfo_Nums })).k); if (Number.isFinite(v)) nums = v; } catch {} }
+    const sig = `${nums ?? '?'}|` + scc.map(c => `${str0(c.Type)}/${str0(c.State)}/${str0(c.Band)}`).join(',');
+    if (sig !== this.lastSccSig) { this.lastSccSig = sig; diag(`[fiberhome] SCC خام: nums=${sig}`); }
+    return carriersFromCA(pcc, pcc2, scc, nums);
   }
 
   // ─── الأجهزة (device.js) ───

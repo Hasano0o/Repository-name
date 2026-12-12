@@ -3144,6 +3144,7 @@ export const EN: Record<string, string> = {
   "لو رقمك مسجّل وعندك محادثة مع بوت Bandly في تليجرام، المفتاح يوصلك هناك الحين. غير كذا المبرمج بيتواصل معك.": "If your number is registered and you’ve chatted with the Bandly bot on Telegram, the key arrives there now. Otherwise the developer will contact you.",
   "المفتاح وصلك لما انقبلت (في التطبيق أو بوت Bandly) — يبدأ بحرف T وبعده ٨ خانات (أرقام وحروف).": "You got the key when you were approved (in the app or the Bandly bot) — it’s T followed by 8 letters/digits.",
   'الأساسي والثانوي ودمج الترددات صار يطلع لراوترك (X16 وغيره)': 'Primary/secondary carriers and carrier aggregation now show for your router (X16 and others)',
+  "الدمج يعرض كل الترددات الثانوية (مثل B20 و B3) مو بس الأساسي و 5G": "Carrier aggregation now shows every secondary band (e.g. B20 and B3), not just the primary and 5G",
   // سجّل صفحة راوترك (١٢ ديسمبر)
   "سجّل صفحة راوترك (الأدق)": "Record your router's page (most accurate)",
   "تفتح صفحة راوترك داخل Bandly وتدخل بنفسك — نشوف كل شي من أول مرة": "Open your router's page inside Bandly and sign in yourself — we see everything the first time",

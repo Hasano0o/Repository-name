@@ -488,3 +488,21 @@ test('FiberHome v2: sessionid بأطوال مختلفة (٣٠..٦٤) — الد�
     assert.equal((await d.getSignal()).rsrp, -95, `طول ${n}`);
   }
 });
+
+test('FiberHome v2: الثانويات مثل الصفحة — أول sccNumbers وتنشال بس deactivated (عضو LG6851F ١٢ ديسمبر)', () => {
+  const X = require('../src/drivers/fiberhome/v2extra');
+  const pcc = { Type: 'LTE PCC', Band: 'B1', Pci: '494', Arfcn: '124', DlBandWidth: '15MHz', RSRP: '-51' };
+  const pcc2 = { Type: 'NR PCC', Band: 'N41', Pci: '251', Arfcn: '528990', DlBandWidth: '90MHz', RSRP: '-64' };
+  const scc = [
+    { Type: 'LTE SCC', State: 'Activated', Band: 'B20', Pci: '494', Arfcn: '6300' },
+    { Type: 'LTE SCC', State: '', Band: 'B3', Pci: '494', Arfcn: '1650' },
+    { Type: 'LTE SCC', State: 'deactivated', Band: 'B28', Pci: '9' },
+    { Type: '', State: '', Band: '' },
+  ];
+  const ca = X.carriersFromCA(pcc, pcc2, scc, 2);
+  assert.deepEqual(ca.map((c: any) => [c.tech, c.band, c.role]), [['LTE', 1, 'PCC'], ['NR', 41, 'SCC'], ['LTE', 20, 'SCC'], ['LTE', 3, 'SCC']]);
+  // بدون العدد: نفس الشي (الفاضي والمطفي ينشالون)
+  assert.equal(X.carriersFromCA(pcc, pcc2, scc).length, 4);
+  // العدد صفر = ما فيه ثانويات 4G
+  assert.equal(X.carriersFromCA(pcc, pcc2, scc, 0).length, 2);
+});

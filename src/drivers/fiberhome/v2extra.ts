@@ -36,14 +36,18 @@ function carrierOf(c: FhCellRaw, role: 'PCC' | 'SCC'): Carrier | null {
   };
 }
 
-export function carriersFromCA(pcc: FhCellRaw | null, pcc2: FhCellRaw | null, scc: FhCellRaw[]): Carrier[] {
+/** ١٢ ديسمبر (عضو LG6851F: تطبيق ثاني يعرض B1 + B20 + B3 + n41 وحنا B1 + n41 بس): الصفحة نفسها ما تفلتر بـ State —
+ * تعرض أول sccNumbers (x_SCCInfo_Nums) ثانوي. الحين نمشي مثلها: أول `nums` (لو معروف)، ونشيل بس اللي State فيه
+ * «deactivated» صريح أو بدون تردد — قبل كنا نطلب "activated" بالضبط فأي قيمة ثانية (Activated/configured/فاضي) تختفي. */
+export function carriersFromCA(pcc: FhCellRaw | null, pcc2: FhCellRaw | null, scc: FhCellRaw[], nums?: number): Carrier[] {
   const out: Carrier[] = [];
   const active = (c: FhCellRaw | null) => !!c && /PCC/i.test(str(c.Type));
   if (active(pcc)) { const x = carrierOf(pcc!, 'PCC'); if (x) out.push(x); }
   // أساسي الـ5G في NSA: الأساسي عندنا هو الـ4G، فالـ5G ينعرض ثانوي (مثل باقي الدرايفرات)
   if (active(pcc2)) { const x = carrierOf(pcc2!, out.length ? 'SCC' : 'PCC'); if (x) out.push(x); }
-  for (const c of scc) {
-    if (str(c.State) !== 'activated') continue;
+  const list = nums !== undefined && Number.isFinite(nums) && nums >= 0 ? scc.slice(0, nums) : scc;
+  for (const c of list) {
+    if (/^\s*deactiv/i.test(str(c.State))) continue;
     const x = carrierOf(c, out.length ? 'SCC' : 'PCC');
     if (x) out.push(x);
   }
