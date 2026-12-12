@@ -33,7 +33,7 @@ for (const dark of [true, false]) {
 test('ما فيه نص أبيض على الأخضر — النص كحلي', () => {
   for (const dark of [true, false]) {
     const p = huntPalette(dark);
-    assert.notEqual(p.onFound.toUpperCase(), '#FFFFFF');
+    assert.ok(p.onFound.toUpperCase() !== '#FFFFFF');
     assert.ok(contrast(p.onFound, p.found) >= 7);
   }
 });
@@ -59,7 +59,7 @@ test('حلقة الحرارة: ٧ درجات، أولها أغمق وآخرها 
 
 test('النص الملوّن على الفاتح أغمق من نسخة الداكن', () => {
   const l = huntPalette(false), d = huntPalette(true);
-  assert.notEqual(l.foundText, d.foundText);
+  assert.ok(l.foundText !== d.foundText);
   assert.ok(contrast(l.foundText, l.surface) >= 4.5);
   assert.ok(contrast(l.primaryText, l.surface) >= 4.5);
 });
