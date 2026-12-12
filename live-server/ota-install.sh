@@ -94,10 +94,24 @@ else
   die "nginx رفض الإعداد — رجّعت النسخة الاحتياطية، ما تغيّر شي"
 fi
 
-if [ -f "$UPD" ] && ! grep -q "$MARK" "$UPD"; then
-  cp "$UPD" "/root/bandly-backups/bandly-update-$TS.sh"
-  printf '\nbash %s/ota-publish.sh "${1:-تحديث}" || echo "  ⚠ OTA سيرفرنا فشل — Expo ما تأثر" %s\n' "$HERE" "$MARK" >>"$UPD"
-  ok "bandly-update.sh صار ينشر على سيرفرنا بعد Expo (نسخة: /root/bandly-backups/bandly-update-$TS.sh)"
+# ١٢ ديسمبر: السطر كان ينضاف بآخر bandly-update.sh — والسكربت يطلع (exit) قبل آخره، فما كان ينشر أبداً.
+# الحين: trap EXIT بعد سطر #! — ينشر لما bandly-update يخلص مهما طلع (حتى لو Expo فشل). إعادة التركيب تصلّح القديم.
+if [ -f "$UPD" ] && ! grep -q "bandly-ota-trap" "$UPD"; then
+  mkdir -p /root/bandly-backups && cp "$UPD" "/root/bandly-backups/bandly-update-$TS.sh"
+  python3 - "$UPD" "$HERE" "$MARK" <<'PY'
+import sys
+p, here, mark = sys.argv[1:4]
+lines = [l for l in open(p).read().split("\n") if mark not in l]
+hook = [
+    f'BANDLY_OTA_MSG="${{1:-تحديث}}" {mark}',
+    f"trap 'bash {here}/ota-publish.sh \"$BANDLY_OTA_MSG\" || echo \"  ⚠ OTA سيرفرنا فشل — Expo ما تأثر\"' EXIT {mark} bandly-ota-trap",
+]
+at = 1 if lines and lines[0].startswith("#!") else 0
+open(p, "w").write("\n".join(lines[:at] + hook + lines[at:]))
+PY
+  bash -n "$UPD" || { cp "/root/bandly-backups/bandly-update-$TS.sh" "$UPD"; die "bandly-update.sh انكسر — رجّعته كما كان"; }
+  grep -qE "^[^#]*trap .*EXIT" <(grep -v "$MARK" "$UPD") && echo "  ⚠ bandly-update.sh فيه trap EXIT خاص فيه — شيك إنه ما يلغي حقنا"
+  ok "bandly-update.sh صار ينشر على سيرفرنا لما يخلص (نسخة: /root/bandly-backups/bandly-update-$TS.sh)"
 fi
 
 echo "🚀 أول نشر…"
