@@ -1,11 +1,15 @@
 /**
  * «مختبر الصيد» — معرض Bandly UI Kit لتوجيه الأنتنا وصيد الإشارة واكتشاف الأبراج (src/ui/hunt).
  * مخفي: من «مختبر الحركات» (٥ ضغطات على «نسخة التطبيق») ← «مختبر الصيد».
- * كل الأرقام هنا تجريبية (src/ui/hunt/demo.ts) — ما فيه أي قراءة من الراوتر ولا حساس حقيقي.
+ * الإشارة والأبراج تجريبية (src/ui/hunt/demo.ts) — ما فيه أي قراءة من الراوتر.
+ * للتجربة على جوال حقيقي: «البوصلة الحقيقية» (حساس الجوال، نفس حسبة صيد الإشارة) + اهتزاز + صوت.
  * الشاشات الحقيقية (صيد الإشارة / توجيه الأنتنا) ما انلمست.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet } from 'react-native';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
+import { haptic } from '../src/utils/haptic';
+import { SweepSound } from '../src/utils/scanBlip';
 import { Stack } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScrollView, View, Text } from '../src/i18n/rn';
@@ -20,6 +24,10 @@ import {
 } from '../src/ui/hunt';
 import type { HuntStateKind } from '../src/ui/hunt';
 import { DEMO, DEMO_TOWERS, demoBins } from '../src/ui/hunt/demo';
+
+// البوصلة (اختيارية — مثل صيد الإشارة: النسخ بدون المكتبة ما تطيح)
+let Magnetometer: any = null;
+try { Magnetometer = require('expo-sensors/build/Magnetometer').default; } catch { Magnetometer = null; }
 
 type Tab = 'compass' | 'readings' | 'towers';
 const STATES: HuntStateKind[] = ['loading', 'nomod', 'nosensor', 'calibrate', 'nosignal', 'nolocation', 'nocells'];
@@ -57,8 +65,40 @@ export default function HuntKitScreen() {
   const [tech, setTech] = useState<'LTE' | 'NR'>('NR');
   const [tab, setTab] = useState<Tab>('compass');
   const [play, setPlay] = useState(0);
+  const [realCompass, setRealCompass] = useState(false);
+  const [sensorNote, setSensorNote] = useState('');
+  const [buzz, setBuzz] = useState(true);
+  const [sound, setSound] = useState(true);
   const best = useRef(DEMO.rsrp);
   best.current = Math.max(best.current, rsrp);
+
+  // البوصلة الحقيقية — نفس صيد الإشارة: الجوال مسطّح وأعلاه باتجاه الأنتنا، تنعيم 0.82/0.18
+  useEffect(() => {
+    if (!realCompass) { setSensorNote(''); return; }
+    let sub: any = null;
+    let alive = true;
+    const v = { x: 0, y: 0, init: false };
+    let last = -999;
+    activateKeepAwakeAsync('hunt-kit').catch(() => {});
+    (async () => {
+      if (!Magnetometer) { setSensorNote('مكتبة البوصلة مو موجودة في هالنسخة'); return; }
+      let ok = false;
+      try { ok = await Magnetometer.isAvailableAsync(); } catch { ok = false; }
+      if (!alive) return;
+      if (!ok) { setSensorNote('جوالك ما فيه بوصلة'); return; }
+      setSensorNote('حط الجوال مسطّح وأعلاه باتجاه الأنتنا');
+      try { Magnetometer.setUpdateInterval(100); } catch {}
+      sub = Magnetometer.addListener(({ x, y }: { x: number; y: number }) => {
+        const a = Math.atan2(-x, y);
+        if (!v.init) { v.x = Math.cos(a); v.y = Math.sin(a); v.init = true; }
+        else { v.x = v.x * 0.82 + Math.cos(a) * 0.18; v.y = v.y * 0.82 + Math.sin(a) * 0.18; }
+        const deg = norm((Math.atan2(v.y, v.x) * 180) / Math.PI);
+        if (Math.abs(diff(deg, last)) >= 1) { last = deg; setHeading(Math.round(deg)); }
+      });
+    })();
+    return () => { alive = false; sub?.remove?.(); deactivateKeepAwake('hunt-kit'); };
+  }, [realCompass]);
+  useEffect(() => { if (realCompass) setAuto(false); }, [realCompass]);
 
   // لف تلقائي — يحاكي حساس البوصلة (١٠ مرات بالثانية)
   useEffect(() => {
@@ -87,6 +127,45 @@ export default function HuntKitScreen() {
   const pct = Math.round(signalScore({ rsrp, sinr: DEMO.sinr, rsrq: DEMO.rsrq }) * 100);
   const bestPct = Math.round(signalScore({ rsrp: best.current, sinr: DEMO.sinr, rsrq: DEMO.rsrq }) * 100);
   const sweepState = sweeping ? 'running' : coverage >= 1 ? 'done' : 'idle';
+
+  // ═══ الاهتزاز (DESIGN_SPEC §6.2): خانة جديدة tick · حار warm · حار جداً warm(قوي) · لقيناه success — بحد ٣٠٠ms ═══
+  const lastBuzz = useRef(0);
+  const lastBin = useRef(-1);
+  const prevStage = useRef(stage);
+  useEffect(() => {
+    const now = Date.now();
+    const bin = Math.round(norm(heading) / 15) % 24;
+    const was = prevStage.current;
+    prevStage.current = stage;
+    if (!buzz || now - lastBuzz.current < 300) { lastBin.current = bin; return; }
+    if (stage !== was && stage === 'found') { haptic.success(); lastBuzz.current = now; }
+    else if (stage !== was && stage === 'hot') { haptic.warm(Math.abs(delta) <= 12); lastBuzz.current = now; }
+    else if (stage !== was && stage === 'warm') { haptic.warm(); lastBuzz.current = now; }
+    else if (bin !== lastBin.current && lastBin.current >= 0) { haptic.tick(); lastBuzz.current = now; }
+    lastBin.current = bin;
+  }, [heading, stage, buzz, delta]);
+
+  // ═══ الصوت: نقرة خفيفة كل ثانية وقت المسح، و«بيب» لما نلقى برج أو نوصل «لقيناه» ═══
+  const snd = useRef<SweepSound | null>(null);
+  useEffect(() => {
+    if (!sound) return;
+    const s = new SweepSound();
+    s.start().then(() => { snd.current = s; }).catch(() => {});
+    return () => { snd.current = null; s.stop(); };
+  }, [sound]);
+  useEffect(() => {
+    if (!sweeping) return;
+    const t = setInterval(() => snd.current?.tick(), 1000);
+    return () => clearInterval(t);
+  }, [sweeping]);
+  const heardTowers = useRef(0);
+  useEffect(() => {
+    // البرج «ينكشف» لما الشعاع يغطي اتجاهه (محاكاة)
+    const n = sweeping || coverage >= 1 ? DEMO_TOWERS.filter((_, i) => coverage >= (i + 1) / (DEMO_TOWERS.length + 1)).length : 0;
+    if (n > heardTowers.current) snd.current?.hit();
+    heardTowers.current = n;
+  }, [coverage, sweeping]);
+  useEffect(() => { if (stage === 'found') snd.current?.hit(); }, [stage]);
   const statusTone = stage === 'found' ? 'found' : stage === 'hot' || stage === 'warm' ? 'warm' : 'idle';
   const statusTxt = stage === 'found' ? 'لقيناه' : stage === 'hot' ? 'حار' : stage === 'warm' ? 'دافي' : 'يمسح';
 
@@ -101,7 +180,11 @@ export default function HuntKitScreen() {
           <ElasticSlider label={tr('اتجاه الجوال')} value={Math.round(heading)} onChange={v => setHeading(v)} min={0} max={359} unit="°" />
           <ElasticSlider label={tr('اتجاه الهدف')} value={target} onChange={setTarget} min={0} max={359} unit="°" tint={HP.accentStrong} />
           <ElasticSlider label="RSRP" value={rsrp} onChange={setRsrp} min={-125} max={-65} unit=" dBm" tint={HP.foundText} />
-          <Row label="لف تلقائي (يحاكي الحساس)"><Toggle value={auto} onChange={setAuto} /></Row>
+          <Row label="البوصلة الحقيقية (حساس الجوال)"><Toggle value={realCompass} onChange={setRealCompass} tint={HP.primaryStrong} /></Row>
+          {sensorNote ? <Text style={s.note}>{sensorNote}</Text> : null}
+          <Row label="اهتزاز"><Toggle value={buzz} onChange={setBuzz} /></Row>
+          <Row label="صوت"><Toggle value={sound} onChange={setSound} /></Row>
+          <Row label="لف تلقائي (يحاكي الحساس)"><Toggle value={auto} onChange={v => { setAuto(v); if (v) setRealCompass(false); }} /></Row>
           <Row label="قراءتين ثابتة (يسمح «لقيناه»)"><Toggle value={stable} onChange={setStable} /></Row>
           <Row label="نص دورة بس (خانات فاضية)"><Toggle value={partial} onChange={setPartial} /></Row>
         </Section>
@@ -250,6 +333,7 @@ const s = StyleSheet.create({
   secHint: { color: C.sub, fontSize: T.label, fontWeight: '600', textAlign: 'right' },
   ctlRow: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between', gap: S.md, minHeight: 44 },
   ctlLbl: { color: C.text, fontSize: T.body, fontWeight: '600', flex: 1, textAlign: 'right' },
+  note: { color: C.sub, fontSize: T.label, fontWeight: '600', textAlign: 'right' },
   arcLbl: { color: HP.onFieldSub, fontSize: 14, fontWeight: '700' },
   arcVal: { fontSize: 46, fontWeight: '800', fontVariant: ['tabular-nums'] },
 });
