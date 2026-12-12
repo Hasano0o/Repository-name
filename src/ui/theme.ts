@@ -1,4 +1,4 @@
-import { Appearance } from 'react-native';
+import { Appearance, Platform } from 'react-native';
 import { File, Paths } from 'expo-file-system';
 import * as Updates from 'expo-updates';
 import { adaptColor } from './colorAdapt';
@@ -12,8 +12,15 @@ import { adaptColor } from './colorAdapt';
 export type ThemePref = 'light' | 'dark' | 'system';
 const PREF_FILE = 'bandly-theme.txt';
 
+const WEB_KEY = 'bandly.theme';
+
 function readPref(): ThemePref {
   try {
+    if (Platform.OS === 'web') {
+      // نسخة الويندوز/الويب: ما فيه ملفات expo-file-system ← localStorage (مثل اللغة)
+      const v = globalThis.localStorage?.getItem(WEB_KEY);
+      return v === 'dark' || v === 'system' ? v : 'light';
+    }
     const f = new File(Paths.document, PREF_FILE);
     if (!f.exists) return 'light';
     const v = f.textSync().trim();
@@ -29,6 +36,11 @@ export const isDark: boolean =
 
 /** يحفظ الاختيار ويعيد تشغيل التطبيق عشان كل الشاشات تاخذ الألوان الجديدة */
 export async function setThemePref(p: ThemePref): Promise<void> {
+  if (Platform.OS === 'web') {
+    try { globalThis.localStorage?.setItem(WEB_KEY, p); } catch {}
+    try { (globalThis as any).location?.reload(); } catch {}
+    return;
+  }
   try {
     const f = new File(Paths.document, PREF_FILE);
     if (!f.exists) f.create();
