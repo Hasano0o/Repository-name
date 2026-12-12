@@ -409,6 +409,14 @@ ${r.failed.slice(0, 20).map(f => `  ✗ ${f}`).join('\n')}`, { driverName: model
           <Text style={s.btnTxt}>{busy || 'أرسل الطلب'}</Text>
         </Pressable>
 
+        <Pressable onPress={() => router.push({ pathname: '/record', params: { host: wanted, model: model.trim() } } as Href)} style={s.recBtn} accessibilityRole="button">
+          <Icon name="globe" size={18} color={tFg('#ea580c')} />
+          <View style={{ flex: 1 }}>
+            <Text style={s.rowTitle}>سجّل صفحة راوترك (الأدق)</Text>
+            <Text style={s.rowSub}>تفتح صفحة راوترك داخل Bandly وتدخل بنفسك — نشوف كل شي من أول مرة</Text>
+          </View>
+        </Pressable>
+
         <Pressable onPress={() => Linking.openURL(TELEGRAM).catch(() => {})} style={s.link}>
           <Text style={s.linkTxt}>أو كلّمنا على تليجرام مباشرة</Text>
         </Pressable>
@@ -446,6 +454,7 @@ const s = sheet({
   rowSub: { color: C.sub, fontSize: 12.5, lineHeight: 19, textAlign: 'right' },
   btn: { alignSelf: 'stretch', flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#ea580c', borderRadius: 16, paddingVertical: 15 },
   btnTxt: { color: C.onAccent, fontWeight: '900', fontSize: 16 },
+  recBtn: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10, borderWidth: 1.5, borderColor: tBd('#ea580c66'), backgroundColor: tBg('#ea580c0f'), borderRadius: 16, padding: 12 },
   link: { alignItems: 'center', paddingVertical: 8 },
   linkTxt: { color: tFg('#2a9fd8'), fontWeight: '800', fontSize: 14 },
 });
