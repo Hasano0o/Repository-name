@@ -1,0 +1,147 @@
+/**
+ * ZTE الواجهة الجديدة «loginData» — ZXHN H188A V6 (مودم DSL/VDSL من WE وفودافون مصر) وعائلتها.
+ * المرحلة ١ (١٢ ديسمبر ٢٠٢٦ — طلب حسن من فيديو عضو): التعرّف + الدخول + كرت FULL/AUTH (كل صفحات القائمة وبياناتها، GET بس).
+ * بدون أي أمر كتابة. ما فيه شريحة ولا ترددات جوال — صفحة الراوتر بشكل «راوتر واي فاي».
+ * المرحلة ٢ بعد ما توصل صفحاته: حالة DSL (السرعة المتزامنة/هامش الضجيج/التوهين) · الأجهزة · الواي فاي.
+ */
+import { RouterDriver, Capability, DeviceDetails, NetworkInfo } from '../types';
+import { sha256 } from '@noble/hashes/sha2';
+import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
+import { http } from '../http';
+import { diag } from '../../services/diag';
+import { isLanHost } from '../../utils/host';
+import { isBadPassword, markBadPassword } from '../zte/formulaStore';
+import type { ModelProfile } from '../models';
+import { isZtLuaLogin, ztLuaModel, ztLuaTokenText, ztLuaBody, ztLuaReply, ztLuaMenuPages, ztLuaDataUrls, ZL_DANGER } from './parse';
+
+const ENTRY = '/?_type=loginData&_tag=login_entry';
+const TOKEN = '/?_type=loginData&_tag=login_token';
+
+export class ZteLuaDriver implements RouterDriver {
+  readonly id = 'ztlua';
+  name = 'ZTE (DSL)';
+  readonly capabilities: Capability[] = [];
+
+  private host = '';
+  private model = '';
+  private creds: { user: string; password: string } | null = null;
+  private reloginAt = 0;
+  private pages: string[] = [];
+
+  private base(host = this.host) { return 'http://' + host.replace(/^https?:\/\//, '').replace(/\/+$/, ''); }
+  private async req(path: string, init: RequestInit = {}, timeout = 8000) {
+    const r = await http(this.base() + path, { ...init, headers: { Referer: this.base() + '/', ...(init.headers as any) } }, timeout);
+    return { status: r.status, text: await r.text() };
+  }
+
+  async detect(host: string): Promise<boolean> {
+    if (!isLanHost(host)) return false;
+    this.host = host;
+    try {
+      const r = await this.req('/', { method: 'GET' }, 4000);
+      if (!isZtLuaLogin(r.text)) return false;
+      const m = ztLuaModel(r.text); if (m) this.setModel(m);
+      return true;
+    } catch { return false; }
+  }
+  private setModel(m: string) { this.model = m; this.name = `ZTE ${m.replace(/^ZXHN\s+/i, '')}`; }
+
+  async identify(): Promise<ModelProfile | null> {
+    const key = this.model.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    return {
+      id: 'ztlua' + (key ? '-' + key : ''), label: this.name, brand: 'ont', tech: '4G',
+      writeUnverified: true,
+      note: 'مودم DSL (خط أرضي) — ما فيه شريحة ولا ترددات جوال. الدعم للحين: الدخول بس. أرسل ملفات راوترك (الكرت تحت) عشان نضيف حالة الخط والأجهزة والواي فاي.',
+    };
+  }
+
+  async login(host: string, username: string, password: string, opts?: { lastTry?: boolean; fresh?: boolean }): Promise<void> {
+    if (!isLanHost(host)) throw new Error('العنوان لازم يكون محلي (192.168 / 10 / 172)');
+    this.host = host;
+    const user = (username || '').trim() || 'admin';
+    const fp = bytesToHex(sha256(utf8ToBytes(`ztlua:${user}:${password}`)));
+    const key = 'ztlua:' + host;
+    if (!opts?.fresh && !opts?.lastTry && await isBadPassword(key, fp)) {
+      throw new Error('كلمة المرور المحفوظة رفضها الراوتر قبل — ما جرّبناها مرة ثانية عشان ما ينقفل. عدّلها من إعدادات الراوتر.');
+    }
+    // ١) رمز الجلسة + حالة القفل
+    const g = ztLuaReply((await this.req(ENTRY, { method: 'GET' }, 10000)).text);
+    if (g.lockSec) throw new Error(`الراوتر قافل الدخول بعد محاولات غلط — انتظر ${Math.ceil(g.lockSec / 60)} دقيقة وجرّب مرة وحدة`);
+    if (!g.sess) {
+      // ممكن الجلسة شغالة أصلاً («/» مو صفحة دخول)
+      const home = await this.req('/', { method: 'GET' }, 10000).catch(() => ({ status: 0, text: '' }));
+      if (home.text && !isZtLuaLogin(home.text)) { diag('[ztlua] / مو صفحة دخول — الجلسة شغالة'); this.creds = { user, password }; return; }
+      throw new Error('صفحة الدخول في راوترك مختلفة عن اللي نعرفه — اضغط «أرسل الخطأ للمطوّر»');
+    }
+    // ٢) الرمز العشوائي
+    const tok = ztLuaTokenText((await this.req(TOKEN, { method: 'GET' }, 10000)).text);
+    if (!tok) throw new Error('الراوتر ما عطى رمز الدخول — جرّب مرة ثانية');
+    // ٣) الدخول
+    let r: { status: number; text: string };
+    try {
+      r = await this.req(ENTRY, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'X-Requested-With': 'XMLHttpRequest' },
+        body: ztLuaBody(user, password, tok, g.sess),
+      }, 15000);
+    } catch (e: any) {
+      throw new Error(`الراوتر ما رد على الدخول — ${String(e?.message ?? e).slice(0, 60)}`);
+    }
+    const res = ztLuaReply(r.text);
+    diag(`[ztlua] login (${user}) → ${r.status} · ${res.ok ? 'دخلنا ✓' : `رفض${res.err ? ` «${res.err.slice(0, 80)}»` : ''}${res.lockSec ? ` · قفل ${res.lockSec}ث` : ''}`}`);
+    if (!res.ok) {
+      if (res.lockSec) throw new Error(`الراوتر قفل الدخول ${Math.ceil(res.lockSec / 60)} دقيقة بعد محاولات غلط — انتظر وجرّب بالكلمة اللي على الملصق`);
+      if (res.err) { await markBadPassword(key, fp); throw new Error(`الراوتر رفض اسم المستخدم أو الكلمة («${res.err.slice(0, 60)}»). شوف الملصق تحت الراوتر.`); }
+      throw new Error('ما قدرنا ندخل — الراوتر ما قال السبب. تأكد من اسم المستخدم والكلمة أو اضغط «أرسل الخطأ للمطوّر».');
+    }
+    await markBadPassword(key, null);
+    this.creds = { user, password };
+  }
+
+  async logout(): Promise<void> { /* ما نرسل خروج */ }
+
+  private async relogin(path: string) {
+    if (!this.creds || Date.now() - this.reloginAt < 120_000) return false;
+    this.reloginAt = Date.now();
+    diag(`[ztlua] الجلسة انتهت عند ${path.slice(0, 60)} — دخول جديد`);
+    try { await this.login(this.host, this.creds.user, this.creds.password, { fresh: true }); return true; } catch { return false; }
+  }
+
+  /** قبل الجامع: الرئيسية بعد الدخول ← أسماء صفحات القائمة ← كل صفحة ← روابط بياناتها (GET بس) */
+  async prepareAfterLogin(): Promise<void> {
+    let home = await this.req('/', { method: 'GET' }, 10000).catch(() => ({ status: 0, text: '' }));
+    if (isZtLuaLogin(home.text) && await this.relogin('/')) home = await this.req('/', { method: 'GET' }, 10000).catch(() => ({ status: 0, text: '' }));
+    const names = ztLuaMenuPages(home.text);
+    diag(`[ztlua] القائمة: ${names.length} صفحة — ${names.join(' · ').slice(0, 500)}`);
+    const out: string[] = [];
+    for (const n of names.slice(0, 80)) {
+      const p = `/?_type=menuView&_tag=${n}&Menu3Location=0`;
+      if (ZL_DANGER.test(p)) continue;
+      out.push(p);
+      const r = await this.req(p, { method: 'GET' }, 8000).catch(() => ({ status: 0, text: '' }));
+      for (const u of ztLuaDataUrls(r.text)) if (!ZL_DANGER.test(u)) out.push(u);
+    }
+    this.pages = [...new Set(out)];
+    diag(`[ztlua] صفحات + بيانات: ${this.pages.length}`);
+  }
+
+  async fetchAuthPage(path: string): Promise<{ ok: boolean; status: number; text: string; type: string }> {
+    if (ZL_DANGER.test(path)) return { ok: false, status: 0, text: '', type: '' };
+    let r = await this.req(path, { method: 'GET' }, 10000).catch(() => ({ status: 0, text: '' }));
+    if (isZtLuaLogin(r.text) && await this.relogin(path)) r = await this.req(path, { method: 'GET' }, 10000).catch(() => ({ status: 0, text: '' }));
+    const type = /_type=menuData|_type=hiddenData/.test(path) ? 'application/xml'
+      : /\.js(\?|$)/i.test(path) ? 'application/javascript' : /\.css(\?|$)/i.test(path) ? 'text/css' : 'text/html';
+    return { ok: r.status >= 200 && r.status < 400, status: r.status, text: r.text, type };
+  }
+
+  afterLoginPages(): string[] {
+    return ['/', '/?_type=hiddenData&_tag=accessdev_data', ...this.pages];
+  }
+
+  async isConnected(): Promise<boolean> {
+    try { await this.req('/', { method: 'GET' }, 4000); return true; } catch { return false; }
+  }
+  async getNetworkInfo(): Promise<NetworkInfo> { return { connected: true, mode: 'DSL' }; }
+  /** software = نسخة قائمة الصفحات — نرفعها لو غيّرنا الجمع عشان يرجع كرت FULL */
+  async getDeviceDetails(): Promise<DeviceDetails> { return { model: this.name, software: 'ztlua-pages-1' }; }
+}

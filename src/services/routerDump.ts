@@ -358,6 +358,7 @@ const FAMILY_SIGS: [string, RegExp][] = [
   ['ZTE ubus (G5/U60)', /\/ubus\/?["'?]|ubus_rpc_session/],
   ['هواوي /api/', /\/api\/webserver|SesTokInfo|challenge_login/],
   ['هواوي ONT', /\/asp\/GetRandCount|LoadFrame|hwonttable/],
+  ['ZTE loginData (H188A)', /_type=loginData&_tag=login_entry|_type=menuView/],
   ['ASR api.cgi (Aurora / SAM)', /api\.cgi\?path=|ajax_calls\.js/],
   ['TP-Link MR (oid)', /oid_str\.js|\/cgi_gdpr/],
   ['TP-Link GDPR', /getGDPRParm|gdprProxy/],

@@ -4,6 +4,7 @@
  * نص ما له ترجمة يطلع عربي — فزيد هنا بأي وقت.
  */
 export const EN: Record<string, string> = {
+  'دعم جديد: ZTE H188A (مودم DSL مصر) — الدخول، والباقي بعد ملفات راوترك': 'New: ZTE H188A (Egypt DSL modem) — login now, more after your router files',
   'الترددات على واي فاي 5GHz: ما يرجّعك للسابق لو جوالك انفصل لحظات': 'Bands on 5GHz Wi-Fi: no rollback if your phone drops off briefly',
   'الترددات على 5GHz': 'Bands on 5GHz',
   'الحارس يشيّك كل ما تفتح التطبيق ويبين «آخر فحص»': 'Guardian checks every time you open the app and shows its last check',

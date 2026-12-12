@@ -1011,13 +1011,13 @@ export default function RouterDashboard() {
         {!loading && info && !feat.cellular && (
           // فايبر/كابل (ما فيه إشارة جوال): صفحة الفايبر (تصميم حسن ١٥ نوفمبر) بدل عداد الإشارة والبرج والترددات
           <FiberHero
-            routerId={info.id} name={details?.model && !/^hgont-|^ztont-/.test(details.model) ? details.model : info.name}
+            routerId={info.id} name={details?.model && !/^hgont-|^ztont-|^ztlua-/.test(details.model) ? details.model : info.name}
             mode={mode} online={online ?? null} optic={optic} opticSupported={feat.optic}
             devices={feat.devices ? devices.length : undefined} updatedAt={fiberAt} hist={fiberHist}
             onAdvisor={() => router.push(`/fiber/${info.id}` as Href)}
             onSpeed={() => router.push(`/speed/${info.id}` as Href)}
             onDevices={feat.devices ? () => router.push(`/device/${info.id}` as Href) : undefined}
-            wifiOnly={info.driverId === 'hwwifi' || info.driverId === 'tplink-mr'}
+            wifiOnly={info.driverId === 'hwwifi' || info.driverId === 'tplink-mr' || info.driverId === 'ztlua'}
             uplink={uplink ? <UplinkCard selfId={info.id} uplink={uplink} /> : undefined}
           />
         )}
