@@ -120,7 +120,7 @@ export class AtelSchdDriver implements RouterDriver {
       // («/action/login» + كلمة مشفّرة RSA بمفتاح الصفحة) — غالباً تحديث فيرموير من الشركة. ما عندنا ملفات صفحاته بعد الدخول للحين.
       if (t.html && /action\/login/.test(t.html) && /JSEncrypt|pubkey/.test(t.html)) {
         diag('[atel] الراوتر يرجّع صفحة دخول جديدة (/action/login + RSA) بدل /rest/ — فيرموير ثاني');
-        const e = new Error('راوترك صار بصفحة دخول جديدة (غالباً تحديث من الشركة) وBandly ما يدعمها للحين — أرسله من «راوتري مو مدعوم؟» ونضيفه.');
+        const e = new Error('راوترك تحدّث لصفحة دخول جديدة (من الشركة) — صار مدعوم: احذفه من Bandly وأضفه من جديد بنفس الكلمة.');
         (e as any).code = 'NEW_FIRMWARE';
         throw e;
       }

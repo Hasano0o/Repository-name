@@ -4,6 +4,7 @@
  * نص ما له ترجمة يطلع عربي — فزيد هنا بأي وقت.
  */
 export const EN: Record<string, string> = {
+  'سلام HomeFi Max بالتحديث الجديد: الدخول والإشارة والدمج و5G': 'Salam HomeFi Max (new firmware): login, signal, CA and 5G',
   'MONDO الجديد: إصلاح رمز الشاشة — التثبيت والترددات ترجع تشتغل': 'New MONDO: screen-code fix — locking and bands work again',
   'الأبراج المجاورة من جهازك + «بحث الترددات» في المزايا التجريبية': 'Neighbour cells from your device + “Frequency search” in Labs',
   'دعم جديد: ZTE H188A (مودم DSL مصر) — الدخول، والباقي بعد ملفات راوترك': 'New: ZTE H188A (Egypt DSL modem) — login now, more after your router files',
@@ -49,7 +50,7 @@ export const EN: Record<string, string> = {
   "صيد الإشارة: سهم لكل برج حولك ويوجّهك له": "Signal Hunt: an arrow for every tower around you, and guidance to it",
   "اكتشف الأبراج": "Detect towers",
   "🛰️ يدوّر على الأبراج… ": "🛰️ Searching for towers… ",
-  'راوترك صار بصفحة دخول جديدة (غالباً تحديث من الشركة) وBandly ما يدعمها للحين — أرسله من «راوتري مو مدعوم؟» ونضيفه.': 'Your router now has a new login page (likely a carrier update) that Bandly doesn\'t support yet — send it from «My router isn\'t supported?» and we\'ll add it.',
+  'راوترك تحدّث لصفحة دخول جديدة (من الشركة) — صار مدعوم: احذفه من Bandly وأضفه من جديد بنفس الكلمة.': 'Your router was updated to a new login page by the carrier — it\'s supported now: remove it from Bandly and add it again with the same password.',
   'دعم جديد: جيب 4G بإطار ASR (SAM 4G) — الدخول والشبكة (تجريبي)': 'New: ASR 4G pocket routers (SAM 4G) — login and network (beta)',
   'إصلاح «كلمة المرور غلط» في بعض راوترات الجيب 4G (XFNJ وغيره)': 'Fixed "wrong password" on some 4G pocket routers (XFNJ and others)',
   'دعم جديد: Cool4G — الدخول وقراءة إشارة 4G (تجريبي)': 'New: Cool4G — login and 4G signal reading (beta)',

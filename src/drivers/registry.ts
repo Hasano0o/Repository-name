@@ -28,6 +28,7 @@ import { HuaweiGwDriver } from './hwgw';
 import { SrtDriver } from './srt';
 import { AuroraDriver } from './aurora';
 import { AtelSchdDriver } from './atel';
+import { AtelOamDriver } from './atel/oam';
 import { ZltDriver } from './zlt';
 import { UnknownDriver } from './unknown';
 import { DeviceDriver } from './device';
@@ -76,6 +77,8 @@ const factories: (() => RouterDriver)[] = [
   // STC 5G AX3600 (OpenWrt + واجهة Vue، JSON على svcrunner) — قبل LuCI القديم. من ملفات صفحة عضو (١٤ نوفمبر)، لسا ما انجرّب ميداني
   () => new StcAxDriver(),
   // سلام HomeFi Max الخارجي (Asiatelco JW515، 192.168.100.1، واجهة /schd/ + REST /rest/1.0/، دخول sha1) — من ملفات «مو مدعوم؟» (٢٠ نوفمبر). دخول + قراءة + FULL
+  // سلام HomeFi Max بالفيرموير الجديد (/action/login + RSA، _request.xml OAM) — تسجيل «سجّل صفحة راوترك» ١٢ ديسمبر. قبل /schd/ لأن «/» نفسها
+  () => new AtelOamDriver(),
   () => new AtelSchdDriver(),
   // OpenWrt / LuCI القديم (5G CPE Pro 7 — ١ نوفمبر): الدخول + ملفات FULL، والإشارة بعد ما نشوف صفحاتها
   () => new LuciDriver(),

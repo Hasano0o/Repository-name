@@ -167,6 +167,8 @@ const files = [
   'src/drivers/atel/index.ts',
   'src/drivers/netgear/parse.ts',
   'src/drivers/netgear/index.ts',
+  'src/drivers/atel/oamParse.ts',
+  'src/drivers/atel/oam.ts',
   'src/drivers/zlt/parse.ts',
   'src/drivers/zlt/index.ts',
   'src/drivers/aurora/parse.ts',
