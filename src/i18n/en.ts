@@ -4,6 +4,8 @@
  * نص ما له ترجمة يطلع عربي — فزيد هنا بأي وقت.
  */
 export const EN: Record<string, string> = {
+  'MONDO الجديد: إصلاح رمز الشاشة — التثبيت والترددات ترجع تشتغل': 'New MONDO: screen-code fix — locking and bands work again',
+  'الأبراج المجاورة من جهازك + «بحث الترددات» في المزايا التجريبية': 'Neighbour cells from your device + “Frequency search” in Labs',
   'دعم جديد: ZTE H188A (مودم DSL مصر) — الدخول، والباقي بعد ملفات راوترك': 'New: ZTE H188A (Egypt DSL modem) — login now, more after your router files',
   'الترددات على واي فاي 5GHz: ما يرجّعك للسابق لو جوالك انفصل لحظات': 'Bands on 5GHz Wi-Fi: no rollback if your phone drops off briefly',
   'الترددات على 5GHz': 'Bands on 5GHz',

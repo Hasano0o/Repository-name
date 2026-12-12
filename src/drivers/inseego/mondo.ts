@@ -13,7 +13,8 @@
  */
 import type { Signal, Carrier, CellTower, CellLockState } from '../types';
 
-export const MONDO_IDX: Record<string, number> = { status: 0, result: 1, refresh: 2, lock_current: 3, lock_manual: 4, unlock: 5, band_apply: 6, reboot: 7, radio_mode: 8 };
+// customer (10) و operation_cancel (12) من النسخة الجديدة r36 (MiFi 8000 عضو ليبيا/المدار ٩ ديسمبر): بحث الترددات + إلغاء العمليات
+export const MONDO_IDX: Record<string, number> = { status: 0, result: 1, refresh: 2, lock_current: 3, lock_manual: 4, unlock: 5, band_apply: 6, reboot: 7, radio_mode: 8, customer: 10, operation_cancel: 12 };
 /** الترددات في bandlock.html (selectAllBands) */
 export const MONDO_BANDS = [1, 2, 3, 4, 5, 7, 8, 12, 13, 14, 17, 18, 19, 20, 25, 26, 28, 29, 30, 38, 39, 40, 41, 42];
 
@@ -23,8 +24,33 @@ export type MondoPost = (form: Record<string, string>) => Promise<any>;
 export const mondoForm = (o: Record<string, unknown>) =>
   Object.keys(o).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(o[k] == null ? '' : String(o[k]))).join('&');
 
+/**
+ * الجلسة المقبولة — ١٢ ديسمبر: النسخة الجديدة (r36 على MiFi 8000) ترجّع ٩–٦٤ أمر (فيها customer و operation_cancel)
+ * وكنا نشترط ٩ بالضبط ← كل جلسة تنرفض وأدوات MONDO كلها (تثبيت/ترددات/أبراج) تقول «يحتاج رمز» حتى بعد الرمز الصح.
+ */
 export function mondoAccept(r: any): MondoSession | null {
-  return r && r.ok && r.c && r.n && Array.isArray(r.m) && r.m.length === 9 ? { c: String(r.c), n: String(r.n), m: r.m.map(String) } : null;
+  return r && r.ok && r.c && r.n && Array.isArray(r.m) && r.m.length >= 9 && r.m.length <= 64 ? { c: String(r.c), n: String(r.n), m: r.m.map(String) } : null;
+}
+
+/**
+ * /cgi/cellscan.cgi?action=status (قراءة GET بدون رمز MONDO): الخلية المتصلة + المجاورة اللي قاسها المودم
+ * {ok, serving:{gci,pci,earfcn,band}, cells:[{type:SERVING|NEIGHBOR, pci, earfcn, band, rsrp, rsrq}]}
+ */
+export function mondoScanCells(j: any): CellTower[] {
+  if (!j || j.ok !== true || !Array.isArray(j.cells)) return [];
+  const out: CellTower[] = [];
+  const seen = new Set<string>();
+  for (const x of j.cells) {
+    const pci = pciOf(x?.pci), e = sv(x?.earfcn);
+    if (!pci || !e) continue;
+    const key = pci + '/' + e;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const serving = String(x?.type ?? '').toUpperCase() === 'SERVING';
+    out.push({ kind: serving ? 'serving' : 'neighbor', tech: 'LTE', band: n(x.band), arfcn: e, pci, rsrp: n(x.rsrp), rsrq: n(x.rsrq), rssi: n(x.rssi),
+      ...(serving && sv(j.serving?.gci) ? { cellId: String(j.serving.gci) } : sv(x?.eci ?? x?.gci) ? { cellId: String(x.eci ?? x.gci) } : {}) } as CellTower);
+  }
+  return out;
 }
 
 /** رسائل الأداة بالعربي (من bandlock.html و mondo-secure-client.js) */
@@ -210,3 +236,16 @@ export const MONDO_MODES = [
   { value: '4', label: '4G فقط' },
   { value: '3', label: '3G فقط' },
 ];
+
+/** حالات بحث الترددات اللي معناها «خلص» (frequency-search.html pollActive) */
+export const MONDO_FREQ_DONE = /^(DONE|CANCELLED|FAILED_SETTINGS_RESTORED|RECOVERED)$/;
+
+/** ملخص نتيجة بحث الترددات: «B3 · 1700: ٣ خلايا · أقوى PCI 4 (-103)» لكل قناة */
+export function mondoFreqSummary(cells: CellTower[]): { label: string; value: string }[] {
+  const by = new Map<string, CellTower[]>();
+  for (const c of cells) { const k = `B${c.band ?? '?'} · ${c.arfcn}`; by.set(k, [...(by.get(k) ?? []), c]); }
+  return [...by.entries()].map(([k, a]) => {
+    const best = [...a].sort((x, y) => (y.rsrp ?? -999) - (x.rsrp ?? -999))[0];
+    return { label: k, value: `${a.length} خلية · الأقوى ${best.pci}${best.rsrp !== undefined ? ` (${best.rsrp})` : ''}${a.some(c => c.kind === 'serving') ? ' · متصل' : ''}` };
+  });
+}

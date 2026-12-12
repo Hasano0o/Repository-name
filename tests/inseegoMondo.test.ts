@@ -164,3 +164,31 @@ test('MONDO: جهاز بدون الأداة ← ما تنضاف أدوات ال�
   assert.equal(d.getBandConfig, undefined); assert.equal(d.codePair, undefined);
   void fastSleep;
 });
+
+test('MONDO r36 (MiFi 8000): جلسة فيها ١٣ أمر تنقبل + customer/operation_cancel', () => {
+  const m13 = Array.from({ length: 13 }, (_, i) => i.toString(16).padStart(24, '0'));
+  const s = M.mondoAccept({ ok: true, c: 'a'.repeat(48), n: '5', m: m13, s: 'b'.repeat(48) });
+  assert.ok(s);
+  assert.equal(s.m.length, 13);
+  assert.equal(M.mondoAccept({ ok: true, c: 'c', n: '1', m: m13.slice(0, 8) }), null);
+  assert.equal(M.MONDO_IDX.customer, 10);
+  assert.equal(M.MONDO_IDX.operation_cancel, 12);
+});
+
+test('MONDO: cellscan.cgi (رد حقيقي MiFi 8000) ← الخلايا + بحث الترددات', () => {
+  const j = { ok: true, scope: 'MODEM_MEASURED_INTRA_AND_INTER_FREQUENCY', serving: { gci: '1089025', pci: '4', earfcn: '1700', band: '3' },
+    cells: [{ type: 'SERVING', pci: '4', earfcn: '1700', band: '3', rsrp: '-103.3', rsrq: '-10.2', rssi: '' },
+      { type: 'NEIGHBOR', pci: '54', earfcn: '1700', band: '3', rsrp: '-114.5', rsrq: '-20.0', rssi: '' },
+      { type: 'NEIGHBOR', pci: '52', earfcn: '1700', band: '3', rsrp: '-116.0', rsrq: '-20.0', rssi: '' }] };
+  const c = M.mondoScanCells(j);
+  assert.equal(c.length, 3);
+  assert.equal(c[0].kind, 'serving'); assert.equal(c[0].cellId, '1089025'); assert.equal(c[0].rsrp, -103.3);
+  assert.equal(c[1].kind, 'neighbor'); assert.equal(c[1].pci, '54'); assert.equal(c[1].band, 3);
+  assert.deepEqual(M.mondoScanCells({ ok: false }), []);
+  const sum = M.mondoFreqSummary(c);
+  assert.equal(sum.length, 1);
+  assert.equal(sum[0].label, 'B3 · 1700');
+  assert.match(sum[0].value, /^3 خلية · الأقوى 4 \(-103\.3\) · متصل$/);
+  assert.ok(M.MONDO_FREQ_DONE.test('FAILED_SETTINGS_RESTORED'));
+  assert.ok(!M.MONDO_FREQ_DONE.test('RUNNING'));
+});

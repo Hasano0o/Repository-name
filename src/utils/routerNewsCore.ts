@@ -13,6 +13,8 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-12', drivers: ['inseego'], text: 'MONDO الجديد: إصلاح رمز الشاشة — التثبيت والترددات ترجع تشتغل' },
+  { at: '2026-12-12', drivers: ['inseego'], text: 'الأبراج المجاورة من جهازك + «بحث الترددات» في المزايا التجريبية' },
   { at: '2026-12-12', drivers: ['ztlua'], text: 'دعم جديد: ZTE H188A (مودم DSL مصر) — الدخول، والباقي بعد ملفات راوترك' },
   { at: '2026-12-12', drivers: '*', text: 'الترددات على واي فاي 5GHz: ما يرجّعك للسابق لو جوالك انفصل لحظات', title: 'الترددات على 5GHz', icon: 'wifi', go: 'router' },
   { at: '2026-12-12', drivers: '*', text: 'الحارس يشيّك كل ما تفتح التطبيق ويبين «آخر فحص»', title: 'الحارس أوضح', icon: 'check', go: 'router' },

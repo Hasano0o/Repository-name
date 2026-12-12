@@ -14,9 +14,9 @@
  * ⚠️ الكتابة (ترددات/برج/وضع) مقفولة: Verizon تقفلها في الفيرموير الأصلي، والموجود عند الأعضاء تعديلات خارجية
  *    («MONDO» على /cgi/mapi.cgi برمز من شاشة الجهاز · «Band Manager» على /cgi/bandset.cgi) — تنفتح ميزة ميزة بعد الدليل.
  */
-import { RouterDriver, Capability, Signal, NetworkInfo, SignalSnapshot, CellTower, DeviceDetails, RouterExtras, Usage, Carrier, BandConfig, CellLockTarget, CellLockState } from '../types';
+import { RouterDriver, Capability, Signal, NetworkInfo, SignalSnapshot, CellTower, DeviceDetails, RouterExtras, Usage, Carrier, BandConfig, CellLockTarget, CellLockState, LabItem } from '../types';
 import { noChange } from '../noChange';
-import { MondoClient, MondoSession, mondoForm, mondoSignal, mondoCarriers, mondoCells, mondoLock, mondoMessage, mondoRestored, isMondoCodeError, MONDO_BANDS, MONDO_MODES } from './mondo';
+import { MondoClient, MondoSession, mondoForm, mondoSignal, mondoCarriers, mondoCells, mondoScanCells, mondoFreqSummary, MONDO_FREQ_DONE, mondoLock, mondoMessage, mondoRestored, isMondoCodeError, MONDO_BANDS, MONDO_MODES } from './mondo';
 import { sha1 } from '@noble/hashes/legacy';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
 import { http } from '../http';
@@ -396,11 +396,76 @@ export class InseegoDriver implements RouterDriver {
   }
 
   async getCells(): Promise<CellTower[]> {
+    let base: CellTower[] = [];
     if (this.mondo?.paired) {
       const m = await this.mondoStatus().catch(() => null);
-      if (m) { const c = mondoCells(m); if (c.length) return c; }
+      if (m) base = mondoCells(m);
     }
+    // ١٢ ديسمبر (MiFi 8000 r36): /cgi/cellscan.cgi?action=status قراءة بدون رمز — المتصلة + المجاورة من قياس المودم
+    if (this.mondo && !base.some(c => c.kind === 'neighbor')) {
+      try {
+        const r = await this.req('/cgi/cellscan.cgi?action=status', {}, 8000);
+        let j: any = null; try { j = JSON.parse(r.text); } catch {}
+        const scan = mondoScanCells(j);
+        if (scan.length) {
+          if (!this.scanLogged) { this.scanLogged = true; diag(`[inseego] cellscan: ${scan.length} خلية (${scan.filter(c => c.kind === 'neighbor').length} مجاورة)`); }
+          const seen = new Set(base.map(c => `${c.pci}/${c.arfcn}`));
+          const merged = [...base, ...scan.filter(c => !seen.has(`${c.pci}/${c.arfcn}`) && !(base.length && c.kind === 'serving'))];
+          if (merged.length) return merged;
+        }
+      } catch {}
+    }
+    if (this.freq && Date.now() - this.freq.at < 30 * 60_000) {
+      const seen = new Set(base.map(c => `${c.pci}/${c.arfcn}`));
+      base = [...base, ...this.freq.cells.filter(c => !seen.has(`${c.pci}/${c.arfcn}`)).map(c => ({ ...c, kind: 'neighbor' as const }))];
+    }
+    if (base.length) return base;
     return cellsOf(await this.getSignal());
+  }
+  private scanLogged = false;
+  /** آخر «بحث ترددات» MONDO (كل القنوات) — يدخل في الأبراج ٣٠ دقيقة */
+  private freq: { at: number; cells: CellTower[] } | null = null;
+
+  /** مزايا تجريبية: بحث الترددات من أداة MONDO (r36) — الأداة نفسها ترجّع الإعداد بعد البحث */
+  async getLabs(): Promise<LabItem[]> {
+    if (!this.mondo) return [{ id: 'nomondo', group: 'MONDO', title: 'بحث الترددات', kind: 'info', desc: 'يحتاج تعديل MONDO على جهازك — جهازك ما عليه.' }];
+    const items: LabItem[] = [
+      { id: 'freq', group: 'MONDO', title: 'بحث الترددات (سريع)', kind: 'action', cmd: 'customer frequency-start',
+        desc: 'يمر على قنوات شركتك ويقيس كل الخلايا حولك، وبعدها أداة MONDO ترجّع إعدادك لحالها. النتيجة تطلع هنا وفي صفحة الأبراج.',
+        confirm: 'النت بينقطع شوي وقت البحث (دقيقة إلى ٣). نكمل؟' },
+      { id: 'freqdeep', group: 'MONDO', title: 'بحث الترددات (أدق)', kind: 'action', cmd: 'customer frequency-deep-start',
+        desc: 'نفس البحث بس أبطأ وأدق.', confirm: 'النت بينقطع أطول شوي من البحث السريع. نكمل؟' },
+    ];
+    if (this.freq) items.push({ id: 'freqlast', group: 'MONDO', title: 'آخر نتيجة بحث', kind: 'info', rows: mondoFreqSummary(this.freq.cells) });
+    return items;
+  }
+
+  async runLab(id: string): Promise<string> {
+    if (id !== 'freq' && id !== 'freqdeep') throw noChange('ميزة مو معروفة');
+    if (!this.mondo) throw noChange('جهازك ما عليه أداة MONDO');
+    const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+    let q: any;
+    try { q = await this.mondo.call('customer', { b: id === 'freq' ? 'frequency-start' : 'frequency-deep-start' }); }
+    catch (e) { if (isMondoCodeError(e)) throw noChange((e as Error).message); throw e; }
+    if (!q?.ok || !q?.id) throw noChange(`البحث ما بدأ: ${mondoMessage(q)}`);
+    for (let i = 0; i < 25; i++) { await sleep(1000); const r = await this.mondo.call('result', { i: q.id }); if (!r?.pending) { if (!r?.ok) throw noChange(`البحث ما بدأ: ${mondoMessage(r)}`); break; } }
+    const get = async (mode: string) => { const r = await this.req(`/cgi/mondo_frequency.cgi?mode=${mode}&t=${Date.now()}`, {}, 10000); try { return JSON.parse(r.text); } catch { return null; } };
+    let state = '';
+    for (let i = 0; i < 120; i++) {
+      await sleep(2000);
+      const d = await get('active-status').catch(() => null);   // الجوال ممكن يفصل وقت البحث — نكمل ننتظر
+      state = String(d?.state ?? state);
+      if (MONDO_FREQ_DONE.test(state)) break;
+    }
+    if (!MONDO_FREQ_DONE.test(state)) throw new Error('البحث طوّل — افتح صفحة MONDO في جهازك وتأكد إن الإعداد رجع');
+    const res = await get('active-result');
+    diag(`[inseego] بحث الترددات ${id}: ${state} · ok=${res?.ok} · restored=${res?.settings_restored} · ${Array.isArray(res?.cells) ? res.cells.length : 0} خلية`);
+    if (!res?.settings_restored) throw new Error('البحث خلص بس الأداة ما أكدت رجوع الإعداد — افتح صفحة MONDO في جهازك وشيّك');
+    if (!res?.ok) return 'البحث ما كمل، والأداة رجّعت إعدادك';
+    const cells = mondoScanCells({ ...res, ok: true });
+    this.freq = { at: Date.now(), cells };
+    const freqs = new Set(cells.map(c => c.arfcn)).size;
+    return `لقينا ${cells.length} خلية على ${freqs} قناة — شوفها في صفحة الأبراج${res.partial || res.truncated ? ' (نتائج جزئية)' : ''}`;
   }
 
   /** الاستهلاك من عدّادات شريط الحالة (statusBarBytesReceived/Transmitted — من بداية الاتصال الحالي) */
