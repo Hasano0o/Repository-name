@@ -14,7 +14,6 @@ import {
   StepTrack, CountUp, Stepper, StarRating, ElasticSlider, SuccessCheck, useShake,
 } from '../src/ui/moments';
 import { Skeleton } from '../src/ui/States';
-import { router } from 'expo-router';
 
 function Box({ title, hint, children }: { title: string; hint: string; children: React.ReactNode }) {
   return (
@@ -48,10 +47,6 @@ export default function MomentsScreen() {
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <ScrollView contentContainerStyle={{ padding: S.lg, gap: S.lg, paddingBottom: insets.bottom + 40 }}>
         <Text style={s.lead}>حركات صغيرة نركّبها في Bandly — جرّب كل وحدة، وقل لي وين تبيها.</Text>
-        {/* معرض Bandly UI Kit للصيد (١٢ ديسمبر) — مخفي مثل هالشاشة */}
-        <PressScale style={[s.btn, { backgroundColor: C.blue, alignSelf: 'stretch' }]} onPress={() => router.push('/hunt-kit' as any)}>
-          <Text style={s.btnTxt}>مختبر الصيد — البوصلة والتوجيه ›</Text>
-        </PressScale>
 
         <Box title="إشعار سريع (Toast)" hint="بدل نافذة «تمام» — ينزل من فوق ويختفي لحاله">
           <View style={s.row}>

@@ -16,9 +16,6 @@ module.exports = ({ config }) => {
   if (process.env.BANDLY_SILENT === '1') config.extra = { ...(config.extra || {}), silentUpdate: true };
   // نسخة قوقل بلاي (BANDLY_PLAY=1 — بروفايل play في eas.json): نفس الحزمة com.hasan.bandly (تطبيق بلاي سجّلها ١٧ نوفمبر
   // بمفتاح 70:F8 — عشان أصحاب الـAPK يحدّثون من بلاي). كان store.bandly.app وانشال على السيرفر بس، وكل git pull يرجّعه.
-  // نسخة معاينة «Bandly Kit» (BANDLY_VARIANT=kit — preview/build-kit.sh وبروفايل kit-preview): تطبيق منفصل
-  // يتثبّت جنب Bandly المنشور بدون ما يستبدله، وما يستقبل تحديثات الإنتاج (OTA) أبداً.
-  if (process.env.BANDLY_VARIANT === 'kit') applyKitVariant(config);
   // الجوال بس — بدونها «eas update --platform all» يحاول يصدّر نسخة ويب ويفشل
   config.platforms = ['ios', 'android'];
   if (process.env.BANDLY_ARM64 !== '1') return config;
@@ -29,25 +26,3 @@ module.exports = ({ config }) => {
   });
   return config;
 };
-
-/**
- * «Bandly Kit» — معاينة مكتبة الصيد (فرع docs/bandly-ui-kit-foundation) على جوال حقيقي.
- *  • حزمة/معرّف مختلف (com.hasan.bandly.kit) ← يتثبّت جنب Bandly ولا يلمس نسخة المتاجر ولا بياناتها.
- *  • التحديث عن بعد (١٢ ديسمبر — طلب حسن «خله يقبل التحديث مثل أول»): نفس سيرفرنا has-host.com/ota بس بـruntime
- *    9000.0.0 — nginx يختار الملف حسب الـruntime، فجوالات الإنتاج (1.0.0) ما تشوف تحديثات Kit، وKit ما يشوف تحديثات
- *    الإنتاج. النشر لـKit: «bash /root/bandly-kit.sh update» (من الفرع بس، ويرفض لو الـruntime طلع 1.0.0).
- *  • versionCode/buildNumber 9000 ← نافذة «فيه تحديث في المتجر» ما تطلع له (تقارن برقم البناء).
- *  • بدون ويدجت الآيفون (يحتاج App Group ومعرّف إضافة جديدين).
- */
-const KIT_RUNTIME = '9000.0.0'; // أرقام بس — قاعدة nginx وota_publish.py ما تقبل غيرها
-function applyKitVariant(config) {
-  config.name = 'Bandly Kit';
-  config.scheme = 'bandlykit';
-  config.runtimeVersion = KIT_RUNTIME;
-  config.updates = { ...(config.updates || {}), enabled: true, url: 'https://has-host.com/ota/manifest', checkAutomatically: 'ON_LOAD', fallbackToCacheTimeout: 0 };
-  config.android = { ...(config.android || {}), package: 'com.hasan.bandly.kit', versionCode: 9000 };
-  config.ios = { ...(config.ios || {}), bundleIdentifier: 'com.hasan.bandly.kit', buildNumber: '9000' };
-  config.plugins = (config.plugins || []).filter(p => (Array.isArray(p) ? p[0] : p) !== 'expo-widgets');
-  config.extra = { ...(config.extra || {}), kitPreview: true };
-  return config;
-}
