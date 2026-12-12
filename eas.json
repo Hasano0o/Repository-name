@@ -44,6 +44,20 @@
       "android": {
         "buildType": "app-bundle"
       }
+    },
+    "kit-preview": {
+      "distribution": "internal",
+      "channel": "kit",
+      "autoIncrement": false,
+      "env": {
+        "BANDLY_VARIANT": "kit"
+      },
+      "android": {
+        "buildType": "apk"
+      },
+      "ios": {
+        "simulator": false
+      }
     }
   },
   "submit": {
