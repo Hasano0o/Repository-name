@@ -3222,6 +3222,7 @@ export const EN: Record<string, string> = {
   // مختبر الصيد — Bandly UI Kit (١٢ ديسمبر)
   "مختبر الصيد": "Hunt lab",
   "قائمة الأبراج": "Tower list",
+  "مختبر الصيد — البوصلة والتوجيه ›": "Hunt lab — compass and guidance ›",
   "متصل الحين · يوصل راوترك (ثبّت) · بعيد (صيد)": "Connected · reaches your router (lock) · far (hunt)",
   "القراءة الكبيرة": "Big reading",
   "حرّك الاتجاه وشف البوصلة والتوجيه يتغيّرون — كله محاكاة": "Move the heading and watch the compass and guidance change — all simulated",
