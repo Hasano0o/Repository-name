@@ -14,6 +14,9 @@ from pathlib import Path
 
 KEEP_OTHER = 300
 KEEP_PAGES = 400
+# ١٢ ديسمبر: تقارير آلية كثيرة (widget-ios ok · ota-*) غرّقت الـ٣٠٠ ومسحت تشخيص عضو من أمس ← حدّها لحالها
+NOISY = ("bandly-widget-", "bandly-ota-")
+KEEP_NOISY = 60
 
 
 def _body(text: str) -> str:
@@ -53,8 +56,9 @@ def save_report(rd: Path, feat: str, cap: str, text: str, now: float | None = No
 def prune(rd: Path) -> None:
     files = sorted(rd.glob("*.txt"), key=lambda x: x.stat().st_mtime)
     pages = [f for f in files if f.name.startswith("bandly-page-")]
-    other = [f for f in files if not f.name.startswith("bandly-page-")]
-    for f in pages[:-KEEP_PAGES] + other[:-KEEP_OTHER]:
+    noisy = [f for f in files if f.name.startswith(NOISY)]
+    other = [f for f in files if not f.name.startswith(("bandly-page-",) + NOISY)]
+    for f in pages[:-KEEP_PAGES] + noisy[:-KEEP_NOISY] + other[:-KEEP_OTHER]:
         try:
             f.unlink()
         except Exception:

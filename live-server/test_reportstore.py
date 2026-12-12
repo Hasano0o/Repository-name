@@ -26,3 +26,20 @@ def run():
     print("ok reportstore")
 
 run()
+
+
+
+def run_noisy():
+    # ١٢ ديسمبر: تقارير widget-ios الكثيرة لها حدها — ما تمسح تشخيص عضو
+    d = Path(tempfile.mkdtemp())
+    m, _ = rs.save_report(d, "diag", "cap", "member", now=1000)
+    os.utime(d / m, (1000, 1000))
+    for i in range(rs.KEEP_NOISY + 50):
+        p = d / ("bandly-widget-ios-%06d.txt" % i)
+        p.write_text("x"); os.utime(p, (2000 + i, 2000 + i))
+    rs.save_report(d, "add-login", "cap", "y", now=9999)
+    assert (d / m).exists()
+    assert len(list(d.glob("bandly-widget-*.txt"))) == rs.KEEP_NOISY
+    print("ok reportstore noisy")
+
+run_noisy()
