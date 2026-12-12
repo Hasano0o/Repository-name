@@ -145,6 +145,8 @@ export default function RootLayout() {
         .then(() => import('../src/services/gameLockGuard')).then(m => m?.runGameLockRecovery())
         .then(msg => { if (msg) Alert.alert('🎮 رجّعنا إعدادك', msg); })
         // «حارس التثبيت»: الإعداد المثبّت صار أضعف من وقت الضبط ← نرجّعه (أو نسأل)
+        // «الحارس»: على الآيفون الخلفية نادرة — نشيّك كل ما ينفتح التطبيق (tasks/healer runHealerAll)
+        .then(() => import('../src/tasks/healer')).then(m => m?.runHealerAll())
         .then(() => import('../src/services/lockWatch')).then(m => m?.runLockWatchAll())
         .then(list => {
           for (const o of list ?? []) {

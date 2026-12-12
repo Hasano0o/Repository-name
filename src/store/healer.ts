@@ -22,6 +22,10 @@ export interface HealerState {
   /** آخر مرة شفنا 5G — عشان نعرف إنه «طاح» مو إن المنطقة ما فيها 5G */
   nrSeenAt?: number;
   log?: HealLog[];
+  /** آخر فحص فعلي (خلفية أو فتح التطبيق) — يبان للعضو إن الحارس شغال حتى لو ما سوّى شي */
+  lastCheckAt?: number;
+  /** نتيجة آخر فحص بكلمتين («5G شغال ✓» / «5G غايب» / «بدون خدمة») */
+  lastCheck?: string;
 }
 
 const KEY = (id: string) => `bandly.healer.${id}`;
@@ -46,9 +50,12 @@ export function addLog(h: HealerState, text: string, ok?: boolean): HealerState 
  * تشغيل/إيقاف الحارس لراوتر. التشغيل يشغّل المراقبة بالخلفية لو كانت طافية (الحارس يشتغل معها).
  * start: دالة تسجيل المهمة الخلفية (نمررها من الشاشة عشان ما نستورد TaskManager هنا).
  */
-export async function setHealerOn(routerId: string, on: boolean, start?: (intervalMin: number) => Promise<void>): Promise<void> {
+export async function setHealerOn(routerId: string, on: boolean, start?: (intervalMin: number) => Promise<void>, nrNow?: boolean): Promise<void> {
   const h = await getHealer(routerId);
-  await saveHealer(routerId, addLog({ ...h, on, bad: 0, step: 0, issue: null }, on ? 'شغّلت الحارس' : 'وقّفت الحارس'));
+  // ١٢ ديسمبر (عضو: «شغّلته الصباح وطاح 5G وما حصلت مهام»): الحارس كان يعرف إن عندك 5G بس من فحصه هو بالخلفية —
+  // لو 5G طاح قبل أول فحص ما يحسبه «طاح». الحين لو الشاشة شافت 5G وقت التشغيل نحفظه على طول.
+  const seed = on && nrNow ? { nrSeenAt: Date.now() } : {};
+  await saveHealer(routerId, addLog({ ...h, ...seed, on, bad: 0, step: 0, issue: null }, on ? 'شغّلت الحارس' : 'وقّفت الحارس'));
   if (on) {
     const m = await getMonitorSettings();
     if (!m.enabled) await saveMonitorSettings({ ...m, enabled: true });

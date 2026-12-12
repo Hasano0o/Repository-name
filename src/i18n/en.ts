@@ -4,6 +4,19 @@
  * نص ما له ترجمة يطلع عربي — فزيد هنا بأي وقت.
  */
 export const EN: Record<string, string> = {
+  'الترددات على واي فاي 5GHz: ما يرجّعك للسابق لو جوالك انفصل لحظات': 'Bands on 5GHz Wi-Fi: no rollback if your phone drops off briefly',
+  'الترددات على 5GHz': 'Bands on 5GHz',
+  'الحارس يشيّك كل ما تفتح التطبيق ويبين «آخر فحص»': 'Guardian checks every time you open the app and shows its last check',
+  'الحارس أوضح': 'Clearer Guardian',
+  'جوالك انفصل عن واي فاي الراوتر (يصير كثير على 5GHz) — ننتظره يرجع، لا تطلع من التطبيق...': 'Your phone dropped off the router Wi-Fi (common on 5GHz) — waiting for it to come back, stay in the app...',
+  'ما وصلني فحص للحين': 'No check yet',
+  '— الآيفون يشغّلني بالخلفية على كيفه، وأشيّك كل ما تفتح التطبيق': '— iPhone runs me in the background when it decides, and I check every time you open the app',
+  ' — الآيفون يشغّلني بالخلفية على كيفه، وأشيّك كل ما تفتح التطبيق': ' — iPhone runs me in the background when it decides, and I check every time you open the app',
+  '5G شغال ✓': '5G on ✓',
+  '5G غايب': '5G missing',
+  'النت شغال ✓': 'Internet on ✓',
+  'بدون خدمة': 'No service',
+  'الإشارة ضعيفة': 'Weak signal',
   'سلام HomeFi Max: قراءة الإشارة لما ينزل الراوتر 3G (كانت تطلع 0)': 'Salam HomeFi Max: signal now shows when the router drops to 3G (was 0)',
   // سجّل صفحة راوترك — العنوان يتعبّى لحاله (١٢ ديسمبر)
   "لقينا أكثر من جهاز — اختر الراوتر اللي تبي تسجّله:": "Found more than one device — pick the router you want to record:",
@@ -3766,6 +3779,7 @@ export const EN_PATTERNS: Record<string, string> = {
   'أراقب راوترك بالخلفية، ولو صار «بدون خدمة» أو ضعفت الإشارة أو طاح 5G أصلّح لحالي بالتدريج: ١) أصحّي الراديو ٢) أعيد الاتصال بالبرج ٣) أرجّع الراوتر يختار بنفسه ٤) إعادة تشغيل (مرة باليوم كحد أقصى) • ما أقطع النت وأحد يحمّل • أرسل لك إشعار بكل شي أسويه{0}': 'I watch your router in the background, and if it goes "No service", the signal weakens or 5G drops, I fix it by myself step by step:\n\n1) Wake the radio\n2) Reconnect to the tower\n3) Let the router choose by itself again\n4) Restart (once a day at most)\n\n• I don\'t cut the internet while someone is downloading\n• I send you a notification for everything I do{0}',
   '{0} المدة {1}{2}': '{0}\n\nDuration {1}{2}',
   'وش سويت لك ({0})': 'What I did for you ({0})',
+  'آخر فحص: {0} · {1}': 'Last check: {0} · {1}',
   '{0}. غيّرت: {1}. ممكن تكون زحمة لحظية — لو تبي، أرجّع كل شي زي ما كان.': '{0}. I changed: {1}. It may be momentary congestion — if you want, I put everything back as it was.',
   '✓ خلصت — حسّنت {0}': '✓ Done — I improved {0}',
   '{0} أشياء': '{0} things',

@@ -13,7 +13,7 @@
  * ما يتدخل لو فيه عملية ثانية على الراوتر. كل علاج يرسل إشعار وينكتب في السجل.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { SavedRouter } from '../store/routers';
+import { SavedRouter, listRouters } from '../store/routers';
 import { withSession, isRouterBusyAnywhere, isRouterBusy, holdRouter, dropSession } from '../store/sessions';
 import { driverById } from '../drivers/registry';
 import { getHealer, saveHealer, addLog, HealerState } from '../store/healer';
@@ -51,6 +51,12 @@ export async function runHealer(r: SavedRouter, sig: Signal | null, online: bool
   const guard = await getGuard(r.id);
   const nrLost = !noService && !hasNr && !!h.nrSeenAt && Date.now() - h.nrSeenAt < 24 * HOUR && !guard.on;
   const issue: HealerState['issue'] = noService ? 'noservice' : poor ? 'poor' : nrLost ? 'nr' : null;
+  // آخر فحص يبان في الشاشة — قبل كان السجل فاضي لين يصلّح شي، فالعضو يحسب الحارس ما يشتغل
+  const prevCheckAt = h.lastCheckAt ?? 0;
+  h = {
+    ...h, lastCheckAt: Date.now(),
+    lastCheck: noService ? 'بدون خدمة' : poor ? 'الإشارة ضعيفة' : nrLost ? '5G غايب' : hasNr ? '5G شغال ✓' : 'النت شغال ✓',
+  };
 
   // ═══ ما فيه مشكلة ═══
   if (!issue) {
@@ -65,12 +71,22 @@ export async function runHealer(r: SavedRouter, sig: Signal | null, online: bool
     return false;
   }
 
-  // نفس المشكلة ← نزيد العدّاد. مشكلة جديدة ← نبدأ من أول
-  h = issue === h.issue ? { ...h, bad: (h.bad ?? 0) + 1 } : { ...h, issue, bad: 1, step: 0 };
+  const what = issue === 'noservice' ? 'الراوتر بدون خدمة' : issue === 'poor' ? 'الإشارة ضعيفة' : '5G طاح';
+  // نفس المشكلة ← نزيد العدّاد (فحصين بينهم ٣ دقايق على الأقل — فتح التطبيق مرتين ورا بعض ما يحسب). مشكلة جديدة ← نبدأ من أول
+  if (issue === h.issue) {
+    if (Date.now() - prevCheckAt >= 3 * MIN) h = { ...h, bad: (h.bad ?? 0) + 1 };
+  } else {
+    h = addLog({ ...h, issue, bad: 1, step: 0 }, `لاحظت: ${what} — أتأكد بالفحص الجاي قبل ما أصلّح`);
+  }
   // ما نتصرف من أول فحص (ممكن لحظية) — إلا «بدون خدمة» نصبر فحص واحد بعد
   if ((h.bad ?? 0) < 2) { await saveHealer(r.id, h); return false; }
   if (h.lastActionAt && Date.now() - h.lastActionAt < 10 * MIN) { await saveHealer(r.id, h); return false; }
-  if ((h.actionsToday ?? 0) >= 4) { await saveHealer(r.id, h); return false; }
+  if ((h.actionsToday ?? 0) >= 4) {
+    if (!(h.log ?? []).some(l => l.at > Date.now() - 12 * HOUR && /حد اليوم/.test(l.text))) {
+      h = addLog(h, `${what} — وصلت حد اليوم (٤ علاجات)، أكمّل بكرة`, false);
+    }
+    await saveHealer(r.id, h); return false;
+  }
 
   // البيت يستخدم النت؟ ما نقطعه (إلا لو النت طايح أصلاً)
   if (issue !== 'noservice' && proto.getTraffic) {
@@ -86,7 +102,6 @@ export async function runHealer(r: SavedRouter, sig: Signal | null, online: bool
     await p;
     return true;
   };
-  const what = issue === 'noservice' ? 'الراوتر بدون خدمة' : issue === 'poor' ? 'الإشارة ضعيفة' : '5G طاح';
 
   // ═══ الدرجة الجاية من العلاج ═══
   const steps: { n: number; can: boolean; text: string; run: () => Promise<unknown> }[] = [
@@ -137,4 +152,35 @@ export async function runHealer(r: SavedRouter, sig: Signal | null, online: bool
   }
   await saveHealer(r.id, h);
   return false;
+}
+
+/**
+ * فحص الحارس وقت فتح التطبيق (١٢ ديسمبر): على الآيفون مهمة الخلفية تشتغل على كيف النظام (أحياناً ساعات) —
+ * فالحارس كان ما يشيّك أبداً والعضو فاتح التطبيق و5G طايح. الحين كل ما ينفتح التطبيق نشيّك الراوترات اللي حارسها شغّال.
+ */
+let healerRunning = false;
+export async function runHealerNow(r: SavedRouter): Promise<boolean> {
+  const h = await getHealer(r.id);
+  if (!h.on) return false;
+  const got = await withSession(r, async d => {
+    const sig = d.getSignal ? await d.getSignal().catch(() => null) : null;
+    const net = d.getNetworkInfo ? await d.getNetworkInfo().catch(() => null) : null;
+    return { sig, net };
+  }, false).catch(() => null);
+  // الجوال مو على شبكة الراوتر ← ما نحكم بشي
+  if (!got || (!got.sig && !got.net)) return false;
+  return runHealer(r, got.sig, got.net?.connected ?? true);
+}
+
+export async function runHealerAll(): Promise<void> {
+  if (healerRunning) return;
+  healerRunning = true;
+  try {
+    for (const r of await listRouters()) {
+      if (r.host === 'demo' || r.host === 'device') continue;
+      await runHealerNow(r).catch(() => false);
+    }
+  } finally {
+    healerRunning = false;
+  }
 }

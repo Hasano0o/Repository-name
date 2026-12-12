@@ -20,6 +20,7 @@ import { C, R, S, tBg, tBd, tFg } from '../../src/ui/theme';
 import { sheet, LOCALE } from '../../src/i18n';
 import { getHealer, setHealerOn, HealerState } from '../../src/store/healer';
 import { startMonitor } from '../../src/tasks/monitor';
+import { runHealerNow } from '../../src/tasks/healer';
 
 const ST: Record<StepStatus, { icon: IconName; color: string; word: string }> = {
   wait: { icon: 'clock', color: '#9aa1bd', word: 'بالدور' },
@@ -107,6 +108,8 @@ export default function AutopilotScreen() {
       if (!ok) return;
     }
     await setHealerOn(id, on, startMonitor);
+    // أول فحص على طول: يحفظ إن عندك 5G الحين (لو طاح بعدين يعرف) ويبان «آخر فحص»
+    if (on && info) await runHealerNow(info).catch(() => false);
     const h = await getHealer(id);
     if (alive.current) setHealer(h);
   };
@@ -198,6 +201,14 @@ export default function AutopilotScreen() {
               <Text style={s.stepNote}>{healer.on ? 'شغّال — لو صار «بدون خدمة» أو ضعفت الإشارة أو طاح 5G، أصلّحه وأرسل لك إشعار' : 'الحارس: يراقب بالخلفية ويصلّح بالتدريج بدون ما تفتح التطبيق'}</Text>
             </View>
           </View>
+          {healer.on && (
+            <Text style={s.logAt}>
+              {healer.lastCheckAt
+                ? `آخر فحص: ${new Date(healer.lastCheckAt).toLocaleString(LOCALE, { weekday: 'short', hour: 'numeric', minute: '2-digit' })} · ${healer.lastCheck ?? ''}`
+                : 'ما وصلني فحص للحين'}
+              {Platform.OS === 'ios' ? ' — الآيفون يشغّلني بالخلفية على كيفه، وأشيّك كل ما تفتح التطبيق' : ''}
+            </Text>
+          )}
           {!!healer.log?.length && (
             <Pressable onPress={() => setShowLog(v => !v)} style={s.logToggle}>
               <Text style={s.logToggleTxt}>{showLog ? 'اخفِ السجل' : `وش سويت لك (${healer.log.length})`}</Text>

@@ -13,6 +13,8 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-12', drivers: '*', text: 'الترددات على واي فاي 5GHz: ما يرجّعك للسابق لو جوالك انفصل لحظات', title: 'الترددات على 5GHz', icon: 'wifi', go: 'router' },
+  { at: '2026-12-12', drivers: '*', text: 'الحارس يشيّك كل ما تفتح التطبيق ويبين «آخر فحص»', title: 'الحارس أوضح', icon: 'check', go: 'router' },
   { at: '2026-12-12', drivers: ['atel'], text: 'سلام HomeFi Max: قراءة الإشارة لما ينزل الراوتر 3G (كانت تطلع 0)' },
   { at: '2026-12-12', drivers: '*', text: 'سجّل صفحة راوترك: يلقى عنوان راوترك ونوعه لحاله — ما تحتاج تكتبه', title: 'العنوان لحاله', icon: 'globe', go: 'router' },
   { at: '2026-12-12', drivers: ['fiberhome'], text: 'الدمج يعرض كل الترددات الثانوية (مثل B20 و B3) مو بس الأساسي و 5G' },
