@@ -20,6 +20,7 @@ const files = [
   'src/utils/widgetSvg.ts',
   'src/utils/storeUpdateCore.ts',
   'src/utils/pageRecorderCore.ts',
+  'src/utils/routerScanCore.ts',
   'src/utils/signalCore.ts',
   'src/utils/routerNewsCore.ts',
   'src/drivers/zte/simState.ts',

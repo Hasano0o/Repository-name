@@ -4,6 +4,12 @@
  * نص ما له ترجمة يطلع عربي — فزيد هنا بأي وقت.
  */
 export const EN: Record<string, string> = {
+  // سجّل صفحة راوترك — العنوان يتعبّى لحاله (١٢ ديسمبر)
+  "لقينا أكثر من جهاز — اختر الراوتر اللي تبي تسجّله:": "Found more than one device — pick the router you want to record:",
+  "لقينا راوترك وعبّينا العنوان ✓": "Found your router and filled in the address ✓",
+  "ما لقينا راوتر. تأكد إن جوالك متصل بواي فاي الراوتر، أو اكتب العنوان من الملصق تحته.": "No router found. Make sure your phone is on the router's Wi-Fi, or type the address from the label underneath.",
+  "سجّل صفحة راوترك: يلقى عنوان راوترك ونوعه لحاله — ما تحتاج تكتبه": "Record your router's page: finds your router's address and type by itself — no typing needed",
+  "العنوان لحاله": "Address by itself",
   // صيد الإشارة — اكتشف الأبراج تلقائياً (١١ ديسمبر)
   "أسهم الخريطة (مواقع الأبراج الحقيقية) تحتاج آخر نسخة من المتجر.": "Map arrows (real tower locations) need the latest version from the store.",
   "ما انعطى إذن الموقع، فالأسهم من لفّتك بس. أعطه الإذن وتطلع لك الأبراج المسجّلة حولك.": "Location permission wasn't given, so arrows come from your sweep only. Allow it to see the registered towers around you.",

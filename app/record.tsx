@@ -3,8 +3,8 @@
  * المنطق والحذف في src/utils/pageRecorderCore.ts. الإرسال بنفس طريق «مو مدعوم؟» (sendRouterFiles ← /live-api/app/dump).
  * النسخ القديمة (بدون react-native-webview): المكتبة ما تنطلب أبداً ← رسالة «تحتاج آخر نسخة».
  */
-import { useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Platform, TurboModuleRegistry } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, AppState, Linking, Platform, TurboModuleRegistry } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Constants from 'expo-constants';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,6 +14,7 @@ import { Icon } from '../src/ui/Icon';
 import { C, R, S, tBg, tFg } from '../src/ui/theme';
 import { isLanHost } from '../src/utils/host';
 import { sendRouterFiles } from '../src/services/routerDump';
+import { guessModel, scanRouters } from '../src/services/routerScan';
 import { INJECT_JS, RecEntry, addRec, buildRecFiles, parseRecMessage } from '../src/utils/pageRecorderCore';
 
 /** المكتبة موجودة في هالبناء؟ (الاستيراد نفسه يطيّح النسخ القديمة — getEnforcing) */
@@ -34,8 +35,19 @@ const STORE = Platform.OS === 'ios' ? 'itms-apps://apps.apple.com/app/id68198779
 export default function RecordScreen() {
   const insets = useSafeAreaInsets();
   const p = useLocalSearchParams<{ host?: string; model?: string }>();
-  const [host, setHost] = useState(typeof p.host === 'string' && isLanHost(p.host) ? p.host : '192.168.1.1');
-  const [model, setModel] = useState(typeof p.model === 'string' ? p.model.slice(0, 60) : '');
+  const given = typeof p.host === 'string' && isLanHost(p.host) ? p.host : '';
+  const [host, setHostState] = useState(given);
+  const [model, setModelState] = useState(typeof p.model === 'string' ? p.model.slice(0, 60) : '');
+  // العنوان والموديل يتعبّون لحالهم (١٢ ديسمبر) — إلا لو كتبهم العضو بنفسه
+  const hostTouched = useRef(!!given);
+  const modelTouched = useRef(!!model);
+  const setHost = (t: string) => { hostTouched.current = true; setHostState(t); };
+  const setModel = (t: string) => { modelTouched.current = true; setModelState(t); };
+  const [find, setFind] = useState<'search' | 'found' | 'none'>('search');
+  const [hits, setHits] = useState<string[]>([]);
+  const [scanTry, setScanTry] = useState(0);
+  const findRef = useRef(find);
+  findRef.current = find;
   const [started, setStarted] = useState(false);
   const [count, setCount] = useState(0);
   const [full, setFull] = useState(false);
@@ -50,6 +62,38 @@ export default function RecordScreen() {
   const avail = useMemo(webviewAvailable, []);
   const WV = avail && started ? loadWebView() : null;
   const url = /^https?:\/\//.test(host) ? host : `http://${host}`;
+
+  // يدوّر على الراوتر أول ما تنفتح الشاشة (والعنوان اللي جاي من «مو مدعوم؟» يتجرّب أول)
+  useEffect(() => {
+    let alive = true;
+    setFind('search');
+    (async () => {
+      const list = await scanRouters(given || undefined).catch(() => [] as string[]);
+      if (!alive) return;
+      setHits(list);
+      if (!list.length) { setFind('none'); return; }
+      setFind('found');
+      const h = hostTouched.current && host ? host : list[0];
+      if (!hostTouched.current) setHostState(list[0]);
+      if (!modelTouched.current) {
+        const m = await guessModel(h);
+        if (alive && m && !modelTouched.current) setModelState(m.slice(0, 60));
+      }
+    })();
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scanTry]);
+  // ما لقينا ← يرجع من إعدادات الواي فاي متصل بالراوتر ← ندوّر من جديد
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', st => {
+      if (st === 'active' && findRef.current === 'none' && !hostTouched.current) setScanTry(n => n + 1);
+    });
+    return () => sub.remove();
+  }, []);
+  const pickHit = (h: string) => {
+    hostTouched.current = true; setHostState(h);
+    if (!modelTouched.current) guessModel(h).then(m => { if (m && !modelTouched.current) setModelState(m.slice(0, 60)); });
+  };
 
   const onMessage = (ev: any) => {
     const m = parseRecMessage(String(ev?.nativeEvent?.data ?? ''));
@@ -117,7 +161,28 @@ export default function RecordScreen() {
         </View>
         <View style={s.card}>
           <Text style={s.lbl}>عنوان صفحة الراوتر</Text>
-          <TextInput style={[s.input, { textAlign: 'left' }]} value={host} onChangeText={t => setHost(t.trim())} autoCapitalize="none" autoCorrect={false} keyboardType="url" maxLength={60} />
+          <TextInput style={[s.input, { textAlign: 'left' }]} value={host} onChangeText={t => setHost(t.trim())} placeholder="192.168.x.1" placeholderTextColor={C.muted} autoCapitalize="none" autoCorrect={false} keyboardType="url" maxLength={60} />
+          {find === 'search' && (
+            <View style={s.row}><ActivityIndicator size="small" color={tFg('#ea580c')} /><Text style={s.rowSub}>ندوّر على راوترك…</Text></View>
+          )}
+          {find === 'found' && (
+            <Text style={[s.rowSub, { color: tFg('#12b76a') }]}>{hits.length > 1 ? 'لقينا أكثر من جهاز — اختر الراوتر اللي تبي تسجّله:' : 'لقينا راوترك وعبّينا العنوان ✓'}</Text>
+          )}
+          {find === 'found' && hits.length > 1 && (
+            <View style={[s.row, { flexWrap: 'wrap' }]}>
+              {hits.slice(0, 4).map(h => (
+                <Pressable key={h} onPress={() => pickHit(h)} style={[s.chip, h === host && s.chipOn]} accessibilityRole="button">
+                  <Text style={[s.chipTxt, h === host && { color: C.onAccent }]}>{h}</Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
+          {find === 'none' && (
+            <>
+              <Text style={[s.rowSub, { color: tFg('#b45309') }]}>ما لقينا راوتر. تأكد إن جوالك متصل بواي فاي الراوتر، أو اكتب العنوان من الملصق تحته.</Text>
+              <Pressable onPress={() => setScanTry(n => n + 1)} style={s.link} accessibilityRole="button"><Text style={s.linkTxt}>دوّر مرة ثانية</Text></Pressable>
+            </>
+          )}
           <Text style={s.lbl}>نوع الراوتر أو الموديل</Text>
           <TextInput style={s.input} value={model} onChangeText={setModel} placeholder="مثال: سلام HomeFi Max" placeholderTextColor={C.muted} maxLength={60} />
         </View>
@@ -197,6 +262,9 @@ const s = sheet({
   bar: { backgroundColor: C.card, borderTopWidth: 1, borderColor: C.cardBorder, paddingHorizontal: S.lg, paddingTop: 10, gap: 6 },
   btn: { alignSelf: 'stretch', flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#ea580c', borderRadius: 16, paddingVertical: 14 },
   btnTxt: { color: C.onAccent, fontWeight: '900', fontSize: 15.5 },
+  chip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: C.rowBg },
+  chipOn: { backgroundColor: '#ea580c' },
+  chipTxt: { color: C.text, fontWeight: '800', fontSize: 13.5 },
   iconBtn: { width: 50, height: 50, borderRadius: 16, backgroundColor: C.rowBg, alignItems: 'center', justifyContent: 'center' },
   link: { alignItems: 'center', paddingVertical: 8 },
   linkTxt: { color: tFg('#2a9fd8'), fontWeight: '800', fontSize: 14 },
