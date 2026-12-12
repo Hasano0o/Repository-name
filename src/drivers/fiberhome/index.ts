@@ -191,8 +191,19 @@ export class FiberhomeDriver implements RouterDriver {
     if (!V2_ALLOWED(method) && !(opts.v2 && V2_WRITE.test(method))) {
       throw noChange('هالإعداد في فيرموير FiberHome الجديد مختلف عن القديم (الواي فاي / DMZ) — لسا ما فتحناه. الترددات ووضع الشبكة والبرج ومركز التحكم شغّالة — ما غيّرنا شي.');
     }
+    // ١٢ ديسمبر (تقارير LG6851F): الراوتر يعطي رمز لطلب واحد بالمرة — الطلبات المتوازية ترجع 204 فاضي
+    // («الراوتر ما أعطى رمز جلسة» في الأجهزة/الأبراج/الدمج). الصفحة تمشيها ورا بعض، فنمشي مثلها + نعيد الرمز لو 204.
+    const prev = this.v2Lock;
+    let release!: () => void;
+    this.v2Lock = new Promise<void>(r => { release = r; });
+    try { await prev; } catch {}
+    try { return await this.post2Now(method, dataObj, opts); } finally { release(); }
+  }
+  private v2Lock: Promise<void> = Promise.resolve();
+  private async post2Now(method: string, dataObj: unknown, opts: { nocheck?: boolean; sign?: boolean; timeout?: number; v2?: boolean }): Promise<any> {
     const secret = await this.secretV2();
-    const tok = await this.sessionV2();
+    let tok = await this.sessionV2();
+    for (let i = 0; !tok.sid && tok.ok && i < 3; i++) { await sleep(120 * (i + 1)); tok = await this.sessionV2(); }
     if (!tok.sid) throw new Error(`${method}: الراوتر ما أعطى رمز جلسة${tok.ok ? '' : ` (HTTP ${tok.status})`}`);
     const path = opts.sign ? `${FHAPI_SIGN}${method}` : `${FHAPI_TMP}${opts.nocheck ? 'FHNCAPIS' : 'FHAPIS'}`;
     const r = await http(`${this.base()}${path}?_${Math.random()}`, {

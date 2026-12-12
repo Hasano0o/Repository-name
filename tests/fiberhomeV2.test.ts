@@ -489,20 +489,32 @@ test('FiberHome v2: sessionid بأطوال مختلفة (٣٠..٦٤) — الد�
   }
 });
 
-test('FiberHome v2: الثانويات مثل الصفحة — أول sccNumbers وتنشال بس deactivated (عضو LG6851F ١٢ ديسمبر)', () => {
+test('FiberHome v2: الثانويات = الشغّالة (actived) مو أول nums بالترتيب — ردود LG6851F الحقيقية ١٢ ديسمبر', () => {
   const X = require('../src/drivers/fiberhome/v2extra');
-  const pcc = { Type: 'LTE PCC', Band: 'B1', Pci: '494', Arfcn: '124', DlBandWidth: '15MHz', RSRP: '-51' };
-  const pcc2 = { Type: 'NR PCC', Band: 'N41', Pci: '251', Arfcn: '528990', DlBandWidth: '90MHz', RSRP: '-64' };
-  const scc = [
-    { Type: 'LTE SCC', State: 'Activated', Band: 'B20', Pci: '494', Arfcn: '6300' },
-    { Type: 'LTE SCC', State: '', Band: 'B3', Pci: '494', Arfcn: '1650' },
-    { Type: 'LTE SCC', State: 'deactivated', Band: 'B28', Pci: '9' },
-    { Type: '', State: '', Band: '' },
+  const pcc = { Type: 'LTE PCC', Band: '1', Pci: '494', Arfcn: '124', DlBandWidth: '15', RSRP: '-51' };
+  const pcc2 = { Type: 'NR PCC', Band: '41', Pci: '251', Arfcn: '528990', DlBandWidth: '90', RSRP: '-64' };
+  // تقرير ٢٢:١٠ — nums=1 | SCC1 deactivated B1 · SCC2 actived B20
+  const r1 = [
+    { Type: 'LTE SCC 1', State: 'deactivated', Band: '1' },
+    { Type: 'LTE SCC 2', State: 'actived', Band: '20', Arfcn: '6300' },
+    { Type: '-', State: '-', Band: '-' }, { Type: '-', State: '-', Band: '-' },
   ];
-  const ca = X.carriersFromCA(pcc, pcc2, scc, 2);
-  assert.deepEqual(ca.map((c: any) => [c.tech, c.band, c.role]), [['LTE', 1, 'PCC'], ['NR', 41, 'SCC'], ['LTE', 20, 'SCC'], ['LTE', 3, 'SCC']]);
-  // بدون العدد: نفس الشي (الفاضي والمطفي ينشالون)
-  assert.equal(X.carriersFromCA(pcc, pcc2, scc).length, 4);
+  assert.deepEqual(X.carriersFromCA(pcc, pcc2, r1, 1).map((c: any) => [c.tech, c.band, c.role]),
+    [['LTE', 1, 'PCC'], ['NR', 41, 'SCC'], ['LTE', 20, 'SCC']]);
+  // فيديو العضو: B20 + B3 شغّالين
+  const r2 = [
+    { Type: 'LTE SCC 1', State: 'actived', Band: '20', Arfcn: '6300' },
+    { Type: 'LTE SCC 2', State: 'actived', Band: '3', Arfcn: '1650' },
+    { Type: 'LTE SCC 3', State: 'deactivated', Band: '28' }, { Type: '-', State: '-', Band: '-' },
+  ];
+  assert.deepEqual(X.carriersFromCA(pcc, pcc2, r2, 2).map((c: any) => c.band), [1, 41, 20, 3]);
+  assert.equal(X.carriersFromCA(pcc, pcc2, r2).length, 4);
+  // كلها مطفية (تقرير ١٢:١١) ← ما نخترع ثانوي
+  const r3 = [{ Type: 'LTE SCC 1', State: 'deactivated', Band: '1' }, { Type: 'NR SCC 9"', State: 'deactivated', Band: '40' }];
+  assert.equal(X.carriersFromCA(pcc, pcc2, r3, 3).length, 2);
   // العدد صفر = ما فيه ثانويات 4G
-  assert.equal(X.carriersFromCA(pcc, pcc2, scc, 0).length, 2);
+  assert.equal(X.carriersFromCA(pcc, pcc2, r2, 0).length, 2);
+  // راوتر بدون State ← اللي مو مطفي، أول nums
+  const r4 = [{ Type: 'LTE SCC', State: '', Band: 'B20' }, { Type: 'LTE SCC', State: '', Band: 'B3' }];
+  assert.equal(X.carriersFromCA(pcc, pcc2, r4, 1).length, 3);
 });

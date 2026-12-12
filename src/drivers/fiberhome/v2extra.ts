@@ -36,20 +36,29 @@ function carrierOf(c: FhCellRaw, role: 'PCC' | 'SCC'): Carrier | null {
   };
 }
 
-/** ١٢ ديسمبر (عضو LG6851F: تطبيق ثاني يعرض B1 + B20 + B3 + n41 وحنا B1 + n41 بس): الصفحة نفسها ما تفلتر بـ State —
- * تعرض أول sccNumbers (x_SCCInfo_Nums) ثانوي. الحين نمشي مثلها: أول `nums` (لو معروف)، ونشيل بس اللي State فيه
- * «deactivated» صريح أو بدون تردد — قبل كنا نطلب "activated" بالضبط فأي قيمة ثانية (Activated/configured/فاضي) تختفي. */
+/** ١٢ ديسمبر (عضو LG6851F: EzCtrl والفايبرهوم يعرضون B1 + B20 + B3 + n41 وحنا B1 + n41 بس).
+ * الرد الحقيقي (تقارير الأعضاء ١٢ ديسمبر): Type «LTE SCC 1» · State «actived» / «deactivated» · Band رقم بس («20»)،
+ * و x_SCCInfo_Nums = عدد الشغّالة — مو ترتيبها: «nums=1 | SCC1 deactivated B1 · SCC2 actived B20».
+ * قبل كنا ناخذ أول `nums` بالترتيب فيطلع B1 المطفي وينشال B20. الحين: الشغّال (State يبدأ بـ activ) من الأربع كلها،
+ * و`nums` سقف بس. لو الراوتر ما يعطي State (فاضي) ← اللي مو deactivated أول `nums`. */
 export function carriersFromCA(pcc: FhCellRaw | null, pcc2: FhCellRaw | null, scc: FhCellRaw[], nums?: number): Carrier[] {
   const out: Carrier[] = [];
   const active = (c: FhCellRaw | null) => !!c && /PCC/i.test(str(c.Type));
   if (active(pcc)) { const x = carrierOf(pcc!, 'PCC'); if (x) out.push(x); }
   // أساسي الـ5G في NSA: الأساسي عندنا هو الـ4G، فالـ5G ينعرض ثانوي (مثل باقي الدرايفرات)
   if (active(pcc2)) { const x = carrierOf(pcc2!, out.length ? 'SCC' : 'PCC'); if (x) out.push(x); }
-  const list = nums !== undefined && Number.isFinite(nums) && nums >= 0 ? scc.slice(0, nums) : scc;
+  const cap = nums !== undefined && Number.isFinite(nums) && nums >= 0 ? nums : Infinity;
+  const on = scc.filter(c => /^\s*activ/i.test(str(c.State)));
+  const list = on.length ? on : scc.filter(c => !str(c.State).trim());
+  const seen = new Set(out.map(c => `${c.tech}${c.band}${c.arfcn ?? ''}`));
+  let n = 0;
   for (const c of list) {
-    if (/^\s*deactiv/i.test(str(c.State))) continue;
+    if (n >= cap) break;
     const x = carrierOf(c, out.length ? 'SCC' : 'PCC');
-    if (x) out.push(x);
+    if (!x) continue;
+    const k = `${x.tech}${x.band}${x.arfcn ?? ''}`;
+    if (seen.has(k)) continue;
+    seen.add(k); out.push(x); n++;
   }
   return out;
 }
