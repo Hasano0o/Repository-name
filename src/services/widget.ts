@@ -43,7 +43,8 @@ function pushIos(p: WidgetProps) {
   try {
     w.updateSnapshot(dropNulls(p));
     if (!iosDiagSent && w.getTimeline) {
-      w.getTimeline().then(t => iosDiag(`ok · entries=${Array.isArray(t) ? t.length : '?'}`), e => iosDiag(`getTimeline: ${String(e?.message ?? e).slice(0, 200)}`));
+      // ١٢ ديسمبر: «ok» كان ينرسل كل فتحة (١٤٥ تقرير بليلة) ويمسح تقارير الأعضاء من الرسيفر ← الفشل بس
+      w.getTimeline().then(t => { if (!Array.isArray(t) || !t.length) iosDiag(`empty · entries=${Array.isArray(t) ? 0 : '?'}`); }, e => iosDiag(`getTimeline: ${String(e?.message ?? e).slice(0, 200)}`));
     }
   } catch (e) {
     iosDiag(`updateSnapshot: ${String((e as Error)?.message ?? e).slice(0, 200)}`);
