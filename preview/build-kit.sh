@@ -5,13 +5,17 @@
 # تطبيق منفصل (com.hasan.bandly.kit) يتثبّت جنب Bandly المنشور بدون ما يستبدله:
 #   • مجلد لحاله /root/bandly-kit — ما يلمس /root/router-manager/mobile ولا build-bandly.sh ولا مفاتيح التوقيع.
 #   • الأندرويد: prebuild + gradle محلي (بدون EAS)، موقّع بمفتاح الاختبار الافتراضي (debug) — مو مفتاح 70:F8.
-#   • ما يستقبل تحديثات الإنتاج: رابط OTA مختلف + runtime «kit-preview» + بدون فحص تلقائي.
+#   • التحديث عن بعد من سيرفرنا (has-host.com/ota) بـruntime 9000.0.0 — منفصل عن الإنتاج (1.0.0):
+#     تحديثات الإنتاج ما توصل Kit، وتحديثات Kit ما توصل أي عضو. النشر من الفرع بس.
 #
 # التشغيل (من الرسيفر):
 #   bash /root/bandly-kit.sh            ← يبني APK الأندرويد بالخلفية (~٢٠–٣٠ د) — آمن لو انقطع SSH
 #   bash /root/bandly-kit.sh status     ← وين وصل البناء + رابط التحميل
 #   bash /root/bandly-kit.sh ios        ← الآيفون (تفاعلي): تسجيل جوالك + بناء EAS سحابي
-#   bash /root/bandly-kit.sh undo       ← يحذف كل شي يخص Bandly Kit من الرسيفر
+#   bash /root/bandly-kit.sh update "وصف"  ← تحديث عن بعد لـKit من آخر الفرع (بدون بناء) — يقفل التطبيق ويفتحه مرتين
+#   bash /root/bandly-kit.sh ota-status     ← آخر تحديثات Kit
+#   bash /root/bandly-kit.sh ota-rollback   ← يرجّع تحديث Kit اللي قبل
+#   bash /root/bandly-kit.sh undo       ← يحذف كل شي يخص Bandly Kit من الرسيفر (+ تحديثاته)
 # ═══════════════════════════════════════════════════════════════════════════════
 set -uo pipefail
 
@@ -25,6 +29,8 @@ APK=bandly-kit-preview.apk
 UNIT=bandly-kit-build
 SELF=$(readlink -f "$0")
 PKG=com.hasan.bandly.kit
+KRT=9000.0.0           # runtime حق Kit — الإنتاج 1.0.0
+OTA=/var/www/has-host.com/ota
 
 say() { echo -e "$*"; }
 die() { say "✗ $*"; exit 1; }
@@ -70,8 +76,8 @@ android_job() {
   say "• prebuild (android)…"
   npx expo prebuild --platform android --clean --no-install
   grep -q "applicationId ['\"]$PKG['\"]" android/app/build.gradle || die "applicationId مو $PKG — وقفت عشان ما يطلع APK يستبدل Bandly"
-  grep -q "kit-preview" android/app/src/main/res/values/strings.xml android/app/src/main/AndroidManifest.xml 2>/dev/null \
-    || die "إعداد التحديث مو kit-preview — وقفت عشان ما يستقبل OTA الإنتاج"
+  grep -q ">$KRT<" android/app/src/main/res/values/strings.xml \
+    || die "runtime مو $KRT — وقفت عشان ما يستقبل OTA الإنتاج"
   say "• gradle assembleRelease…"
   cd android
   nice -n 10 ./gradlew assembleRelease --no-daemon -q
@@ -127,11 +133,41 @@ ios() {
   say "✅ انرسل — الرابط فوق (expo.dev/…/builds/…). افتحه من الآيفون لما يخلص واضغط Install."
 }
 
+# ─── تحديث عن بعد لـKit (نفس سيرفرنا، runtime $KRT) ───
+kit_runtime() { BANDLY_VARIANT=kit node -p "require('./app.config.js')({config:require('./app.json').expo}).runtimeVersion" 2>/dev/null; }
+
+ota_update() {
+  local MSG="${1:-تحديث Bandly Kit}"
+  [ -d "$OTA" ] || die "ما فيه $OTA — سيرفر التحديثات مو مركّب (ota-install.sh)"
+  fetch_src
+  cd "$SRC"
+  # المكتبات تغيّرت؟ (package-lock) ← npm ci
+  local h; h=$(sha256sum package-lock.json | cut -c1-16)
+  if [ ! -d node_modules ] || [ "$(cat "$K/lock.sha" 2>/dev/null)" != "$h" ]; then install_deps; echo "$h" > "$K/lock.sha"; fi
+  local rt; rt=$(kit_runtime)
+  [ "$rt" = "$KRT" ] || die "runtime طلع «$rt» مو $KRT — وقفت (ما ننشر كود الفرع على runtime الإنتاج أبداً)"
+  local T; T=$(mktemp -d /tmp/bandly-kit-ota-XXXX)
+  say "📦 تجميع Kit (runtime $KRT)…"
+  BANDLY_VARIANT=kit npx expo export --platform android --platform ios --output-dir "$T/dist" >"$T/export.log" 2>&1 \
+    || { tail -15 "$T/export.log"; rm -rf "$T"; die "التجميع فشل — ما انتشر شي"; }
+  BANDLY_VARIANT=kit npx expo config --type public --json >"$T/config.json" 2>/dev/null || echo '{}' >"$T/config.json"
+  python3 "$SRC/live-server/ota_publish.py" --out "$OTA" publish --dist "$T/dist" --config "$T/config.json" --runtime "$KRT" --message "$MSG"
+  local rc=$?; rm -rf "$T"
+  [ $rc -eq 0 ] || die "النشر فشل"
+  local code; code=$(curl -s -o /dev/null -w "%{http_code}" -H "expo-platform: android" -H "expo-runtime-version: $KRT" -H "expo-protocol-version: 1" https://has-host.com/ota/manifest)
+  say "✅ تحديث Kit منشور (الفحص: $code). اقفل Bandly Kit وافتحه مرتين.\n  الرجوع: bash $SELF ota-rollback"
+}
+
+ota_status() { python3 "$SRC/live-server/ota_publish.py" --out "$OTA" status --runtime "$KRT"; }
+ota_rollback() { python3 "$SRC/live-server/ota_publish.py" --out "$OTA" rollback --runtime "$KRT"; }
+
 undo() {
   systemctl stop "$UNIT" 2>/dev/null || true
   rm -f "$DL/$APK"
+  # تحديثات Kit بس (مجلد runtime $KRT) — مجلد الإنتاج 1.0.0 والملفات المشتركة ما تنلمس
+  [ -n "$KRT" ] && [ "$KRT" != "1.0.0" ] && rm -rf "${OTA:?}/$KRT"
   rm -rf "$K"
-  say "✓ انحذف Bandly Kit من الرسيفر ($K والرابط). Bandly الإنتاج ما انلمس.
+  say "✓ انحذف Bandly Kit من الرسيفر ($K والرابط وتحديثاته $OTA/$KRT). Bandly الإنتاج ما انلمس.
   • الجوال: احذف تطبيق «Bandly Kit» (Bandly الأصلي يبقى).
   • آبل (اختياري): المعرّف $PKG يبقى في developer.apple.com بدون ضرر — تقدر تحذفه من Identifiers."
 }
@@ -141,6 +177,9 @@ case "${1:-android}" in
   _android) android_job ;;
   status) status ;;
   ios) ios ;;
+  update) shift; ota_update "${1:-تحديث Bandly Kit}" ;;
+  ota-status) ota_status ;;
+  ota-rollback) ota_rollback ;;
   undo) undo ;;
-  *) say "الأوامر: (بدون) | status | ios | undo" ;;
+  *) say "الأوامر: (بدون) | status | ios | update \"وصف\" | ota-status | ota-rollback | undo" ;;
 esac

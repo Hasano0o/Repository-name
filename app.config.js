@@ -33,16 +33,18 @@ module.exports = ({ config }) => {
 /**
  * «Bandly Kit» — معاينة مكتبة الصيد (فرع docs/bandly-ui-kit-foundation) على جوال حقيقي.
  *  • حزمة/معرّف مختلف (com.hasan.bandly.kit) ← يتثبّت جنب Bandly ولا يلمس نسخة المتاجر ولا بياناتها.
- *  • التحديث عن بعد: رابط غير الإنتاج + runtimeVersion مختلف + بدون فحص تلقائي ← ما ينزل له أي OTA إنتاج
- *    (ولو انطلب يدوي ما ينطبق: الـruntime ما يطابق). reloadAsync (تغيير المظهر/اللغة) يشتغل عادي على الحزمة المدمجة.
+ *  • التحديث عن بعد (١٢ ديسمبر — طلب حسن «خله يقبل التحديث مثل أول»): نفس سيرفرنا has-host.com/ota بس بـruntime
+ *    9000.0.0 — nginx يختار الملف حسب الـruntime، فجوالات الإنتاج (1.0.0) ما تشوف تحديثات Kit، وKit ما يشوف تحديثات
+ *    الإنتاج. النشر لـKit: «bash /root/bandly-kit.sh update» (من الفرع بس، ويرفض لو الـruntime طلع 1.0.0).
  *  • versionCode/buildNumber 9000 ← نافذة «فيه تحديث في المتجر» ما تطلع له (تقارن برقم البناء).
  *  • بدون ويدجت الآيفون (يحتاج App Group ومعرّف إضافة جديدين).
  */
+const KIT_RUNTIME = '9000.0.0'; // أرقام بس — قاعدة nginx وota_publish.py ما تقبل غيرها
 function applyKitVariant(config) {
   config.name = 'Bandly Kit';
   config.scheme = 'bandlykit';
-  config.runtimeVersion = 'kit-preview';
-  config.updates = { ...(config.updates || {}), enabled: true, url: 'https://has-host.com/ota-kit/manifest', checkAutomatically: 'NEVER', fallbackToCacheTimeout: 0 };
+  config.runtimeVersion = KIT_RUNTIME;
+  config.updates = { ...(config.updates || {}), enabled: true, url: 'https://has-host.com/ota/manifest', checkAutomatically: 'ON_LOAD', fallbackToCacheTimeout: 0 };
   config.android = { ...(config.android || {}), package: 'com.hasan.bandly.kit', versionCode: 9000 };
   config.ios = { ...(config.ios || {}), bundleIdentifier: 'com.hasan.bandly.kit', buildNumber: '9000' };
   config.plugins = (config.plugins || []).filter(p => (Array.isArray(p) ? p[0] : p) !== 'expo-widgets');
