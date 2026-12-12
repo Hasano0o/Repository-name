@@ -14,6 +14,7 @@ import { LuciDriver } from './luci';
 import { StcAxDriver } from './stcax';
 import { DlinkDriver } from './dlink';
 import { InseegoDriver } from './inseego';
+import { NetgearDriver } from './netgear';
 import { HuaweiOntDriver } from './hgont';
 import { HuaweiWifiDriver } from './hwwifi';
 import { ZteOntDriver } from './ztont';
@@ -82,6 +83,9 @@ const factories: (() => RouterDriver)[] = [
   () => new DlinkDriver(),
   // Inseego MiFi 8000 / 8800L (Verizon Jetpack) و M2000 — /srv/status بدون دخول، الدخول sha1. قراءة بس للحين (٧ نوفمبر)
   () => new InseegoDriver(),
+  // Netgear Nighthawk (MR1100 «M1» · MR2100 · M5 — /api/model.json + فورم /Forms/config بـ secToken) — من ملفات أعضاء (٣١ أكتوبر، نوفمبر)، ١٢ ديسمبر.
+  // التعرّف من «/» (NetgearStrings.js) بطلب واحد. إشارة/دمج/أجهزة/حظر/رسائل/آي بي جديد + باقات الترددات واختيار الشبكة (تجريبي). لسا ما انجرّب ميداني
+  () => new NetgearDriver(),
   // هواوي فايبر (ONT: DG8245V · HG8245 · LG8245X6) — /login.cgi بكلمة base64. الدخول + FULL بس للحين (٧ نوفمبر)
   () => new HuaweiOntDriver(),
   // ZTE فايبر F660 (١٥ نوفمبر): صفحة Frm_Username — ما تتلخبط مع ZTE الشريحة (goform/ubus)

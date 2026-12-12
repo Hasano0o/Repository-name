@@ -372,6 +372,7 @@ const FAMILY_SIGS: [string, RegExp][] = [
   ['FiberHome', /FHNCAPIS|DO_WEB_LOGIN/],
   ['Zyxel', /\/cgi-bin\/DAL\?oid=|UserLogin/],
   ['Inseego', /\/srv\/status|mondo/i],
+  ['Netgear Nighthawk (aircard)', /NetgearStrings\.js|\/api\/model\.json/],
   ['Green Packet', /\/web\/v1\//],
   ['OPPO', /\/api\/web\/|cpe-oppo/i],
   ['Tenda', /reasy-ui|goform\/getHomePageInfo/],

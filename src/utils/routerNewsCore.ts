@@ -13,6 +13,9 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-12', drivers: ['netgear'], text: 'دعم جديد: نتقير MR1100/MR2100 — الإشارة والدمج والأجهزة والرسائل' },
+  { at: '2026-12-12', drivers: ['netgear'], text: 'نتقير: آي بي جديد، حظر الأجهزة، وتغيير اسم وكلمة الواي فاي' },
+  { at: '2026-12-12', drivers: ['netgear'], text: 'باقات الترددات واختيار الشركة يدوي في المزايا التجريبية' },
   { at: '2026-12-12', drivers: ['inseego'], text: 'MONDO الجديد: إصلاح رمز الشاشة — التثبيت والترددات ترجع تشتغل' },
   { at: '2026-12-12', drivers: ['inseego'], text: 'الأبراج المجاورة من جهازك + «بحث الترددات» في المزايا التجريبية' },
   { at: '2026-12-12', drivers: ['ztlua'], text: 'دعم جديد: ZTE H188A (مودم DSL مصر) — الدخول، والباقي بعد ملفات راوترك' },
