@@ -47,3 +47,17 @@ test('H188A: صفحات القائمة وروابط بياناتها', () => {
   assert.ok(P.ZL_DANGER.test('/?_type=menuView&_tag=devRestart'));
   assert.ok(!P.ZL_DANGER.test('/?_type=menuView&_tag=dslStatus'));
 });
+
+test('H188A: حالة الصفحة من NowStatus المرمّز + شجرة القائمة + الكوكيز', () => {
+  const login = 'var NowStatus = "\\x73\\x68\\x6f\\x77\\x6c\\x6f\\x67\\x69\\x6e\\x50\\x61\\x67\\x65";';
+  assert.equal(P.ztLuaNowStatus(login), 'showloginPage');
+  assert.equal(P.ztLuaLoggedIn(login + page), false);
+  assert.equal(P.ztLuaLoggedIn('var NowStatus = "showCommonPage";' + page), true);
+  const tree = 'var menuTreeJSON = [{"id":"homePage","name":"Home","area":[{"area":"home_t.lp"}]},{"id":"internet","name":"Internet","children":[{"id":"dslStatus","name":"DSL","children":[{"id":"dslInfo","name":"DSL Info"}]},{"id":"wanConf","name":"WAN"}]}];\nvar x=1;';
+  assert.deepEqual(P.ztLuaTreePages(tree), ['homePage', 'dslInfo', 'wanConf']);
+  assert.deepEqual(P.ztLuaMenuPages(tree), ['homePage', 'dslInfo', 'wanConf']);
+  let jar = P.ztLuaMergeCookies({}, 'SID=abc123; path=/; HttpOnly; Secure, lang=en; path=/');
+  assert.deepEqual(jar, { SID: 'abc123', lang: 'en' });
+  jar = P.ztLuaMergeCookies(jar, 'SID=new; path=/');
+  assert.equal(P.ztLuaCookieHeader(jar), 'SID=new; lang=en');
+});

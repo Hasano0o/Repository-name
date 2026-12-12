@@ -61,9 +61,54 @@ export function ztLuaReply(text: string): ZtLuaLoginReply {
   };
 }
 
-/** أسماء الصفحات من القائمة بعد الدخول (MenuPage="…") */
+/**
+ * حالة الصفحة: «/» نفسها فيها كود الدخول والرئيسية مع بعض، والفرق في `var NowStatus = "\x73…"` (مرمّز hex):
+ * showloginPage = مو داخل · showCommonPage = داخل (ملف FULL ١٢ ديسمبر — كنا نحكم بوجود فورم الدخول فدايماً «الجلسة انتهت»).
+ */
+export function ztLuaNowStatus(html: string): string | null {
+  const m = html.match(/var\s+NowStatus\s*=\s*["']([^"']{1,120})["']/);
+  if (!m) return null;
+  return m[1].replace(/\\x([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
+}
+export function ztLuaLoggedIn(html: string): boolean {
+  const st = ztLuaNowStatus(html);
+  if (st) return st !== 'showloginPage';
+  return !isZtLuaLogin(html);
+}
+
+/** يجمع الكوكيز من set-cookie (ممكن تكون مدموجة بفاصلة) فوق الموجود */
+export function ztLuaMergeCookies(jar: Record<string, string>, setCookie: string): Record<string, string> {
+  const out = { ...jar };
+  for (const m of setCookie.matchAll(/(?:^|,)\s*([A-Za-z0-9_.-]+)=([^;,]*)/g)) {
+    const k = m[1];
+    if (/^(path|domain|expires|max-age|samesite|secure|httponly)$/i.test(k)) continue;
+    if (m[2] === '' || /^deleted$/i.test(m[2])) delete out[k]; else out[k] = m[2];
+  }
+  return out;
+}
+export const ztLuaCookieHeader = (jar: Record<string, string>) => Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ');
+
+/** أوراق شجرة القائمة (`var menuTreeJSON = [...]` — بعد الدخول فيها children) ← أسماء صفحات menuView */
+export function ztLuaTreePages(html: string): string[] {
+  const m = html.match(/var\s+menuTreeJSON\s*=\s*(\[[\s\S]*?\]);\s*\n/);
+  if (!m) return [];
+  let tree: any;
+  try { tree = JSON.parse(m[1]); } catch { return []; }
+  const out: string[] = [];
+  const walk = (a: any[]) => {
+    for (const n of a ?? []) {
+      if (!n || typeof n.id !== 'string') continue;
+      if (Array.isArray(n.children) && n.children.length) walk(n.children);
+      else if (/^[\w.-]{2,60}$/.test(n.id)) out.push(n.id);
+    }
+  };
+  walk(Array.isArray(tree) ? tree : []);
+  return [...new Set(out)];
+}
+
+/** أسماء الصفحات من القائمة بعد الدخول (شجرة menuTreeJSON + MenuPage="…") */
 export function ztLuaMenuPages(html: string): string[] {
-  const out = new Set<string>();
+  const out = new Set<string>(ztLuaTreePages(html));
   for (const m of html.matchAll(/MenuPage\s*=\s*["']([\w.-]{2,60})["']/g)) out.add(m[1]);
   for (const m of html.matchAll(/_type=menuView&(?:amp;)?_tag=([\w.-]{2,60})/g)) out.add(m[1]);
   return [...out];

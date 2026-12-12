@@ -12,7 +12,7 @@ import { diag } from '../../services/diag';
 import { isLanHost } from '../../utils/host';
 import { isBadPassword, markBadPassword } from '../zte/formulaStore';
 import type { ModelProfile } from '../models';
-import { isZtLuaLogin, ztLuaModel, ztLuaTokenText, ztLuaBody, ztLuaReply, ztLuaMenuPages, ztLuaDataUrls, ZL_DANGER } from './parse';
+import { isZtLuaLogin, ztLuaModel, ztLuaTokenText, ztLuaBody, ztLuaReply, ztLuaMenuPages, ztLuaDataUrls, ztLuaLoggedIn, ztLuaNowStatus, ztLuaMergeCookies, ztLuaCookieHeader, ZL_DANGER } from './parse';
 
 const ENTRY = '/?_type=loginData&_tag=login_entry';
 const TOKEN = '/?_type=loginData&_tag=login_token';
@@ -28,9 +28,20 @@ export class ZteLuaDriver implements RouterDriver {
   private reloginAt = 0;
   private pages: string[] = [];
 
-  private base(host = this.host) { return 'http://' + host.replace(/^https?:\/\//, '').replace(/\/+$/, ''); }
+  /**
+   * ١٢ ديسمبر (FULL عضو فودافون مصر): الدخول ينجح (login_need_refresh) بس «/» بعده ترجع showloginPage وكل بيانات
+   * SessionTimeout ← جرة كوكيز الجوال ما ترجّع كوكي الجلسة (غالباً Secure لأن الراوتر يشتغل على https). الحين:
+   * نمسك الكوكي بأنفسنا (credentials: omit + ترويسة Cookie)، ولو http ما نفع نعيد الدخول على https.
+   */
+  private scheme: 'http' | 'https' = 'http';
+  private jar: Record<string, string> = {};
+  private base(host = this.host) { return this.scheme + '://' + host.replace(/^https?:\/\//, '').replace(/\/+$/, ''); }
   private async req(path: string, init: RequestInit = {}, timeout = 8000) {
-    const r = await http(this.base() + path, { ...init, headers: { Referer: this.base() + '/', ...(init.headers as any) } }, timeout);
+    const cookie = ztLuaCookieHeader(this.jar);
+    const headers: Record<string, string> = { Referer: this.base() + '/', ...(init.headers as any), ...(cookie ? { Cookie: cookie } : {}) };
+    const r = await http(this.base() + path, { ...init, headers, credentials: 'omit' } as RequestInit, timeout);
+    const sc = r.headers?.get?.('set-cookie') || '';
+    if (sc) this.jar = ztLuaMergeCookies(this.jar, sc);
     return { status: r.status, text: await r.text() };
   }
 
@@ -58,6 +69,36 @@ export class ZteLuaDriver implements RouterDriver {
   async login(host: string, username: string, password: string, opts?: { lastTry?: boolean; fresh?: boolean }): Promise<void> {
     if (!isLanHost(host)) throw new Error('العنوان لازم يكون محلي (192.168 / 10 / 172)');
     this.host = host;
+    const first = this.scheme;
+    try {
+      await this.loginOnce(host, username, password, opts);
+      if (await this.sessionOk()) return;
+      diag(`[ztlua] الدخول قال تم بس «/» لسا صفحة الدخول على ${this.scheme} — نجرّب ${first === 'http' ? 'https' : 'http'}`);
+    } catch (e: any) {
+      // الكلمة غلط / قفل = لا نعيد على الثاني (نزيد القفل)
+      if (/رفض|قفل|قافل|المحفوظة/.test(String(e?.message ?? e))) throw e;
+      diag(`[ztlua] ${this.scheme} ✗ ${String(e?.message ?? e).slice(0, 60)} — نجرّب ${first === 'http' ? 'https' : 'http'}`);
+    }
+    this.scheme = first === 'http' ? 'https' : 'http';
+    this.jar = {};
+    await this.loginOnce(host, username, password, { ...opts, fresh: true });
+    if (!(await this.sessionOk())) {
+      this.scheme = first;
+      throw new Error('دخلنا بس الراوتر رجّعنا لصفحة الدخول (الجلسة ما ثبتت) — اضغط «أرسل الخطأ للمطوّر»');
+    }
+  }
+
+  /** «/» بعد الدخول = الرئيسية (NowStatus ≠ showloginPage) */
+  private async sessionOk(): Promise<boolean> {
+    const h = await this.req('/', { method: 'GET' }, 10000).catch(() => ({ status: 0, text: '' }));
+    const ok = !!h.text && ztLuaLoggedIn(h.text);
+    diag(`[ztlua] / بعد الدخول (${this.scheme}) → ${h.status} · ${h.text.length}B · NowStatus=${ztLuaNowStatus(h.text) ?? '—'} · كوكيز: ${Object.keys(this.jar).join(',') || 'ما فيه'}`);
+    if (ok) this.home = h.text;
+    return ok;
+  }
+  private home = '';
+
+  private async loginOnce(host: string, username: string, password: string, opts?: { lastTry?: boolean; fresh?: boolean }): Promise<void> {
     const user = (username || '').trim() || 'admin';
     const fp = bytesToHex(sha256(utf8ToBytes(`ztlua:${user}:${password}`)));
     const key = 'ztlua:' + host;
@@ -70,7 +111,7 @@ export class ZteLuaDriver implements RouterDriver {
     if (!g.sess) {
       // ممكن الجلسة شغالة أصلاً («/» مو صفحة دخول)
       const home = await this.req('/', { method: 'GET' }, 10000).catch(() => ({ status: 0, text: '' }));
-      if (home.text && !isZtLuaLogin(home.text)) { diag('[ztlua] / مو صفحة دخول — الجلسة شغالة'); this.creds = { user, password }; return; }
+      if (home.text && ztLuaLoggedIn(home.text)) { diag('[ztlua] / مو صفحة دخول — الجلسة شغالة'); this.creds = { user, password }; return; }
       throw new Error('صفحة الدخول في راوترك مختلفة عن اللي نعرفه — اضغط «أرسل الخطأ للمطوّر»');
     }
     // ٢) الرمز العشوائي
@@ -110,7 +151,7 @@ export class ZteLuaDriver implements RouterDriver {
   /** قبل الجامع: الرئيسية بعد الدخول ← أسماء صفحات القائمة ← كل صفحة ← روابط بياناتها (GET بس) */
   async prepareAfterLogin(): Promise<void> {
     let home = await this.req('/', { method: 'GET' }, 10000).catch(() => ({ status: 0, text: '' }));
-    if (isZtLuaLogin(home.text) && await this.relogin('/')) home = await this.req('/', { method: 'GET' }, 10000).catch(() => ({ status: 0, text: '' }));
+    if (!ztLuaLoggedIn(home.text) && await this.relogin('/')) home = await this.req('/', { method: 'GET' }, 10000).catch(() => ({ status: 0, text: '' }));
     const names = ztLuaMenuPages(home.text);
     diag(`[ztlua] القائمة: ${names.length} صفحة — ${names.join(' · ').slice(0, 500)}`);
     const out: string[] = [];
@@ -128,7 +169,8 @@ export class ZteLuaDriver implements RouterDriver {
   async fetchAuthPage(path: string): Promise<{ ok: boolean; status: number; text: string; type: string }> {
     if (ZL_DANGER.test(path)) return { ok: false, status: 0, text: '', type: '' };
     let r = await this.req(path, { method: 'GET' }, 10000).catch(() => ({ status: 0, text: '' }));
-    if (isZtLuaLogin(r.text) && await this.relogin(path)) r = await this.req(path, { method: 'GET' }, 10000).catch(() => ({ status: 0, text: '' }));
+    const expired = (t: string) => /SessionTimeout/.test(t) || (path === '/' ? !ztLuaLoggedIn(t) : false);
+    if (expired(r.text) && await this.relogin(path)) r = await this.req(path, { method: 'GET' }, 10000).catch(() => ({ status: 0, text: '' }));
     const type = /_type=menuData|_type=hiddenData/.test(path) ? 'application/xml'
       : /\.js(\?|$)/i.test(path) ? 'application/javascript' : /\.css(\?|$)/i.test(path) ? 'text/css' : 'text/html';
     return { ok: r.status >= 200 && r.status < 400, status: r.status, text: r.text, type };
@@ -143,5 +185,5 @@ export class ZteLuaDriver implements RouterDriver {
   }
   async getNetworkInfo(): Promise<NetworkInfo> { return { connected: true, mode: 'DSL' }; }
   /** software = نسخة قائمة الصفحات — نرفعها لو غيّرنا الجمع عشان يرجع كرت FULL */
-  async getDeviceDetails(): Promise<DeviceDetails> { return { model: this.name, software: 'ztlua-pages-1' }; }
+  async getDeviceDetails(): Promise<DeviceDetails> { return { model: this.name, software: 'ztlua-pages-2' }; }
 }
