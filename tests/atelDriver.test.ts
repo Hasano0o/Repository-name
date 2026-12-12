@@ -182,3 +182,16 @@ test('سلام: الراوتر يرجّع صفحة دخول جديدة (/action/
   await assert.rejects(d.login('192.168.100.1', 'admin', 'Abc1d2', { fresh: true }), (e: any) => e.code === 'NEW_FIRMWARE' && /صفحة دخول جديدة/.test(e.message));
   assert.equal(posts.length, 0);
 });
+
+test('سلام 3G (WCDMA — AUTH ١١ ديسمبر): RSCP يصير قوة الإشارة، Ec/Io ما يدخل SINR، وما نعبّي تردد 4G', () => {
+  const hdr = { Login: true, RSRP: -75, RSRQ: 0, SINR: -3, RSSI: -72, SignalLevel: '5', Technology: 'WCDMA', PLMN: 'mobily mobily', ConnectStatus: 'DISCONNECTED', PCI: 'UnKnown' };
+  const s = P.signalFrom(hdr);
+  assert.equal(s.network, '3G'); assert.equal(s.rsrp, -75); assert.equal(s.rssi, -72);
+  assert.equal(s.sinr, undefined); assert.equal(s.rsrq, undefined);
+  const svc = { CurrentWirelessTechnology: 'WCDMA', currentPrimaryCarrierComponent: '8', CurrentGlobalCellId: '07191A7', CurrentSignalStrengthInRSRP: 0, CurrentSignalStrengthInRSRQ: 0, CurrentSignalToNoiseLevelInSNR: 0, CurrentSignalStrengthInRSSI: -73, CurrentSignalStrengthInRSCP: -76, CurrentSignalToNoiseLevelInEcIo: -3 };
+  const m = P.mergeService(s, svc);
+  assert.equal(m.network, '3G'); assert.equal(m.rsrp, -75); assert.equal(m.band, undefined); assert.equal(m.cellId, '07191A7');
+  // WebHeader فاضي ← RSCP من CellularServiceStatus
+  const m2 = P.mergeService(P.signalFrom({ ...hdr, RSRP: 0, RSSI: 0, SINR: 0 }), svc);
+  assert.equal(m2.rsrp, -76); assert.equal(m2.rssi, -73); assert.equal(m2.sinr, undefined);
+});

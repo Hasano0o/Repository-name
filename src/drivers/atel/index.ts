@@ -23,7 +23,7 @@ import { isLanHost } from '../../utils/host';
 import { buildSnapshot } from '../../utils/snapshot';
 import { isBadPassword, markBadPassword } from '../zte/formulaStore';
 import type { ModelProfile } from '../models';
-import { isSchdPage, isWebHeader, schdLoginBody, signalFrom, mergeService, usageFrom, devicesFrom, connectedOf, techOf, str, scrubRest } from './parse';
+import { isSchdPage, isWebHeader, schdLoginBody, signalFrom, mergeService, usageFrom, devicesFrom, connectedOf, techOf, str, num, scrubRest } from './parse';
 
 export const schdSha = (pw: string, token: string) => bytesToHex(sha1(utf8ToBytes(pw + token)));
 
@@ -198,9 +198,16 @@ export class AtelSchdDriver implements RouterDriver {
     return v;
   }
 
+  /** آخر حالة سجّلناها من WebHeader — نسجّل بس لما تتغيّر (التقنية/الشرطات/الاتصال/قراءة فاضية) */
+  private hdrSig = '';
   async getSignal(): Promise<Signal> {
-    const s = signalFrom(await this.ensure());
-    return mergeService(s, await this.service());
+    const h = await this.ensure();
+    const sig = `${h.Technology ?? '—'}|${h.SignalLevel ?? '—'}|${h.ConnectStatus ?? '—'}|${num(h.RSRP) ? 'rsrp' : '0'}`;
+    if (sig !== this.hdrSig) {
+      this.hdrSig = sig;
+      diag(`[atel] WebHeader: Technology=${h.Technology ?? '—'} · SignalLevel=${h.SignalLevel ?? '—'} · ConnectStatus=${h.ConnectStatus ?? '—'} · RSRP=${h.RSRP ?? '—'} · RSRQ=${h.RSRQ ?? '—'} · SINR=${h.SINR ?? '—'} · RSSI=${h.RSSI ?? '—'} · PCI=${h.PCI ?? '—'}`);
+    }
+    return mergeService(signalFrom(h), await this.service());
   }
 
   async getNetworkInfo(): Promise<NetworkInfo> {

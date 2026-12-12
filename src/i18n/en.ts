@@ -4,6 +4,7 @@
  * نص ما له ترجمة يطلع عربي — فزيد هنا بأي وقت.
  */
 export const EN: Record<string, string> = {
+  'سلام HomeFi Max: قراءة الإشارة لما ينزل الراوتر 3G (كانت تطلع 0)': 'Salam HomeFi Max: signal now shows when the router drops to 3G (was 0)',
   // سجّل صفحة راوترك — العنوان يتعبّى لحاله (١٢ ديسمبر)
   "لقينا أكثر من جهاز — اختر الراوتر اللي تبي تسجّله:": "Found more than one device — pick the router you want to record:",
   "لقينا راوترك وعبّينا العنوان ✓": "Found your router and filled in the address ✓",

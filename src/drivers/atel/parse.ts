@@ -33,11 +33,12 @@ export function str(v: unknown): string | undefined {
   return !s || /^unknown$/i.test(s) || s === 'N/A' ? undefined : s;
 }
 
-/** التقنية بلغة التطبيق: «5G» / «4G» — من Technology (LTE · LTE+ · 5G · NR…) */
-export function techOf(h: any): '5G' | '4G' | undefined {
+/** التقنية بلغة التطبيق: «5G» / «4G» / «3G» — من Technology (LTE · LTE+ · 5G · NR · WCDMA · HSPA…) */
+export function techOf(h: any): '5G' | '4G' | '3G' | undefined {
   const t = String(h?.Technology ?? h?.NetworkType ?? '').toUpperCase();
   if (/5G|NR/.test(t)) return '5G';
   if (/LTE|4G/.test(t)) return '4G';
+  if (/WCDMA|UMTS|HSPA|HSDPA|HSUPA|3G|TD-?SCDMA/.test(t)) return '3G';
   return undefined;
 }
 
@@ -55,6 +56,16 @@ export function signalFrom(h: any): Signal {
   const s: Signal = { network: tech };
   if (tech === '5G') s.nrActiveFromStatus = true;
   if (empty) return s;
+  /*
+   * 3G (AUTH ١١ ديسمبر ١١:٣٠ م — عضو سلام موبايلي، الراوتر نزل WCDMA): WebHeader يحط RSCP في خانة RSRP (-75)
+   * و Ec/Io في خانة SINR (-3) و RSRQ = 0. كان التطبيق يعرض «0 من 100 · غير معروف».
+   * RSCP يمشي بنفس سلّم RSRP تقريباً (‎-80 ممتاز · ‎-100 ضعيف) ← يدخل كقوة الإشارة؛ Ec/Io سلّمه غير SINR (‎-3 ممتاز) فما يدخل.
+   */
+  if (tech === '3G') {
+    if (rsrp !== undefined && rsrp !== 0) s.rsrp = rsrp;
+    if (rssi !== undefined && rssi !== 0) s.rssi = rssi;
+    return s;
+  }
   const rsrq = num(h?.RSRQ), sinr = num(h?.SINR);
   if (rsrp !== undefined && rsrp !== 0) s.rsrp = rsrp;
   if (rsrq !== undefined && rsrq !== 0) s.rsrq = rsrq;
@@ -116,6 +127,18 @@ export function bandFrom(raw: unknown, technology: unknown): { band?: string; nr
 export function mergeService(s: Signal, svc: any): Signal {
   if (!svc || typeof svc !== 'object') return s;
   const tech = svc.CurrentWirelessTechnology ?? '';
+  // 3G: CellularServiceStatus فيه RSCP/EcIo/RSSI والـ RSRP = 0 (AUTH ١١ ديسمبر) — ما نعبّي تردد 4G (المكون "8" = UMTS 900)
+  if (techOf({ Technology: tech }) === '3G') {
+    const out: Signal = { ...s, network: '3G' };
+    const ok3 = (v?: number) => v !== undefined && v !== 0;
+    const rscp = num(svc.CurrentSignalStrengthInRSCP), rssi3 = num(svc.CurrentSignalStrengthInRSSI);
+    if (out.rsrp === undefined && ok3(rscp)) out.rsrp = rscp;
+    if (out.rssi === undefined && ok3(rssi3)) out.rssi = rssi3;
+    delete out.sinr; delete out.rsrq;
+    const cid3 = str(svc.CurrentGlobalCellId);
+    if (cid3 && /^[0-9a-f]+$/i.test(cid3) && !out.cellId) out.cellId = cid3.toUpperCase();
+    return out;
+  }
   const b = bandFrom(svc.currentPrimaryCarrierComponent ?? svc.CurrentPrimaryCarrierComponent, tech);
   const out: Signal = { ...s };
   if (b.band && !out.band) out.band = b.band;
