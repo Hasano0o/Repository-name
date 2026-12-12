@@ -52,6 +52,7 @@ import { FONT } from '../../src/ui/fonts';
 import { StoreAd } from '../../src/ui/StoreAd';
 import { TechStrip } from '../../src/ui/TechStrip';
 import { ComboCard } from '../../src/ui/ComboCard';
+import { BestLocksCard } from '../../src/ui/BestLocksCard';
 import { CodePairCard } from '../../src/ui/CodePairCard';
 import { SimCard } from '../../src/ui/SimCard';
 import { EsimCard } from '../../src/ui/EsimCard';
@@ -1196,6 +1197,7 @@ export default function RouterDashboard() {
           <>
             {pair && info && <CodePairCard r={info} title={pair.title} hint={pair.hint} onDone={() => { setPair(null); loadAll(info); }} />}
             {feat.bands && <ComboCard r={info} />}
+            {feat.cellular && <BestLocksCard r={info} onApplied={() => loadAll(info)} />}
             <ModemsCard r={info} />
             <TempCard r={info} />
             {feat.cellular && <AntennaPortsCard r={info} />}

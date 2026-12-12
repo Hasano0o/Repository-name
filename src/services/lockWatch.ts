@@ -11,6 +11,8 @@ import { listRouters } from '../store/routers';
 import { withSession, withSessionPatient, withRouterLock, isRouterBusyAnywhere } from '../store/sessions';
 import { getWatch, saveWatch, clearWatch, getWatchMode } from '../store/lockWatch';
 import { getGameLock } from '../store/gameLock';
+import { getBestPending } from '../store/bestLocks';
+import { stepBestPending, forgetBestState } from './bestLocks';
 import { watchVerdict, watchStep } from '../utils/lockWatchCore';
 import { isNoService } from '../utils/signal';
 import { notify } from '../utils/notify';
@@ -43,9 +45,10 @@ export async function restoreBeforeLock(r: SavedRouter): Promise<string> {
 
 export async function runLockWatch(r: SavedRouter, background: boolean, pre?: { sig: Signal | null; online: boolean }): Promise<WatchOutcome | null> {
   const w = await getWatch(r.id);
-  if (!w) return null;
+  const bp = await getBestPending(r.id);
+  if (!w && !bp) return null;
   const mode = await getWatchMode();
-  if (mode === 'off') return null;
+  if (mode === 'off' && !bp) return null;
   if (await getGameLock(r.id)) return null;
   if (await isRouterBusyAnywhere(r)) return null;
 
@@ -62,6 +65,10 @@ export async function runLockWatch(r: SavedRouter, background: boolean, pre?: { 
     return { sig, online: !!online && !isNoService(sig ?? undefined, !!online), active, summary, busy: !!tr && tr.downBytesPerSec > BUSY_DOWN_BPS };
   }, false).catch(() => null);
   if (!data) return null;
+
+  // «إعداداتي الممتازة»: نفس القراءة تأكّد المرشّح أو تشيله
+  if (bp) await stepBestPending(r, bp, data.sig, data.online && data.active !== null, data.active === null ? '' : data.summary).catch(() => {});
+  if (!w || mode === 'off') return null;
 
   // الراوتر ما عاد مثبّت (العضو فك أو سوّى رسيت) ← ننسى
   if (data.active === null) { await clearWatch(r.id); return null; }
@@ -86,6 +93,7 @@ export async function runLockWatch(r: SavedRouter, background: boolean, pre?: { 
 
   await saveWatch(r.id, { ...step.state, acts: (step.state.acts ?? 0) + 1 });
   try {
+    await forgetBestState(r, step.state.applied ?? data.summary).catch(() => {});
     const done = await restoreBeforeLock(r);
     try { void (await import('./errors')).reportError('auto-revert:lockWatch', why.slice(0, 200), r); } catch {}
     const msg = `${why}.\n${done} ✓`;
@@ -106,7 +114,7 @@ export async function runLockWatchAll(): Promise<WatchOutcome[]> {
     const out: WatchOutcome[] = [];
     for (const r of await listRouters()) {
       if (r.host === 'demo' || r.host === 'device') continue;
-      if (!(await getWatch(r.id))) continue;
+      if (!(await getWatch(r.id)) && !(await getBestPending(r.id))) continue;
       const o = await runLockWatch(r, false).catch(() => null);
       if (o) out.push(o);
     }

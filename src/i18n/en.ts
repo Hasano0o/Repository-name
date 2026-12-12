@@ -4,6 +4,18 @@
  * نص ما له ترجمة يطلع عربي — فزيد هنا بأي وقت.
  */
 export const EN: Record<string, string> = {
+  // «إعداداتي الممتازة» (١٢ ديسمبر)
+  "إعداداتي الممتازة": "My excellent settings",
+  "التثبيت اللي يثبت ممتاز ينحفظ لحاله، وترجّعه بضغطة من صفحة الراوتر": "A lock that stays excellent is saved automatically — restore it with one tap on the router page",
+  "رجّع الإعداد الممتاز": "Restore excellent setting",
+  "ما رجع": "Not restored",
+  "حذف الإعداد": "Delete setting",
+  "⭐ إعداداتي الممتازة": "⭐ My excellent settings",
+  "تنحفظ لحالها لما التثبيت يثبت ممتاز": "Saved automatically when a lock stays excellent",
+  "هذا الإعداد انحفظ لنوع راوتر ثاني — احذفه.": "This setting was saved for another router type — delete it.",
+  "راوترك ما يدعم الإرجاع — ما غيّرنا شي.": "Your router doesn't support restoring — nothing was changed.",
+  "الراوتر ما اتصل بالإعداد المحفوظ — رجّعناك لإعدادك.": "The router didn't connect on the saved setting — we put your setting back.",
+  "الإعداد المحفوظ الحين أضعف من اللي عندك (البرج تغيّر أو زحمة) — رجّعناك لإعدادك.": "The saved setting is weaker than yours right now (tower changed or congestion) — we put your setting back.",
   "التوجيه دقيق": "Aim is spot on",
   "استمر على هذا الاتجاه": "Keep this direction",
   "السهم الأخضر = الاتجاه": "Green arrow = the direction",
@@ -3268,6 +3280,20 @@ export const EN: Record<string, string> = {
 };
 
 export const EN_PATTERNS: Record<string, string> = {
+  // «إعداداتي الممتازة» (١٢ ديسمبر)
+  "قبل {0} دقيقة": "{0} min ago",
+  "قبل {0} ساعة": "{0} h ago",
+  "قبل {0} يوم": "{0} days ago",
+  "بنرجّع «{0}»\n{1}\n\nنقيس قبل وبعد، ولو طلع أضعف من اللي عندك الحين نرجّعك تلقائياً.": "We'll restore “{0}”\n{1}\n\nWe measure before and after, and if it's weaker than what you have now we put yours back automatically.",
+  "نحذف «{0}» من إعداداتك الممتازة؟": "Delete “{0}” from your excellent settings?",
+  "نراقب «{0}» — لو ثبت ممتاز ينحفظ بعد {1} دقيقة": "Watching “{0}” — if it stays excellent it's saved in {1} min",
+  "نراقب «{0}» — ينحفظ مع الفحص الجاي لو بقى ممتاز": "Watching “{0}” — saved at the next check if it stays excellent",
+  "{0} · رجّعته {1} مرة": "{0} · restored {1} times",
+  " · رجّعته {0} مرة": " · restored {0} times",
+  "رجّع «{0}»": "Restore “{0}”",
+  "الإعداد المحفوظ الحين أضعف من اللي عندك (البرج تغيّر أو زحمة) — رجّعناك لإعدادك.{0}": "The saved setting is weaker than yours right now (tower changed or congestion) — we put your setting back.{0}",
+  "رجع «{0}» ✓ — بس الخلية تغيّرت ({1} ← {2})، فالبرج نفسه ما رجع.": "“{0}” restored ✓ — but the cell changed ({1} → {2}), so the same tower didn't come back.",
+  "رجع «{0}» ✓ وقرينا الراوتر بعده وتأكدنا.": "“{0}” restored ✓ — we read the router afterwards and confirmed it.",
   "لف {0} {1}°": "Turn {0} {1}°",
   "ثبّت الأنتينا باتجاه {0}° ({1}).": "Fix the antenna toward {0}° ({1}).",
   "اتجاهك المحفوظ: {0} {1}°": "Your saved direction: {0} {1}°",

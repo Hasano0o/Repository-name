@@ -17,6 +17,8 @@ import type { BandConfig } from '../drivers/types';
 import { savePending, getPending, clearPending, PENDING_MAX_AGE } from '../store/pendingRestore';
 import { startWatch } from '../store/lockWatch';
 import { noteWin } from '../store/rateAsk';
+import { setBestPending } from '../store/bestLocks';
+import { excellentWhy } from './bestLocksCore';
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 /** يرجّع undefined لو الخطوة طوّلت أكثر من المسموح (بدل ما يعلق المستخدم ٤٠ دقيقة) */
@@ -835,6 +837,14 @@ async function safeApplyInner(o: SafeApplyOpts, track: Tracker = progress.none):
     // «حارس التثبيت»: نحفظ القراءة وقت التثبيت + إعدادك قبله — لو صار أسوأ بعد ساعات نرجّعك (services/lockWatch)
     if (after) await startWatch(o.r.id, o.label, { rsrp: after.rsrp, sinr: after.sinr, pci: after.pci }, snap).catch(() => {});
     if (verdict === 'better' && !userKeptAnyway) noteWin().catch(() => {});
+    // «إعداداتي الممتازة»: تحسّن حقيقي ← مرشّح بلقطة الإعداد الجديد؛ ينحفظ لو ثبت ٣٠ دقيقة (services/bestLocks)
+    if (verdict === 'better' && !userKeptAnyway && canSnap && after && excellentWhy(before, after)) {
+      const st = await withTimeout(withSession(o.r, d => d.readLockState!(), false), 30_000).catch(() => STEP_TIMEOUT);
+      if (st && typeof st === 'object') {
+        await setBestPending(o.r.id, { at: Date.now(), label: o.label, state: st, before: before ?? {}, after }).catch(() => {});
+        diag(`[best] مرشّح: ${o.label} · ${st.summary}`);
+      }
+    }
   }
 
   const res: TrialResult = {
