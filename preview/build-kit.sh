@@ -1,0 +1,146 @@
+#!/bin/bash
+# ═══════════════════════════════════════════════════════════════════════════════
+# «Bandly Kit» — نسخة معاينة لمكتبة الصيد (فرع docs/bandly-ui-kit-foundation) على جوال حقيقي.
+#
+# تطبيق منفصل (com.hasan.bandly.kit) يتثبّت جنب Bandly المنشور بدون ما يستبدله:
+#   • مجلد لحاله /root/bandly-kit — ما يلمس /root/router-manager/mobile ولا build-bandly.sh ولا مفاتيح التوقيع.
+#   • الأندرويد: prebuild + gradle محلي (بدون EAS)، موقّع بمفتاح الاختبار الافتراضي (debug) — مو مفتاح 70:F8.
+#   • ما يستقبل تحديثات الإنتاج: رابط OTA مختلف + runtime «kit-preview» + بدون فحص تلقائي.
+#
+# التشغيل (من الرسيفر):
+#   bash /root/bandly-kit.sh            ← يبني APK الأندرويد بالخلفية (~٢٠–٣٠ د) — آمن لو انقطع SSH
+#   bash /root/bandly-kit.sh status     ← وين وصل البناء + رابط التحميل
+#   bash /root/bandly-kit.sh ios        ← الآيفون (تفاعلي): تسجيل جوالك + بناء EAS سحابي
+#   bash /root/bandly-kit.sh undo       ← يحذف كل شي يخص Bandly Kit من الرسيفر
+# ═══════════════════════════════════════════════════════════════════════════════
+set -uo pipefail
+
+BR=docs/bandly-ui-kit-foundation
+REPO=https://github.com/Hasano0o/Repository-name.git
+K=/root/bandly-kit
+SRC=$K/src
+LOG=$K/build.log
+DL=/var/www/has-host.com/dl
+APK=bandly-kit-preview.apk
+UNIT=bandly-kit-build
+SELF=$(readlink -f "$0")
+PKG=com.hasan.bandly.kit
+
+say() { echo -e "$*"; }
+die() { say "✗ $*"; exit 1; }
+
+fetch_src() {
+  mkdir -p "$K"
+  if [ -d "$SRC/.git" ]; then
+    git -C "$SRC" fetch -q --depth 1 origin "$BR" || die "ما قدرت أسحب الفرع $BR"
+    git -C "$SRC" reset -q --hard FETCH_HEAD
+    git -C "$SRC" clean -qfdx -e node_modules
+  else
+    git clone -q --depth 1 -b "$BR" "$REPO" "$SRC" || die "ما قدرت أنسخ الفرع $BR"
+  fi
+  say "• الفرع: $BR @ $(git -C "$SRC" log -1 --format='%h %s' | cut -c1-90)"
+}
+
+install_deps() {
+  cd "$SRC" || die "ما فيه $SRC"
+  say "• npm ci…"
+  npm ci --no-audit --no-fund --loglevel=error >"$K/npm.log" 2>&1 || { tail -20 "$K/npm.log"; die "npm ci فشل (السجل: $K/npm.log)"; }
+}
+
+guard_busy() {
+  if pgrep -f build-bandly.sh >/dev/null || pgrep -f play/build-play.sh >/dev/null || pgrep -f build-windows.sh >/dev/null; then
+    die "فيه بناء إنتاج شغال الحين (أندرويد/بلاي/ويندوز) — انتظره يخلص وأعد الأمر"
+  fi
+}
+
+# ─── الأندرويد: الجزء اللي يشتغل بالخلفية ───
+android_job() {
+  set -e
+  say "═══ Bandly Kit (أندرويد) — $(date '+%F %T') ═══"
+  local free; free=$(df -Pk /root | awk 'NR==2{print int($4/1024/1024)}')
+  [ "${free:-0}" -ge 6 ] || die "المساحة الفاضية ${free}G — نحتاج ٦G على الأقل"
+  fetch_src
+  install_deps
+  export ANDROID_HOME=${ANDROID_HOME:-/opt/android-sdk} ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-/opt/android-sdk}
+  if [ -z "${JAVA_HOME:-}" ]; then
+    for j in /usr/lib/jvm/java-17* /usr/lib/jvm/temurin-17* /usr/lib/jvm/*17*; do [ -x "$j/bin/java" ] && { export JAVA_HOME=$j; break; }; done
+  fi
+  export BANDLY_VARIANT=kit CI=1 NODE_ENV=production EXPO_NO_TELEMETRY=1
+  cd "$SRC"
+  say "• prebuild (android)…"
+  npx expo prebuild --platform android --clean --no-install
+  grep -q "applicationId ['\"]$PKG['\"]" android/app/build.gradle || die "applicationId مو $PKG — وقفت عشان ما يطلع APK يستبدل Bandly"
+  grep -q "kit-preview" android/app/src/main/res/values/strings.xml android/app/src/main/AndroidManifest.xml 2>/dev/null \
+    || die "إعداد التحديث مو kit-preview — وقفت عشان ما يستقبل OTA الإنتاج"
+  say "• gradle assembleRelease…"
+  cd android
+  nice -n 10 ./gradlew assembleRelease --no-daemon -q
+  local out=app/build/outputs/apk/release/app-release.apk
+  [ -s "$out" ] || die "ما طلع ملف APK"
+  cp -f "$out" "$DL/$APK"
+  say "✅ جاهز: https://has-host.com/dl/$APK"
+  say "   الحجم $(du -h "$DL/$APK" | cut -f1) · sha256 $(sha256sum "$DL/$APK" | cut -c1-16)…"
+}
+
+start_android() {
+  guard_busy
+  systemctl is-active --quiet "$UNIT" && die "بناء Bandly Kit شغال أصلاً — شيك: bash $SELF status"
+  mkdir -p "$K"
+  systemd-run --unit="$UNIT" --collect -p Nice=10 /bin/bash -c "bash '$SELF' _android > '$LOG' 2>&1" >/dev/null \
+    || die "ما قدرت أشغّل البناء بالخلفية"
+  sleep 3
+  systemctl is-active --quiet "$UNIT" && say "✓ البناء شغال بالخلفية (~٢٠–٣٠ د، ما يتأثر لو قفلت SSH)\n  شيك عليه: bash $SELF status" \
+    || { tail -20 "$LOG"; die "البناء وقف بسرعة — السجل فوق"; }
+}
+
+status() {
+  if systemctl is-active --quiet "$UNIT"; then say "⏳ لسا يبني…"; else say "• البناء مو شغال"; fi
+  [ -f "$LOG" ] && { say "— آخر السجل:"; grep -aE "═══|•|✅|✗|FAILED|error:|BUILD" "$LOG" | tail -8; }
+  [ -f "$DL/$APK" ] && say "📦 https://has-host.com/dl/$APK  ($(du -h "$DL/$APK" | cut -f1)، $(date -r "$DL/$APK" '+%d/%m %H:%M'))"
+}
+
+# ─── الآيفون: تفاعلي (تسجيل الجهاز + دخول آبل) — البناء نفسه على سيرفرات EAS ───
+ios() {
+  local EAS; EAS=$(command -v eas || echo "npx --yes eas-cli")
+  fetch_src
+  install_deps
+  cd "$SRC"
+  export BANDLY_VARIANT=kit
+  $EAS whoami >/dev/null 2>&1 || die "eas مو مسجّل دخول — شغّل: $EAS login (حساب hassan14161) وأعد الأمر"
+  say "
+══ Bandly Kit للآيفون ══
+وش بيصير:
+ 1) تسجيل آيفونك في حساب المطوّر (EAS يعطيك رابط/QR تفتحه من الآيفون ← يثبّت ملف تعريف ← يرسل رقم الجهاز).
+ 2) بناء على سيرفرات EAS (ياخذ من رصيد باقتك) بمعرّف جديد $PKG — EAS ينشئ المعرّف وملف التوقيع في حساب آبل
+    (لو سألك عن دخول آبل: إيميل حساب المطوّر + كلمته + الرمز اللي يوصل جوالك — تكتبها أنت).
+ 3) بعد ~٢٠ د تفتح رابط البناء من الآيفون ← Install.
+ما يلمس تطبيق App Store ولا TestFlight ولا App Store Connect.
+قبل التثبيت: الإعدادات ← الخصوصية والأمان ← وضع المطوّر (Developer Mode) ← شغّله (الآيفون يعيد التشغيل).
+"
+  read -r -p "نكمّل؟ (y/n) " a; [ "$a" = "y" ] || die "وقفت بطلبك"
+  read -r -p "آيفونك مسجّل قبل في EAS؟ (y = تخطّى التسجيل / n = سجّله الحين) " r
+  if [ "$r" != "y" ]; then
+    $EAS device:create || die "التسجيل ما كمل"
+    read -r -p "بعد ما تثبّت ملف التعريف على الآيفون (الإعدادات ← تم تنزيل ملف التعريف ← تثبيت) اضغط Enter… " _
+  fi
+  $EAS build --platform ios --profile kit-preview --no-wait || die "البناء ما انرسل"
+  say "✅ انرسل — الرابط فوق (expo.dev/…/builds/…). افتحه من الآيفون لما يخلص واضغط Install."
+}
+
+undo() {
+  systemctl stop "$UNIT" 2>/dev/null || true
+  rm -f "$DL/$APK"
+  rm -rf "$K"
+  say "✓ انحذف Bandly Kit من الرسيفر ($K والرابط). Bandly الإنتاج ما انلمس.
+  • الجوال: احذف تطبيق «Bandly Kit» (Bandly الأصلي يبقى).
+  • آبل (اختياري): المعرّف $PKG يبقى في developer.apple.com بدون ضرر — تقدر تحذفه من Identifiers."
+}
+
+case "${1:-android}" in
+  android|"") start_android ;;
+  _android) android_job ;;
+  status) status ;;
+  ios) ios ;;
+  undo) undo ;;
+  *) say "الأوامر: (بدون) | status | ios | undo" ;;
+esac
