@@ -26,6 +26,7 @@ import type { ModelProfile } from '../models';
 import {
   isNetgearPage, isModelJson, pick, num, str, techOf, connectedOf, signalFrom, carriersFrom, cellsFrom, usageFrom,
   devicesFrom, blackListFrom, smsFrom, bandRegionsFrom, netScanFrom, formBody, formFailed, scrubModel,
+  wifiNetsFrom, wifiFields, uptimeText, TX_POWER,
 } from './parse';
 
 const MODEL_PATH = '/api/model.json?internalapi=1';
@@ -70,15 +71,35 @@ export class NetgearDriver implements RouterDriver {
     return { status: r.status, url: String((r as any).url ?? ''), text: await r.text() };
   }
 
-  /** model.json — بكاش ٢٫٥ ثانية (الإشارة والشبكة والدمج كلها من نفس الرد) */
+  /**
+   * model.json — بكاش ٤ ثواني، **طلب واحد بالمرة** (١٢ ديسمبر، جهاز عضو MR1100: ٩ طلبات مع بعض ← كل واحد ٣ث
+   * والأخيرة ترجع مقطوعة 21–22KB بدل 29KB ← «الراوتر ما أعطى model.json»). اللي يطلب وفيه طلب شغال ياخذ نفس الرد؛
+   * fresh بعد طلب بدأ قبله ينتظره ويطلب بعده. رد مقطوع ← نعيد مرة بعد ثانية.
+   */
+  private inflight: { at: number; p: Promise<any> } | null = null;
   private async model(fresh = false): Promise<any> {
-    if (!fresh && this.cache && Date.now() - this.cache.at < 2500) return this.cache.j;
-    const r = await this.req(`${MODEL_PATH}&x=${Math.floor(Math.random() * 1e5) + 1}`, { method: 'GET', headers: { Accept: 'application/json, text/javascript, */*' } }, 9000);
-    let j: any = null;
-    try { j = JSON.parse(r.text); } catch {}
-    if (!isModelJson(j)) throw new Error(`الراوتر ما أعطى model.json (HTTP ${r.status})`);
-    this.cache = { at: Date.now(), j };
-    return j;
+    const now = Date.now();
+    if (!fresh && this.cache && now - this.cache.at < 4000) return this.cache.j;
+    const cur = this.inflight;
+    if (cur && (!fresh || cur.at >= now - 50)) return cur.p;
+    const prev = cur ? cur.p.catch(() => null) : null;
+    const entry = { at: now, p: (async () => { if (prev) await prev; return this.fetchModel(); })() };
+    this.inflight = entry;
+    try { return await entry.p; } finally { if (this.inflight === entry) this.inflight = null; }
+  }
+  private async fetchModel(): Promise<any> {
+    let last = 0;
+    for (let i = 0; i < 2; i++) {
+      const r = await this.req(`${MODEL_PATH}&x=${Math.floor(Math.random() * 1e5) + 1}`, { method: 'GET', headers: { Accept: 'application/json, text/javascript, */*' } }, 12000);
+      last = r.status;
+      let j: any = null;
+      try { j = JSON.parse(r.text); } catch {}
+      if (isModelJson(j)) { this.cache = { at: Date.now(), j }; return j; }
+      if (r.status !== 200) break;
+      diag(`[netgear] model.json مقطوع (${r.text.length} حرف) — نعيد`);
+      await this.sleep(1000);
+    }
+    throw new Error(`الراوتر ما أعطى model.json (HTTP ${last})`);
   }
 
   private role(j: any) { return String(pick(j, 'session.userRole') ?? ''); }
@@ -173,7 +194,7 @@ export class NetgearDriver implements RouterDriver {
    * كتابة مثل الصفحة: الحقول + token. wifi=true ← بعدها wifi.restart (الصفحة تسويها لأي حقل wifi.*).
    * يرمي لو الراوتر حوّل لـ /error.json.
    */
-  private async write(fields: Record<string, string | number | boolean>, o: { path?: string; wifi?: boolean } = {}): Promise<void> {
+  private async write(fields: Record<string, string | number | boolean>, o: { path?: string; wifi?: boolean; restart?: boolean } = {}): Promise<void> {
     const path = o.path ?? '/Forms/config';
     const name = Object.keys(fields).filter(k => k !== 'action')[0] ?? path;
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -195,6 +216,18 @@ export class NetgearDriver implements RouterDriver {
         continue;
       }
       throw new Error(`${name}: الراوتر رفض الأمر (HTTP ${r.status})`);
+    }
+    if (o.restart) {
+      // صفحته (lb() = "full" لأي حقل router.*) ترسل بعدها general.shutdown=Restart — الإعداد ما يسري إلا بعد إعادة التشغيل
+      try {
+        const j = await this.model(true);
+        await this.req('/Forms/config', {
+          method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Referer: this.base() + '/index.html' },
+          body: formBody({ 'general.shutdown': 'Restart' }, String(pick(j, 'session.secToken') ?? '')),
+        }, 10000);
+      } catch { /* الراوتر يطفي قبل الرد */ }
+      this.cache = null;
+      return;
     }
     if (o.wifi) {
       try {
@@ -237,7 +270,15 @@ export class NetgearDriver implements RouterDriver {
     return info;
   }
 
-  async getCarriers(): Promise<Carrier[]> { return carriersFrom(await this.ensure()); }
+  async getCarriers(): Promise<Carrier[]> {
+    const j = await this.ensure();
+    const ca = carriersFrom(j);
+    if (ca.length) return ca;
+    // فيرموير MR1100 12.06 ما فيه lteBandInfo — الأساسي من wwanadv (curBand + chanId)، والثانوي عدد بس (wwan.ca.SCCcount)
+    const s = signalFrom(j);
+    const b = s.band ? parseInt(s.band.slice(1), 10) : NaN;
+    return b > 0 ? [{ tech: 'LTE', band: b, role: 'PCC', arfcn: s.earfcn }] : [];
+  }
 
   async getSnapshot(): Promise<SignalSnapshot> {
     const j = await this.ensure();
@@ -331,27 +372,56 @@ export class NetgearDriver implements RouterDriver {
     await this.write({ 'sms.sendMsg.receiver': phone, 'sms.sendMsg.text': text, 'sms.sendMsg.clientId': 'webUi', action: 'send' }, { path: '/Forms/smsSendMsg' });
   }
 
-  /** شبكات الواي فاي (للتسمية/الكلمة) — primary · secondary (5GHz لو مفعّلة) · guestAP */
+  /**
+   * مركز التحكم + شبكات الواي فاي. أسماء الجهاز (model.json، ١٢ ديسمبر): الأساسية `wifi.SSID` · الثانية (5GHz في Dual) `wifi.guest.*`
+   * · الضيوف/Arlo `wifi.aux.*` — الفورم يكتب wifi.primary/secondary/guestAP بس script.js يرسلها بأسماء الجهاز (دالة j: wifi.SSID + wifi.guest.SSID).
+   */
   async getExtras(): Promise<RouterExtras> {
     const j = await this.ensure();
-    const nets: NonNullable<RouterExtras['wifiNets']> = [];
-    const on = (v: unknown) => v === true || v === 'true' || v === 1;
-    for (const [k, band] of [['primary', '2.4'], ['secondary', '5'], ['guestAP', '2.4']] as const) {
-      const n = pick(j, `wifi.${k}`);
-      if (!n || !str(n.SSID) || (k !== 'primary' && !on(n.enabled))) continue;
-      nets.push({ index: k, band, name: String(n.SSID), secured: !/none|open/i.test(String(n.encryption ?? '')) });
-    }
-    return nets.length ? { wifiNets: nets } : {};
+    const nets = wifiNetsFrom(j);
+    const x: RouterExtras = {};
+    if (nets.length) x.wifiNets = nets;
+    const upnp = pick(j, 'router.UPNPenabled');
+    if (upnp !== undefined && pick(j, 'router.UPNPsupported') !== false) x.upnp = upnp === true || upnp === 'true';
+    const dmzOn = pick(j, 'router.DMZenabled');
+    if (dmzOn !== undefined) x.dmz = { on: dmzOn === true || dmzOn === 'true', ip: String(pick(j, 'router.DMZaddress') ?? '') };
+    const led = pick(j, 'general.LEDenabled');
+    if (led !== undefined) x.led = led === true || led === 'true';
+    const up = num(pick(j, 'general.upTime'));
+    if (up !== undefined) x.uptime = uptimeText(up);
+    const bat = num(pick(j, 'power.battChargeLevel'));
+    const t = num(pick(j, 'general.devTemperature'));
+    x.health = {
+      ...(bat !== undefined ? { battery: bat } : {}),
+      charging: pick(j, 'power.charging') === true,
+      ...(t !== undefined && t > 0 ? { tempC: t } : {}),
+      throttle: pick(j, 'power.deviceTempCritical') === true || /critical|high/i.test(String(pick(j, 'wwan.thermalState') ?? '')),
+    };
+    return x;
   }
 
   async setWifiNames(names: { index: string; name: string }[], password?: string): Promise<void> {
     if (password !== undefined && password !== '' && (password.length < 8 || password.length > 63)) throw noChange('كلمة الواي فاي لازم تكون من ٨ إلى ٦٣ حرف');
-    const ok = new Set(['primary', 'secondary', 'guestAP']);
-    const fields: Record<string, string> = {};
-    for (const n of names) if (ok.has(n.index) && n.name.trim()) fields[`wifi.${n.index}.SSID`] = n.name.trim().slice(0, 32);
-    if (password) for (const k of new Set([...names.map(n => n.index).filter(i => ok.has(i)), 'primary'])) if (k !== 'guestAP') fields[`wifi.${k}.passPhrase`] = password;
+    const fields = wifiFields(names, password);
     if (!Object.keys(fields).length) throw noChange('ما فيه تغيير');
     await this.write(fields, { wifi: true });
+  }
+
+  /** UPnP — form_other في صفحته (الراوتر يعيد التشغيل بعدها) */
+  async setUpnp(on: boolean): Promise<void> {
+    await this.write({ 'router.UPNPenabled': on ? 'true' : 'false' }, { restart: true });
+  }
+  /** DMZ — router.DMZenabled + router.DMZaddress (نفس form_other — إعادة تشغيل) */
+  async setDmz(on: boolean, ip: string): Promise<void> {
+    if (on && !/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) throw noChange('اختر جهاز له آي بي');
+    await this.write(on ? { 'router.DMZenabled': 'true', 'router.DMZaddress': ip } : { 'router.DMZenabled': 'false' }, { restart: true });
+  }
+  /** وميض أنوار الجهاز — modal_led_settings (general.LEDenabled) */
+  async setLed(on: boolean): Promise<void> {
+    await this.write({ 'general.LEDenabled': on ? 'true' : 'false' });
+    await this.sleep(1200);
+    const got = pick(await this.model(true), 'general.LEDenabled');
+    if ((got === true || got === 'true') !== on) throw new Error('general.LEDenabled: الراوتر قبل الأمر بس القراءة ما تغيّرت');
   }
 
   async getDeviceDetails(): Promise<DeviceDetails> {
@@ -361,7 +431,7 @@ export class NetgearDriver implements RouterDriver {
     return {
       model: model ? `Netgear Nighthawk ${model}` : this.name,
       imei: str(pick(j, 'general.IMEI')),
-      software: `${str(pick(j, 'general.FWversion')) ?? 'netgear'}|netgear-pages-1`,
+      software: `${str(pick(j, 'general.FWversion')) ?? 'netgear'}|netgear-pages-2`,
       hardware: str(pick(j, 'general.HWversion')),
       wanIp: str(pick(j, 'wwan.IP')),
       operator: str(pick(j, 'wwan.registerNetworkDisplay')),
@@ -398,8 +468,27 @@ export class NetgearDriver implements RouterDriver {
       id: 'roam', group: 'الشريحة', kind: 'toggle', title: 'البيانات وقت التجوال', cmd: 'wwan.autoconnect',
       desc: 'شغّله بس لو شريحتك من خارج البلد — التجوال ممكن يكلّف.', value: ac === 'Always' ? '1' : '0',
     });
+    const on = (v: unknown) => v === true || v === 'true';
+    const txp = String(pick(j, 'wifi.txPower') ?? '');
+    if (txp) items.push({
+      id: 'txpower', group: 'الواي فاي', kind: 'choice', title: 'مدى الواي فاي', cmd: 'wifi.txPower',
+      desc: 'نفس «نطاق WiFi» في صفحته — «طويل» يوصل أبعد ويصرف بطارية أكثر. الواي فاي يعيد تشغيله.',
+      value: txp, options: TX_POWER.map(([v, label]) => ({ value: v, label })),
+    });
+    if (pick(j, 'router.VPNpassthrough') !== undefined) items.push({
+      id: 'vpn', group: 'الشبكة', kind: 'toggle', title: 'عبور VPN', cmd: 'router.VPNpassthrough',
+      desc: 'يخلي برامج الـ VPN تشتغل من ورا الراوتر. ⚠️ الراوتر يعيد التشغيل بعد التغيير (مثل صفحته).',
+      value: on(pick(j, 'router.VPNpassthrough')) ? '1' : '0',
+    });
+    if (pick(j, 'mediaserver.dlnaSupported') === true) items.push({
+      id: 'dlna', group: 'الشبكة', kind: 'toggle', title: 'مشاركة الوسائط (DLNA)', cmd: 'mediaserver.dlnaEnabled',
+      desc: 'يعرض ملفات كرت الذاكرة على التلفزيون والأجهزة. يحتاج UPnP شغّال.',
+      value: on(pick(j, 'mediaserver.dlnaEnabled')) ? '1' : '0',
+    });
     const rows: { label: string; value: string }[] = [];
     const add = (label: string, v: unknown) => { const s = str(v); if (s) rows.push({ label, value: s }); };
+    add('نوع الاتصال', pick(j, 'wwan.connectionText'));
+    add('الثانويات (الدمج)', pick(j, 'wwan.ca.SCCcount'));
     add('حالة الحرارة', pick(j, 'wwan.thermalState'));
     add('الشبكة', pick(j, 'wwan.currentNWserviceType'));
     add('التردد الحالي', pick(j, 'wwanadv.curBand'));
@@ -407,6 +496,14 @@ export class NetgearDriver implements RouterDriver {
     add('MCC/MNC', [pick(j, 'wwanadv.MCC'), pick(j, 'wwanadv.MNC')].filter(Boolean).join('/'));
     add('سبب الرفض (EMM)', pick(j, 'wwan.emmRejectCause'));
     add('الفيرموير', pick(j, 'general.FWversion'));
+    const prof = (pick(j, 'wwan.profileList') ?? []).find((p: any) => p && p.apn);
+    if (prof) add('APN', `${prof.name ?? ''} · ${prof.apn}`);
+    add('DNS', [pick(j, 'router.DHCP.DNS1'), pick(j, 'router.DHCP.DNS2')].filter(Boolean).join(' · '));
+    const cyc = num(pick(j, 'wwan.dataUsage.generic.dataTransferred'));
+    if (cyc !== undefined) add('استهلاك الدورة', `${(cyc / 1073741824).toFixed(2)} GB`);
+    add('يوم تجديد الدورة', pick(j, 'wwan.dataUsage.generic.billingDay'));
+    const mv = num(pick(j, 'power.batteryVoltage'));
+    if (mv) add('جهد البطارية', `${(mv / 1000).toFixed(2)} V`);
     if (rows.length) items.push({ id: 'info', group: 'معلومات', kind: 'info', title: 'تفاصيل من صفحة الراوتر', rows });
     return items;
   }
@@ -453,6 +550,25 @@ export class NetgearDriver implements RouterDriver {
       await this.sleep(1500);
       const got = String(pick(await this.model(true), 'wwan.autoconnect') ?? '');
       if (got !== want) throw new Error(`wwan.autoconnect: الراوتر قبل الأمر بس القراءة «${got}»`);
+      return value === '1' ? 'تم التشغيل' : 'تم الإطفاء';
+    }
+    if (id === 'txpower') {
+      if (!TX_POWER.some(([v]) => v === value)) throw noChange('قيمة مو موجودة في صفحته');
+      await this.write({ 'wifi.txPower': value! }, { wifi: true });
+      await this.sleep(3000);
+      try { if (String(pick(await this.model(true), 'wifi.txPower') ?? '') !== value) throw new Error('wifi.txPower: الراوتر قبل الأمر بس القراءة ما تغيّرت'); }
+      catch (e: any) { if (/wifi\.txPower/.test(String(e?.message))) throw e; /* الجوال انفصل مع إعادة الواي فاي */ }
+      return 'تم — الواي فاي يرجع خلال ثواني';
+    }
+    if (id === 'vpn') {
+      await this.write({ 'router.VPNpassthrough': value === '1' ? 'true' : 'false' }, { restart: true });
+      return 'تم — الراوتر يعيد التشغيل (دقيقة تقريباً)';
+    }
+    if (id === 'dlna') {
+      await this.write({ 'mediaserver.dlnaEnabled': value === '1' ? 'true' : 'false' });
+      await this.sleep(1500);
+      const got = pick(await this.model(true), 'mediaserver.dlnaEnabled');
+      if ((got === true || got === 'true') !== (value === '1')) throw new Error('mediaserver.dlnaEnabled: الراوتر قبل الأمر بس القراءة ما تغيّرت');
       return value === '1' ? 'تم التشغيل' : 'تم الإطفاء';
     }
     throw noChange('ميزة مو معروفة');

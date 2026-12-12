@@ -209,9 +209,49 @@ export function smsFrom(j: any): SmsMessage[] {
   if (!Array.isArray(l)) return [];
   return l.filter(m => m && m.id !== undefined).map(m => ({
     index: String(m.id), phone: String(m.sender ?? ''), content: String(m.text ?? ''),
-    date: String(m.rxTime ?? ''), unread: !(m.read === true || m.read === 'true' || m.read === 1),
+    date: smsDate(m.rxTime), unread: !(m.read === true || m.read === 'true' || m.read === 1),
   }));
 }
+
+/** rxTime بالثواني (نص) ← «2026-12-12 20:53» بتوقيت الجوال؛ غيره كما هو */
+export function smsDate(v: unknown): string {
+  const s = String(v ?? '');
+  if (!/^\d{9,11}$/.test(s)) return s;
+  const d = new Date(parseInt(s, 10) * 1000);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/** شبكات الواي فاي من model.json: wifi (الأساسية) · wifi.guest (الثانية — 5GHz لو Dual). النطاق من mode (…AC/ANAC = 5) */
+export function wifiNetsFrom(j: any): { index: string; band: '2.4' | '5'; name: string; secured: boolean }[] {
+  const out: { index: string; band: '2.4' | '5'; name: string; secured: boolean }[] = [];
+  const on = (v: unknown) => v === true || v === 'true' || v === 1;
+  const w = pick(j, 'wifi');
+  const band = (mode: unknown): '2.4' | '5' => (/AN?AC|_A[NC]|AX6|5G/i.test(String(mode ?? '')) ? '5' : '2.4');
+  if (w && str(w.SSID) && on(w.enabled ?? true)) out.push({ index: 'primary', band: band(w.mode), name: String(w.SSID), secured: !/none|open/i.test(String(w.encryption ?? '')) });
+  const g = w?.guest;
+  if (g && str(g.SSID) && on(g.enabled)) out.push({ index: 'secondary', band: band(g.mode), name: String(g.SSID), secured: !/none|open/i.test(String(g.encryption ?? '')) });
+  return out;
+}
+
+/** حقول الحفظ بأسماء الجهاز — نفس دالة j() في script.js: wifi.SSID/passPhrase + wifi.guest.SSID/passPhrase (نفس الكلمة للثنتين) */
+export function wifiFields(names: { index: string; name: string }[], password?: string): Record<string, string> {
+  const key: Record<string, string> = { primary: 'wifi', secondary: 'wifi.guest' };
+  const f: Record<string, string> = {};
+  for (const n of names) if (key[n.index] && n.name.trim()) f[`${key[n.index]}.SSID`] = n.name.trim().slice(0, 32);
+  if (password) { f['wifi.passPhrase'] = password; if (names.some(n => n.index === 'secondary')) f['wifi.guest.passPhrase'] = password; }
+  return f;
+}
+
+/** general.upTime بالثواني ← «2 يوم 3:05» / «3:05:10» */
+export function uptimeText(sec: number): string {
+  const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60), s = Math.floor(sec % 60);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return d ? `${d} يوم ${h}:${p(m)}` : `${h}:${p(m)}:${p(s)}`;
+}
+
+/** «نطاق WiFi» (wifi.txPower) — الخيارات من index.html */
+export const TX_POWER: [string, string][] = [['Short', 'قصير'], ['Medium', 'متوسط'], ['Long', 'طويل']];
 
 /** wwan.bandRegions ← [{index, name, current}] — باقات ترددات جاهزة من الفيرموير */
 export function bandRegionsFrom(j: any): { index: string; name: string; current: boolean }[] {

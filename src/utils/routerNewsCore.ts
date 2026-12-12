@@ -13,6 +13,8 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-12', drivers: ['netgear'], text: 'نتقير: مركز التحكم (UPnP · DMZ · الأنوار) ومدى الواي فاي' },
+  { at: '2026-12-12', drivers: ['netgear'], text: 'نتقير: قراءة أثبت (طلب واحد بالمرة) وتغيير اسم الواي فاي صار يشتغل' },
   { at: '2026-12-12', drivers: ['asr-mifi'], text: 'إصلاح الدخول لجيب SAM M50 (كان «ما عطانا رمز الدخول»)' },
   { at: '2026-12-12', drivers: ['netgear'], text: 'دعم جديد: نتقير MR1100/MR2100 — الإشارة والدمج والأجهزة والرسائل' },
   { at: '2026-12-12', drivers: ['netgear'], text: 'نتقير: آي بي جديد، حظر الأجهزة، وتغيير اسم وكلمة الواي فاي' },

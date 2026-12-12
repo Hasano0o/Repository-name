@@ -32,12 +32,12 @@ function router(o: { password?: string; tech?: string } = {}) {
   const st = {
     logged: false, token: 'tok1', fails: 0, cooloff: 0, posts: [] as Record<string, string>[], paths: [] as string[],
     connected: true, regions: [{ index: 0, name: 'Auto', current: 1 }, { index: 1, name: 'LTE B3 + B1', current: 0 }],
-    black: [] as any[], scan: 'Idle', regMode: 'Automatic', autoconnect: 'HomeNetwork',
+    black: [] as any[], scan: 'Idle', regMode: 'Automatic', autoconnect: 'HomeNetwork', txPower: 'Long', upnp: true, dmz: false, dlna: true, led: true, gets: 0, active: 0, maxActive: 0, truncate: 0,
   };
   const res = (status: number, text: string, url = 'http://192.168.1.1/') => ({ ok: status < 400, status, url, headers: { get: (k: string) => (k === 'set-cookie' && st.logged ? 'sessionId=abc; Path=/' : null) }, text: async () => text } as any);
   const model = () => ({
     session: { userRole: st.logged ? 'Admin' : 'Guest', secToken: st.token, passwordCooloff: st.cooloff, lang: 'ar' },
-    general: { model: 'MR1100', FWversion: 'NTG9X50C_12.06.08.00', IMEI: '359000000000001', HWversion: '1.0', devTemperature: 41 },
+    general: { model: 'MR1100', FWversion: 'NTG9X50C_12.06.08.00', IMEI: '359000000000001', HWversion: '1.0', devTemperature: 41, LEDenabled: st.led, upTime: 1127 },
     power: { battChargeLevel: 76, batteryState: 'Ok', charging: false, battChargeSource: 'USB', batteryTemperature: 30 },
     sim: { status: 'Ready' },
     wwan: {
@@ -53,15 +53,25 @@ function router(o: { password?: string; tech?: string } = {}) {
       thermalState: 'Normal',
     },
     wwanadv: { curBand: 'LTE B3', chanId: 1300, cellId: 28433921, LAC: 4021, MCC: '420', MNC: '04', radioQuality: 'Good' },
-    router: { clientList: [{ name: 'iPhone', IP: '192.168.1.5', MAC: 'aa:bb:cc:dd:ee:01', source: 'PrimaryAP' }, { name: '*', IP: '192.168.1.6', MAC: 'aa:bb:cc:dd:ee:02', source: 'Ethernet' }] },
+    router: { UPNPsupported: true, UPNPenabled: st.upnp, DMZenabled: st.dmz, DMZaddress: '192.168.1.4', VPNpassthrough: true, clientList: [{ name: 'iPhone', IP: '192.168.1.5', MAC: 'aa:bb:cc:dd:ee:01', source: 'PrimaryAP' }, { name: '*', IP: '192.168.1.6', MAC: 'aa:bb:cc:dd:ee:02', source: 'Ethernet' }] },
     sms: { msgs: [{ id: 5, rxTime: '2026-12-12 10:00', text: 'رصيدك', sender: '959', read: false }], sendEnabled: true },
-    wifi: { primary: { SSID: 'Nighthawk', passPhrase: 'secret123', encryption: 'WPA2', enabled: true }, secondary: { SSID: 'Nighthawk-5G', enabled: false }, accessBlackList: st.black },
+    // شكل الجهاز الحقيقي (AUTH عضو ١٢ ديسمبر): wifi مسطّح + guest = الشبكة الثانية 5GHz
+    wifi: { enabled: true, SSID: 'Nighthawk', passPhrase: 'secret123', encryption: 'WPA2_Personal_AES', mode: 'M802_11_BGN', txPower: st.txPower,
+      guest: { enabled: true, SSID: 'Nighthawk-5G', mode: 'M802_11_ANAC', encryption: 'WPA2_Personal_AES' }, accessBlackList: [...st.black, {}] },
+    mediaserver: { dlnaSupported: true, dlnaEnabled: st.dlna },
   });
   (globalThis as any).fetch = async (url: string, init?: any) => {
     const u = new URL(url);
     const m = (init?.method ?? 'GET').toUpperCase();
     if (u.pathname === '/' && m === 'GET') return res(200, INDEX);
-    if (u.pathname === '/api/model.json') return res(200, JSON.stringify(model()));
+    if (u.pathname === '/api/model.json') {
+      st.gets++; st.active++; st.maxActive = Math.max(st.maxActive, st.active);
+      await new Promise(r => setTimeout(r, 5));
+      st.active--;
+      const t = JSON.stringify(model());
+      if (st.truncate > 0) { st.truncate--; return res(200, t.slice(0, Math.floor(t.length * 0.7))); }
+      return res(200, t);
+    }
     if (m === 'POST' && u.pathname.startsWith('/Forms/')) {
       const f: Record<string, string> = Object.fromEntries(new URLSearchParams(init.body));
       st.posts.push(f); st.paths.push(u.pathname);
@@ -82,6 +92,11 @@ function router(o: { password?: string; tech?: string } = {}) {
       if (f['wwan.autoconnect']) st.autoconnect = f['wwan.autoconnect'];
       if (u.pathname === '/Forms/wifiACL' && f.action === 'create') st.black.push({ id: 7, name: f['wifi.newACentry.name'], MAC: f['wifi.newACentry.MAC'] });
       if (f['wifi.accessBlackList.deleteId']) st.black = st.black.filter(b => String(b.id) !== f['wifi.accessBlackList.deleteId']);
+      if (f['wifi.txPower']) st.txPower = f['wifi.txPower'];
+      if (f['router.UPNPenabled']) st.upnp = f['router.UPNPenabled'] === 'true';
+      if (f['router.DMZenabled']) st.dmz = f['router.DMZenabled'] === 'true';
+      if (f['mediaserver.dlnaEnabled']) st.dlna = f['mediaserver.dlnaEnabled'] === 'true';
+      if (f['general.LEDenabled']) st.led = f['general.LEDenabled'] === 'true';
       return res(200, '{}', 'http://192.168.1.1/success.json');
     }
     return res(404, '');
@@ -157,7 +172,7 @@ test('netgear: الدخول (الكلمة الصح) ← القراءة والأ�
   const devs = await d.getDevices();
   assert.equal(devs.length, 2); assert.equal(devs[0].mac, 'AA:BB:CC:DD:EE:01'); assert.equal(devs[1].name, undefined);
   const det = await d.getDeviceDetails();
-  assert.match(det.model, /MR1100/); assert.equal(det.wanIp, '10.20.30.40'); assert.match(det.software, /netgear-pages-1$/);
+  assert.match(det.model, /MR1100/); assert.equal(det.wanIp, '10.20.30.40'); assert.match(det.software, /netgear-pages-2$/);
   assert.deepEqual(await d.getUsage(), { downloadBytes: 123456789, uploadBytes: 9876543 });
   assert.equal((await d.getBattery()).percent, 76);
   assert.deepEqual((await d.getTemps()).map((t: any) => t.key), ['dev', 'battery']);
@@ -211,7 +226,75 @@ test('netgear: آي بي جديد · الترددات · البحث واختيا
   await d.deleteSms('5'); assert.equal(st.posts[st.posts.length - 1]['sms.deleteId'], '5');
   await d.reboot(); assert.equal(st.posts[st.posts.length - 1]['general.shutdown'], 'restart');
   await assert.rejects(d.setWifiNames([{ index: 'primary', name: 'X' }], '123'), /٨ إلى ٦٣/);
-  await d.setWifiNames([{ index: 'primary', name: 'Bandly' }], 'newpass123');
+  await d.setWifiNames([{ index: 'primary', name: 'Bandly' }, { index: 'secondary', name: 'Bandly-5G' }], 'newpass123');
   const wp = st.posts[st.posts.length - 2];
-  assert.equal(wp['wifi.primary.SSID'], 'Bandly'); assert.equal(wp['wifi.primary.passPhrase'], 'newpass123');
+  // أسماء الجهاز (دالة j في script.js) — مو أسماء الفورم wifi.primary.*
+  assert.equal(wp['wifi.SSID'], 'Bandly'); assert.equal(wp['wifi.passPhrase'], 'newpass123');
+  assert.equal(wp['wifi.guest.SSID'], 'Bandly-5G'); assert.equal(wp['wifi.guest.passPhrase'], 'newpass123');
+  assert.equal(st.posts[st.posts.length - 1]['wifi.restart'], 'Restart');
+});
+
+test('netgear: مركز التحكم — الشبكات بأسماء الجهاز، UPnP/DMZ (مع إعادة تشغيل مثل صفحته)، الأنوار، الصحة', async () => {
+  const st = router();
+  const d = new NetgearDriver();
+  d.sleep = async () => {};
+  await d.detect('192.168.1.1');
+  await d.login('192.168.1.1', '', 'admin1234', { fresh: true });
+  const x = await d.getExtras();
+  assert.deepEqual(x.wifiNets, [
+    { index: 'primary', band: '2.4', name: 'Nighthawk', secured: true },
+    { index: 'secondary', band: '5', name: 'Nighthawk-5G', secured: true },
+  ]);
+  assert.equal(x.upnp, true); assert.deepEqual(x.dmz, { on: false, ip: '192.168.1.4' }); assert.equal(x.led, true);
+  assert.equal(x.uptime, '0:18:47'); assert.equal(x.health.battery, 76); assert.equal(x.health.tempC, 41);
+  await d.setUpnp(false);
+  assert.equal(st.upnp, false);
+  assert.equal(st.posts[st.posts.length - 1]['general.shutdown'], 'Restart', 'router.* ← إعادة تشغيل مثل lb()=full');
+  await assert.rejects(d.setDmz(true, ''), /آي بي/);
+  await d.setDmz(true, '192.168.1.5');
+  assert.equal(st.dmz, true); assert.equal(st.posts[st.posts.length - 2]['router.DMZaddress'], '192.168.1.5');
+  await d.setLed(false); assert.equal(st.led, false);
+  // المزايا الجديدة
+  const labs = await d.getLabs();
+  assert.ok(['txpower', 'vpn', 'dlna'].every(id => labs.some((l: any) => l.id === id)));
+  await d.runLab('txpower', 'Short'); assert.equal(st.txPower, 'Short');
+  await assert.rejects(d.runLab('txpower', 'Max'), /صفحته/);
+  await d.runLab('dlna', '0'); assert.equal(st.dlna, false);
+  await d.runLab('vpn', '0');
+  assert.equal(st.posts[st.posts.length - 1]['general.shutdown'], 'Restart');
+});
+
+test('netgear: طلب model.json واحد بالمرة، والرد المقطوع ينعاد (جهاز العضو ١٢ ديسمبر)', async () => {
+  const st = router();
+  const d = new NetgearDriver();
+  d.sleep = async () => {};
+  await d.detect('192.168.1.1');
+  await d.login('192.168.1.1', '', 'admin1234', { fresh: true });
+  (d as any).cache = null; st.gets = 0; st.maxActive = 0;
+  const all = await Promise.all([d.getSignal(), d.getNetworkInfo(), d.getCarriers(), d.getUsage(), d.getDevices(), d.getTemps(), d.getBattery(), d.getExtras(), d.listSms()]);
+  assert.equal(st.gets, 1, 'تسع قراءات مع بعض = طلب واحد');
+  assert.equal(st.maxActive, 1);
+  assert.equal(all[0].rsrp, -94);
+  (d as any).cache = null; st.truncate = 1; st.gets = 0;
+  assert.equal((await d.getSignal()).rsrp, -94);
+  assert.equal(st.gets, 2, 'المقطوع ينعاد مرة');
+});
+
+test('netgear: رد جهاز العضو الحقيقي (MR1100 12.06.11، بدون lteBandInfo) — الإشارة والأساسي والرسائل والاستهلاك', () => {
+  const j = { wwan: { currentPSserviceType: 'LTE', connection: 'Connected', connectionText: '4G+', ca: { SCCcount: 2 },
+    signalStrength: { rssi: -63, rscp: 0, ecio: 0, rsrp: -99, rsrq: -17, bars: 4, sinr: 3 },
+    dataTransferred: '171545064', dataTransferredRx: '163727007', dataTransferredTx: '7818057',
+    bandRegion: [{ index: 0, name: 'Auto', current: true }, { index: 2, name: 'B3+B1', current: false }, {}] },
+    wwanadv: { curBand: 'LTE B1', chanId: 500, cellId: 191561991, LAC: 9107 },
+    sms: { msgs: [{ id: '23', rxTime: '1479387786', text: 'x', sender: '900', read: false }, {}] } };
+  const s = P.signalFrom(j);
+  assert.equal(s.band, 'B1'); assert.equal(s.earfcn, '500'); assert.equal(s.rsrp, -99); assert.equal(s.sinr, 3); assert.equal(s.caCount, 3);
+  assert.equal(s.enodebId, String(Math.floor(191561991 / 256)));
+  assert.deepEqual(P.usageFrom(j), { downloadBytes: 163727007, uploadBytes: 7818057 });
+  assert.equal(P.bandRegionsFrom(j).length, 2);
+  const m = P.smsFrom(j);
+  assert.equal(m.length, 1); assert.match(m[0].date, /^\d{4}-\d\d-\d\d \d\d:\d\d$/);
+  assert.equal(P.smsDate('abc'), 'abc');
+  assert.deepEqual(P.wifiFields([{ index: 'primary', name: ' A ' }], 'p'), { 'wifi.SSID': 'A', 'wifi.passPhrase': 'p' });
+  assert.equal(P.uptimeText(90061), '1 يوم 1:01');
 });
