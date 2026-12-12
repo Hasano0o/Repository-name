@@ -10,7 +10,7 @@
 import { collectRouterFiles, sendRouterFiles } from '../src/services/routerDump';
 import { ROUTER_HOSTS } from '../src/utils/routerHosts';
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Linking, Platform, ScrollView, Switch } from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Linking, Platform, ScrollView, Switch, TurboModuleRegistry } from 'react-native';
 import { View, Text, TextInput, Pressable } from '../src/i18n/rn';
 import { router, Href, useLocalSearchParams } from 'expo-router';
 import { isLanHost } from '../src/utils/host';
@@ -89,6 +89,8 @@ export default function NewDeviceScreen() {
   const [tStep, setTStep] = useState('');
 
   const canSend = !!model.trim() && agree && !busy;
+  /** «سجّل صفحة راوترك» بس في البناء اللي فيه react-native-webview (1.1.5+) — النسخ القديمة ما يطلع لها الزر */
+  const canRecord = Platform.OS !== 'web' && (() => { try { return TurboModuleRegistry.get('RNCWebViewModule') != null; } catch { return false; } })();
 
   /** ما اشتغلت البرمجة المقترحة (أو العضو ما يبي يجرّب) ← النتيجة للرسيفر، والجهاز يروح للمبرمج بالطريق العادي */
   const toDeveloper = async (c: { v: Verdict; host: string; requested: boolean }) => {
@@ -409,13 +411,13 @@ ${r.failed.slice(0, 20).map(f => `  ✗ ${f}`).join('\n')}`, { driverName: model
           <Text style={s.btnTxt}>{busy || 'أرسل الطلب'}</Text>
         </Pressable>
 
-        <Pressable onPress={() => router.push({ pathname: '/record', params: { host: wanted, model: model.trim() } } as Href)} style={s.recBtn} accessibilityRole="button">
+        {canRecord && <Pressable onPress={() => router.push({ pathname: '/record', params: { host: wanted, model: model.trim() } } as Href)} style={s.recBtn} accessibilityRole="button">
           <Icon name="globe" size={18} color={tFg('#ea580c')} />
           <View style={{ flex: 1 }}>
             <Text style={s.rowTitle}>سجّل صفحة راوترك (الأدق)</Text>
             <Text style={s.rowSub}>تفتح صفحة راوترك داخل Bandly وتدخل بنفسك — نشوف كل شي من أول مرة</Text>
           </View>
-        </Pressable>
+        </Pressable>}
 
         <Pressable onPress={() => Linking.openURL(TELEGRAM).catch(() => {})} style={s.link}>
           <Text style={s.linkTxt}>أو كلّمنا على تليجرام مباشرة</Text>
