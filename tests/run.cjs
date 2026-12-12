@@ -30,6 +30,7 @@ const files = [
   'src/utils/towerDbCore.ts',
   'src/utils/towerSweepCore.ts',
   'src/ui/hunt/tokens.ts',
+  'src/utils/huntCore.ts',
   'src/utils/antennaPorts.ts',
   'src/drivers/noChange.ts',
   'src/drivers/zte/ussd.ts',
