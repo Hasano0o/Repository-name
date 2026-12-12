@@ -17,6 +17,8 @@ import {
 import { C, tFg } from '../../src/ui/theme';
 import { GlassCard } from '../../src/ui/GlassCard';
 import { RegionGrid } from '../../src/ui/RegionGrid';
+import { saveLagLive, loadLagLive, clearLagLive } from '../../src/store/lagLive';
+import { LAG_LIVE_SAVE_MS, LagLive } from '../../src/utils/lagLiveCore';
 
 import { sheet, LOCALE } from '../../src/i18n';
 const KEEP_TAG = 'bandly-lag';
@@ -33,6 +35,8 @@ export default function LagScreen() {
   const [report, setReport] = useState<LagReport | null>(null);
   const [history, setHistory] = useState<LagReport[]>([]);
   const [bgNote, setBgNote] = useState(false);
+  /** رجعنا لجلسة كانت شغالة قبل ما أندرويد يقفل التطبيق */
+  const [resumed, setResumed] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const run = useRef(false);
@@ -43,6 +47,8 @@ export default function LagScreen() {
   const mounted = useRef(true);
 
   const reg = regionById(region);
+  const infoRef = useRef<SavedRouter | null>(null);
+  infoRef.current = info;
 
   useEffect(() => {
     mounted.current = true;
@@ -59,6 +65,11 @@ export default function LagScreen() {
       if (r) {
         setInfo(r);
         setHistory((await listLagSessions(r.id)).reverse());
+        // جلسة كانت شغالة والتطبيق انقفل وقت اللعب ← نكمّلها
+        if (!run.current) {
+          const old = await loadLagLive<RouterSample>(r.id);
+          if (old && alive) { setLoading(false); start(r, old); return; }
+        }
       }
       setLoading(false);
     })();
@@ -99,21 +110,25 @@ export default function LagScreen() {
     return s;
   };
 
-  const start = async () => {
+  const start = async (r0?: SavedRouter, old?: LagLive<RouterSample>) => {
+    const info = r0 ?? infoRef.current;
     if (!info || run.current) return;
-    pings.current = [];
-    routers.current = [];
-    gaps.current = [];
-    started.current = Date.now();
+    const rg = old ? regionById(old.region) : reg;
+    pings.current = old ? old.pings : [];
+    routers.current = old ? old.routers : [];
+    gaps.current = old ? old.gaps : [];
+    started.current = old ? old.startedAt : Date.now();
     run.current = true;
+    if (old) { setRegion(rg.id); setResumed(true); } else setResumed(false);
     setReport(null);
-    setBgNote(false);
+    setBgNote(!!old);
     setRunning(true);
     activateKeepAwakeAsync(KEEP_TAG).catch(() => {});
+    let lastSave = 0;
 
     // نختار أول خادم يرد من خوادم المنطقة
-    let target = reg.url;
-    for (const u of regionUrls(reg)) {
+    let target = rg.url;
+    for (const u of regionUrls(rg)) {
       if ((await pingOnce(u, 3000)) !== null) { target = u; break; }
     }
 
@@ -154,6 +169,11 @@ export default function LagScreen() {
           startedAt: started.current,
         });
       }
+      // نحفظ الجلسة كل ١٠ث — أندرويد يقفل التطبيق وقت اللعب، ولما يرجع تكمّل بدل ما تضيع
+      if (t0 - lastSave >= LAG_LIVE_SAVE_MS) {
+        lastSave = t0;
+        saveLagLive<RouterSample>({ routerId: info.id, region: rg.id, startedAt: started.current, savedAt: t0, pings: pings.current, routers: routers.current, gaps: gaps.current });
+      }
       const wait = 1000 - (Date.now() - t0);
       if (wait > 0) await sleep(wait);
     }
@@ -163,13 +183,15 @@ export default function LagScreen() {
     if (!info || !run.current) return;
     run.current = false;
     setRunning(false);
+    setResumed(false);
     deactivateKeepAwake(KEEP_TAG).catch(() => {});
+    clearLagLive();
     if (pings.current.length < 10) {
       Alert.alert('الجلسة قصيرة', 'نحتاج دقيقة على الأقل عشان نطلع تقرير مفيد');
       setLive(null);
       return;
     }
-    const rep = buildReport(started.current, Date.now(), reg.id, pings.current, routers.current, gaps.current);
+    const rep = buildReport(started.current, Date.now(), regionById(region).id, pings.current, routers.current, gaps.current);
     await saveLagSession(info.id, rep);
     if (!mounted.current) return;
     setReport(rep);
@@ -196,7 +218,7 @@ export default function LagScreen() {
               <Text style={s.tip}>• إذا تلعب على نفس الجوال: أندرويد يوقف المراقبة لما تطلع للعبة، وبيوضح لك التقرير الفترات اللي ما انراقبت</Text>
             </View>
             <RegionGrid value={region} onPick={id2 => { setRegion(id2); AsyncStorage.setItem(REGION_KEY, id2).catch(() => {}); }} />
-            <Pressable style={s.btn} onPress={start}>
+            <Pressable style={s.btn} onPress={() => start()}>
               <Text style={s.btnText}>ابدأ المراقبة</Text>
             </Pressable>
           </GlassCard>
@@ -225,7 +247,8 @@ export default function LagScreen() {
                 return <View key={i} style={[s.bar, { height: `${h}%`, backgroundColor: bad ? C.red : C.green }]} />;
               })}
             </View>
-            {bgNote && <Text style={s.warn}>التطبيق طلع للخلفية — الفترات هذي بتنعلّم في التقرير إنها ما انراقبت</Text>}
+            {resumed && <Text style={s.warn}>{'رجعنا لجلستك — جوالك قفل التطبيق وقت اللعب، والفترة اللي كان مقفول فيها بتنعلّم في التقرير'}</Text>}
+            {bgNote && !resumed && <Text style={s.warn}>التطبيق طلع للخلفية — الفترات هذي بتنعلّم في التقرير إنها ما انراقبت</Text>}
             <Pressable style={[s.btn, { backgroundColor: C.red }]} onPress={stop}>
               <Text style={s.btnText}>خلصت اللعب — أعطني التقرير</Text>
             </Pressable>

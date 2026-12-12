@@ -5,7 +5,8 @@ import { useEffect } from 'react';
 import { Alert, AppState } from 'react-native';
 import { pingDaily, markScreen } from '../src/services/stats';
 import { installCrashCatcher, flushCrash, setCrashScreen } from '../src/services/crashCatch';
-import { Stack, usePathname } from 'expo-router';
+import { Stack, usePathname, router as nav, Href } from 'expo-router';
+import { loadLagLive } from '../src/store/lagLive';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 
@@ -131,6 +132,14 @@ export default function RootLayout() {
     setCrashScreen(SCREEN_NAME[seg] ?? seg);
     if (seg !== 'index') markScreen(SCREEN_NAME[seg] ?? seg);
   }, [path]);
+
+  // كاشف اللاق كان شغال وأندرويد قفل التطبيق وقت اللعب (عضو ١٢ ديسمبر) ← نرجّعه لشاشة الكاشف وتكمّل الجلسة
+  useEffect(() => {
+    const t = setTimeout(() => {
+      loadLagLive().then(l => { if (l) nav.push(`/lag/${l.routerId}` as Href); }).catch(() => {});
+    }, 1500);
+    return () => clearTimeout(t);
+  }, []);
 
   // «تجربة ما خلصت»: لو انقطعت تجربة (التطبيق طلع / الجوال طلع من شبكة الراوتر) نرجّع إعداد الراوتر اللي كان قبلها
   useEffect(() => {
