@@ -6,6 +6,7 @@ export type Capability =
   'signal' | 'devices' | 'reboot' | 'bandLock' | 'sms' | 'usage'
   | 'block' | 'traffic' | 'cells';
 
+export interface DslStatus { line: import('./ztlua/parse').DslLine; wifiWarn: string[] }
 export interface Uplink {
   /** Ethernet · …  (AccessType) */
   access: string;
@@ -383,6 +384,8 @@ export interface RouterDriver {
   getOptic?(): Promise<OpticReading | null>;
   /** راوتر واي فاي بدون شريحة (هواوي BE3): النت جاي بكيبل من جهاز ثاني (أنتينا/راوتر شريحة) — عنوانه المحلي لو انعرف */
   getUplink?(): Promise<Uplink | null>;
+  /** مودم DSL/VDSL (ZTE H188A): حالة الخط + تنبيهات الواي فاي — قراءة بس */
+  getDsl?(): Promise<DslStatus | null>;
   getBlockedDevices?(): Promise<ConnectedDevice[]>;
   blockDevice?(mac: string, block: boolean, name?: string): Promise<void>;
   getUsage?(): Promise<Usage>;

@@ -13,9 +13,10 @@ import { withSession, dropSession, routerWrite } from '../../src/store/sessions'
 import { sendPageChunkOnce, harvestPagesOnce } from '../../src/services/pageChunkProbe';
 import { discoverFeatures } from '../../src/services/autoprog';
 import { discoverySummary, writeLabels } from '../../src/utils/autoprogCore';
-import { Carrier, Signal, Usage, ConnectedDevice, Traffic, RouterDriver, DeviceDetails, DataPlan, ActiveLock, OpticReading, Uplink, NetworkInfo } from '../../src/drivers/types';
+import { Carrier, Signal, Usage, ConnectedDevice, Traffic, RouterDriver, DeviceDetails, DataPlan, ActiveLock, OpticReading, Uplink, NetworkInfo, DslStatus } from '../../src/drivers/types';
 import { FiberHero } from '../../src/ui/FiberHero';
 import { UplinkCard } from '../../src/ui/UplinkCard';
+import { DslCard } from '../../src/ui/DslCard';
 import { addFiberSample, FiberSample } from '../../src/utils/fiberAdvice';
 import {
   Level, LEVEL_COLOR, LEVEL_LABEL, overallLevel, parseBands, parseNrBands, signalScore,
@@ -236,6 +237,8 @@ export default function RouterDashboard() {
   const [optic, setOptic] = useState<OpticReading | null>(null);
   /** راوتر واي فاي (BE3): النت جاي من وين */
   const [uplink, setUplink] = useState<Uplink | null>(null);
+  /** مودم DSL (H188A): حالة الخط */
+  const [dsl, setDsl] = useState<DslStatus | null>(null);
   /** فايبر: تاريخ القراءات (نفس مستشار الفايبر) + وقت آخر تحديث */
   const [fiberHist, setFiberHist] = useState<FiberSample[]>([]);
   const [fiberAt, setFiberAt] = useState<number | undefined>();
@@ -409,6 +412,7 @@ export default function RouterDashboard() {
         if (d.codePair) { const cp = d.codePair; cp.needed().then(n => setPair(n ? { title: cp.title, hint: cp.hint } : null)).catch(() => {}); } else setPair(null);
         setAuthPages(!!d.afterLoginPages?.().length && !d.settingsKnown);
         if (d.getUplink) d.getUplink().then(setUplink).catch(() => {});
+        if (d.getDsl) d.getDsl().then(setDsl).catch(() => {});
         // بعد القراءة الأساسية — طلب أو طلبين (الموديل والفيرموير) بنفس الجلسة
         if (!fullChecked.current) {
           fullChecked.current = true;
@@ -1018,7 +1022,7 @@ export default function RouterDashboard() {
             onSpeed={() => router.push(`/speed/${info.id}` as Href)}
             onDevices={feat.devices ? () => router.push(`/device/${info.id}` as Href) : undefined}
             wifiOnly={info.driverId === 'hwwifi' || info.driverId === 'tplink-mr' || info.driverId === 'ztlua'}
-            uplink={uplink ? <UplinkCard selfId={info.id} uplink={uplink} /> : undefined}
+            uplink={dsl ? <DslCard dsl={dsl} /> : uplink ? <UplinkCard selfId={info.id} uplink={uplink} /> : undefined}
           />
         )}
 

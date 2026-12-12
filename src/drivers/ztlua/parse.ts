@@ -126,3 +126,116 @@ export function ztLuaDataUrls(html: string): string[] {
 
 /** مسار خطر (ما نفتحه حتى بـ GET) */
 export const ZL_DANGER = /logout|logoff|restart|reboot|reset|factory|upgrade|IF_ACTION|restore|switchlang|modeswitch|devrestart|backup/i;
+
+// ───────── المرحلة ٢ (FULL ١٢ ديسمبر ٤:١٧ م، فودافون مصر — VDSL2 35b) — قراءة بس ─────────
+
+/** menuData XML ← { OBJ_xxx_ID: [{اسم: قيمة}…] } — أسماء بعض الكائنات تجي ببادئة «OBJ_…_ID.» ونشيلها */
+export function ztLuaObjs(xml: string): Record<string, Record<string, string>[]> {
+  const out: Record<string, Record<string, string>[]> = {};
+  for (const ob of xml.matchAll(/<(OBJ_\w+?_ID)>([\s\S]*?)<\/\1>/g)) {
+    const list: Record<string, string>[] = [];
+    for (const ins of ob[2].matchAll(/<Instance>([\s\S]*?)<\/Instance>/g)) {
+      const rec: Record<string, string> = {};
+      for (const p of ins[1].matchAll(/<ParaName>([^<]*)<\/ParaName>\s*<ParaValue>([^<]*)<\/ParaValue>/g)) {
+        rec[p[1].replace(/^OBJ_\w+?_ID\./, '')] = decodeEntities(p[2]);
+      }
+      list.push(rec);
+    }
+    out[ob[1]] = list;
+  }
+  return out;
+}
+
+/** رد menuData فيه خطأ جلسة (SessionTimeout) */
+export const ztLuaExpired = (t: string) => /SessionTimeout|IF_ERRORSTR>\s*SessionTimeout/i.test(t);
+
+export interface DslLine {
+  status: string; up: boolean;
+  /** VDSL2 · ADSL2+ … */
+  type?: string; profile?: string; encap?: string;
+  /** kbps */
+  downRate?: number; upRate?: number; downMax?: number; upMax?: number;
+  /** dB / dBm (القيمة الخام ÷١٠ — نفس صفحة الراوتر) */
+  downMargin?: number; upMargin?: number; downAtt?: number; upAtt?: number; downPower?: number; upPower?: number;
+  crcDown?: number; crcUp?: number; fecDown?: number; fecUp?: number;
+  /** ثواني من آخر مزامنة (Showtime_start) */
+  syncSecs?: number; retrains?: number;
+}
+
+const num = (v: string | undefined) => { const n = Number(v); return v != null && v !== '' && Number.isFinite(n) ? n : undefined; };
+const tenth = (v: string | undefined) => { const n = num(v); return n == null ? undefined : Math.round(n) / 10; };
+
+/** dsl_interface_status_lua.lua ← حالة الخط */
+export function ztLuaDsl(xml: string): DslLine | null {
+  const r = ztLuaObjs(xml).OBJ_DSLINTERFACE_ID?.[0];
+  if (!r || !r.Status) return null;
+  return {
+    status: r.Status, up: /^up$/i.test(r.Status),
+    type: r.Module_type || undefined, profile: r.CurrentProfile || undefined, encap: r.tLinkEncapsulationUsed || undefined,
+    downRate: num(r.Downstream_current_rate), upRate: num(r.Upstream_current_rate),
+    downMax: num(r.Downstream_max_rate), upMax: num(r.Upstream_max_rate),
+    downMargin: tenth(r.Downstream_noise_margin), upMargin: tenth(r.Upstream_noise_margin),
+    downAtt: tenth(r.Downstream_attenuation), upAtt: tenth(r.Upstream_attenuation),
+    downPower: tenth(r.Downstream_power), upPower: tenth(r.Upstream_power),
+    crcDown: num(r.DownCrc_errors), crcUp: num(r.UpCrc_errors),
+    fecDown: num(r.Fec_errors), fecUp: num(r.Atuc_fec_errors),
+    syncSecs: num(r.Showtime_start), retrains: num(r.Link_retrain),
+  };
+}
+
+/** حكم الخط من هامش الضوضاء والتوهين (أرقام DSL المعروفة) */
+export function dslVerdict(l: DslLine): { level: 'good' | 'ok' | 'poor' | 'down'; text: string } {
+  if (!l.up) return { level: 'down', text: 'الخط مفصول — ما فيه مزامنة مع السنترال' };
+  const m = l.downMargin;
+  if (m != null && m < 6) return { level: 'poor', text: 'هامش الضوضاء قليل — الخط يفصل ويرجع. شيك التوصيلات والفلتر (السبليتر)' };
+  if (l.downAtt != null && l.downAtt > 45) return { level: 'poor', text: 'التوهين عالي — السنترال بعيد أو السلك طويل/تالف' };
+  if (m != null && m < 10) return { level: 'ok', text: 'الخط مقبول — الهامش على الحد' };
+  return { level: 'good', text: 'الخط ممتاز وثابت' };
+}
+
+/** الأجهزة: dhcp4s_dhcphostinfo_m (اسم/آي بي/ماك/المنفذ) + accessdev_ssiddev (RSSI لأجهزة الواي فاي) */
+export function ztLuaDevices(hostXml: string, ssidXml = ''): { mac: string; ip?: string; name?: string; port?: string; rssi?: number }[] {
+  const wifi = new Map<string, number>();
+  for (const w of ztLuaObjs(ssidXml).OBJ_WLANAD_ID ?? []) {
+    const r = num(w.RSSI);
+    if (w.ADMACAddress && r != null) wifi.set(w.ADMACAddress.toLowerCase(), r);
+  }
+  const out: { mac: string; ip?: string; name?: string; port?: string; rssi?: number }[] = [];
+  const seen = new Set<string>();
+  for (const h of ztLuaObjs(hostXml).OBJ_DHCPHOSTINFO_ID ?? []) {
+    const mac = (h.MACAddr || '').toLowerCase();
+    if (!mac || seen.has(mac)) continue;
+    seen.add(mac);
+    out.push({ mac, ip: h.IPAddr || undefined, name: h.HostName || undefined, port: h.PhyPortName || undefined, rssi: wifi.get(mac) });
+  }
+  return out;
+}
+
+export interface ZtLuaRadio { band: '2.4' | '5'; standard: string; channel?: number; auto: boolean; width?: string }
+/** wlan_basicadconf_lua ← إعداد كل نطاق */
+export function ztLuaRadios(xml: string): ZtLuaRadio[] {
+  return (ztLuaObjs(xml).OBJ_WLANSETTING_ID ?? []).map(r => ({
+    band: /^5/.test(r.Band || '') ? '5' as const : '2.4' as const,
+    standard: (r.Standard || '').toLowerCase(), channel: num(r.Channel),
+    auto: r.AutoChannelEnabled === '1', width: r.BandWidth || undefined,
+  }));
+}
+
+/**
+ * تنبيهات الواي فاي من الإعداد: راوتر العضو كان 2.4 على «b» بس (أقصى 11 ميقا) و5 على «a» بس (54) —
+ * الأجهزة متصلة 11b/11a فعلاً (accessdev_ssiddev). التغيير من صفحة الراوتر (الحفظ فيه Check + تشفير — ما نرسله).
+ */
+export function ztLuaWifiWarnings(radios: ZtLuaRadio[]): string[] {
+  const out: string[] = [];
+  for (const r of radios) {
+    const s = r.standard.replace(/[^a-z,]/g, '');
+    if (r.band === '2.4' && s && !/n|ax/.test(s)) out.push(`واي فاي 2.4GHz على وضع 802.11${s} بس — أقصى سرعة ${/g/.test(s) ? 54 : 11} ميقا. خله b/g/n من صفحة الراوتر`);
+    if (r.band === '5' && s && !/n|ac|ax/.test(s)) out.push('واي فاي 5GHz على وضع 802.11a بس — أقصى سرعة 54 ميقا. خله a/n/ac من صفحة الراوتر');
+  }
+  return out;
+}
+
+export const ZL_DSL = '/?_type=menuData&_tag=dsl_interface_status_lua.lua';
+export const ZL_HOSTS = '/?_type=menuData&_tag=dhcp4s_dhcphostinfo_m.lua';
+export const ZL_SSIDDEV = '/?_type=menuData&_tag=accessdev_ssiddev_lua.lua';
+export const ZL_WLAN = '/?_type=menuData&_tag=wlan_basicadconf_lua.lua';

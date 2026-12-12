@@ -8,6 +8,17 @@ export const EN: Record<string, string> = {
   'MONDO الجديد: إصلاح رمز الشاشة — التثبيت والترددات ترجع تشتغل': 'New MONDO: screen-code fix — locking and bands work again',
   'الأبراج المجاورة من جهازك + «بحث الترددات» في المزايا التجريبية': 'Neighbour cells from your device + “Frequency search” in Labs',
   'دعم جديد: ZTE H188A (مودم DSL مصر) — الدخول، والباقي بعد ملفات راوترك': 'New: ZTE H188A (Egypt DSL modem) — login now, more after your router files',
+  'ZTE H188A: حالة خط الإنترنت والأجهزة المتصلة وتنبيه وضع الواي فاي': 'ZTE H188A: internet line status, connected devices and Wi-Fi mode alert',
+  'متزامن مع السنترال': 'Synced with the exchange',
+  'مفصول': 'Disconnected',
+  'التحميل (ميقا)': 'Download (Mbps)',
+  'الرفع (ميقا)': 'Upload (Mbps)',
+  'الخط مفصول — ما فيه مزامنة مع السنترال': 'Line down — no sync with the exchange',
+  'هامش الضوضاء قليل — الخط يفصل ويرجع. شيك التوصيلات والفلتر (السبليتر)': 'Low noise margin — the line drops and reconnects. Check the wiring and the splitter',
+  'التوهين عالي — السنترال بعيد أو السلك طويل/تالف': 'High attenuation — the exchange is far or the cable is long/damaged',
+  'الخط مقبول — الهامش على الحد': 'Line is OK — margin is borderline',
+  'الخط ممتاز وثابت': 'Line is excellent and stable',
+  'واي فاي 5GHz على وضع 802.11a بس — أقصى سرعة 54 ميقا. خله a/n/ac من صفحة الراوتر': '5GHz Wi-Fi is on 802.11a only — max 54 Mbps. Set it to a/n/ac in the router page',
   'الترددات على واي فاي 5GHz: ما يرجّعك للسابق لو جوالك انفصل لحظات': 'Bands on 5GHz Wi-Fi: no rollback if your phone drops off briefly',
   'الترددات على 5GHz': 'Bands on 5GHz',
   'الحارس يشيّك كل ما تفتح التطبيق ويبين «آخر فحص»': 'Guardian checks every time you open the app and shows its last check',
@@ -3203,6 +3214,10 @@ export const EN: Record<string, string> = {
 };
 
 export const EN_PATTERNS: Record<string, string> = {
+  'خط الإنترنت{0}': 'Internet line{0}',
+  'الخط يتحمل {0}': 'Line can do {0}',
+  'هامش الضوضاء {0} · التوهين {1}': 'Noise margin {0} · Attenuation {1}',
+  'واي فاي 2.4GHz على وضع 802.11{0} بس — أقصى سرعة {1} ميقا. خله b/g/n من صفحة الراوتر': '2.4GHz Wi-Fi is on 802.11{0} only — max {1} Mbps. Set it to b/g/n in the router page',
   // صيد الإشارة — اكتشف الأبراج تلقائياً (١١ ديسمبر)
   "لفّيت {0}° بس — لف الأنتينا دورة كاملة وقت البحث عشان نعرف جهة الخلايا اللي يسمعها راوترك.": "You only turned {0}° — turn the antenna a full circle during the search so we can tell the direction of the cells your router hears.",
   "الأنتينا مقابل {0} — ثبّتها": "Antenna is facing {0} — fix it here",

@@ -2,9 +2,10 @@
  * ZTE الواجهة الجديدة «loginData» — ZXHN H188A V6 (مودم DSL/VDSL من WE وفودافون مصر) وعائلتها.
  * المرحلة ١ (١٢ ديسمبر ٢٠٢٦ — طلب حسن من فيديو عضو): التعرّف + الدخول + كرت FULL/AUTH (كل صفحات القائمة وبياناتها، GET بس).
  * بدون أي أمر كتابة. ما فيه شريحة ولا ترددات جوال — صفحة الراوتر بشكل «راوتر واي فاي».
- * المرحلة ٢ بعد ما توصل صفحاته: حالة DSL (السرعة المتزامنة/هامش الضجيج/التوهين) · الأجهزة · الواي فاي.
+ * المرحلة ٢ (FULL ١٢ ديسمبر ٤:١٧ م): حالة الخط `getDsl` (dsl_interface_status) · الأجهزة (dhcp4s_dhcphostinfo + ssiddev)
+ *   · تنبيه وضع الواي فاي (wlan_basicadconf: b/a بس). قراءة بس — الحفظ فيه Check + تشفير.
  */
-import { RouterDriver, Capability, DeviceDetails, NetworkInfo } from '../types';
+import { RouterDriver, Capability, DeviceDetails, NetworkInfo, ConnectedDevice, DslStatus } from '../types';
 import { sha256 } from '@noble/hashes/sha2';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
 import { http } from '../http';
@@ -12,7 +13,8 @@ import { diag } from '../../services/diag';
 import { isLanHost } from '../../utils/host';
 import { isBadPassword, markBadPassword } from '../zte/formulaStore';
 import type { ModelProfile } from '../models';
-import { isZtLuaLogin, ztLuaModel, ztLuaTokenText, ztLuaBody, ztLuaReply, ztLuaMenuPages, ztLuaDataUrls, ztLuaLoggedIn, ztLuaNowStatus, ztLuaMergeCookies, ztLuaCookieHeader, ZL_DANGER } from './parse';
+import { isZtLuaLogin, ztLuaModel, ztLuaTokenText, ztLuaBody, ztLuaReply, ztLuaMenuPages, ztLuaDataUrls, ztLuaLoggedIn, ztLuaNowStatus, ztLuaMergeCookies, ztLuaCookieHeader, ZL_DANGER,
+  ztLuaExpired, ztLuaDsl, ztLuaRadios, ztLuaWifiWarnings, ztLuaDevices, ZL_DSL, ZL_WLAN, ZL_HOSTS, ZL_SSIDDEV } from './parse';
 
 const ENTRY = '/?_type=loginData&_tag=login_entry';
 const TOKEN = '/?_type=loginData&_tag=login_token';
@@ -20,7 +22,7 @@ const TOKEN = '/?_type=loginData&_tag=login_token';
 export class ZteLuaDriver implements RouterDriver {
   readonly id = 'ztlua';
   name = 'ZTE (DSL)';
-  readonly capabilities: Capability[] = [];
+  readonly capabilities: Capability[] = ['devices'];
 
   private host = '';
   private model = '';
@@ -178,6 +180,25 @@ export class ZteLuaDriver implements RouterDriver {
 
   afterLoginPages(): string[] {
     return ['/', '/?_type=hiddenData&_tag=accessdev_data', ...this.pages];
+  }
+
+  /** menuData بالجلسة — انتهت ← دخول جديد مرة */
+  private async data(path: string): Promise<string> {
+    let r = await this.req(path, { method: 'GET' }, 8000);
+    if (ztLuaExpired(r.text) && await this.relogin(path)) r = await this.req(path, { method: 'GET' }, 8000);
+    return r.text;
+  }
+
+  async getDsl(): Promise<DslStatus | null> {
+    const line = ztLuaDsl(await this.data(ZL_DSL));
+    if (!line) { diag('[ztlua] حالة الخط: ما فيه رد'); return null; }
+    const wifiWarn = ztLuaWifiWarnings(ztLuaRadios(await this.data(ZL_WLAN).catch(() => '')));
+    return { line, wifiWarn };
+  }
+
+  async getDevices(): Promise<ConnectedDevice[]> {
+    const [h, w] = await Promise.all([this.data(ZL_HOSTS), this.data(ZL_SSIDDEV).catch(() => '')]);
+    return ztLuaDevices(h, w).map(d => ({ mac: d.mac, ip: d.ip, name: d.name }));
   }
 
   async isConnected(): Promise<boolean> {
