@@ -125,21 +125,50 @@ export async function snapshot(r: SavedRouter, withNr = false, samples = 3): Pro
   return { cap: avg(caps)!, rsrp: avg(rs), sinr: avg(ss), bw, carriers: n, nr, bands, pci };
 }
 
-export async function waitOnline(r: SavedRouter, timeoutMs: number, isCancelled: () => boolean) {
-  const deadline = Date.now() + timeoutMs;
+/** الجوال نفسه ما وصل صفحة الراوتر (مو «الراوتر بدون نت») — انقطاع الواي فاي بين الجوال والراوتر */
+const LAN_LOST = /الراوتر ما رد|تعذر الاتصال بالراوتر|Network request failed|fetch failed|ConnectException|timed? ?out/i;
+/** كم نصبر زيادة لو الجوال طلع من واي فاي الراوتر وقت الانتظار */
+export const LAN_GRACE_MS = 150_000;
+
+/**
+ * ينتظر الراوتر يرجع على الخدمة.
+ * ١٢ ديسمبر (عضو: «إذا أغيّر الترددات وأنا على 5GHz يطفي الراوتر ويرجعني للإعداد السابق، وعلى 2.4GHz طبيعي»):
+ * بعض الراوترات تعيد تشغيل الواي فاي مع تغيير التردد، وواي فاي 5GHz يرجع أبطأ بكثير (قنوات DFS لازم تفحص الرادار
+ * دقيقة قبل ما تبث) — فالجوال يبقى بدون وصول للراوتر أكثر من ٤٥ث ونحسبها «ما اتصل» ونرجّع إعداد كان شغال.
+ * الحين: الوقت اللي الجوال فيه ما يوصل صفحة الراوتر أصلاً ما ينحسب من المهلة (لين LAN_GRACE_MS زيادة).
+ */
+export async function waitOnline(r: SavedRouter, timeoutMs: number, isCancelled: () => boolean, onLanLost?: () => void) {
+  let deadline = Date.now() + timeoutMs;
+  const hardEnd = deadline + LAN_GRACE_MS;
+  let lostSince = 0;
+  let lostTotal = 0;
   while (Date.now() < deadline && !isCancelled()) {
     await sleep(3000);
+    const t0 = Date.now();
     try {
       const ok = await withSession(r, async d => {
         // الإشارة نفسها هي الحكم: لو فيه قراءة برج والمودم ما يقول «خدمة محدودة» = رجعت
-        const s = d.getSignal ? await d.getSignal().catch(() => null) : null;
+        const s = d.getSignal ? await d.getSignal().catch(e => { if (LAN_LOST.test(String(e?.message ?? e))) throw e; return null; }) : null;
         if (s && (s.rsrp !== undefined || s.nrRsrp !== undefined)) return !isNoService(s);
         if (s && isNoService(s)) return false;
         return d.isConnected ? await d.isConnected() : !d.getSignal;
       }, false);
-      if (ok) return true;
-    } catch {}
+      if (lostSince) { diag(`[wait] الجوال رجع يوصل الراوتر بعد ${Math.round((Date.now() - lostSince) / 1000)}ث`); lostSince = 0; }
+      if (ok) {
+        if (lostTotal) diag(`[wait] رجع — الجوال كان ما يوصل الراوتر ${Math.round(lostTotal / 1000)}ث (ما انحسبت من المهلة)`);
+        return true;
+      }
+    } catch (e: any) {
+      if (LAN_LOST.test(String(e?.message ?? e))) {
+        if (!lostSince) { lostSince = t0; diag('[wait] الجوال ما يوصل الراوتر (الواي فاي انقطع؟) — نصبر زيادة'); onLanLost?.(); }
+        // الوقت الضايع والجوال بدون واي فاي ما ينحسب — نمدّ المهلة بقدره (لين حد أعلى)
+        const lost = Date.now() - t0 + 3000;
+        lostTotal += lost;
+        deadline = Math.min(hardEnd, deadline + lost);
+      }
+    }
   }
+  if (lostSince) diag(`[wait] انتهت المهلة والجوال لسا ما يوصل الراوتر (${Math.round((Date.now() - lostSince) / 1000)}ث)`);
   return false;
 }
 
@@ -756,7 +785,8 @@ async function safeApplyInner(o: SafeApplyOpts, track: Tracker = progress.none):
   }
 
   say('ننتظر الراوتر يتصل...');
-  const online = await waitOnline(o.r, 45000, cancelled);
+  const online = await waitOnline(o.r, 45000, cancelled,
+    () => { track.extend(Math.round(LAN_GRACE_MS / 1000)); say('جوالك انفصل عن واي فاي الراوتر (يصير كثير على 5GHz) — ننتظره يرجع، لا تطلع من التطبيق...'); });
   if (!online) {
     say('ما اتصل — نرجّع إعدادك السابق...');
     const rs = await restorePrev();
