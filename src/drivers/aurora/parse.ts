@@ -71,6 +71,25 @@ export function asrBody(data: Record<string, any>, toString = true): string {
   return JSON.stringify(data, (_k, v) => (typeof v === 'number' && toString ? v.toString() : v));
 }
 
+/** init_page في login.html حقه (نفس الطلبات والترتيب) — multicalls قبل أوامر account */
+export const ASR_INIT = { requests: [
+  { path: 'cm', method: 'get_link_context', timeout: '10' },
+  { path: 'router', method: 'get_ui_language', timeout: '10' },
+  { path: 'router', method: 'get_guide_config', timeout: '10' },
+  { path: 'router', method: 'get_sys_time', timeout: '10' },
+] };
+
+/** يدمج Set-Cookie (ممكن أكثر من كوكي بفاصلة) مع الموجود — name=value بس */
+export function asrMergeCookies(cur: string, setCookie: string): string {
+  const jar = new Map<string, string>();
+  for (const kv of String(cur || '').split(/;\s*/)) { const i = kv.indexOf('='); if (i > 0) jar.set(kv.slice(0, i), kv.slice(i + 1)); }
+  for (const part of String(setCookie || '').split(/,(?=\s*[A-Za-z0-9_.-]+=)/)) {
+    const m = part.trim().match(/^([A-Za-z0-9_.-]+)=([^;]*)/);
+    if (m && !/^(path|expires|domain|max-age|samesite)$/i.test(m[1])) jar.set(m[1], m[2]);
+  }
+  return [...jar].map(([k, v]) => `${k}=${v}`).join('; ');
+}
+
 export function auroraBody(data: Record<string, any>, token: string, ts: number, toString = true): string {
   const o = { ...data, _ts: ts, _token: auroraToken(token, ts) };
   return JSON.stringify(o, (_k, v) => (typeof v === 'number' && toString ? v.toString() : v));

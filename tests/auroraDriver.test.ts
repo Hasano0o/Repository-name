@@ -183,15 +183,24 @@ test('جيب ASR (SAM 4G): التعرّف بعلامة asr، الدخول بال
   assert.equal(P.isAsrMifiPage(SAM), true);
   assert.equal(P.isAsrMifiPage(INDEX), false);
   assert.equal(P.isAuroraPage(SAM), false);
-  let rand = '', logged = false;
+  let rand = '', logged = false, primed = false;
   const logins: any[] = [];
   (globalThis as any).fetch = async (url: string, init?: any) => {
     const u = new URL(url);
     const headers = new Map<string, string>();
     const res = (o: any) => ({ ok: true, status: 200, url, headers: { get: (k: string) => headers.get(k.toLowerCase()) ?? null }, text: async () => typeof o === 'string' ? o : JSON.stringify(o) } as any);
     if (u.pathname === '/') return res(SAM);
-    const p = u.searchParams.get('path'), m = u.searchParams.get('method');
+    if (u.pathname === '/login.html') { headers.set('set-cookie', 'WEBSID=w1; path=/'); return res('<html>login</html>'); }
     const body = init?.body ? JSON.parse(init.body) : null;
+    if (u.searchParams.get('multicalls') === '1') {
+      assert.equal(body.requests.length, 4); assert.equal(body.requests[0].method, 'get_link_context');
+      primed = /WEBSID=w1/.test(init.headers?.Cookie ?? '');
+      return res({ responses: [{ data: { contextlist: [] } }, { data: { result: 0 } }, { data: { result: 0 } }, { data: { result: 0 } }] });
+    }
+    const p = u.searchParams.get('path'), m = u.searchParams.get('method');
+    // جيب SAM M50 (١٢ ديسمبر): account.* ترد 4 لين الصفحة تبدأ (login.html + multicalls)، و _ts/_token كمان 4
+    if (p === 'account' && !primed) return res({ result: 4 });
+    if (init?.body) assert.equal(init.headers['X-Requested-With'], 'XMLHttpRequest');
     if (body && ('_ts' in body || '_token' in body)) return res({ result: 4 }); // جهاز SAM M50 (١٢ ديسمبر): صفحته ما ترسلها، وبها يرد 4
     if (init?.body) assert.equal(u.searchParams.get('timeout'), '20', 'مثل ajaxHandler في صفحته');
     if (p === 'account' && m === 'get_retrytimes_and_time') return res({ result: 0, retry_times: 5, remain_time: 0 });
@@ -209,6 +218,7 @@ test('جيب ASR (SAM 4G): التعرّف بعلامة asr، الدخول بال
   };
   assert.equal(await new AuroraDriver().detect('192.168.8.1'), false);
   assert.deepEqual(JSON.parse(P.asrBody({ type: 'admin', n: 5 })), { type: 'admin', n: '5' });
+  assert.equal(P.asrMergeCookies('A=1', 'B=2; path=/, A=3; HttpOnly'), 'A=3; B=2');
   const d = new AuroraDriver('asr');
   assert.equal(d.id, 'asr-mifi');
   assert.equal(await d.detect('192.168.8.1'), true);

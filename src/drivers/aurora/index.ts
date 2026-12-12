@@ -24,7 +24,7 @@ import { isLanHost } from '../../utils/host';
 import { isBadPassword, markBadPassword } from '../zte/formulaStore';
 import type { ModelProfile } from '../models';
 import {
-  isAuroraPage, isAsrMifiPage, asrNetwork, auroraUrl, auroraBody, asrBody, isSessionErr, auroraPass, auroraUserId, loginResultMsg, auroraSignal, auroraNetwork,
+  isAuroraPage, isAsrMifiPage, asrNetwork, auroraUrl, auroraBody, asrBody, asrMergeCookies, ASR_INIT, isSessionErr, auroraPass, auroraUserId, loginResultMsg, auroraSignal, auroraNetwork,
   auroraCarriers, auroraClients, auroraBands, AuroraBands, lockedOf, union, auroraBandBody, sameSet, auroraWifiRadios, auroraWifiBody,
   auroraSmsList, uniDecode, uniEncode, isGsm7, smsTime, smsDate, auroraWan, auroraSim, auroraMask, num,
 } from './parse';
@@ -70,15 +70,16 @@ export class AuroraDriver implements RouterDriver {
     const asr = this.variant === 'asr';
     const url = this.base() + auroraUrl(path, method, asr ? 20 : Math.max(1, Math.round(timeout / 1000)));
     const headers: Record<string, string> = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store, no-cache, must-revalidate', Pragma: 'no-cache', Expires: '-1' };
+    if (asr) {
+      // jQuery يضيف X-Requested-With لأي طلب من نفس الموقع، والمتصفح يرسل Referer صفحة الدخول
+      headers['X-Requested-With'] = 'XMLHttpRequest';
+      headers.Referer = this.base() + '/login.html';
+    }
     if (this.cookie) headers.Cookie = this.cookie;
     const ts = Math.floor(Date.now() / 1000);
     const init: RequestInit = data ? { method: 'POST', headers, body: asr ? asrBody(data, opts?.asText !== false) : auroraBody(data, this.token, ts, opts?.asText !== false) } : { method: 'GET', headers };
     const r = await http(url, init, timeout + 2000);
-    try {
-      const sc = r.headers?.get?.('set-cookie') || '';
-      const m = sc.match(/CGISID=([^;,\s]+)/);
-      if (m) this.cookie = 'CGISID=' + m[1];
-    } catch {}
+    this.keepCookie(r);
     const text = await r.text();
     let o: any;
     try { o = text ? JSON.parse(text) : {}; } catch { return { __raw: text.slice(0, 120), __status: r.status, result: -1 }; }
@@ -88,6 +89,44 @@ export class AuroraDriver implements RouterDriver {
       o.result = parseInt(String(o.result), 10);
     }
     return o ?? {};
+  }
+
+  /** كوكيز الرد: Aurora = CGISID بس (مثل قبل)؛ جيب ASR = كل الكوكيز (ما ندري اسم كوكي جلسة صفحة الدخول) */
+  private cookieNames = '';
+  private keepCookie(r: Response) {
+    try {
+      const sc = r.headers?.get?.('set-cookie') || '';
+      if (!sc) return;
+      if (this.variant !== 'asr') {
+        const m = sc.match(/CGISID=([^;,\s]+)/);
+        if (m) this.cookie = 'CGISID=' + m[1];
+        return;
+      }
+      this.cookie = asrMergeCookies(this.cookie, sc);
+      const names = this.cookie.split(/;\s*/).map(kv => kv.split('=')[0]).join(',');
+      if (names !== this.cookieNames) { this.cookieNames = names; diag(`[asr] كوكيز: ${names}`); }
+    } catch {}
+  }
+
+  /**
+   * جيب ASR (SAM M50 — ١٢ ديسمبر): قبل أي أمر account الصفحة تفتح login.html وتنادي init_page ← multicalls
+   * (cm.get_link_context · router.get_ui_language · get_guide_config · get_sys_time). بدونها account.* ترد {"result":4}
+   * (parse_result في login.html: 4 = timeout_error — جلسة صفحة الدخول ما بدت). قراءة بس — نفس الصفحة بالضبط.
+   */
+  private async asrPrime(): Promise<void> {
+    try {
+      const r = await http(this.base() + '/login.html?admin', { method: 'GET', headers: { ...(this.cookie ? { Cookie: this.cookie } : {}) } }, 8000);
+      this.keepCookie(r);
+      diag(`[asr] login.html → ${r.status}`);
+    } catch (e: any) { diag(`[asr] login.html ✗ ${String(e?.message ?? e).slice(0, 60)}`); }
+    try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store, no-cache, must-revalidate', Pragma: 'no-cache', Expires: '-1', 'X-Requested-With': 'XMLHttpRequest', Referer: this.base() + '/login.html' };
+      if (this.cookie) headers.Cookie = this.cookie;
+      const r = await http(this.base() + '/api.cgi?multicalls=1&timeout=20', { method: 'POST', headers, body: asrBody(ASR_INIT) }, 22000);
+      this.keepCookie(r);
+      const t = await r.text();
+      diag(`[asr] multicalls → ${r.status} · ${t.replace(/"(IMEI|IMSI|ICCID|imei|imsi|iccid)":"[^"]*"/g, '"$1":"•"').slice(0, 160)}`);
+    } catch (e: any) { diag(`[asr] multicalls ✗ ${String(e?.message ?? e).slice(0, 60)}`); }
   }
 
   /** أمر بالجلسة: لو الراوتر قال الجلسة راحت ← دخول جديد ونعيده مرة (القراءة مرة كل دقيقتين بالكثير، الكتابة دايماً) */
@@ -139,10 +178,13 @@ export class AuroraDriver implements RouterDriver {
     try { const f = await this.raw('router', 'get_feature_list'); if (f?.features && Number(f.features.username) === 0) withUser = false; } catch {}
     const user = withUser ? ((username || '').trim() || 'admin') : '';
 
+    if (this.variant === 'asr') await this.asrPrime();
+
     // المحاولات الباقية قبل ما نرسل (الصفحة تقفل الزر لو count=0 والوقت باقي)
     let left: number | undefined;
     try {
       const t = await this.raw('account', 'get_retrytimes_and_time', { type: 'admin' });
+      if (this.variant === 'asr') diag(`[asr] get_retrytimes → ${JSON.stringify(t ?? null).slice(0, 100)}`);
       const c = num(t?.count ?? t?.retry_times ?? t?.retrytimes), w = num(t?.time ?? t?.remain_time);
       if (c !== undefined) left = c;
       if (c === 0 && (w ?? 0) > 0) throw new Error(`الراوتر قافل الدخول (محاولات غلط كثيرة) — انتظر ${Math.ceil((w ?? 60) / 60)} دقيقة وجرّب مرة وحدة.`);
