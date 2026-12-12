@@ -1788,7 +1788,13 @@ export class ZteDriver implements RouterDriver {
   // ───── فحص المكان (الموقع المقترح) — نفس أوامر صفحة الراوتر ─────
   async placeCheckStart() {
     await this.ensure();
-    const out = await this.act({ goformId: 'SIGNAL_QUALITY_DETECT_START' });
+    let out = await this.act({ goformId: 'SIGNAL_QUALITY_DETECT_START' });
+    // «failure» = غالباً فحص قديم ما خلص (طلعت من الشاشة وهو شغال، أو انفتح من صفحة الراوتر) — نلغيه ونعيد مرة
+    if (!/success/i.test(out)) {
+      await this.act({ goformId: 'SIGNAL_QUALITY_DETECT_CANCEL' }).catch(() => '');
+      await new Promise(r => setTimeout(r, 2500));
+      out = await this.act({ goformId: 'SIGNAL_QUALITY_DETECT_START' });
+    }
     if (!/success/i.test(out)) throw this.rejected('فحص المكان', out);
   }
   async placeCheckStatus() {

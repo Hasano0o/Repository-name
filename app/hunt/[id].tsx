@@ -281,7 +281,16 @@ export default function HuntScreen() {
         }
         return;
       }
-      await withSession(info, d => d.placeCheckStart!(), false);
+      const started = await withSession(info, d => d.placeCheckStart!(), false).then(() => true).catch(() => false);
+      if (!started) {
+        // الراوتر رفض فحصه (حتى بعد الإلغاء والإعادة) ← نقيس من التطبيق بنفس الأحكام بدل ما نوقف بخطأ
+        const q = await appPlaceCheck();
+        if (q && placeAlive.current) {
+          setPlaceStep(4); setPlaceQ(q);
+          Vibration.vibrate(Platform.OS === 'android' ? 60 : 300);
+        }
+        return;
+      }
       const t0 = Date.now();
       let sawRunning = false;
       while (placeAlive.current && Date.now() - t0 < 150_000) {
