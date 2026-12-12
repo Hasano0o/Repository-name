@@ -23,7 +23,7 @@ import { isLanHost } from '../../utils/host';
 import { buildSnapshot } from '../../utils/snapshot';
 import { isBadPassword, markBadPassword } from '../zte/formulaStore';
 import type { ModelProfile } from '../models';
-import { isSchdPage, isWebHeader, schdLoginBody, signalFrom, mergeService, usageFrom, devicesFrom, connectedOf, techOf, str, num, scrubRest } from './parse';
+import { isSchdPage, isWebHeader, schdLoginBody, signalFrom, mergeService, usageFrom, devicesFrom, connectedOf, techOf, str, num, scrubRest, SCHD_MENUS, schdMenuPages } from './parse';
 
 export const schdSha = (pw: string, token: string) => bytesToHex(sha1(utf8ToBytes(pw + token)));
 
@@ -250,7 +250,29 @@ export class AtelSchdDriver implements RouterDriver {
     const model = this.info?.model ? `سلام ${this.info.model}` : this.name;
     let wanIp: string | undefined;
     try { const { j } = await this.json(`/rest/1.0/CellularDataConnectionStatus/?random=${Date.now()}`); wanIp = str(j?.CurrentExternalIPv4Address); } catch {}
-    return { model, imei: this.info?.imei, operator: op, wanIp, software: `${this.info?.fw ?? 'schd'}|atel-pages-4` };
+    return { model, imei: this.info?.imei, operator: op, wanIp, software: `${this.info?.fw ?? 'schd'}|atel-pages-5` };
+  }
+
+  /** صفحات القائمة الحقيقية (من /schd/json/menu*.json) — تتعبّى في prepareAfterLogin */
+  private menuPages: string[] = [];
+
+  /**
+   * قبل الجامع: نقرأ ملفات القائمة (كل النسخ: العادي/5G/المتقدم) ونطلع روابط صفحاتها —
+   * عشان نشوف وش في صفحة الراوتر فعلاً (الترددات/وضع الشبكة لو موجودة) بدل التخمين. GET بس.
+   */
+  async prepareAfterLogin(): Promise<void> {
+    try { await this.ensure(); } catch {}
+    const pages: string[] = [];
+    for (const m of SCHD_MENUS) {
+      const r = await this.req(m, { method: 'GET' }, 8000).catch(() => ({ status: 0, text: '' }));
+      if (r.status !== 200) { diag(`[atel] قائمة ${m.split('/').pop()} → ${r.status}`); continue; }
+      let j: unknown = null;
+      try { j = JSON.parse(r.text); } catch {}
+      const got = schdMenuPages(j);
+      diag(`[atel] قائمة ${m.split('/').pop()} → ${got.length / 2} صفحة: ${got.filter(x => x.endsWith('.html')).map(x => x.replace('/schd/html/', '')).join(' · ').slice(0, 400)}`);
+      pages.push(...got);
+    }
+    this.menuPages = [...new Set(pages)].filter(p => !SCHD_DANGER.test(p));
   }
 
   /** الجامع (FULL/AUTH): صفحة بالجلسة — GET بس، والخطرة ما تنفتح */
@@ -283,7 +305,9 @@ export class AtelSchdDriver implements RouterDriver {
       'bengalSettings/vpn_settings', 'bengalSettings/bengal_admin_mobile', 'bengalSettings/network_settings', 'bengalSettings/apn_settings',
       'about/about_bengal', 'home', 'LabTestInfo']
       .map(n => `/schd/js/${n}.js`);
-    return [...new Set([...rest, ...html, ...js])].filter(p => !SCHD_DANGER.test(p));
+    // ملفات القائمة + صفحاتها الحقيقية + ملف المساعدة (فيه شرح كل صفحة) — ١٢ ديسمبر
+    const menus = [...SCHD_MENUS, '/schd/assets/help/help-en_US.html', '/schd/assets/script/mifienums.js'];
+    return [...new Set([...rest, ...menus, ...this.menuPages, ...html, ...js])].filter(p => !SCHD_DANGER.test(p));
   }
 }
 

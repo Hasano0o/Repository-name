@@ -198,3 +198,27 @@ export function connectedOf(h: any): boolean | undefined {
   if (!c) return undefined;
   return c === 'CONNECTED';
 }
+
+/** ملفات قائمة الصفحة (script.js loadMainMenuContinue): حسب UserLevel والموديل/المنصّة — نجمعها كلها */
+export const SCHD_MENUS = ['menu.json', 'menu_5G.json', 'menu_PF730.json', 'menu_PF730_advance.json', 'menu_J7200.json', 'menu_J7387.json']
+  .map(n => `/schd/json/${n}`);
+
+/**
+ * روابط صفحات القائمة (١٢ ديسمبر — عضو: «JW515 فيه تغيير ترددات؟»): الصفحة تبني القائمة من JSON
+ * ([{pageId,itemClass,url,children:[…]}]) و loadHTML يفتح /schd/html/<url> + /schd/js/<url بـ .js>.
+ * قبل كنا نخمّن أسماء الصفحات (كلها 404) — الحين ناخذها من القائمة نفسها.
+ */
+export function schdMenuPages(menu: unknown): string[] {
+  const out: string[] = [];
+  const walk = (x: any) => {
+    if (Array.isArray(x)) { x.forEach(walk); return; }
+    if (!x || typeof x !== 'object') return;
+    const u = typeof x.url === 'string' ? x.url.trim().replace(/^\/+/, '').replace(/[?#].*$/, '') : '';
+    if (u && /^[\w./-]+\.html$/i.test(u) && !u.includes('..')) {
+      out.push(`/schd/html/${u}`, `/schd/js/${u.replace(/\.html$/i, '.js')}`);
+    }
+    if (x.children) walk(x.children);
+  };
+  walk(menu);
+  return [...new Set(out)];
+}

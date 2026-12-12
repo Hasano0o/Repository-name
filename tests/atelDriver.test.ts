@@ -145,7 +145,7 @@ test('schd: الدخول ← الجلسة تنرسل ← القراءة والش
   const n = await d.getNetworkInfo();
   assert.equal(n.operator, 'Salam'); assert.equal(n.connected, true); assert.equal(n.mode, '5G');
   const dd = await d.getDeviceDetails();
-  assert.equal(dd.model, 'سلام JW515'); assert.match(String(dd.software), /atel-pages-4$/);
+  assert.equal(dd.model, 'سلام JW515'); assert.match(String(dd.software), /atel-pages-5$/);
 });
 
 test('schd: كلمة غلط ← ما نعيدها بالخلفية · 403 = قفل', async () => {
@@ -194,4 +194,23 @@ test('سلام 3G (WCDMA — AUTH ١١ ديسمبر): RSCP يصير قوة ال�
   // WebHeader فاضي ← RSCP من CellularServiceStatus
   const m2 = P.mergeService(P.signalFrom({ ...hdr, RSRP: 0, RSSI: 0, SINR: 0 }), svc);
   assert.equal(m2.rsrp, -76); assert.equal(m2.rssi, -73); assert.equal(m2.sinr, undefined);
+});
+
+test('JW515: روابط صفحات القائمة من menu*.json (بدل التخمين)', async () => {
+  const { schdMenuPages } = require('../src/drivers/atel/parse');
+  const menu = [
+    { pageId: 'home', itemClass: 'home', url: 'apps_home.html' },
+    { pageId: 'settings', itemClass: 'settings parent', url: 'bengalSettings/bengal_settings.html', children: [
+      { pageId: 'bengal_admin_mobile', itemClass: 'x', url: 'bengalSettings/bengal_admin_mobile.html', children: [
+        { pageId: 'apn_settings', itemClass: 'y', url: 'bengalSettings/apn_settings.html' },
+        { pageId: 'bad', itemClass: 'z', url: '../etc/passwd.html' },
+      ] },
+    ] },
+  ];
+  const got = schdMenuPages(menu);
+  assert.ok(got.includes('/schd/html/bengalSettings/apn_settings.html'));
+  assert.ok(got.includes('/schd/js/bengalSettings/apn_settings.js'));
+  assert.ok(got.includes('/schd/html/apps_home.html'));
+  assert.ok(!got.some((x: string) => x.includes('..')));
+  assert.deepEqual(schdMenuPages(null), []);
 });
