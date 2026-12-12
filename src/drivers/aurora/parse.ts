@@ -63,6 +63,14 @@ export function auroraUrl(path: string, method: string, timeoutSec = 10): string
 }
 
 /** جسم الطلب — نفس ajaxHandler (الأرقام نص إلا لو toString=false) */
+/**
+ * جيب ASR (SAM M50 / Rayson — ١٢ ديسمبر): ajax_calls.js حقه يرسل البيانات **بس** (JSON، الأرقام نص) — بدون _ts ولا _token،
+ * و timeout=20 بالرابط (الافتراضي في صفحته). بـ _ts/_token الراوتر رد {"result":4} على get_rand لكل محاولة.
+ */
+export function asrBody(data: Record<string, any>, toString = true): string {
+  return JSON.stringify(data, (_k, v) => (typeof v === 'number' && toString ? v.toString() : v));
+}
+
 export function auroraBody(data: Record<string, any>, token: string, ts: number, toString = true): string {
   const o = { ...data, _ts: ts, _token: auroraToken(token, ts) };
   return JSON.stringify(o, (_k, v) => (typeof v === 'number' && toString ? v.toString() : v));

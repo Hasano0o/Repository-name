@@ -34,6 +34,7 @@ export const EN: Record<string, string> = {
   'الإشارة ضعيفة': 'Weak signal',
   'دعم جديد: نتقير MR1100/MR2100 — الإشارة والدمج والأجهزة والرسائل': 'New: Netgear MR1100/MR2100 — signal, carrier aggregation, devices and SMS',
   'نتقير: آي بي جديد، حظر الأجهزة، وتغيير اسم وكلمة الواي فاي': 'Netgear: new IP, device blocking, and Wi-Fi name/password change',
+  'إصلاح الدخول لجيب SAM M50 (كان «ما عطانا رمز الدخول»)': 'Fixed login for SAM M50 pocket router (was "no login code")',
   'باقات الترددات واختيار الشركة يدوي في المزايا التجريبية': 'Band presets and manual carrier selection in Labs',
   'سلام HomeFi Max: قراءة الإشارة لما ينزل الراوتر 3G (كانت تطلع 0)': 'Salam HomeFi Max: signal now shows when the router drops to 3G (was 0)',
   // سجّل صفحة راوترك — العنوان يتعبّى لحاله (١٢ ديسمبر)

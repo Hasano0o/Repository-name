@@ -192,6 +192,8 @@ test('جيب ASR (SAM 4G): التعرّف بعلامة asr، الدخول بال
     if (u.pathname === '/') return res(SAM);
     const p = u.searchParams.get('path'), m = u.searchParams.get('method');
     const body = init?.body ? JSON.parse(init.body) : null;
+    if (body && ('_ts' in body || '_token' in body)) return res({ result: 4 }); // جهاز SAM M50 (١٢ ديسمبر): صفحته ما ترسلها، وبها يرد 4
+    if (init?.body) assert.equal(u.searchParams.get('timeout'), '20', 'مثل ajaxHandler في صفحته');
     if (p === 'account' && m === 'get_retrytimes_and_time') return res({ result: 0, retry_times: 5, remain_time: 0 });
     if (p === 'account' && m === 'get_rand') { rand = 'R' + body.user_id; return res({ result: 0, rand }); }
     if (p === 'account' && m === 'login') {
@@ -206,6 +208,7 @@ test('جيب ASR (SAM 4G): التعرّف بعلامة asr، الدخول بال
     return res({ result: 9 });
   };
   assert.equal(await new AuroraDriver().detect('192.168.8.1'), false);
+  assert.deepEqual(JSON.parse(P.asrBody({ type: 'admin', n: 5 })), { type: 'admin', n: '5' });
   const d = new AuroraDriver('asr');
   assert.equal(d.id, 'asr-mifi');
   assert.equal(await d.detect('192.168.8.1'), true);

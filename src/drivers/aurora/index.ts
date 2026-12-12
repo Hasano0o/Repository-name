@@ -24,7 +24,7 @@ import { isLanHost } from '../../utils/host';
 import { isBadPassword, markBadPassword } from '../zte/formulaStore';
 import type { ModelProfile } from '../models';
 import {
-  isAuroraPage, isAsrMifiPage, asrNetwork, auroraUrl, auroraBody, isSessionErr, auroraPass, auroraUserId, loginResultMsg, auroraSignal, auroraNetwork,
+  isAuroraPage, isAsrMifiPage, asrNetwork, auroraUrl, auroraBody, asrBody, isSessionErr, auroraPass, auroraUserId, loginResultMsg, auroraSignal, auroraNetwork,
   auroraCarriers, auroraClients, auroraBands, AuroraBands, lockedOf, union, auroraBandBody, sameSet, auroraWifiRadios, auroraWifiBody,
   auroraSmsList, uniDecode, uniEncode, isGsm7, smsTime, smsDate, auroraWan, auroraSim, auroraMask, num,
 } from './parse';
@@ -67,11 +67,12 @@ export class AuroraDriver implements RouterDriver {
   /** ajaxHandler: GET بدون بيانات · POST JSON مع _ts/_token. يحفظ _token وكوكي CGISID */
   private async raw(path: string, method: string, data?: Record<string, any> | null, opts?: { asText?: boolean; timeout?: number }): Promise<any> {
     const timeout = opts?.timeout ?? 10000;
-    const url = this.base() + auroraUrl(path, method, Math.max(1, Math.round(timeout / 1000)));
+    const asr = this.variant === 'asr';
+    const url = this.base() + auroraUrl(path, method, asr ? 20 : Math.max(1, Math.round(timeout / 1000)));
     const headers: Record<string, string> = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store, no-cache, must-revalidate', Pragma: 'no-cache', Expires: '-1' };
     if (this.cookie) headers.Cookie = this.cookie;
     const ts = Math.floor(Date.now() / 1000);
-    const init: RequestInit = data ? { method: 'POST', headers, body: auroraBody(data, this.token, ts, opts?.asText !== false) } : { method: 'GET', headers };
+    const init: RequestInit = data ? { method: 'POST', headers, body: asr ? asrBody(data, opts?.asText !== false) : auroraBody(data, this.token, ts, opts?.asText !== false) } : { method: 'GET', headers };
     const r = await http(url, init, timeout + 2000);
     try {
       const sc = r.headers?.get?.('set-cookie') || '';
@@ -152,7 +153,7 @@ export class AuroraDriver implements RouterDriver {
     try { rand = await this.raw('account', 'get_rand', { type: 'admin', user_id: uid }, { timeout: 8000 }); }
     catch (e: any) { throw new Error(`الراوتر ما رد على الدخول — ${String(e?.message ?? e).slice(0, 60)}`); }
     if (rand?.result !== 0 || !rand?.rand) {
-      diag(`[aurora] get_rand → result ${rand?.result ?? '؟'}${rand?.__raw !== undefined ? ` · رد مو JSON (${rand.__status}): ${rand.__raw}` : ''}`);
+      diag(`[aurora] get_rand → result ${rand?.result ?? '؟'}${rand?.__raw !== undefined ? ` · رد مو JSON (${rand.__status}): ${rand.__raw}` : ` · الرد ${JSON.stringify(rand ?? null).slice(0, 120)}`}`);
       throw new Error('الراوتر ما عطانا رمز الدخول — تأكد إنك متصل بشبكته وجرّب.');
     }
     const o = await this.raw('account', 'login', { type: 'admin', username: user, password: auroraPass(String(rand.rand), this.variant === 'asr' ? password.toLowerCase() : password), user_id: uid }, { timeout: 15000 });
