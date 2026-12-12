@@ -1,7 +1,7 @@
 /** «تنبيه برج معيّن» في توجيه الأنتنا (اقتراح عضو ١٥ نوفمبر) */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normPci, pciHit } from '../src/utils/pciTarget';
+import { normPci, pciHit, lockLanded } from '../src/utils/pciTarget';
 
 test('PCI: تنظيف الرقم (أرقام عربية، فراغات، مدى 0–1007)', () => {
   assert.equal(normPci('38'), '38');
@@ -44,4 +44,14 @@ test('PCI: القرب للصوت', () => {
   assert.equal(pciRel(-90, -90), Math.max(0.35, Math.min(1, 35 / 45)));
   assert.equal(pciRel(-96, -90), 0.5);
   assert.ok(pciRel(-80, undefined) === 1);
+});
+
+test('lockLanded: يتأكد إن الراوتر على الخلية المطلوبة مو أي قراءة', () => {
+  assert.equal(lockLanded({ tech: 'LTE', pci: '184' }, { pci: '351', rsrp: -80, nrPci: '185', nrRsrp: -90 } as any), 'no');
+  assert.equal(lockLanded({ tech: 'LTE', pci: '184' }, { pci: '184', rsrp: -72 } as any), 'yes');
+  assert.equal(lockLanded({ tech: 'NR', pci: '185' }, { pci: '351', rsrp: -80, nrPci: '185', nrRsrp: -90 } as any), 'yes');
+  assert.equal(lockLanded({ tech: 'LTE', pci: '184' }, { pci: '184' } as any), 'no');
+  assert.equal(lockLanded({ tech: 'LTE', pci: '184' }, { pci: '184', rsrp: -72 } as any, false), 'no');
+  assert.equal(lockLanded({ tech: 'LTE', pci: '184' }, { rsrp: -72 } as any), 'unknown');
+  assert.equal(lockLanded({ tech: 'LTE', pci: '184' }, null), 'no');
 });

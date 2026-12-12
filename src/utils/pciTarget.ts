@@ -67,3 +67,19 @@ export function pciRel(rsrp: number | undefined, best: number | undefined): numb
   if (best !== undefined && best > rsrp) return Math.max(0, Math.min(1, 1 - (best - rsrp) / 12));
   return Math.max(0.35, Math.min(1, (rsrp + 125) / 45));
 }
+
+/**
+ * بعد أمر تثبيت الخلية: الراوتر فعلاً شابك على الخلية المطلوبة؟ (شكوى عضو ١٢ ديسمبر: ثبّت على 184 من «صيد الإشارة»
+ * وراحت الأبراج — التحقق القديم يقبل أي قراءة RSRP، وهواوي يرجّع آخر قراءة لثواني بعد الأمر فينقبل التثبيت وهو ما شبك).
+ * yes = نفس PCI على نفس التقنية · no = مقطوع/بدون قراءة/على خلية ثانية · unknown = الراوتر ما يعطي PCI (نكتفي بالقراءة).
+ */
+export function lockLanded(target: { tech: 'LTE' | 'NR'; pci?: string }, s: Signal | null | undefined, connected = true): 'yes' | 'no' | 'unknown' {
+  if (!connected || !s) return 'no';
+  const nr = target.tech === 'NR';
+  const rsrp = nr ? s.nrRsrp : s.rsrp;
+  if (rsrp === undefined) return 'no';
+  const want = normPci(target.pci);
+  const now = normPci(nr ? s.nrPci : s.pci);
+  if (!want || now === null) return 'unknown';
+  return now === want ? 'yes' : 'no';
+}

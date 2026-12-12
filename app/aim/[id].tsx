@@ -53,7 +53,7 @@ import { Signal, CellTower, CellLockTarget } from '../../src/drivers/types';
 import { Level, LEVEL_COLOR, overallLevel, signalScore, parseBands, parseNrBands } from '../../src/utils/signal';
 import { trafficBurst } from '../../src/utils/nrprobe';
 import { AimBeeper } from '../../src/utils/aimSound';
-import { normPci, pciFind, pciChoices, pciRel, PciFind } from '../../src/utils/pciTarget';
+import { normPci, pciFind, pciChoices, pciRel, PciFind, lockLanded } from '../../src/utils/pciTarget';
 // expo-speech: ممكن النسخة المثبتة ما فيها المكتبة الأصلية ← ما نطيّح الشاشة، نكتفي بالنغمة والاهتزاز
 let Speech: { speak: (t: string, o?: any) => void; stop: () => void } | null = null;
 try { Speech = require('expo-speech'); } catch { Speech = null; }
@@ -564,18 +564,26 @@ export default function AimScreen() {
     }, { label: 'التثبيت على البرج' });
   const lockAndVerifyInner = async (r: SavedRouter, target: CellLockTarget, snap: LockSnapshot | null): Promise<boolean> => {
     await withSession(r, d => d.lockCell!(target), false);
-    const deadline = Date.now() + 30000;
+    // لازم الراوتر يكون فعلاً على الخلية المطلوبة (نفس PCI) قراءتين ورا بعض — قبل كنا نقبل أي قراءة،
+    // وهواوي يرجّع آخر قراءة لثواني بعد الأمر فينقبل التثبيت وهو ما شبك (عضو ١٢ ديسمبر: 184 B40 وراحت الأبراج)
+    const tech = target.tech === 'NR' ? 'NR' : 'LTE';
+    const deadline = Date.now() + 45000;
+    let hits = 0;
+    let last = '';
     while (Date.now() < deadline) {
       await new Promise(res => setTimeout(res, 3000));
       try {
-        const ok = await withSession(r, async d => {
+        const v = await withSession(r, async d => {
           const conn = d.isConnected ? await d.isConnected() : true;
           const sg = conn && d.getSignal ? await d.getSignal() : null;
-          return conn && !!sg && (sg.rsrp !== undefined || sg.nrRsrp !== undefined);
+          last = `${conn ? 'متصل' : 'مقطوع'} · ${tech === 'NR' ? sg?.nrPci : sg?.pci ?? '—'}`;
+          return lockLanded({ tech, pci: target.pci }, sg, conn);
         }, false);
-        if (ok) return true;
-      } catch {}
+        hits = v === 'no' ? 0 : hits + 1;
+        if (hits >= 2) return true;
+      } catch { hits = 0; }
     }
+    diag(`[aim] التثبيت ما شبك على ${target.pci} (${last}) — نرجّع الإعداد`);
     // ما اتصل: نرجّع إعدادك اللي كان قبل هالتثبيت بالضبط (أو نفك تقنيته بس للماركات بدون لقطة)
     try { await undoPin(r, snap, target.tech === 'NR' ? 'NR' : 'LTE'); } catch {}
     return false;
@@ -642,6 +650,8 @@ export default function AimScreen() {
     const cell: CellId = { tech: pciAt.tech ?? 'LTE', band: pciAt.band, pci: tp, arfcn: pciAt.arfcn };
     const target = toTarget(cell);
     if (!target) return;
+    // بدون رقم القناة الراوتر يثبّت على PCI بقناة فاضية ← ممكن ما يشبك على شي
+    if (!target.arfcn) { Alert.alert('ما نقدر نثبّت عليه الحين', 'راوترك ما عطانا رقم قناة هالخلية — وجّه الأنتنا لين يشبك عليها، وبعدها ثبّت.'); return; }
     const warn = pciAt.state === 'seen' ? 'الراوتر مو شابك عليه الحين — لو إشارته ضعيفة ممكن ينقطع النت شوي.' : '';
     Alert.alert('ثبّت على البرج المطلوب', `بنثبّت الراوتر على ${cellName(cell)} ويبقى مثبّت بعد ما تطلع.` + (warn ? '\n\n' + warn : ''), [
       { text: 'إلغاء', style: 'cancel' },
@@ -960,6 +970,8 @@ export default function AimScreen() {
             {(() => {
               const tp = normPci(targetPci);
               const st = tp ? pciAt.state : 'none';
+              // «4G 351 · 5G 185» — قبل «351 / 185» والعضو حسب 185 خلية B40 وهي 5G
+              const nowOn = [signal?.pci ? `4G ${signal.pci}` : '', signal?.nrPci ? `5G ${signal.nrPci}` : ''].filter(Boolean).join(' · ');
               const col = st === 'serving' ? SUCCESS : st === 'seen' ? BLUE : MUTED;
               const soft = st === 'serving' ? P.greenSoft : st === 'seen' ? P.blueSoft : P.soft;
               const rel = st !== 'none' ? pciRel(pciAt.rsrp, pciBest) : 0;
@@ -1031,8 +1043,8 @@ export default function AimScreen() {
                         {st === 'serving'
                           ? (pinnedHere ? 'الراوتر مثبّت على هالبرج' : canPin ? 'ثبّته عشان الراوتر ما ينتقل لبرج ثاني' : 'راوترك ما يدعم تثبيت البرج — خل الأنتنا على هالاتجاه')
                           : st === 'seen'
-                            ? `الراوتر شايفه بس شابك على ${[signal?.pci, signal?.nrPci].filter(Boolean).join(' / ') || '—'} — لف الأنتنا ببطء، النغمة تسرع كل ما قرّبت`
-                            : `الحين على ${[signal?.pci, signal?.nrPci].filter(Boolean).join(' / ') || '—'} — لف الأنتنا ببطء لين يظهر، ويجيك صوت`}
+                            ? `الراوتر شايفه بس شابك على ${nowOn || '—'} — لف الأنتنا ببطء، النغمة تسرع كل ما قرّبت`
+                            : `الحين على ${nowOn || '—'} — لف الأنتنا ببطء لين يظهر، ويجيك صوت`}
                       </Text>
                       {st !== 'none' && canPin && !pinnedHere && (
                         <PrimaryBtn small text={st === 'serving' ? 'ثبّت على هالبرج' : 'ثبّت عليه مباشرة'} icon="pin" onPress={pinTarget} busy={pciLockBusy} />
