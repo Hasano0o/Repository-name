@@ -6,14 +6,14 @@
  * توصلها هالشاشة بالتحديث عن بُعد وتعرض «حدّث التطبيق» بدل ما يطيح.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Animated, Easing, Platform, Vibration } from 'react-native';
+import { ActivityIndicator, Alert, Animated, Easing, Platform, Vibration, useWindowDimensions } from 'react-native';
 import { ScrollView, View, Text, Pressable } from '../../src/i18n/rn';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useFocusEffect, useRouter } from 'expo-router';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import Svg, { Circle, G, Path, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, Defs, G, Line, LinearGradient as SvgLinear, Path, RadialGradient, Rect, Stop, Text as SvgText } from 'react-native-svg';
 import { towersNear } from '../../src/services/towerDb';
 import { SweepSound } from '../../src/utils/scanBlip';
 import { notePeaks, coverage, sweepArrows, CellPeak, SweepArrow, ARROW_COLORS } from '../../src/utils/towerSweepCore';
@@ -82,6 +82,7 @@ export default function HuntScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   const nav = useRouter();
+  const { width: winW } = useWindowDimensions();
 
   const [info, setInfo] = useState<SavedRouter | null>(null);
   const [phase, setPhase] = useState<Phase>('loading');
@@ -105,6 +106,8 @@ export default function HuntScreen() {
   const [geoNote, setGeoNote] = useState<'perm' | 'busy' | ''>('');
   const geoTried = useRef(false);
   const lastSig = useRef<Signal | null>(null);
+  /** آخر قراءة كاملة (للقراءات المباشرة: RSRQ و PCI) — null = ما رد الراوتر */
+  const [sigNow, setSigNow] = useState<Signal | null>(null);
 
   const headRef = useRef(0);
   const vec = useRef({ x: 0, y: 1, init: false });
@@ -340,6 +343,7 @@ export default function HuntScreen() {
         const sig = await withSession(info, d => (d.getSignal ? d.getSignal() : Promise.resolve(null as any)));
         if (!alive) return;
         if (sig) lastSig.current = sig;
+        setSigNow(sig ?? null);
         if (sig && !geoTried.current) { geoTried.current = true; findGeo(false).catch(() => {}); }
         const r = readOf(sig, techRef.current);
         setCur(r);
@@ -377,12 +381,12 @@ export default function HuntScreen() {
     const bestDeg = best >= 0 ? best * STEP : undefined;
     const ready = scanned >= 4 && max - min >= 2;
     // برج اخترته من «اكتشف الأبراج» يغلب على أقوى اتجاه
-    const target = picked ? picked.bearing : ready ? bestDeg : saved?.deg;
+    const target = picked ? picked.bearing : ready ? bestDeg : saved?.deg ?? geo?.bearing;
     const delta = target === undefined ? undefined : Math.round(diff(target, heading));
     const sc = scoreOf(cur?.rsrp, cur?.sinr);
     const warm = sc === undefined || !ready ? 0 : Math.max(0, Math.min(1, (sc - min) / Math.max(1, max - min)));
     return { scanned, min, max, bestDeg, ready, target, delta, warm, sc };
-  }, [bins, heading, cur, saved, picked]);
+  }, [bins, heading, cur, saved, picked, geo]);
 
   // ═══ لقينا الاتجاه / ابتعدنا عنه ═══
   useEffect(() => {
@@ -444,13 +448,14 @@ export default function HuntScreen() {
     haptic.tick();
   };
 
-  // ═══ الواجهة ═══
+  // ═══ الواجهة (تصميم حسن ١٢ ديسمبر — كحلي متوهّج، نفس الشكل بالفاتح والداكن) ═══
   const found = phase === 'found';
-  const status = found || calc.warm >= 0.85
-    ? { t: 'حار', dot: '#f0a12a', bg: tBg('#fff6e6'), bd: tBd('#ffdca3'), fg: tFg('#a35d00') }
-    : calc.warm >= 0.5
-      ? { t: 'دافي', dot: '#34ce83', bg: tBg('#ffffff'), bd: tBd('#bdeed7'), fg: tFg('#1d8f58') }
-      : { t: 'يمسح', dot: '#34ce83', bg: tBg('#ffffff'), bd: tBd('#bdeed7'), fg: tFg('#1d8f58') };
+  const aligned2 = calc.delta !== undefined && Math.abs(calc.delta) <= 12 && (calc.ready || !!picked);
+  const badge = found || aligned2
+    ? { t: 'التوجيه دقيق', sub: 'استمر على هذا الاتجاه', c: G_GREEN, icon: 'check' as IconName }
+    : calc.target !== undefined && calc.delta !== undefined
+      ? { t: `لف ${calc.delta > 0 ? 'يمين' : 'يسار'} ${Math.abs(calc.delta)}°`, sub: calc.ready || picked ? 'السهم الأخضر = الاتجاه' : 'لين تقابل البرج', c: G_AMBER, icon: 'refresh' as IconName }
+      : { t: 'يمسح الجهات', sub: 'لف الأنتينا ببطء', c: G_BLUE, icon: 'compass' as IconName };
 
   const instruction = picked && calc.delta !== undefined
     ? (Math.abs(calc.delta) <= 10 ? `الأنتينا مقابل ${picked.title} — ثبّتها` : `لف ${calc.delta > 0 ? 'يمين' : 'يسار'} لين تقابل ${picked.title}`)
@@ -459,19 +464,51 @@ export default function HuntScreen() {
     : calc.delta === undefined ? '' : Math.abs(calc.delta) <= 12
       ? 'قرّبت — ثبّت يدك شوي'
       : `لف الأنتينا ${calc.delta > 0 ? 'يمين' : 'يسار'}${Math.abs(calc.delta) < 45 ? ' شوي' : ''}`;
-  const turnLeft = (calc.ready || !!picked) && calc.delta !== undefined && calc.delta < -12;
+
+  // البرج الأفضل للخريطة والمسافة: اللي اخترته ← اللي متصل عليه ← برجك بالـ GPS
+  const bestTower = picked?.km !== undefined ? { bearing: picked.bearing, km: picked.km }
+    : (() => { const sv = arrows.find(a => a.serving && a.km !== undefined); return sv ? { bearing: sv.bearing, km: sv.km as number } : geo; })();
+  const distKm = bestTower?.km;
+  const mapTowers = useMemo(() => {
+    const list = arrows.filter(a => a.km !== undefined).map(a => ({ key: a.key, bearing: a.bearing, km: a.km as number }));
+    if (!list.length && geo) list.push({ key: 'geo', bearing: geo.bearing, km: geo.km });
+    return list.slice(0, 6);
+  }, [arrows, geo]);
+
+  const T = tech === 'NR';
+  const live = {
+    rsrp: T ? sigNow?.nrRsrp : sigNow?.rsrp,
+    sinr: T ? sigNow?.nrSinr : sigNow?.sinr,
+    rsrq: T ? sigNow?.nrRsrq : sigNow?.rsrq,
+    pci: T ? sigNow?.nrPci : sigNow?.pci,
+  };
+  const connected = !!sigNow;
+  const tips = [
+    calc.target !== undefined ? `ثبّت الأنتينا باتجاه ${Math.round(norm(calc.target))}° (${dirName(calc.target)}).` : 'لف الأنتينا دورة كاملة عشان نعرف أقوى اتجاه.',
+    'ارفع الأنتينا عن سطح الأرض قدر الإمكان.',
+    'تجنب العوائق مثل الجدران والأشجار.',
+    'جرّب تغيير الارتفاع عدة سنتيمترات لتحسين القراءة.',
+  ];
+
+  const help = () => Alert.alert('توجيه الأنتنا',
+    'خلّ الجوال مسطّح على الأنتنا وأعلاه بنفس اتجاهها، ولفّها ببطء دورة كاملة. الحلقة تتلوّن بقوة كل جهة، والسهم الأخضر يأشر لأقوى اتجاه. أبعد الجوال عن الحديد والمغناطيس.');
+  const options = () => Alert.alert('خيارات التوجيه', saved ? `اتجاهك المحفوظ: ${dirName(saved.deg)} ${saved.deg}°` : undefined, [
+    { text: 'احفظ أفضل اتجاه', onPress: saveDir },
+    { text: 'امسح من جديد', onPress: reset },
+    { text: 'إلغاء', style: 'cancel' },
+  ]);
 
   if (phase === 'nomod' || phase === 'nosensor') {
     return (
-      <LinearGradient colors={[tBg('#f1f6fd'), tBg('#dde9f8')]} style={{ flex: 1 }}>
+      <LinearGradient colors={BG} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={[s.page, { paddingTop: insets.top + 10, paddingBottom: insets.bottom + 40 }]}>
-          <Header status={null} title="صيد الإشارة" />
+          <Header connected={connected} onHelp={help} />
           <View style={[s.card, { alignItems: 'center', gap: 12, paddingVertical: 28 }]}>
-            <View style={[s.iconBubble, { width: 64, height: 64, backgroundColor: P.blueSoft }]}>
-              <Icon name="compass" size={30} color={P.blue} />
+            <View style={[s.bubble, { width: 64, height: 64, backgroundColor: 'rgba(47,107,255,0.18)' }]}>
+              <Icon name="compass" size={30} color={G_BLUE} />
             </View>
             <Text style={s.h2}>{phase === 'nomod' ? 'تحتاج آخر نسخة من التطبيق' : 'جوالك ما فيه بوصلة'}</Text>
-            <Text style={[s.body, { textAlign: 'center' }]}>
+            <Text style={[s.sub2, { textAlign: 'center', lineHeight: 22 }]}>
               {phase === 'nomod'
                 ? 'صيد الإشارة يستخدم بوصلة الجوال، وهي موجودة بس في النسخة الجديدة. حدّث Bandly من المتجر أو حمّل آخر APK وارجع هنا.'
                 : 'هالميزة تحتاج حسّاس البوصلة. تقدر تستخدم «توجيه الأنتنا» العادي بالصوت والاهتزاز.'}
@@ -485,401 +522,701 @@ export default function HuntScreen() {
     );
   }
 
+  const dial = Math.min(330, winW - 24);
+  const wide = winW >= 380;
   return (
-    <LinearGradient colors={[tBg('#f1f6fd'), tBg('#dde9f8')]} style={{ flex: 1 }}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[s.page, { paddingTop: insets.top + 10, paddingBottom: insets.bottom + 40 }]}>
-        <Header status={phase === 'loading' ? null : status} title={found ? 'لقينا أفضل اتجاه' : 'صيد الإشارة'} />
+    <LinearGradient colors={BG} style={{ flex: 1 }}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[s.page, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 110 }]}>
+        <Header connected={connected} onHelp={help} />
+
+        {/* ═══ التبويبات ═══ */}
+        <View style={s.tabs}>
+          <Pressable style={[s.tab, s.tabOn]} accessibilityRole="button">
+            {wide && <Icon name="send" size={15} color="#ffffff" stroke={2.2} />}
+            <Text style={[s.tabTxt, { color: '#ffffff' }, !wide && { fontSize: 12 }]} numberOfLines={1}>توجيه الانتينا</Text>
+          </Pressable>
+          <Pressable style={s.tab} onPress={() => nav.push(`/towers/${id}` as any)} accessibilityRole="button">
+            {wide && <Icon name="tower" size={15} color={TXT2} stroke={2} />}
+            <Text style={[s.tabTxt, !wide && { fontSize: 12 }]} numberOfLines={1}>أماكن الأبراج</Text>
+          </Pressable>
+          <Pressable style={s.tab} onPress={() => nav.push(`/details/${id}` as any)} accessibilityRole="button">
+            {wide && <Icon name="chart" size={15} color={TXT2} stroke={2} />}
+            <Text style={[s.tabTxt, !wide && { fontSize: 12 }]} numberOfLines={1}>تفاصيل الشبكة</Text>
+          </Pressable>
+        </View>
 
         {/* ═══ 4G / 5G ═══ */}
         <View style={s.seg}>
-          {(['LTE', 'NR'] as Tech[]).map(t => (
-            <Pressable key={t} onPress={() => switchTech(t)} style={[s.segBtn, tech === t && s.segOn]}>
-              <Text style={[s.segTxt, tech === t && { color: tFg('#ffffff') }]}>{t === 'LTE' ? '4G' : '5G'}</Text>
-            </Pressable>
-          ))}
+          {(['LTE', 'NR'] as Tech[]).map(t => {
+            const on = tech === t;
+            return (
+              <Pressable key={t} onPress={() => switchTech(t)} style={{ borderRadius: 999, overflow: 'hidden' }}>
+                {on ? (
+                  <LinearGradient colors={['#3d86ff', '#1f55e0']} style={s.segBtn}>
+                    <Text style={[s.segTxt, { color: '#ffffff' }]}>{t === 'LTE' ? '4G' : '5G'}</Text>
+                  </LinearGradient>
+                ) : (
+                  <View style={s.segBtn}><Text style={s.segTxt}>{t === 'LTE' ? '4G' : '5G'}</Text></View>
+                )}
+              </Pressable>
+            );
+          })}
         </View>
 
         {/* ═══ البوصلة ═══ */}
-        <LinearGradient colors={HERO} start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }} style={s.hero}>
+        <View style={{ alignItems: 'center' }}>
           {phase === 'loading' ? (
             <ActivityIndicator color="#fff" style={{ marginVertical: 120 }} />
           ) : (
-            <>
-              <View style={{ width: 300, height: 300 }}>
-                <Svg width={300} height={300} viewBox="0 0 300 300">
-                  {found && (
-                    <G stroke="#7ce9b0" strokeWidth={3} strokeLinecap="round">
-                      <Path d="M60 50 L66 60" /><Path d="M42 74 L52 80" /><Path d="M240 50 L234 60" /><Path d="M258 74 L248 80" />
-                    </G>
-                  )}
-                  <Circle cx={150} cy={150} r={138} fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.14)" strokeWidth={1.5} />
-                  {bins.map((v, i) => {
-                    const t = v === null || !calc.ready ? -1 : (v - calc.min) / Math.max(1, calc.max - calc.min);
-                    const color = v === null ? UNSCANNED : t < 0 ? HEAT[2] : HEAT[Math.round(t * (HEAT.length - 1))];
-                    return (
-                      <Circle key={i} cx={150} cy={150} r={R} fill="none" stroke={color} strokeWidth={20}
-                        strokeDasharray={`${SEG} ${CIRC - SEG}`}
-                        rotation={i * STEP - heading - 90 - (SEG / CIRC) * 180} origin="150, 150" />
-                    );
-                  })}
-                  {saved && (() => {
-                    const a = ((saved.deg - heading - 90) * Math.PI) / 180;
-                    return <Circle cx={150 + Math.cos(a) * 138} cy={150 + Math.sin(a) * 138} r={5} fill="#ffffff" stroke="#1f47c9" strokeWidth={2} />;
-                  })()}
-                  {geo && (() => {
-                    // 📍 البرج الحقيقي بالـ GPS — مثبّت على جهته الجغرافية ويلف مع الجوال
-                    const a = ((geo.bearing - heading - 90) * Math.PI) / 180;
-                    const x = 150 + Math.cos(a) * (R - 26), y = 150 + Math.sin(a) * (R - 26);
-                    return (
-                      <G transform={`translate(${x}, ${y})`}>
-                        <Circle r={11} fill="#ffb648" stroke="#ffffff" strokeWidth={2.5} />
-                        <Circle r={3.5} fill="#0d2350" />
-                      </G>
-                    );
-                  })()}
-                  {calc.ready && calc.bestDeg !== undefined && (() => {
-                    // 🗼 اتجاه البرج التقريبي = أقوى إشارة مسحناها — يلف مع الجوال وما يتحرك عن مكانه الحقيقي
-                    const a = ((calc.bestDeg - heading - 90) * Math.PI) / 180;
-                    const x = 150 + Math.cos(a) * R, y = 150 + Math.sin(a) * R;
-                    const near = calc.delta !== undefined && Math.abs(calc.delta) <= 12;
-                    return (
-                      <G transform={`translate(${x}, ${y})`}>
-                        <Circle r={15} fill={near ? '#47e08a' : '#0d2350'} stroke="#ffffff" strokeWidth={2.5} />
-                        <Path d="M0 -8 L-5 8 M0 -8 L5 8 M-3.4 2 L3.4 2 M-1.8 -3 L1.8 -3" stroke={near ? '#0d2350' : '#ffffff'} strokeWidth={1.8} strokeLinecap="round" fill="none" />
-                        <Path d="M-6 -9 Q-8 -6 -6 -3 M6 -9 Q8 -6 6 -3" stroke={near ? '#0d2350' : '#ffffff'} strokeWidth={1.4} strokeLinecap="round" fill="none" />
-                      </G>
-                    );
-                  })()}
-                  <Path d="M150 4 L158 17 L142 17 Z" fill="#ffffff" />
-                  <Circle cx={150} cy={150} r={98} fill="rgba(12,36,120,0.42)" stroke="rgba(255,255,255,0.14)" strokeWidth={1.5} />
-                  {arrows.map((ar, i) => {
-                    // 🛰️ سهم لكل برج — برا الحلقة، يأشر لجهته الحقيقية ويلف مع الجوال
-                    const a = ((ar.bearing - heading - 90) * Math.PI) / 180;
-                    const c = ARROW_COLORS[i % ARROW_COLORS.length];
-                    const on = !picked || picked.key === ar.key;
-                    const px = (r: number, o = 0) => `${150 + Math.cos(a) * r - Math.sin(a) * o},${150 + Math.sin(a) * r + Math.cos(a) * o}`;
-                    const bx = 150 + Math.cos(a) * 84, by = 150 + Math.sin(a) * 84;
-                    return (
-                      <G key={ar.key} opacity={on ? 1 : 0.35}>
-                        <Path d={`M${px(149)} L${px(132, -9)} L${px(136)} L${px(132, 9)} Z`} fill={c}
-                          stroke="#0d2350" strokeWidth={1.2} strokeDasharray={ar.sure ? undefined : '3 2'} />
-                        <Circle cx={bx} cy={by} r={9.5} fill={c} stroke="#ffffff" strokeWidth={1.5} />
-                        <SvgText x={bx} y={by + 4} fontSize={11} fontWeight="800" fill="#0d2350" textAnchor="middle">{String(i + 1)}</SvgText>
-                      </G>
-                    );
-                  })}
-                  {found ? (
-                    <>
-                      <Circle cx={150} cy={150} r={88} fill="rgba(124,233,143,0.25)" />
-                      <Circle cx={150} cy={150} r={78} fill="#9df0b4" stroke="#e6ffe9" strokeWidth={5} />
-                      <Path d="M116 150 L140 174 L186 126" fill="none" stroke="#0d2350" strokeWidth={14} strokeLinecap="round" strokeLinejoin="round" />
-                    </>
-                  ) : (
-                    <>
-                      <Circle cx={150} cy={150} r={78} fill="rgba(255,255,255,0.07)" />
-                      {calc.delta !== undefined && (
-                        <G transform={`translate(150, 104) rotate(${calc.delta})`}>
-                          <Path d="M0 -32 L24 28 L0 14 L-24 28 Z" fill={calc.ready || picked ? arrowColor(calc.delta) : '#ffffff'} />
-                        </G>
-                      )}
-                    </>
-                  )}
-                </Svg>
-                {sweep === 'run' && (
-                  <Animated.View pointerEvents="none" style={[s.beam, { transform: [{ rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }] }]}>
-                    <Svg width={300} height={300} viewBox="0 0 300 300">
-                      {[[0, 14, 0.34], [14, 30, 0.2], [30, 50, 0.1]].map(([a0, a1, op]) => {
-                        const p = (d: number) => `${150 + Math.sin((d * Math.PI) / 180) * 134},${150 - Math.cos((d * Math.PI) / 180) * 134}`;
-                        return <Path key={a0} d={`M150,150 L${p(-a0)} A134,134 0 0,0 ${p(-a1)} Z`} fill="#bfe6ff" opacity={op} />;
-                      })}
-                      <Path d="M150 150 L150 16" stroke="#e8f7ff" strokeWidth={2.5} strokeLinecap="round" opacity={0.9} />
-                    </Svg>
-                  </Animated.View>
-                )}
-                {!found && (
-                  <View pointerEvents="none" style={s.center}>
-                    {calc.delta !== undefined ? (
-                      <>
-                        <Text style={s.deg}>{`${Math.abs(calc.delta)}°`}</Text>
-                        <Text style={s.degSub}>{picked ? `عن ${picked.title}` : calc.ready ? 'عن اتجاه جوالك' : 'عن اتجاهك المحفوظ'}</Text>
-                      </>
-                    ) : (
-                      <>
-                        <Text style={[s.deg, { fontSize: 26 }]}>{`${calc.scanned}/${BINS}`}</Text>
-                        <Text style={s.degSub}>جهات ممسوحة</Text>
-                      </>
-                    )}
-                  </View>
-                )}
-              </View>
-
-              {found ? (
-                <View style={{ alignItems: 'center', gap: 6 }}>
-                  <Text style={s.foundTitle}>هنا أفضل اتجاه، ثبّتها</Text>
-                  <Text style={s.foundSub}>الجوال اهتز مرتين · لا تحرّكها بعد</Text>
+            <View style={{ width: dial, height: dial }}>
+              <Compass size={dial} heading={heading} bins={bins} calc={calc} found={found}
+                saved={saved} geo={geo} arrows={arrows} picked={picked} />
+              {sweep === 'run' && (
+                <Animated.View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, width: dial, height: dial, transform: [{ rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }] }}>
+                  <Svg width={dial} height={dial} viewBox="0 0 340 340">
+                    {[[0, 14, 0.32], [14, 30, 0.18], [30, 50, 0.08]].map(([a0, a1, op]) => {
+                      const p = (d: number) => `${170 + Math.sin((d * Math.PI) / 180) * 124},${170 - Math.cos((d * Math.PI) / 180) * 124}`;
+                      return <Path key={a0} d={`M170,170 L${p(-a0)} A124,124 0 0,0 ${p(-a1)} Z`} fill="#5dffa8" opacity={op} />;
+                    })}
+                    <Path d="M170 170 L170 46" stroke="#b8ffd6" strokeWidth={2.5} strokeLinecap="round" opacity={0.9} />
+                  </Svg>
+                </Animated.View>
+              )}
+              <CenterInfo size={dial} calc={calc} found={found} picked={picked} saved={saved} geo={geo} distKm={distKm} />
+              <View style={[s.badge, { borderColor: badge.c }]} pointerEvents="none">
+                <View style={[s.badgeDot, { backgroundColor: badge.c }]}>
+                  <Icon name={badge.icon} size={13} color="#04122e" stroke={3} />
                 </View>
+                <View style={{ gap: 1 }}>
+                  <Text style={s.badgeTxt}>{badge.t}</Text>
+                  <Text style={s.badgeSub}>{badge.sub}</Text>
+                </View>
+              </View>
+            </View>
+          )}
+        </View>
+
+        {/* ═══ المربعات الثلاث ═══ */}
+        <View style={s.row3}>
+          <Stat label="جودة الإشارة" icon="layers" tone="#5aa2ff" value={cur?.sinr} unit="dB"
+            lvl={cur?.sinr === undefined ? undefined : cur.sinr >= 20 ? 3 : cur.sinr >= 13 ? 2 : cur.sinr >= 3 ? 1 : 0} />
+          <Stat label="قوة الإشارة" icon="chart" tone={G_GREEN} value={cur?.rsrp} unit="dBm"
+            lvl={cur?.rsrp === undefined ? undefined : cur.rsrp >= -80 ? 3 : cur.rsrp >= -90 ? 2 : cur.rsrp >= -105 ? 1 : 0} />
+          <View style={s.stat}>
+            <Icon name="pin" size={20} color="#3aa0ff" stroke={2.2} />
+            <Text style={s.statLbl}>المسافة للبرج</Text>
+            <Text style={s.statVal} numberOfLines={1}>{distKm === undefined ? '—' : fmtKm(distKm)}</Text>
+            {distKm === undefined && geoNote === 'perm' ? (
+              <Pressable onPress={() => findGeo(true)} hitSlop={6}><Text style={[s.statChipTxt, { color: '#7fb4ff', textDecorationLine: 'underline' }]}>فعّل الموقع</Text></Pressable>
+            ) : <View style={s.statLine} />}
+          </View>
+        </View>
+
+        {/* ═══ حرّك الأنتنا ═══ */}
+        {found ? (
+          <FoundCard cur={cur} start={start} deg={calc.bestDeg ?? heading} onSave={saveDir} onReset={reset} saved={justSaved} />
+        ) : (
+          <View style={[s.card, s.guide]}>
+            <View style={[s.targetRing]}>
+              <Icon name="target" size={24} color={G_GREEN} stroke={2.2} />
+            </View>
+            <View style={{ flex: 1, gap: 6 }}>
+              {sweep === 'run' ? (
+                <>
+                  <View style={s.rowBetween}>
+                    <Text style={s.guideTitle}>{`يدوّر على الأبراج…${arrows.length ? ` لقينا ${arrows.length}` : ''}`}</Text>
+                    <Pressable onPress={stopSweep} hitSlop={8} accessibilityRole="button">
+                      <Text style={[s.guideSub, { color: '#ff8a8a', fontWeight: '800' }]}>وقّف</Text>
+                    </Pressable>
+                  </View>
+                  <View style={s.track}>
+                    <LinearGradient colors={['#20d98a', '#3aa0ff']} start={{ x: 1, y: 0 }} end={{ x: 0, y: 0 }}
+                      style={{ width: `${Math.max(4, Math.round(sweepPct * 100))}%`, height: '100%', borderRadius: 999 }} />
+                  </View>
+                  <Text style={s.guideSub}>لف الأنتينا والجوال عليها ببطء دورة كاملة — كذا نعرف جهة كل خلية</Text>
+                </>
               ) : (
                 <>
-                  <View style={s.pill}>
-                    <View style={turnLeft ? { transform: [{ scaleX: -1 }] } : undefined}>
-                      <Icon name="refresh" size={20} color="#ffffff" stroke={2.2} />
-                    </View>
-                    <Text style={s.pillTxt}>{instruction}</Text>
-                  </View>
-                  {calc.ready && (
-                    <Text style={s.towerHint}>🗼 على الحلقة = اتجاه البرج التقريبي (أقوى إشارة) — لفّ لين السهم يخضرّ</Text>
-                  )}
-                  {geo ? (
-                    <Text style={s.towerHint}>{`🟠 = برجك الحقيقي بالخريطة: ${geo.km < 1 ? `${Math.round(geo.km * 1000)} م` : `${geo.km.toFixed(1)} كم`} جهة ${dirName(geo.bearing)}`}</Text>
-                  ) : geoNote === 'perm' ? (
-                    <Pressable onPress={() => findGeo(true)} accessibilityRole="button">
-                      <Text style={[s.towerHint, { textDecorationLine: 'underline' }]}>📍 اعرض اتجاه برجك الحقيقي (يحتاج إذن الموقع)</Text>
-                    </Pressable>
-                  ) : null}
-                  <View style={s.heatBox}>
-                    <View style={s.heatTrack}>
-                      <LinearGradient colors={['#3fd0d8', '#47e08a', '#e8e35a', '#ffb648', '#ff6b6b']}
-                        start={{ x: 1, y: 0 }} end={{ x: 0, y: 0 }}
-                        style={{ width: `${Math.max(6, Math.round(calc.warm * 100))}%`, height: '100%', borderRadius: 999 }} />
-                    </View>
-                    <View style={s.heatLabels}>
-                      <Text style={s.heatLbl}>بارد</Text><Text style={s.heatLbl}>دافي</Text><Text style={s.heatLbl}>حار</Text>
-                    </View>
-                  </View>
-                  {sweep === 'run' ? (
-                    <View style={s.sweepBox}>
-                      <View style={s.rowBetween}>
-                        <Text style={s.sweepTxt}>{`🛰️ يدوّر على الأبراج… ${arrows.length ? `لقينا ${arrows.length}` : ''}`}</Text>
-                        <Pressable onPress={stopSweep} hitSlop={8} accessibilityRole="button">
-                          <Text style={[s.sweepTxt, { textDecorationLine: 'underline' }]}>وقّف</Text>
-                        </Pressable>
-                      </View>
-                      <View style={s.heatTrack}>
-                        <View style={{ width: `${Math.max(4, Math.round(sweepPct * 100))}%`, height: '100%', borderRadius: 999, backgroundColor: '#bfe6ff' }} />
-                      </View>
-                      <Text style={s.sweepSub}>لف الأنتينا والجوال عليها ببطء دورة كاملة — كذا نعرف جهة كل خلية</Text>
-                    </View>
-                  ) : (
-                    <Pressable onPress={runSweep} accessibilityRole="button" style={({ pressed }) => [s.sweepBtn, pressed && { opacity: 0.85 }]}>
-                      <Icon name="tower" size={20} color="#0d2350" stroke={2.2} />
-                      <Text style={s.sweepBtnTxt}>{sweep === 'done' ? 'دوّر على الأبراج مرة ثانية' : 'اكتشف الأبراج تلقائياً'}</Text>
-                    </Pressable>
-                  )}
+                  <Text style={s.guideTitle}>{calc.ready || picked ? instruction : 'حرك الانتينا ببطء'}</Text>
+                  <Text style={s.guideSub}>{calc.ready || picked ? 'في اتجاه السهم الأخضر حتى تصل لأفضل قراءة للإشارة' : 'لف الأنتينا والجوال عليها دورة كاملة، بعدها نوجّهك لأفضل اتجاه'}</Text>
+                  <Steps n={!calc.ready ? Math.min(3, Math.floor(calc.scanned / 6)) : calc.warm >= 0.85 ? 4 : calc.warm >= 0.6 ? 3 : calc.warm >= 0.3 ? 2 : 1} />
                 </>
               )}
-            </>
-          )}
-        </LinearGradient>
-
-        {found ? (
-          <FoundCard cur={cur} start={start} deg={calc.bestDeg ?? heading} />
-        ) : (
-          <View style={s.tiles}>
-            <Metric label="قوة الإشارة" icon="tower" tone={P.cyan} soft={P.cyanSoft}
-              value={cur?.rsrp} unit="dBm" lvl={cur?.rsrp === undefined ? undefined : cur.rsrp >= -90 ? 2 : cur.rsrp >= -105 ? 1 : 0}
-              words={['ضعيفة', 'متوسطة', 'جيدة']} />
-            <Metric label="صفاء الإشارة" icon="bands" tone={P.amber} soft={P.amberSoft}
-              value={cur?.sinr} unit="dB" lvl={cur?.sinr === undefined ? undefined : cur.sinr >= 13 ? 2 : cur.sinr >= 3 ? 1 : 0}
-              words={['فيها تشويش', 'مقبولة', 'صافية']} />
+            </View>
+            <RouterArt w={wide ? 118 : 88} />
           </View>
         )}
 
-        {found ? (
-          <View style={{ gap: 10 }}>
-            <Pressable onPress={saveDir} style={({ pressed }) => [{ borderRadius: 999, overflow: 'hidden' }, pressed && { opacity: 0.88 }]}>
-              <LinearGradient colors={isDark ? [P.heroA, P.heroB] : ['#3d7bff', '#2459e8']} style={s.primary}>
-                <Icon name={justSaved ? 'check' : 'bands'} size={20} color="#ffffff" stroke={2.4} />
-                <Text style={s.primaryTxt}>{justSaved ? 'انحفظ الاتجاه' : 'احفظ هذا الاتجاه'}</Text>
-              </LinearGradient>
-            </Pressable>
-            <Pressable onPress={reset} style={s.ghostBtn}>
-              <Icon name="refresh" size={18} color={P.blue} stroke={2.2} />
-              <Text style={s.ghostTxt}>دوّر من جديد</Text>
+        {/* ═══ أماكن الأبراج القريبة ═══ */}
+        <View style={s.card}>
+          <View style={s.rowBetween}>
+            <View style={s.titleRow}>
+              <Icon name="tower" size={20} color={G_GREEN} stroke={2.2} />
+              <Text style={s.h2}>أماكن الأبراج القريبة</Text>
+            </View>
+            <Pressable onPress={() => nav.push(`/towers/${id}` as any)} style={s.mapBtn} accessibilityRole="button">
+              <Text style={s.mapBtnTxt}>فتح بالخريطة</Text>
+              <Icon name="share" size={13} color={TXT} stroke={2} />
             </Pressable>
           </View>
-        ) : (
-          <>
-            {sweep !== 'idle' && (
-              <View style={s.card}>
-                <Text style={s.h2}>{sweep === 'run' ? 'الأبراج اللي لقيناها للحين' : arrows.length ? 'الأبراج حولك — اضغط برج ونوجّهك له' : 'ما لقينا اتجاه برج'}</Text>
-                {arrows.map((ar, i) => {
-                  const on = picked?.key === ar.key;
-                  const c = ARROW_COLORS[i % ARROW_COLORS.length];
-                  return (
-                    <Pressable key={ar.key} onPress={() => { setPick(on ? null : ar.key); haptic.tick(); }}
-                      style={[s.cellRow, on && { borderWidth: 1.5, borderColor: P.blue }]} accessibilityRole="button">
-                      <View style={[s.iconBubble, { width: 34, height: 34, backgroundColor: c }]}>
-                        <Text style={{ fontSize: 14, fontWeight: '800', color: '#0d2350' }}>{String(i + 1)}</Text>
-                      </View>
-                      <View style={{ flex: 1, gap: 2 }}>
-                        <Text style={s.cellTitle}>{ar.serving ? `${ar.title} · متصل عليه` : ar.title}</Text>
-                        <Text style={s.cellSub}>
-                          {[`${dirName(ar.bearing)} ${Math.round(ar.bearing)}°`, ar.km !== undefined ? fmtKm(ar.km) : '', ar.src === 'sweep' ? (ar.sure ? 'من لفّتك' : 'من لفّتك · تقريبي') : 'من الخريطة'].filter(Boolean).join(' · ')}
-                        </Text>
-                        <Text style={s.cellSub}>
-                          {ar.heard ? `✅ يوصل راوترك (${ar.heard.rsrp ?? '—'} dBm)` : '📡 ما يوصل راوترك الحين'}
-                        </Text>
-                      </View>
-                      <View style={[s.chip, { alignSelf: 'center', backgroundColor: on ? P.blue : P.blueSoft }]}>
-                        <Text style={[s.chipTxt, { color: on ? tFg('#ffffff') : P.blue }]}>{on ? 'إلغاء' : 'وجّهني'}</Text>
-                      </View>
-                    </Pressable>
-                  );
-                })}
-                {sweep === 'done' && sweepNotes.map(t => <Text key={t} style={s.cellSub}>{t}</Text>)}
-              </View>
+          <TowerMap towers={mapTowers} bestKey={picked?.key ?? arrows.find(a => a.serving)?.key ?? (mapTowers[0]?.key)} heading={heading} />
+          {!mapTowers.length && (
+            <Text style={[s.sub2, { textAlign: 'center' }]}>
+              {geoNote === 'perm' ? 'أعطِ إذن الموقع أو اضغط «بدء التوجيه الذكي» ونطلّع لك الأبراج حولك' : 'اضغط «بدء التوجيه الذكي» ونطلّع لك الأبراج حولك'}
+            </Text>
+          )}
+          {sweep !== 'idle' && arrows.map((ar, i) => {
+            const on = picked?.key === ar.key;
+            const c = ARROW_COLORS[i % ARROW_COLORS.length];
+            return (
+              <Pressable key={ar.key} onPress={() => { setPick(on ? null : ar.key); haptic.tick(); }}
+                style={[s.cellRow, on && { borderColor: G_GREEN }]} accessibilityRole="button">
+                <View style={[s.bubble, { width: 34, height: 34, backgroundColor: c }]}>
+                  <Text style={{ fontSize: 14, fontWeight: '800', color: '#0d2350' }}>{String(i + 1)}</Text>
+                </View>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={s.cellTitle}>{ar.serving ? `${ar.title} · متصل عليه` : ar.title}</Text>
+                  <Text style={s.cellSub}>
+                    {[`${dirName(ar.bearing)} ${Math.round(ar.bearing)}°`, ar.km !== undefined ? fmtKm(ar.km) : '', ar.src === 'sweep' ? (ar.sure ? 'من لفّتك' : 'من لفّتك · تقريبي') : 'من الخريطة'].filter(Boolean).join(' · ')}
+                  </Text>
+                  <Text style={s.cellSub}>{ar.heard ? `✅ يوصل راوترك (${ar.heard.rsrp ?? '—'} dBm)` : '📡 ما يوصل راوترك الحين'}</Text>
+                </View>
+                <View style={[s.pill, { backgroundColor: on ? G_GREEN : 'rgba(47,107,255,0.22)' }]}>
+                  <Text style={[s.pillTxt, { color: on ? '#04122e' : '#9cc2ff' }]}>{on ? 'إلغاء' : 'وجّهني'}</Text>
+                </View>
+              </Pressable>
+            );
+          })}
+          {sweep === 'done' && sweepNotes.map(t => <Text key={t} style={s.cellSub}>{t}</Text>)}
+        </View>
+
+        {betterCell && (
+          <View style={[s.card, { borderColor: G_GREEN }]}>
+            <Text style={s.h2}>فيه برج أقوى من برجك</Text>
+            <Text style={s.cellSub}>
+              {`في هالاتجاه، برج رقم ${betterCell.cell.pci} أقوى من البرج اللي متصل عليه بـ ${betterCell.gain} — تقدر تثبّت الراوتر عليه.`}
+            </Text>
+            <Pressable onPress={() => nav.push(`/towers/${id}` as any)} style={s.ghostBtn}>
+              <Icon name="tower" size={18} color="#9cc2ff" stroke={2.2} />
+              <Text style={s.ghostTxt}>افتح الأبراج وثبّت عليه</Text>
+            </Pressable>
+          </View>
+        )}
+
+        {/* ═══ قراءات الشبكة المباشرة ═══ */}
+        <View style={s.card}>
+          <View style={s.titleRow}>
+            <Icon name="trend" size={20} color="#3aa0ff" stroke={2.2} />
+            <Text style={s.h2}>قراءات الشبكة المباشرة</Text>
+          </View>
+          <View style={s.row4}>
+            <Live label="PCI" icon="layers" color="#7fb4ff" v={live.pci} />
+            <Live label="RSRQ" icon="chart" color="#ffb648" v={live.rsrq} unit="dB" />
+            <Live label="SINR" icon="chart" color={G_GREEN} v={live.sinr} unit="dB" />
+            <Live label="RSRP" icon="wifi" color="#3aa0ff" v={live.rsrp} unit={wide ? 'dBm' : undefined} />
+          </View>
+        </View>
+
+        {placeSup && (
+          <View style={s.card}>
+            <View style={s.titleRow}>
+              <Icon name="pin" size={20} color="#3aa0ff" stroke={2.2} />
+              <Text style={s.h2}>افحص مكان الراوتر</Text>
+            </View>
+            <Text style={s.cellSub}>{placeOwn.current
+              ? 'الراوتر نفسه يقيس الإشارة في مكانه الحالي ويعطيك حكمه. حطه في المكان اللي تبيه واتركه ثابت لين يخلص.'
+              : 'نقيس إشارة الراوتر ٢٠ ثانية في مكانه الحالي ونعطيك حكم. حطه في المكان اللي تبيه واتركه ثابت لين يخلص.'}</Text>
+            {placeStep !== null && placeStep < 4 && (
+              <Text style={[s.cellTitle, { textAlign: 'center' }]}>{`جاري الفحص... ${placeStep * 25}%`}</Text>
             )}
-            {betterCell && (
-              <View style={[s.card, { borderWidth: 1.5, borderColor: P.green }]}>
-                <Text style={s.h2}>فيه برج أقوى من برجك</Text>
-                <Text style={s.cellSub}>
-                  {`في هالاتجاه، برج رقم ${betterCell.cell.pci} أقوى من البرج اللي متصل عليه بـ ${betterCell.gain} — تقدر تثبّت الراوتر عليه.`}
-                </Text>
-                <Pressable onPress={() => nav.push(`/towers/${id}` as any)} style={s.ghostBtn}>
-                  <Icon name="tower" size={18} color={P.blue} stroke={2.2} />
-                  <Text style={s.ghostTxt}>افتح الأبراج وثبّت عليه</Text>
-                </Pressable>
-              </View>
-            )}
-            {placeSup && (
-              <View style={s.card}>
-                <Text style={s.h2}>افحص مكان الراوتر</Text>
-                <Text style={s.cellSub}>{placeOwn.current
-                  ? 'الراوتر نفسه يقيس الإشارة في مكانه الحالي ويعطيك حكمه. حطه في المكان اللي تبيه واتركه ثابت لين يخلص.'
-                  : 'نقيس إشارة الراوتر ٢٠ ثانية في مكانه الحالي ونعطيك حكم. حطه في المكان اللي تبيه واتركه ثابت لين يخلص.'}</Text>
-                {placeStep !== null && placeStep < 4 && (
-                  <Text style={[s.cellTitle, { textAlign: 'center' }]}>{`جاري الفحص... ${placeStep * 25}%`}</Text>
-                )}
-                {placeQ !== null && (() => {
-                  const r = PLACE_Q[placeQ];
-                  return (
-                    <View style={[s.chip, { alignSelf: 'stretch', backgroundColor: r.bg, paddingVertical: 10, paddingHorizontal: 14 }]}>
-                      <Text style={[s.chipTxt, { color: r.fg, textAlign: 'center' }]}>{r.t}</Text>
-                    </View>
-                  );
-                })()}
-                {!!placeErr && <Text style={[s.cellSub, { color: tFg('#b3261e') }]}>{placeErr}</Text>}
-                {(placeStep === null || placeStep === 4) && (
-                  <Pressable onPress={runPlaceCheck} style={s.ghostBtn}>
-                    <Icon name="pin" size={18} color={P.blue} stroke={2.2} />
-                    <Text style={s.ghostTxt}>{placeQ !== null ? 'افحص مكان ثاني' : 'افحص هالمكان'}</Text>
-                  </Pressable>
-                )}
-              </View>
-            )}
-            {cells.length > 0 && (
-              <View style={s.card}>
-                <Pressable onPress={() => setShowCells(v => !v)} style={s.cardHead}>
-                  <Text style={s.h2}>الأبراج اللي يشوفها الراوتر</Text>
-                  <Icon name={showCells ? 'up' : 'down'} size={18} color={P.blue} stroke={2.4} />
-                </Pressable>
-                {showCells && cells
-                  .slice()
-                  .sort((a, b) => (a.kind === 'serving' ? -1 : b.kind === 'serving' ? 1 : (b.rsrp ?? -200) - (a.rsrp ?? -200)))
-                  .slice(0, 4)
-                  .map((c, i) => <CellRow key={`${c.tech}${c.pci}${c.arfcn}${i}`} c={c} />)}
-              </View>
-            )}
-            {calc.ready && (
-              <Pressable onPress={saveDir} style={s.ghostBtn}>
-                <Icon name={justSaved ? 'check' : 'pin'} size={18} color={P.blue} stroke={2.2} />
-                <Text style={s.ghostTxt}>{justSaved ? 'انحفظ الاتجاه' : 'احفظ أفضل اتجاه لقيناه'}</Text>
+            {placeQ !== null && (() => {
+              const r = PLACE_DARK[placeQ];
+              return (
+                <View style={[s.pill, { alignSelf: 'stretch', backgroundColor: r.bg, paddingVertical: 10 }]}>
+                  <Text style={[s.pillTxt, { color: r.fg, textAlign: 'center' }]}>{PLACE_Q[placeQ].t}</Text>
+                </View>
+              );
+            })()}
+            {!!placeErr && <Text style={[s.cellSub, { color: '#ff8a8a' }]}>{placeErr}</Text>}
+            {(placeStep === null || placeStep === 4) && (
+              <Pressable onPress={runPlaceCheck} style={s.ghostBtn}>
+                <Icon name="pin" size={18} color="#9cc2ff" stroke={2.2} />
+                <Text style={s.ghostTxt}>{placeQ !== null ? 'افحص مكان ثاني' : 'افحص هالمكان'}</Text>
               </Pressable>
             )}
-            <Text style={s.tip}>
-              {saved
-                ? `اتجاهك المحفوظ: ${dirName(saved.deg)} ${saved.deg}° — النقطة البيضاء على الحلقة.\n`
-                : ''}
-              {'خلّ الجوال مسطّح على الأنتنا وأعلاه بنفس اتجاهها، ولفّها ببطء. أبعد الجوال عن الحديد والمغناطيس.'}
-            </Text>
-          </>
+          </View>
+        )}
+
+        {/* ═══ نصائح ═══ */}
+        <View style={[s.card, { flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }]}>
+          <View style={{ flex: 1, gap: 8 }}>
+            <View style={s.titleRow}>
+              <Icon name="bulb" size={20} color="#3aa0ff" stroke={2.2} />
+              <Text style={s.h2}>نصائح لتحسين الإشارة</Text>
+            </View>
+            {tips.map(t => (
+              <View key={t} style={s.tip}>
+                <View style={s.tipDot}><Icon name="check" size={11} color="#04122e" stroke={3.4} /></View>
+                <Text style={s.tipTxt}>{t}</Text>
+              </View>
+            ))}
+          </View>
+          {winW >= 370 && <AntennaArt />}
+        </View>
+
+        {cells.length > 0 && (
+          <View style={s.card}>
+            <Pressable onPress={() => setShowCells(v => !v)} style={s.rowBetween}>
+              <Text style={s.h2}>الأبراج اللي يشوفها الراوتر</Text>
+              <Icon name={showCells ? 'up' : 'down'} size={18} color="#9cc2ff" stroke={2.4} />
+            </Pressable>
+            {showCells && cells
+              .slice()
+              .sort((a, b) => (a.kind === 'serving' ? -1 : b.kind === 'serving' ? 1 : (b.rsrp ?? -200) - (a.rsrp ?? -200)))
+              .slice(0, 4)
+              .map((c, i) => <CellRow key={`${c.tech}${c.pci}${c.arfcn}${i}`} c={c} />)}
+          </View>
+        )}
+
+        {/* ═══ أدوات إضافية ═══ */}
+        <View style={s.card}>
+          <Text style={s.h2}>أدوات إضافية</Text>
+          <View style={s.row4}>
+            {([
+              { t: 'قفل البرج', i: 'tower', go: `/towers/${id}` },
+              { t: 'قفل التردد', i: 'bands', go: `/bands/${id}` },
+              { t: 'مقارنة الأبراج', i: 'chart', go: `/places/${id}` },
+              { t: 'اختبار السرعة', i: 'speed', go: `/speed/${id}` },
+            ] as { t: string; i: IconName; go: string }[]).map(x => (
+              <Pressable key={x.t} onPress={() => nav.push(x.go as any)} style={({ pressed }) => [s.tool, pressed && { opacity: 0.8 }]} accessibilityRole="button">
+                <Icon name={x.i} size={26} color="#5aa2ff" stroke={1.9} />
+                <Text style={s.toolTxt} numberOfLines={2}>{x.t}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+
+        {saved && (
+          <Text style={[s.sub2, { textAlign: 'center' }]}>{`اتجاهك المحفوظ: ${dirName(saved.deg)} ${saved.deg}° — النقطة البيضاء على الحلقة`}</Text>
         )}
       </ScrollView>
+
+      {/* ═══ الشريط السفلي ═══ */}
+      <View style={[s.footer, { paddingBottom: insets.bottom + 10 }]}>
+        <Pressable onPress={sweep === 'run' ? stopSweep : runSweep} accessibilityRole="button"
+          style={({ pressed }) => [{ flex: 1, borderRadius: 22, overflow: 'hidden' }, pressed && { opacity: 0.88 }]}>
+          <LinearGradient colors={sweep === 'run' ? ['#1c8a5c', '#0f6a45'] : ['#2fe08f', '#0fa864']} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={s.goBtn}>
+            <View style={s.playRing}>
+              {sweep === 'run' ? <ActivityIndicator color="#ffffff" size="small" /> : <Svg width={16} height={16} viewBox="0 0 16 16"><Path d="M5 3 L13 8 L5 13 Z" fill="#ffffff" /></Svg>}
+            </View>
+            <View style={{ alignItems: 'center', flexShrink: 1 }}>
+              <Text style={s.goTxt} numberOfLines={1} adjustsFontSizeToFit>{sweep === 'run' ? 'وقّف التوجيه الذكي' : sweep === 'done' ? 'التوجيه الذكي مرة ثانية' : 'بدء التوجيه الذكي'}</Text>
+              <Text style={s.goSub} numberOfLines={1} adjustsFontSizeToFit>توجيه صوتي واهتزاز للوصول لأفضل إشارة</Text>
+            </View>
+          </LinearGradient>
+        </Pressable>
+        <Pressable onPress={options} style={s.gear} accessibilityLabel="خيارات التوجيه" accessibilityRole="button">
+          <Icon name="settings" size={24} color="#9cc2ff" stroke={2} />
+        </Pressable>
+      </View>
     </LinearGradient>
   );
 }
 
-// ═══ الترويسة ═══
-function Header({ status, title }: { status: { t: string; dot: string; bg: string; bd: string; fg: string } | null; title: string }) {
-  const nav = useRouter();
+// ═══ الألوان (ثابتة — الشاشة كحلية بالوضعين مثل تصميم حسن) ═══
+const BG: [string, string, string] = ['#040b1f', '#071737', '#040a1c'];
+const G_GREEN = '#20d98a';
+const G_AMBER = '#ffb648';
+const G_BLUE = '#3d86ff';
+const TXT = '#ffffff';
+const TXT2 = '#a9bddf';
+const CARD = 'rgba(16,32,68,0.78)';
+const EDGE = 'rgba(78,130,230,0.34)';
+const PLACE_DARK: Record<number, { bg: string; fg: string }> = {
+  4: { bg: 'rgba(32,217,138,0.18)', fg: '#6cf0b4' }, 3: { bg: 'rgba(32,217,138,0.18)', fg: '#6cf0b4' },
+  2: { bg: 'rgba(255,182,72,0.18)', fg: '#ffcf85' }, 1: { bg: 'rgba(255,107,107,0.18)', fg: '#ff9d9d' },
+};
+
+// ═══ البوصلة ═══
+function Compass({ size, heading, bins, calc, found, saved, geo, arrows, picked }: {
+  size: number; heading: number; bins: (number | null)[];
+  calc: { ready: boolean; min: number; max: number; target?: number; delta?: number; bestDeg?: number };
+  found: boolean; saved: Saved | null; geo: { bearing: number; km: number } | null; arrows: SweepArrow[]; picked: SweepArrow | null;
+}) {
+  const C0 = 170;
+  const at = (deg: number, r: number) => {
+    const a = ((deg - heading - 90) * Math.PI) / 180;
+    return { x: C0 + Math.cos(a) * r, y: C0 + Math.sin(a) * r };
+  };
+  const ok = found || (calc.delta !== undefined && Math.abs(calc.delta) <= 12);
+  const tColor = calc.delta === undefined ? G_GREEN : ok ? G_GREEN : Math.abs(calc.delta) <= 45 ? '#9df0b4' : G_GREEN;
+  const wedge = (deg: number, half: number, r: number) => {
+    const a = at(deg - half, r), b = at(deg + half, r);
+    return `M${C0},${C0} L${a.x},${a.y} A${r},${r} 0 0,1 ${b.x},${b.y} Z`;
+  };
+  const cards = [
+    { d: 0, ar: L('شمال', 'North'), en: 'N' }, { d: 90, ar: L('شرق', 'East'), en: 'E' },
+    { d: 180, ar: L('جنوب', 'South'), en: 'S' }, { d: 270, ar: L('غرب', 'West'), en: 'W' },
+  ];
   return (
-    <View style={s.header}>
-      <Pressable onPress={() => nav.back()} style={s.backBtn} accessibilityLabel="رجوع" hitSlop={6}>
-        <Icon name="chevron" size={20} color={P.text} stroke={2.2} />
-      </Pressable>
-      <View style={{ flex: 1, alignItems: 'center', gap: 2 }}>
-        <Text style={s.title}>{title}</Text>
-        <Text style={s.sub}>توجيه الأنتنا · أنتينا خارجية</Text>
-      </View>
-      {status ? (
-        <View style={[s.status, { backgroundColor: status.bg, borderColor: status.bd }]}>
-          <View style={[s.dot, { backgroundColor: status.dot }]} />
-          <Text style={[s.statusTxt, { color: status.fg }]}>{status.t}</Text>
-        </View>
-      ) : <View style={{ width: 44 }} />}
-    </View>
+    <Svg width={size} height={size} viewBox="0 0 340 340">
+      <Defs>
+        <RadialGradient id="face" cx="50%" cy="50%" r="50%">
+          <Stop offset="0" stopColor="#0d2a66" />
+          <Stop offset="0.7" stopColor="#081b45" />
+          <Stop offset="1" stopColor="#050f2b" />
+        </RadialGradient>
+        <RadialGradient id="beam" cx="50%" cy="50%" r="50%">
+          <Stop offset="0.35" stopColor={G_GREEN} stopOpacity="0.05" />
+          <Stop offset="1" stopColor={G_GREEN} stopOpacity="0.75" />
+        </RadialGradient>
+        <RadialGradient id="core" cx="50%" cy="40%" r="60%">
+          <Stop offset="0" stopColor="#0c2457" />
+          <Stop offset="1" stopColor="#050f28" />
+        </RadialGradient>
+      </Defs>
+      {/* توهّج خارجي */}
+      <Circle cx={C0} cy={C0} r={140} fill="none" stroke="#2f6bff" strokeOpacity={0.12} strokeWidth={16} />
+      <Circle cx={C0} cy={C0} r={140} fill="none" stroke="#2f6bff" strokeOpacity={0.25} strokeWidth={7} />
+      <Circle cx={C0} cy={C0} r={137} fill="url(#face)" stroke="#4d8dff" strokeWidth={2.5} />
+      {/* حرارة كل جهة (٢٤) */}
+      {bins.map((v, i) => {
+        const t = v === null || !calc.ready ? -1 : (v - calc.min) / Math.max(1, calc.max - calc.min);
+        const color = v === null ? 'rgba(120,160,230,0.16)' : t < 0 ? HEAT[2] : HEAT[Math.round(t * (HEAT.length - 1))];
+        const a = at(i * STEP - 6.2, 128), b = at(i * STEP + 6.2, 128);
+        return <Path key={i} d={`M${a.x},${a.y} A128,128 0 0,1 ${b.x},${b.y}`} stroke={color} strokeWidth={6} fill="none" strokeLinecap="round" />;
+      })}
+      {/* شعاع الاتجاه الأخضر */}
+      {calc.target !== undefined && <Path d={wedge(calc.target, 17, 121)} fill="url(#beam)" />}
+      {/* التدريج */}
+      {Array.from({ length: 72 }, (_, i) => {
+        const major = i % 6 === 0;
+        const a = at(i * 5, 120), b = at(i * 5, major ? 105 : 112);
+        return <Line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#cfe0ff" strokeOpacity={major ? 0.85 : 0.35} strokeWidth={major ? 2.4 : 1.3} strokeLinecap="round" />;
+      })}
+      {/* الجهات */}
+      {cards.map(c => {
+        const p = at(c.d, 154);
+        const n = c.d === 0;
+        return (
+          <G key={c.d}>
+            <SvgText x={p.x} y={p.y - 4} fontSize={11} fontWeight="700" fill={n ? '#ffffff' : '#a9bddf'} textAnchor="middle">{c.ar}</SvgText>
+            <SvgText x={p.x} y={p.y + 10} fontSize={13} fontWeight="800" fill={n ? '#ffffff' : '#a9bddf'} textAnchor="middle">{c.en}</SvgText>
+          </G>
+        );
+      })}
+      {/* مؤشر الجوال (فوق ثابت) */}
+      <Path d="M170 30 L180 50 L170 45 L160 50 Z" fill="#ffffff" />
+      {/* اتجاهك المحفوظ */}
+      {saved && (() => { const p = at(saved.deg, 128); return <Circle cx={p.x} cy={p.y} r={5} fill="#ffffff" stroke="#1f47c9" strokeWidth={2} />; })()}
+      {/* برجك الحقيقي بالـ GPS */}
+      {geo && (() => {
+        const p = at(geo.bearing, 96);
+        return (
+          <G>
+            <Circle cx={p.x} cy={p.y} r={9} fill={G_AMBER} stroke="#ffffff" strokeWidth={2} />
+            <Circle cx={p.x} cy={p.y} r={3} fill="#0d2350" />
+          </G>
+        );
+      })()}
+      {/* أسهم الأبراج من «التوجيه الذكي» */}
+      {arrows.map((ar, i) => {
+        const c = ARROW_COLORS[i % ARROW_COLORS.length];
+        const on = !picked || picked.key === ar.key;
+        const p = at(ar.bearing, 146);
+        return (
+          <G key={ar.key} opacity={on ? 1 : 0.35}>
+            <Circle cx={p.x} cy={p.y} r={9} fill={c} stroke="#ffffff" strokeWidth={1.5} strokeDasharray={ar.sure ? undefined : '3 2'} />
+            <SvgText x={p.x} y={p.y + 4} fontSize={10.5} fontWeight="800" fill="#0d2350" textAnchor="middle">{String(i + 1)}</SvgText>
+          </G>
+        );
+      })}
+      {/* القلب */}
+      <Circle cx={C0} cy={C0} r={82} fill="none" stroke={ok ? G_GREEN : '#2f6bff'} strokeOpacity={0.25} strokeWidth={8} />
+      <Circle cx={C0} cy={C0} r={80} fill="url(#core)" stroke={ok ? G_GREEN : '#3d7bff'} strokeOpacity={0.8} strokeWidth={1.8} />
+      {/* سهم الاتجاه على الحافة */}
+      {calc.target !== undefined && (() => {
+        const tip = at(calc.target, 132), l = at(calc.target - 7, 106), r = at(calc.target + 7, 106), m = at(calc.target, 112);
+        return <Path d={`M${tip.x},${tip.y} L${l.x},${l.y} L${m.x},${m.y} L${r.x},${r.y} Z`} fill={tColor} stroke="#eafff3" strokeWidth={1.4} strokeLinejoin="round" />;
+      })()}
+    </Svg>
   );
 }
 
-// ═══ بطاقة قياس ═══
-function Metric({ label, icon, tone, soft, value, unit, lvl, words }: {
-  label: string; icon: IconName; tone: string; soft: string; value?: number; unit: string; lvl?: number; words: string[];
+/** النص داخل البوصلة */
+function CenterInfo({ size, calc, found, picked, saved, geo, distKm }: {
+  size: number; calc: { ready: boolean; scanned: number; target?: number }; found: boolean;
+  picked: SweepArrow | null; saved: Saved | null; geo: { bearing: number; km: number } | null; distKm?: number;
 }) {
-  const chip = lvl === undefined ? null : [
-    { bg: P.redSoft, fg: tFg('#b3261e') }, { bg: P.amberSoft, fg: tFg('#a85a0c') }, { bg: P.greenSoft, fg: tFg('#1d8f58') },
-  ][lvl];
+  const k = size / 340;
+  const has = calc.target !== undefined;
+  const label = picked ? `اتجاه ${picked.title}` : calc.ready ? 'اتجاه البرج الأفضل' : saved ? 'اتجاهك المحفوظ' : geo ? 'اتجاه برجك' : 'لف الأنتينا';
   return (
-    <View style={[s.card, { flex: 1, gap: 6, padding: 14 }]}>
-      <View style={s.rowBetween}>
-        <Text style={s.metricLbl}>{label}</Text>
-        <View style={[s.iconBubble, { backgroundColor: soft }]}><Icon name={icon} size={20} color={tone} /></View>
+    <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: (170 - 78) * k, height: 156 * k, alignItems: 'center', justifyContent: 'center' }}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
+        <Svg width={24 * k} height={24 * k} viewBox="0 0 30 30">
+          <Path d="M15 8 L9 28 M15 8 L21 28 M11 21 L19 21 M12.5 15 L17.5 15" stroke="#ffffff" strokeWidth={2} strokeLinecap="round" fill="none" />
+          <Path d="M9 4 Q6 8 9 12 M21 4 Q24 8 21 12 M5.5 2 Q1 8 5.5 14 M24.5 2 Q29 8 24.5 14" stroke="#ffffff" strokeWidth={1.6} strokeLinecap="round" fill="none" />
+        </Svg>
+        {(found || has) && (
+          <View style={{ width: 14 * k, height: 14 * k, borderRadius: 999, backgroundColor: G_GREEN, alignItems: 'center', justifyContent: 'center', marginLeft: -6 * k }}>
+            <Icon name="check" size={9 * k} color="#04122e" stroke={3.6} />
+          </View>
+        )}
       </View>
-      <Text style={s.metricVal}>
-        {value === undefined ? '—' : `${Math.round(value)}`}
-        <Text style={s.unit}>{` ${unit}`}</Text>
-      </Text>
-      {chip && lvl !== undefined && (
-        <View style={[s.chip, { backgroundColor: chip.bg }]}><Text style={[s.chipTxt, { color: chip.fg }]}>{words[lvl]}</Text></View>
+      <Text style={{ color: TXT, fontSize: 12.5 * k, fontWeight: '700', lineHeight: 18 * k, marginTop: 2 * k }} numberOfLines={1}>{found ? 'هنا أفضل اتجاه، ثبّتها' : label}</Text>
+      {has ? (
+        <>
+          <Text style={{ color: G_GREEN, fontSize: 36 * k, fontWeight: '900', writingDirection: 'ltr', lineHeight: 40 * k }}>{`${Math.round(norm(calc.target as number))}°`}</Text>
+          <Text style={{ color: G_GREEN, fontSize: 13 * k, fontWeight: '800', lineHeight: 18 * k }}>{`(${dirName(calc.target as number)})`}</Text>
+        </>
+      ) : (
+        <>
+          <Text style={{ color: TXT, fontSize: 34 * k, fontWeight: '900', writingDirection: 'ltr', lineHeight: 42 * k }}>{`${calc.scanned}/${BINS}`}</Text>
+          <Text style={{ color: TXT2, fontSize: 12 * k, fontWeight: '700' }}>جهات ممسوحة</Text>
+        </>
+      )}
+      {distKm !== undefined && (
+        <View style={{ marginTop: 4 * k, paddingHorizontal: 12 * k, paddingVertical: 2 * k, borderRadius: 999, backgroundColor: 'rgba(80,130,230,0.16)', borderWidth: 1, borderColor: 'rgba(120,160,240,0.3)', alignItems: 'center' }}>
+          <Text style={{ color: TXT2, fontSize: 9.5 * k, fontWeight: '700', lineHeight: 14 * k }}>المسافة التقريبية</Text>
+          <Text style={{ color: TXT, fontSize: 14 * k, fontWeight: '800', lineHeight: 18 * k }}>{fmtKm(distKm)}</Text>
+        </View>
       )}
     </View>
   );
 }
 
-// ═══ وش تغيّر من البداية ═══
-function FoundCard({ cur, start, deg }: { cur: { rsrp?: number; sinr?: number } | null; start: { rsrp?: number; sinr?: number } | null; deg: number }) {
+// ═══ الترويسة ═══
+function Header({ connected, onHelp }: { connected: boolean; onHelp: () => void }) {
+  const nav = useRouter();
+  return (
+    <View style={s.header}>
+      <Pressable onPress={() => nav.back()} style={s.roundBtn} accessibilityLabel="رجوع" hitSlop={6}>
+        <Icon name="chevron" size={20} color={TXT} stroke={2.2} />
+      </Pressable>
+      <View style={{ flex: 1, alignItems: 'center', gap: 2 }}>
+        <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 6 }}>
+          <Text style={s.title} numberOfLines={1} adjustsFontSizeToFit>توجيه الانتينا</Text>
+          <Icon name="target" size={22} color={G_BLUE} stroke={2.4} />
+        </View>
+        <Text style={s.sub} numberOfLines={1} adjustsFontSizeToFit>تحديد افضل برج ورفع قوة الإشارة</Text>
+      </View>
+      <View style={[s.conn, !connected && { borderColor: 'rgba(169,189,223,0.4)', backgroundColor: 'rgba(169,189,223,0.08)' }]}>
+        <Text style={[s.connTxt, !connected && { color: TXT2 }]}>{connected ? 'متصل' : 'يتصل…'}</Text>
+        <Icon name="wifi" size={15} color={connected ? G_GREEN : TXT2} stroke={2.4} />
+      </View>
+      <Pressable onPress={onHelp} style={s.roundBtn} accessibilityLabel="شرح" hitSlop={6}>
+        <Text style={{ color: TXT, fontSize: 18, fontWeight: '800' }}>?</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+// ═══ مربع قياس ═══
+const LVL = [
+  { t: 'ضعيفة', bg: 'rgba(255,107,107,0.85)', fg: '#ffffff' },
+  { t: 'مقبولة', bg: '#f5a623', fg: '#2a1600' },
+  { t: 'جيدة', bg: '#22c97c', fg: '#04122e' },
+  { t: 'ممتازة', bg: '#20d98a', fg: '#04122e' },
+];
+function Stat({ label, icon, tone, value, unit, lvl }: { label: string; icon: IconName; tone: string; value?: number; unit: string; lvl?: number }) {
+  const c = lvl === undefined ? null : LVL[lvl];
+  return (
+    <View style={s.stat}>
+      <Icon name={icon} size={20} color={tone} stroke={2.2} />
+      <Text style={s.statLbl}>{label}</Text>
+      <Text style={s.statVal} numberOfLines={1} adjustsFontSizeToFit>
+        {value === undefined ? '—' : `${Math.round(value)}`}<Text style={s.statUnit}>{` ${unit}`}</Text>
+      </Text>
+      {c ? <View style={[s.statChip, { backgroundColor: c.bg }]}><Text style={[s.statChipTxt, { color: c.fg }]}>{c.t}</Text></View> : <View style={s.statLine} />}
+    </View>
+  );
+}
+
+function Live({ label, icon, color, v, unit }: { label: string; icon: IconName; color: string; v?: number | string; unit?: string }) {
+  return (
+    <View style={s.live}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <Text style={s.liveLbl}>{label}</Text>
+        <Icon name={icon} size={15} color={color} stroke={2.2} />
+      </View>
+      <Text style={s.liveVal} numberOfLines={1} adjustsFontSizeToFit>
+        {v === undefined || v === '' ? '—' : typeof v === 'number' ? `${Math.round(v)}` : v}
+        {v !== undefined && v !== '' && unit ? <Text style={s.liveUnit}>{` ${unit}`}</Text> : null}
+      </Text>
+    </View>
+  );
+}
+
+function Steps({ n }: { n: number }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4 }}>
+      {[1, 2, 3, 4].map(i => (
+        <View key={i} style={{ flexDirection: 'row', alignItems: 'center' }}>
+          {i > 1 && <View style={{ width: 22, height: 2, backgroundColor: i <= n ? G_GREEN : 'rgba(169,189,223,0.35)' }} />}
+          <View style={{ width: i === n ? 13 : 10, height: i === n ? 13 : 10, borderRadius: 999, backgroundColor: i <= n ? G_GREEN : 'rgba(169,189,223,0.45)' }} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** الراوتر والأسهم الخضر حوله */
+function RouterArt({ w }: { w: number }) {
+  return (
+    <Svg width={w} height={(w * 78) / 118} viewBox="0 0 118 78">
+      <Defs>
+        <SvgLinear id="rb" x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor="#ffffff" />
+          <Stop offset="1" stopColor="#c9d6ea" />
+        </SvgLinear>
+      </Defs>
+      <Path d="M14 52 A45 14 0 0 0 104 52" stroke={G_GREEN} strokeWidth={4} fill="none" strokeLinecap="round" />
+      <Path d="M100 44 L106 53 L95 55 Z" fill={G_GREEN} />
+      <Path d="M104 38 A45 14 0 0 0 14 38" stroke={G_GREEN} strokeWidth={4} fill="none" strokeLinecap="round" strokeOpacity={0.9} />
+      <Path d="M18 46 L12 37 L23 35 Z" fill={G_GREEN} />
+      <Rect x={41} y={4} width={4} height={34} rx={2} fill="#e9f0fa" />
+      <Rect x={73} y={4} width={4} height={34} rx={2} fill="#e9f0fa" />
+      <Path d="M30 36 L88 36 L94 50 L24 50 Z" fill="url(#rb)" />
+      <Rect x={24} y={50} width={70} height={6} rx={2} fill="#9fb3d1" />
+      <Rect x={40} y={45} width={38} height={2} rx={1} fill="#3d86ff" />
+      {[46, 52, 58, 64, 70].map(x => <Circle key={x} cx={x} cy={41} r={1.2} fill="#3d86ff" />)}
+    </Svg>
+  );
+}
+
+/** أنتينا لوحية على عمود + موجات */
+function AntennaArt() {
+  return (
+    <Svg width={96} height={130} viewBox="0 0 96 130">
+      <Defs>
+        <SvgLinear id="pn" x1="0" y1="0" x2="1" y2="1">
+          <Stop offset="0" stopColor="#ffffff" />
+          <Stop offset="1" stopColor="#b9c9e2" />
+        </SvgLinear>
+        <SvgLinear id="hill" x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor="#123170" />
+          <Stop offset="1" stopColor="#071637" />
+        </SvgLinear>
+      </Defs>
+      <Path d="M0 118 Q30 100 60 112 T96 106 L96 130 L0 130 Z" fill="url(#hill)" />
+      <Rect x={31} y={62} width={5} height={58} rx={2} fill="#8ea3c4" />
+      <Path d="M14 20 L44 12 L48 66 L18 74 Z" fill="url(#pn)" />
+      <Path d="M44 12 L50 14 L54 64 L48 66 Z" fill="#8fa5c6" />
+      {[0, 1, 2].map(i => (
+        <Path key={i} d={`M${60 + i * 9} ${28 - i * 6} Q${70 + i * 11} 42 ${60 + i * 9} ${56 + i * 6}`} stroke={G_GREEN} strokeWidth={3.4} strokeOpacity={1 - i * 0.22} fill="none" strokeLinecap="round" />
+      ))}
+    </Svg>
+  );
+}
+
+/** خريطة مبسّطة: بيتك بالنص والأبراج حسب اتجاهها ومسافتها (الشمال فوق) */
+function TowerMap({ towers, bestKey }: { towers: { key: string; bearing: number; km: number }[]; bestKey?: string; heading: number }) {
+  const [w, setW] = useState(300);
+  const H = 170;
+  const cx = w / 2, cy = H / 2;
+  const maxKm = Math.max(1, ...towers.map(t => t.km));
+  const Rm = Math.min(cx, cy) - 22;
+  const pos = (t: { bearing: number; km: number }) => {
+    const r = (0.5 + 0.5 * (t.km / maxKm)) * Rm;
+    const a = (t.bearing * Math.PI) / 180;
+    return { x: cx + Math.sin(a) * r * 1.55, y: cy - Math.cos(a) * r };
+  };
+  const best = towers.find(t => t.key === bestKey);
+  return (
+    <View onLayout={e => setW(Math.round(e.nativeEvent.layout.width))} style={{ height: H, borderRadius: 16, overflow: 'hidden', backgroundColor: '#0a1a3f', borderWidth: 1, borderColor: EDGE }}>
+      <Svg width={w} height={H}>
+        {/* شوارع */}
+        {[0.12, 0.33, 0.58, 0.81].map(f => <Line key={`v${f}`} x1={w * f} y1={0} x2={w * f + 30} y2={H} stroke="#1a3266" strokeWidth={f === 0.58 ? 5 : 2.5} />)}
+        {[0.22, 0.52, 0.8].map(f => <Line key={`h${f}`} x1={0} y1={H * f} x2={w} y2={H * f - 18} stroke="#1a3266" strokeWidth={f === 0.52 ? 5 : 2.5} />)}
+        <Line x1={0} y1={H * 0.95} x2={w * 0.6} y2={0} stroke="#16295a" strokeWidth={2} />
+        {/* دوائر حول بيتك */}
+        <Circle cx={cx} cy={cy} r={46} fill="#2f6bff" fillOpacity={0.12} stroke="#3d86ff" strokeOpacity={0.4} />
+        <Circle cx={cx} cy={cy} r={28} fill="#2f6bff" fillOpacity={0.18} />
+        {best && (() => { const p = pos(best); return <Line x1={cx} y1={cy} x2={p.x} y2={p.y} stroke={G_GREEN} strokeWidth={2} strokeDasharray="5 4" />; })()}
+        {towers.map(t => {
+          const p = pos(t);
+          const on = t.key === bestKey;
+          const c = on ? G_GREEN : '#c9d6ea';
+          return (
+            <G key={t.key}>
+              <Circle cx={p.x} cy={p.y} r={on ? 14 : 11} fill="#0b1c44" stroke={c} strokeWidth={2.2} />
+              <Path d={`M${p.x} ${p.y - 6} L${p.x - 4} ${p.y + 6} M${p.x} ${p.y - 6} L${p.x + 4} ${p.y + 6} M${p.x - 2.4} ${p.y + 1.5} L${p.x + 2.4} ${p.y + 1.5}`} stroke={c} strokeWidth={1.6} strokeLinecap="round" />
+            </G>
+          );
+        })}
+        {/* بيتك */}
+        <Circle cx={cx} cy={cy} r={15} fill="#2f6bff" stroke="#ffffff" strokeWidth={2.5} />
+        <Path d={`M${cx - 6} ${cy + 1} L${cx} ${cy - 6} L${cx + 6} ${cy + 1} M${cx - 4} ${cy} L${cx - 4} ${cy + 6} L${cx + 4} ${cy + 6} L${cx + 4} ${cy}`} stroke="#ffffff" strokeWidth={2} fill="none" strokeLinejoin="round" />
+        {/* الشمال */}
+        <Circle cx={w - 22} cy={22} r={14} fill="#0b1c44" stroke="rgba(169,189,223,0.5)" />
+        <SvgText x={w - 22} y={27} fontSize={12} fontWeight="800" fill="#ffffff" textAnchor="middle">N</SvgText>
+      </Svg>
+      {towers.map(t => {
+        const p = pos(t);
+        const on = t.key === bestKey;
+        // الفقاعة بالجهة البعيدة عن بيتك (عشان ما تغطيه)، ولو ما فيه مكان تحت تروح جنب البرج
+        const bw = on ? 112 : 58, bh = on ? 38 : 22, gap = on ? 17 : 14;
+        let left = p.x - bw / 2;
+        let top = p.y < cy ? p.y - gap - bh : p.y + gap;
+        if (top < 2 || top + bh > H - 2) {
+          top = p.y - bh / 2;
+          left = p.x < cx ? p.x - gap - bw : p.x + gap;
+        }
+        left = Math.max(4, Math.min(w - bw - 4, left));
+        return (
+          <View key={`l${t.key}`} pointerEvents="none" style={[s.mapTag, { left, top: Math.max(2, Math.min(H - bh - 2, top)), width: bw, height: bh },
+            on && { borderColor: G_GREEN, backgroundColor: 'rgba(8,42,40,0.95)' }]}>
+            {on && <Text style={s.mapTagT}>البرج الأفضل</Text>}
+            <Text style={[s.mapTagV, on && { color: G_GREEN }]}>{on ? `${fmtKm(t.km)} | ${Math.round(t.bearing)}°` : fmtKm(t.km)}</Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+// ═══ لقينا الاتجاه ═══
+function FoundCard({ cur, start, deg, onSave, onReset, saved }: {
+  cur: { rsrp?: number; sinr?: number } | null; start: { rsrp?: number; sinr?: number } | null; deg: number;
+  onSave: () => void; onReset: () => void; saved: boolean;
+}) {
   const dR = cur?.rsrp !== undefined && start?.rsrp !== undefined ? Math.round(cur.rsrp - start.rsrp) : undefined;
   const dS = cur?.sinr !== undefined && start?.sinr !== undefined ? Math.round(cur.sinr - start.sinr) : undefined;
   const fmt = (v?: number) => (v === undefined ? '—' : v > 0 ? `+${v}` : `${v}`);
-  const col = (v?: number) => (v === undefined || v === 0 ? P.text : v > 0 ? tFg('#1d8f58') : tFg('#b3261e'));
+  const col = (v?: number) => (v === undefined || v === 0 ? TXT : v > 0 ? G_GREEN : '#ff8a8a');
   const good = (dR ?? 0) + (dS ?? 0) > 2;
   return (
-    <View style={[s.card, { gap: 14 }]}>
-      <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
-        <Icon name="bands" size={20} color={P.blue} stroke={2.4} />
-        <Text style={s.h2}>وش تغيّر من بداية التوجيه</Text>
+    <View style={[s.card, { borderColor: G_GREEN }]}>
+      <View style={s.titleRow}>
+        <Icon name="check" size={20} color={G_GREEN} stroke={2.6} />
+        <Text style={s.h2}>هنا أفضل اتجاه، ثبّتها</Text>
       </View>
-      <View style={{ flexDirection: 'row-reverse', gap: 10 }}>
+      <Text style={s.cellSub}>الجوال اهتز مرتين · لا تحرّكها بعد</Text>
+      <View style={s.row3}>
         {[
-          { l: 'القوة', v: fmt(dR), u: 'dB', c: col(dR), i: 'wifi' as IconName },
-          { l: 'الصفاء', v: fmt(dS), u: 'dB', c: col(dS), i: 'bands' as IconName },
-          { l: 'الاتجاه', v: `${Math.round(norm(deg))}°`, u: dirName(deg), c: P.text, i: 'compass' as IconName },
+          { l: 'القوة', v: fmt(dR), u: 'dB', c: col(dR) },
+          { l: 'الصفاء', v: fmt(dS), u: 'dB', c: col(dS) },
+          { l: 'الاتجاه', v: `${Math.round(norm(deg))}°`, u: dirName(deg), c: TXT },
         ].map(x => (
-          <View key={x.l} style={s.miniTile}>
-            <View style={s.rowBetween}>
-              <Text style={s.metricLbl}>{x.l}</Text>
-              <View style={[s.iconBubble, { width: 32, height: 32, backgroundColor: P.blueSoft }]}><Icon name={x.i} size={16} color={P.blue} /></View>
-            </View>
-            <Text style={[s.metricVal, { fontSize: 24, color: x.c }]}>
-              {x.v}<Text style={s.unit}>{` ${x.u}`}</Text>
-            </Text>
+          <View key={x.l} style={s.live}>
+            <Text style={s.liveLbl}>{x.l}</Text>
+            <Text style={[s.liveVal, { color: x.c }]} numberOfLines={1} adjustsFontSizeToFit>{x.v}<Text style={s.liveUnit}>{` ${x.u}`}</Text></Text>
           </View>
         ))}
       </View>
-      <View style={[s.note, !good && { backgroundColor: P.blueSoft, borderColor: tBd('#c9d8ff') }]}>
-        <View style={[s.noteDot, !good && { backgroundColor: P.blue }]}><Icon name="check" size={14} color="#ffffff" stroke={3} /></View>
-        <Text style={s.noteTxt}>
-          {good ? 'الإشارة تحسّنت بشكل واضح · السرعة المتوقعة أعلى' : 'هذا أقوى اتجاه لقيناه من الجهات اللي مسحتها'}
-        </Text>
+      <Text style={[s.cellSub, { color: good ? G_GREEN : TXT2 }]}>
+        {good ? 'الإشارة تحسّنت بشكل واضح · السرعة المتوقعة أعلى' : 'هذا أقوى اتجاه لقيناه من الجهات اللي مسحتها'}
+      </Text>
+      <View style={{ flexDirection: 'row-reverse', gap: 10 }}>
+        <Pressable onPress={onSave} style={[s.ghostBtn, { flex: 1, backgroundColor: 'rgba(32,217,138,0.16)', borderColor: G_GREEN }]}>
+          <Icon name={saved ? 'check' : 'pin'} size={18} color={G_GREEN} stroke={2.2} />
+          <Text style={[s.ghostTxt, { color: G_GREEN }]}>{saved ? 'انحفظ الاتجاه' : 'احفظ الاتجاه'}</Text>
+        </Pressable>
+        <Pressable onPress={onReset} style={[s.ghostBtn, { flex: 1 }]}>
+          <Icon name="refresh" size={18} color="#9cc2ff" stroke={2.2} />
+          <Text style={s.ghostTxt}>دوّر من جديد</Text>
+        </Pressable>
       </View>
     </View>
   );
@@ -893,97 +1230,92 @@ function CellRow({ c }: { c: CellTower }) {
   const title = c.kind === 'serving' ? 'البرج اللي متصل عليه' : c.kind === 'secondary' ? 'برج مدموج معه' : 'برج احتياطي';
   const lv = c.rsrp === undefined ? undefined : c.rsrp >= -90 ? 2 : c.rsrp >= -105 ? 1 : 0;
   const chip = lv === undefined ? null : [
-    { t: 'ضعيف', bg: P.redSoft, fg: tFg('#b3261e') },
-    { t: 'متوسط', bg: P.amberSoft, fg: tFg('#8a5a00') },
-    { t: 'قوي', bg: P.greenSoft, fg: tFg('#1d8f58') },
+    { t: 'ضعيف', bg: 'rgba(255,107,107,0.2)', fg: '#ff9d9d' },
+    { t: 'متوسط', bg: 'rgba(255,182,72,0.2)', fg: '#ffcf85' },
+    { t: 'قوي', bg: 'rgba(32,217,138,0.2)', fg: '#6cf0b4' },
   ][lv];
   const nr = c.tech === 'NR';
   return (
     <View style={s.cellRow}>
-      <View style={[s.iconBubble, { width: 40, height: 40, backgroundColor: nr ? P.violetSoft : P.cyanSoft }]}>
-        <Icon name={nr ? 'spark' : 'tower'} size={19} color={nr ? P.violet : P.cyan} />
+      <View style={[s.bubble, { width: 38, height: 38, backgroundColor: nr ? 'rgba(124,92,255,0.22)' : 'rgba(58,160,255,0.2)' }]}>
+        <Icon name={nr ? 'spark' : 'tower'} size={18} color={nr ? '#a993ff' : '#5ab4ff'} />
       </View>
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={s.cellTitle}>{nr ? `5G · ${title}` : title}</Text>
         <Text style={s.cellSub}>{[mhz, hint].filter(Boolean).join(' · ') || L('تردد غير معروف', 'Unknown band')}</Text>
       </View>
-      {chip && <View style={[s.chip, { backgroundColor: chip.bg, paddingHorizontal: 14 }]}><Text style={[s.chipTxt, { color: chip.fg }]}>{chip.t}</Text></View>}
+      {chip && <View style={[s.pill, { backgroundColor: chip.bg }]}><Text style={[s.pillTxt, { color: chip.fg }]}>{chip.t}</Text></View>}
     </View>
   );
 }
 
 const s = sheet({
-  page: { padding: 16, paddingTop: 12, gap: 14 },
-  header: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12 },
-  backBtn: { width: 44, height: 44, borderRadius: 999, backgroundColor: tBg('#ffffff'), alignItems: 'center', justifyContent: 'center', ...shadow },
-  title: { fontSize: 20, fontWeight: '800', color: P.text, textAlign: 'center' },
-  sub: { fontSize: 12, color: P.sub, textAlign: 'center' },
-  status: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1.5 },
-  dot: { width: 9, height: 9, borderRadius: 999 },
-  statusTxt: { fontSize: 12, fontWeight: '700' },
-  seg: { flexDirection: 'row-reverse', alignSelf: 'center', backgroundColor: tBg('#ffffff'), borderRadius: 999, padding: 4, gap: 4, ...shadow },
-  segBtn: { paddingVertical: 7, paddingHorizontal: 22, borderRadius: 999 },
-  segOn: { backgroundColor: P.blue },
-  segTxt: { fontSize: 13, fontWeight: '700', color: P.sub },
-  hero: { borderRadius: 26, paddingVertical: 16, paddingHorizontal: 14, alignItems: 'center', gap: 12, overflow: 'hidden' },
-  center: { position: 'absolute', left: 0, right: 0, top: 152, alignItems: 'center' },
-  deg: { fontSize: 44, fontWeight: '800', color: '#ffffff', writingDirection: 'ltr' },
-  degSub: { fontSize: 13, color: 'rgba(255,255,255,0.88)', marginTop: -2 },
-  pill: {
-    flexDirection: 'row-reverse', alignItems: 'center', gap: 10, paddingVertical: 12, paddingHorizontal: 22, borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.14)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.28)',
-  },
-  pillTxt: { fontSize: 17, fontWeight: '700', color: '#ffffff' },
-  towerHint: { color: 'rgba(255,255,255,0.85)', fontSize: 12, fontWeight: '700', textAlign: 'center', paddingHorizontal: 12 },
-  heatBox: {
-    alignSelf: 'stretch', padding: 12, paddingBottom: 10, borderRadius: 18, gap: 8,
-    backgroundColor: 'rgba(255,255,255,0.10)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)',
-  },
-  heatTrack: { height: 9, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.18)', flexDirection: 'row-reverse', overflow: 'hidden' },
-  heatLabels: { flexDirection: 'row-reverse', justifyContent: 'space-between' },
-  heatLbl: { fontSize: 13, fontWeight: '600', color: 'rgba(255,255,255,0.92)' },
-  foundTitle: { fontSize: 23, fontWeight: '800', color: '#ffffff', textAlign: 'center' },
-  foundSub: { fontSize: 14, color: 'rgba(255,255,255,0.9)', textAlign: 'center' },
-  tiles: { flexDirection: 'row-reverse', gap: 12 },
-  card: { backgroundColor: tBg('#ffffff'), borderRadius: 22, padding: 16, gap: 10, ...shadow },
-  cardHead: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between' },
-  rowBetween: { flexDirection: 'row-reverse', alignItems: 'flex-start', justifyContent: 'space-between' },
-  iconBubble: { width: 42, height: 42, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
-  h2: { fontSize: 16, fontWeight: '800', color: P.text, textAlign: 'right' },
-  body: { fontSize: 14, lineHeight: 22, color: P.sub, textAlign: 'right' },
-  metricLbl: { fontSize: 13, fontWeight: '700', color: P.sub, textAlign: 'right' },
-  metricVal: { fontSize: 30, fontWeight: '800', color: P.text, textAlign: 'right', writingDirection: 'ltr' },
-  unit: { fontSize: 13, fontWeight: '500', color: P.sub },
-  chip: { alignSelf: 'flex-end', paddingVertical: 4, paddingHorizontal: 12, borderRadius: 999 },
-  chipTxt: { fontSize: 12, fontWeight: '700' },
-  miniTile: { flex: 1, backgroundColor: P.soft, borderRadius: 16, padding: 10, gap: 10 },
-  note: {
-    flexDirection: 'row-reverse', alignItems: 'center', gap: 10, padding: 12, borderRadius: 16,
-    backgroundColor: P.greenSoft, borderWidth: 1, borderColor: tBd('#bdeed7'),
-  },
-  noteDot: { width: 24, height: 24, borderRadius: 999, backgroundColor: '#34ce83', alignItems: 'center', justifyContent: 'center' },
-  noteTxt: { flex: 1, fontSize: 13, fontWeight: '600', lineHeight: 20, color: P.text, textAlign: 'right' },
-  cellRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12, padding: 10, borderRadius: 16, backgroundColor: P.soft },
-  cellTitle: { fontSize: 14, fontWeight: '700', color: P.text, textAlign: 'right' },
-  cellSub: { fontSize: 12, color: P.sub, textAlign: 'right' },
-  primary: { height: 56, flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 10 },
-  primaryTxt: { fontSize: 17, fontWeight: '800', color: '#ffffff' },
+  page: { padding: 14, gap: 14 },
+  header: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8 },
+  roundBtn: { width: 42, height: 42, borderRadius: 999, backgroundColor: 'rgba(20,40,84,0.9)', borderWidth: 1, borderColor: EDGE, alignItems: 'center', justifyContent: 'center' },
+  title: { fontSize: 22, fontWeight: '900', color: TXT, textAlign: 'center' },
+  sub: { fontSize: 12, color: TXT2, textAlign: 'center' },
+  conn: { flexDirection: 'row-reverse', alignItems: 'center', gap: 5, paddingVertical: 7, paddingHorizontal: 10, borderRadius: 999, borderWidth: 1.5, borderColor: G_GREEN, backgroundColor: 'rgba(32,217,138,0.1)' },
+  connTxt: { fontSize: 13, fontWeight: '800', color: G_GREEN },
+  tabs: { flexDirection: 'row-reverse', gap: 6 },
+  tab: { flex: 1, height: 44, borderRadius: 16, borderWidth: 1, borderColor: EDGE, backgroundColor: 'rgba(14,28,60,0.85)', flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 6 },
+  tabOn: { backgroundColor: '#1f55e0', borderColor: '#6aa2ff', borderWidth: 1.5, shadowColor: '#2f6bff', shadowOpacity: 0.7, shadowRadius: 12, shadowOffset: { width: 0, height: 0 }, elevation: 8 },
+  tabTxt: { fontSize: 13, fontWeight: '800', color: TXT2, flexShrink: 1 },
+  seg: { flexDirection: 'row-reverse', alignSelf: 'center', backgroundColor: 'rgba(14,28,60,0.9)', borderWidth: 1, borderColor: EDGE, borderRadius: 999, padding: 3, gap: 3 },
+  segBtn: { paddingVertical: 7, paddingHorizontal: 34, borderRadius: 999 },
+  segTxt: { fontSize: 16, fontWeight: '900', color: TXT2 },
+  badge: { position: 'absolute', top: 0, right: 0, flexDirection: 'row-reverse', alignItems: 'center', gap: 7, paddingVertical: 7, paddingHorizontal: 10, borderRadius: 14, borderWidth: 1.5, backgroundColor: '#061a2c', zIndex: 5, elevation: 6 },
+  badgeDot: { width: 20, height: 20, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
+  badgeTxt: { fontSize: 13, fontWeight: '900', color: TXT, textAlign: 'right' },
+  badgeSub: { fontSize: 10.5, color: TXT2, textAlign: 'right' },
+  row3: { flexDirection: 'row-reverse', gap: 8 },
+  row4: { flexDirection: 'row-reverse', gap: 7 },
+  stat: { flex: 1, alignItems: 'center', gap: 4, paddingVertical: 12, paddingHorizontal: 6, borderRadius: 18, backgroundColor: CARD, borderWidth: 1, borderColor: EDGE },
+  statLbl: { fontSize: 12.5, fontWeight: '700', color: TXT, textAlign: 'center' },
+  statVal: { fontSize: 22, fontWeight: '900', color: TXT, writingDirection: 'ltr', textAlign: 'center' },
+  statUnit: { fontSize: 12, fontWeight: '700', color: TXT2 },
+  statChip: { paddingVertical: 2, paddingHorizontal: 14, borderRadius: 999 },
+  statChipTxt: { fontSize: 12, fontWeight: '800' },
+  statLine: { width: 44, height: 4, borderRadius: 999, backgroundColor: 'rgba(169,189,223,0.25)', marginTop: 6 },
+  card: { backgroundColor: CARD, borderRadius: 20, padding: 14, gap: 10, borderWidth: 1, borderColor: EDGE },
+  guide: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10, padding: 12 },
+  targetRing: { width: 50, height: 50, borderRadius: 999, borderWidth: 1.5, borderColor: 'rgba(32,217,138,0.5)', backgroundColor: 'rgba(32,217,138,0.1)', alignItems: 'center', justifyContent: 'center' },
+  guideTitle: { fontSize: 17, fontWeight: '900', color: TXT, textAlign: 'right' },
+  guideSub: { fontSize: 12.5, lineHeight: 19, color: TXT2, textAlign: 'right' },
+  track: { height: 8, borderRadius: 999, backgroundColor: 'rgba(169,189,223,0.2)', flexDirection: 'row-reverse', overflow: 'hidden' },
+  rowBetween: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  titleRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8 },
+  h2: { fontSize: 16.5, fontWeight: '900', color: TXT, textAlign: 'right' },
+  sub2: { fontSize: 12.5, color: TXT2, textAlign: 'right' },
+  mapTag: { position: 'absolute', borderRadius: 10, borderWidth: 1, borderColor: 'rgba(169,189,223,0.45)', backgroundColor: 'rgba(11,28,68,0.95)', alignItems: 'center', justifyContent: 'center' },
+  mapTagT: { fontSize: 11, fontWeight: '800', color: TXT, lineHeight: 15 },
+  mapTagV: { fontSize: 11.5, fontWeight: '800', color: TXT, lineHeight: 15 },
+  mapBtn: { flexDirection: 'row-reverse', alignItems: 'center', gap: 5, paddingVertical: 6, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(169,189,223,0.45)' },
+  mapBtnTxt: { fontSize: 12, fontWeight: '800', color: TXT },
+  bubble: { width: 42, height: 42, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
+  cellRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10, padding: 10, borderRadius: 16, backgroundColor: 'rgba(8,20,48,0.7)', borderWidth: 1.5, borderColor: 'transparent' },
+  cellTitle: { fontSize: 14, fontWeight: '800', color: TXT, textAlign: 'right' },
+  cellSub: { fontSize: 12, lineHeight: 18, color: TXT2, textAlign: 'right' },
+  pill: { paddingVertical: 5, paddingHorizontal: 12, borderRadius: 999, alignSelf: 'center' },
+  pillTxt: { fontSize: 12, fontWeight: '800' },
+  live: { flex: 1, gap: 6, paddingVertical: 10, paddingHorizontal: 6, borderRadius: 14, backgroundColor: 'rgba(8,20,48,0.75)', borderWidth: 1, borderColor: EDGE },
+  liveLbl: { fontSize: 12, fontWeight: '800', color: TXT2 },
+  liveVal: { fontSize: 16, fontWeight: '900', color: TXT, writingDirection: 'ltr', textAlign: 'center' },
+  liveUnit: { fontSize: 9.5, fontWeight: '700', color: TXT2 },
+  tip: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8, paddingVertical: 8, paddingHorizontal: 10, borderRadius: 999, backgroundColor: 'rgba(8,20,48,0.75)', borderWidth: 1, borderColor: EDGE },
+  tipDot: { width: 18, height: 18, borderRadius: 999, backgroundColor: G_GREEN, alignItems: 'center', justifyContent: 'center' },
+  tipTxt: { flex: 1, fontSize: 12, color: TXT, textAlign: 'right' },
+  tool: { flex: 1, alignItems: 'center', gap: 8, paddingVertical: 14, paddingHorizontal: 4, borderRadius: 16, backgroundColor: 'rgba(8,20,48,0.75)', borderWidth: 1, borderColor: EDGE },
+  toolTxt: { fontSize: 11.5, lineHeight: 15, fontWeight: '800', color: TXT, textAlign: 'center' },
   ghostBtn: {
-    height: 52, borderRadius: 999, borderWidth: 1.5, borderColor: tBd('#b9cdf2'), backgroundColor: tBg('#ffffff'),
-    flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 10, alignSelf: 'stretch', paddingHorizontal: 20,
+    height: 48, borderRadius: 999, borderWidth: 1.5, borderColor: EDGE, backgroundColor: 'rgba(20,40,84,0.9)',
+    flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 8, alignSelf: 'stretch', paddingHorizontal: 16,
   },
-  ghostTxt: { fontSize: 16, fontWeight: '700', color: P.blue },
-  beam: { position: 'absolute', left: 0, top: 0, width: 300, height: 300 },
-  sweepBtn: {
-    alignSelf: 'stretch', height: 50, borderRadius: 999, backgroundColor: '#ffffff',
-    flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 18,
-  },
-  sweepBtnTxt: { fontSize: 16, fontWeight: '800', color: '#0d2350' },
-  sweepBox: {
-    alignSelf: 'stretch', padding: 12, borderRadius: 18, gap: 8,
-    backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)',
-  },
-  sweepTxt: { fontSize: 14, fontWeight: '800', color: '#ffffff', textAlign: 'right' },
-  sweepSub: { fontSize: 12, color: 'rgba(255,255,255,0.85)', textAlign: 'right' },
-  tip: { fontSize: 12.5, lineHeight: 20, color: P.sub, textAlign: 'center', paddingHorizontal: 8 },
+  ghostTxt: { fontSize: 15, fontWeight: '800', color: '#9cc2ff' },
+  footer: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row-reverse', gap: 10, paddingHorizontal: 14, paddingTop: 10, backgroundColor: 'rgba(4,10,28,0.94)' },
+  goBtn: { height: 64, flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 12, paddingHorizontal: 14, borderWidth: 1.5, borderColor: '#7dffc0', borderRadius: 22 },
+  playRing: { width: 38, height: 38, borderRadius: 999, borderWidth: 2.5, borderColor: '#ffffff', alignItems: 'center', justifyContent: 'center' },
+  goTxt: { fontSize: 19, fontWeight: '900', color: '#ffffff', textAlign: 'center' },
+  goSub: { fontSize: 11.5, fontWeight: '600', color: 'rgba(255,255,255,0.9)', textAlign: 'center' },
+  gear: { width: 64, height: 64, borderRadius: 20, backgroundColor: 'rgba(20,40,84,0.95)', borderWidth: 1, borderColor: EDGE, alignItems: 'center', justifyContent: 'center' },
 });
