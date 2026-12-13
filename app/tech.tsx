@@ -25,6 +25,7 @@ import {
 
 import { tBd, tBg, tFg } from '../src/ui/theme';
 import { desktop } from '../src/desktop/bridge';
+import { requirePro } from '../src/ui/proGate';
 import { sheet, LOCALE } from '../src/i18n';
 const K_KEY = 'bandly_tech_key';
 const K_NAME = 'bandly_tech_name';
@@ -167,6 +168,7 @@ function TechScreen() {
 
   const askCam = () => {
     if (callInfo.peerCam) return;
+    if (!requirePro('techVideo')) return;
     callRef.current?.requestCam();
     addLog('طلبنا من العميل يشغّل الكاميرا — بانتظار موافقته');
     Vibration.vibrate(20);

@@ -6,6 +6,16 @@
 > **⏸️ قرار حسن (٢٩ نوفمبر ٢٠٢٦): البناء الجاي مؤجّل لين يعتمد قوقل بلاي التطبيق** (الإنتاج — بعد ١٤ يوم الاختبار المغلق).
 > لين ذاك الوقت: تحديثات JS عن بُعد بس. وأي ميزة تحتاج مكتبة أصلية تنضاف هنا وتنتظر — منها **اتجاه البرج في الرادار** (من موقع البرج بالـGPS + البوصلة، وبالتدوير على الأنتنا الخارجية).
 
+## بناء 1.1.6 — فرع `build-1.1.6`: اشتراكات Bandly Pro (١٣ ديسمبر ٢٠٢٦)
+> الخطة والقرارات: مستند المشروع `claude/bandly-subscriptions-plan.md`. أوراق آبل خلصت ١٣ ديسمبر (البنك تحت المعالجة)، وملف الدفع في قوقل انربط (…7419).
+- **المكتبة:** `react-native-purchases@~11.1.1` (آخر نسخة تقبل RN 0.86 — نسخة 12 تبي 0.88). بدون config plugin؛ صلاحية BILLING تجي من مكتبة قوقل.
+- **الإعداد من الرسيفر:** `https://has-host.com/dl/bandly-pro.json` يكتبه `bash live-server/pro.sh` (`--keys appl_… goog_…` · `--launch <ISO>` · `--gift 14` · `--on` / `--off` · `--show`). بدون ملف أو `--off` = كل شي مجاني (التراجع بدون تحديث).
+- **المنطق:** `src/utils/proCore.ts` (+ `tests/proCore.test.ts`) · الخدمة `src/services/pro.ts` (RevenueCat، `require` داخل try و`NativeModules.RNPurchases` — النسخ القديمة = ما نقفل عليها شي) · البوابة `src/ui/proGate.ts` · الشاشة `app/pro.tsx` (شهري/سنوي، تجربة أسبوع من المتجر، «استعادة المشتريات»، «عندي كود»، روابط الخصوصية وEULA آبل) · سطر «Bandly Pro» في الإعدادات.
+- **وين القفل:** `safeApply` (كل تثبيت — عبر `setLockGate` من `_layout`؛ الفك والإرجاع ما يمرون منه) · شاشات `ping`/`gameboost` (`PRO_ROUTES`) · `runCaGuard` · `runLockWatch` (حارس التثبيت + إعداداتي الممتازة) · `runAutomation` (الوضع الذكي + الصيانة الليلية = «آي بي جديد المجدول») · `pushWidget` · طلب كاميرا العميل في وضع الفني.
+- **الهدية:** أي جهاز شفناه قبل `launchAt` (`bandly.pro.firstSeen`) ← Pro مجاناً ١٤ يوم من الإطلاق. الجدد: أسبوع تجربة من المتجر (عرض تمهيدي).
+- **المتاجر (بنفس المعرّفات):** مجموعة «Bandly Pro» · `bandly_pro_monthly` 9.99 ريال · `bandly_pro_yearly` 79.99 ريال · أسبوع مجاني · RevenueCat: entitlement `pro` + offering `default` (Monthly/Annual).
+- **قبل --on:** جرّب الشراء Sandbox (آبل) + License testers (قوقل)، وتأكد إن الهدية تطلع للقدامى.
+
 ## للبناء الجاي — عنوان الراوتر الحقيقي من الجوال (١٢ ديسمبر، حسن: «أي راوتر أو جهاز يتعرّف على الآيبي»)
 - الحين (تحديث عن بعد، `src/services/routerScan.ts`): نسأل العناوين الشائعة (`ROUTER_HOSTS` — ٢٤ عنوان). راوتر على عنوان مو في القائمة (مثل 192.168.12.1) ما ينلقى.
 - البناء الجاي: دالة أصلية في `modules/bandly-cell` ترجّع **بوابة الواي فاي الحالية** — أندرويد `ConnectivityManager.getLinkProperties(activeNetwork).routes` (البوابة الافتراضية) واحتياط `WifiManager.dhcpInfo.gateway` · آيفون `getifaddrs` (عنوان en0 + القناع) + جدول التوجيه `sysctl(NET_RT_FLAGS, RTF_GATEWAY)`. بعدها `scanRouters` يجرّب البوابة أول (prefer) قبل القائمة — في «سجّل صفحة راوترك» و«إضافة راوتر» و`findGateway`.

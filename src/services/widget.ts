@@ -9,6 +9,7 @@ import type { Signal, Carrier } from '../drivers/types';
 import { setAndroidWidget, androidWidgetSizes, lastWidgetError } from '../../modules/bandly-cell/src';
 import { widgetArt, parseSizes, WidgetKind } from '../utils/widgetSvg';
 import { widgetProps, widgetChanged, WidgetProps, dropNulls } from '../utils/widgetProps';
+import { hasPro } from '../ui/proGate';
 
 let last: WidgetProps | null = null;
 let lastAt = 0;
@@ -61,6 +62,7 @@ export function pushWidget(
   o: { id: string; name: string; carrier?: string | null; carriers?: Carrier[] | null; connected?: boolean },
 ): void {
   if (Platform.OS !== 'android' && Platform.OS !== 'ios') return;
+  if (!hasPro()) return; // Bandly Pro: الويدجت
   const now = Date.now();
   const temp = lastTemp && lastTemp.id === o.id && now - lastTemp.at < 3600_000 ? lastTemp.c : null;
   const p = widgetProps(sig, { ...o, temp }, new Date(now));

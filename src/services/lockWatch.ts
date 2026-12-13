@@ -19,6 +19,7 @@ import { notify } from '../utils/notify';
 import { diag } from './diag';
 import type { LockSnapshot } from '../drivers/lockSnapshot';
 import type { Signal } from '../drivers/types';
+import { hasProAsync } from '../ui/proGate';
 
 const BUSY_DOWN_BPS = 250_000;
 const dayKey = (d = new Date()) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
@@ -47,6 +48,7 @@ export async function runLockWatch(r: SavedRouter, background: boolean, pre?: { 
   const w = await getWatch(r.id);
   const bp = await getBestPending(r.id);
   if (!w && !bp) return null;
+  if (!(await hasProAsync())) return null; // Bandly Pro: حارس التثبيت
   const mode = await getWatchMode();
   if (mode === 'off' && !bp) return null;
   if (await getGameLock(r.id)) return null;

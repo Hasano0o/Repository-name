@@ -583,8 +583,14 @@ export interface SafeApplyOpts {
   keepSame?: boolean;
 }
 
+/** بوابة Bandly Pro — تنحط من app/_layout (setLockGate) عشان هالملف يبقى بدون react-native للاختبارات */
+let lockGate: (() => void) | null = null;
+export function setLockGate(fn: (() => void) | null) { lockGate = fn; }
+
 /** يطبّق بأمان، ومقفول لكل راوتر عشان ما تشتغل عمليتان معاً */
 export function safeApply(o: SafeApplyOpts): Promise<TrialResult> {
+  // Bandly Pro: التثبيت من مزايا الاشتراك (الإرجاع والفك ما يمرّون من هنا — يبقون مجانية)
+  try { lockGate?.(); } catch (e) { return Promise.reject(e); }
   return withRouterLock(o.r, async op => {
     const t = progress.start(o.label, ['نقيس الوضع الحالي', 'نطبّق التغيير', 'ننتظر الراوتر يتصل', 'نقيس النتيجة'], o.withNr ? 75 : 60);
     const base = o.onStatus ?? (() => {});

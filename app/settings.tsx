@@ -26,6 +26,7 @@ import { getCity, setCity } from '../src/services/stats';
 import { CityPicker } from '../src/ui/CityAsk';
 import { DiagRow, VersionRow, WAYS, openWay, REVIEW_URL } from '../src/ui/HomeFooter';
 import { desktop } from '../src/desktop/bridge';
+import { usePro } from '../src/ui/proGate';
 
 // ═══ قطع التصميم ═══
 function Section({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
@@ -111,6 +112,7 @@ export default function Settings() {
   const [cityOpen, setCityOpen] = useState(false);
   const [watch, setWatchState] = useState<WatchMode>('auto');
   const [caMode, setCaModeState] = useState<CaGuardMode>('auto');
+  const pro = usePro();
 
   useFocusEffect(useCallback(() => {
     let on = true;
@@ -158,6 +160,14 @@ export default function Settings() {
 
   return (
     <ScrollView style={s.wrap} contentContainerStyle={[s.content, { paddingBottom: insets.bottom + 32 }]}>
+      {pro.active && (
+        <Section title="الاشتراك">
+          <Row first icon="star" tint={P.violet} label="Bandly Pro"
+            value={pro.why === 'sub' ? 'اشتراكك فعّال' : pro.why === 'gift' ? `هديتك شغالة — باقي ${pro.giftLeft} يوم` : 'افتح كل المزايا'}
+            onPress={() => router.push('/pro' as Href)} />
+        </Section>
+      )}
+
       <Section title="العرض" note="تغيير المظهر أو اللغة يعيد تشغيل التطبيق ثانية وحدة.">
         <View style={[s.block, { paddingTop: 12 }]}>
           <View style={s.blockHead}><IconBadge name="sun" tint={P.amber} /><Text style={s.rowLabel}>المظهر</Text></View>

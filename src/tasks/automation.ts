@@ -8,6 +8,7 @@ import { measureUrl, regionById, regionUrls } from '../utils/latency';
 import { overallLevel } from '../utils/signal';
 import { notify } from '../utils/notify';
 import { Signal, Traffic } from '../drivers/types';
+import { hasProAsync } from '../ui/proGate';
 
 const dayKey = (d = new Date()) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 const clock = (t: number) => {
@@ -42,6 +43,7 @@ async function needsReboot(r: SavedRouter, sig: Signal | null, traffic: Traffic 
  * يرجع true لو أرسل إشعار.
  */
 export async function runAutomation(r: SavedRouter, sig: Signal | null): Promise<boolean> {
+  if (!(await hasProAsync())) return false; // Bandly Pro: الوضع الذكي والصيانة الليلية (آي بي جديد المجدول)
   const auto = await getAuto(r.id);
   const st = await getAutoState(r.id);
   const now = new Date();

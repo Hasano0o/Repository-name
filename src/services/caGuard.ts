@@ -15,6 +15,7 @@ import { caDecide, caAfterBurst, caAfterFix } from '../utils/caGuardCore';
 import { burstRead } from './caWake';
 import { notify } from '../utils/notify';
 import { diag } from './diag';
+import { hasProAsync } from '../ui/proGate';
 import type { Carrier } from '../drivers/types';
 
 const BUSY_DOWN_BPS = 250_000;
@@ -40,6 +41,7 @@ export async function runCaGuard(r: SavedRouter, online = true): Promise<boolean
   if (r.host === 'demo' || r.host === 'device') return false;
   const mode = await getCaGuardMode();
   if (mode === 'off' || !online) return false;
+  if (!(await hasProAsync())) return false; // Bandly Pro
   if (await isRouterBusyAnywhere(r)) return false;
   const o = await readCa(r);
   if (!o) return false;

@@ -36,6 +36,13 @@ setLanTlsFlag(lanTlsAvailable);
 import { ProgressHost } from '../src/ui/Progress';
 import { OpPill } from '../src/ui/OpPill';
 import { runPendingRecovery } from '../src/services/pendingRecovery';
+import { initPro } from '../src/services/pro';
+import { assertPro, openPaywall, usePro } from '../src/ui/proGate';
+import { setLockGate } from '../src/utils/safeLock';
+import { routeFeature } from '../src/utils/proCore';
+
+// Bandly Pro: التثبيت يمر من بوابة الاشتراك (الإرجاع والفك مجانية)
+setLockGate(() => assertPro('lock'));
 
 initNotificationHandler();
 patchAlert(); // بالإنجليزي: نوافذ التنبيه تنترجم
@@ -104,6 +111,7 @@ const SCREENS: [string, string][] = [
   ['monitor', 'المراقبة والتنبيهات'],
   ['moments', 'مختبر الحركات'],
   ['tech', 'وضع الفني'],
+  ['pro', 'Bandly Pro'],
 ];
 
 // اسم الشاشة بالعربي من أول جزء في المسار (/towers/abc ← الأبراج) — للإحصائيات
@@ -127,6 +135,13 @@ export default function RootLayout() {
   });
 
   const path = usePathname();
+  const pro = usePro();
+  useEffect(() => { void initPro(); }, []);
+  // شاشات Pro (مُحسّن الألعاب) ← شاشة الاشتراك بدالها
+  useEffect(() => {
+    const f = routeFeature(path || '');
+    if (f && !pro.pro) { try { if (nav.canGoBack()) nav.back(); else nav.replace('/' as Href); } catch {} openPaywall(f); }
+  }, [path, pro.pro]);
   useEffect(() => {
     const seg = (path || '/').split('/').filter(Boolean)[0] ?? 'index';
     setCrashScreen(SCREEN_NAME[seg] ?? seg);
