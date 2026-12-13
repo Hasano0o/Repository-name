@@ -17,6 +17,7 @@ import { gpLabs, gpRunLab } from './labs';
 import { LockSnapshot, restoreMismatch } from '../lockSnapshot';
 import { noChange } from '../noChange';
 import { http } from '../http';
+import { diag } from '../../services/diag';
 import { buildSnapshot } from '../../utils/snapshot';
 import { ModelProfile } from '../models';
 import {
@@ -95,6 +96,7 @@ export class GreenPacketDriver implements RouterDriver {
   }
 
   // ═══ الإشارة ═══
+  private lastCaSig = '';
   private async raw(): Promise<GpRaw> {
     // عضو ٢٨ نوفمبر (منقطع + «الأبراج طايحة» والراوتر شغال): من تعديل D5H صرنا نبلع كل الأخطاء،
     // فلما الجلسة تنتهي (401) تطلع القراءة فاضية بدل ما ندخل من جديد. الحين: الجلسة/الاتصال يرمي (withSession يعيد الدخول)،
@@ -107,6 +109,9 @@ export class GreenPacketDriver implements RouterDriver {
       safe('/dashboard/radio/nrcellinfo'), safe('/startup/radiocellsinfo'),
     ]);
     const raw: GpRaw = { inet, ca, nsa, nr, score };
+    // ١٣ ديسمبر (عضو: «قرين باكت ما يطلع الدمج» وهواوي يطلع): رد cainfo الخام مرة كل ما يتغيّر — نشوفه في تقرير العضو
+    const caSig = ca ? JSON.stringify((Array.isArray(ca?.Items) ? ca.Items : []).map((it: any) => (Array.isArray(it?.CACells) ? it.CACells : []).map((c: any) => [c.Type, c.Band, c.ARFCN, c.PCI, c.FrequencyBandwidth]))).slice(0, 400) + (Array.isArray(ca?.Items) ? '' : ` keys=${Object.keys(ca ?? {}).join(',').slice(0, 80)}`) : 'none';
+    if (caSig !== this.lastCaSig) { this.lastCaSig = caSig; diag(`[greenpacket] cainfo خام: ${caSig}`); }
     if (!inet && !ca && !nsa && !nr && !score && errs.length === 5) throw errs[0];
     // D5H: ما فيه خلايا في cainfo ← قراءات لوحة الصفحة نفسها (deviceradioinfo ← ltecellinfo / 5gcellinfo)
     if (!caCells(ca).length) {
