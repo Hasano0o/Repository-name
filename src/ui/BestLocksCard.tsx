@@ -42,7 +42,7 @@ export function BestLocksCard({ r, onApplied }: { r: SavedRouter; onApplied?: ()
         <Text style={s.emptyIcon}>⭐</Text>
         <View style={{ flex: 1, alignItems: 'flex-end' }}>
           <Text style={s.title}>إعداداتي الممتازة</Text>
-          <Text style={s.hint}>ثبّت تردد أو برج، ولو طلع ممتاز وثبت ٣٠ دقيقة ينحفظ هنا لحاله وترجّعه بضغطة</Text>
+          <Text style={s.hint}>ثبّت تردد أو برج، ولو صارت إشارته جيدة أو ممتازة وثبتت ٣٠ دقيقة ينحفظ هنا لحاله وترجّعه بضغطة</Text>
         </View>
       </View>
     );
@@ -80,15 +80,15 @@ export function BestLocksCard({ r, onApplied }: { r: SavedRouter; onApplied?: ()
     <View style={[s.card, { backgroundColor: tBg('#fff8e6'), borderColor: tBd('#f3d27a') }]}>
       <View style={s.head}>
         <Text style={s.title}>⭐ إعداداتي الممتازة</Text>
-        <Text style={s.hint}>تنحفظ لحالها لما التثبيت يثبت ممتاز</Text>
+        <Text style={s.hint}>تنحفظ لحالها لما إشارة التثبيت تثبت جيدة أو ممتازة</Text>
       </View>
 
       {pend && (
         <View style={[s.pend, { backgroundColor: tBg('#eef4ff') }]}>
           <Text style={s.pendTxt} numberOfLines={2}>
             {left > 0 && Date.now() - pend.at < HOLD_MS
-              ? `نراقب «${pend.label}» — لو ثبت ممتاز ينحفظ بعد ${left} دقيقة`
-              : `نراقب «${pend.label}» — ينحفظ مع الفحص الجاي لو بقى ممتاز`}
+              ? `نراقب «${pend.label}» — لو ثبتت إشارته جيدة ينحفظ بعد ${left} دقيقة`
+              : `نراقب «${pend.label}» — ينحفظ مع الفحص الجاي لو بقت إشارته جيدة`}
           </Text>
         </View>
       )}

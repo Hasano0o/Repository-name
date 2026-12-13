@@ -2,7 +2,7 @@
  * «إعداداتي الممتازة» (١٢ ديسمبر — طلب حسن: «بعض الأعضاء يضبط ترددات وأبراج وما تنحفظ معه… احفظ البرج والتردد
  * ويقدر يرجعها، بشرط ما ينحفظ إلا الممتاز اللي بيستفيد منه فعلاً»). منطق صافي بدون react-native — عليه اختبارات.
  *
- * المسار: تثبيت ينقبل وهو «أفضل» (safeApply) ← مرشّح (pending) فيه لقطة الإعداد الجديد (readLockState) + القراءة قبل وبعد.
+ * المسار: تثبيت ينقبل (safeApply — أفضل أو نفس الشي) وإشارته جيدة أو ممتازة ← مرشّح (pending) فيه لقطة الإعداد الجديد (readLockState) + القراءة قبل وبعد.
  * فحوص الخلفية/فتح التطبيق (مع حارس التثبيت) ← بعد ٣٠ دقيقة لو الإعداد نفسه باقي والإشارة ما نزلت ← ينحفظ.
  * نزلت/طاح النت/العضو غيّر الإعداد/الحارس رجّعه ← المرشّح ينشال (والمحفوظ بنفس الإعداد ينشال لو الحارس رجّعه).
  */
@@ -40,37 +40,44 @@ export const HOLD_MS = 30 * 60_000;
 export const PENDING_MAX_MS = 12 * 3600_000;
 export const MAX_SAVED = 5;
 
-/** فرق يعتبر «تحسّن حقيقي» — أكبر من تذبذب القراءة */
+/** ١٣ ديسمبر (حسن: «تشتغل إذا صارت الإشارة جيدة وممتازة»): الشرط صار درجة الإشارة نفسها مو حجم التحسّن.
+ * نفس حدود بطاقة الإشارة (rsrpLevel في utils/signal.ts): ممتازة من ‎-80، جيدة من ‎-90 — اللي يشوفه العضو هو اللي ينحفظ. */
+export const EXC_RSRP = -80;
+export const GOOD_RSRP = -90;
+/** حد أدنى للنقاء — «جيدة» بالقوة بس SINR تحت ١٠ يعني تشويش ودروبات، ما ينفع يتحفظ */
+export const MIN_SINR = 10;
+/** بدون RSRP: نحكم بالنقاء (sinrLevel: جيد من ١٣) */
+export const GOOD_SINR = 13;
+/** نزول عن اللي قبل التثبيت يلغي الحفظ — ما نحفظ إعداد خرّب الإشارة حتى لو بقت «جيدة» */
 export const GAIN_SINR = 3;
 export const GAIN_RSRP = 5;
-export const GAIN_CAP = 0.15;
-/** حد أدنى للجودة نفسها — التحسّن من سيء لسيء ما ينحفظ */
-export const MIN_SINR = 10;
-export const MIN_RSRP = -100;
 /** وقت التأكيد: نزول أكثر من كذا عن قراءة التثبيت = ما ثبت */
 export const HOLD_DROP_SINR = 4;
 export const HOLD_DROP_RSRP = 6;
 
 const n = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
-/** هل الإعداد الجديد ممتاز فعلاً مقارنة باللي قبله؟ يرجّع السبب أو null */
+/** درجة الإشارة مثل البطاقة: ممتازة / جيدة / null (أقل من كذا أو تشويش) */
+export function gradeOf(sig: BestSig | null | undefined): 'excellent' | 'good' | null {
+  if (!sig) return null;
+  if (n(sig.sinr) && sig.sinr < MIN_SINR) return null;
+  if (n(sig.rsrp)) return sig.rsrp >= EXC_RSRP ? 'excellent' : sig.rsrp >= GOOD_RSRP ? 'good' : null;
+  if (n(sig.sinr)) return sig.sinr >= 20 ? 'excellent' : sig.sinr >= GOOD_SINR ? 'good' : null;
+  return null;
+}
+
+/** ينفع ينحفظ؟ الإشارة جيدة أو ممتازة، وما نزلت عن اللي قبل التثبيت. يرجّع السبب أو null */
 export function excellentWhy(before: BestSig | null | undefined, after: BestSig | null | undefined): string | null {
-  if (!after) return null;
-  // الجودة نفسها لازم تكون زينة
-  if (n(after.sinr) && after.sinr < MIN_SINR) return null;
-  if (!n(after.sinr) && !(n(after.rsrp) && after.rsrp >= MIN_RSRP)) return null;
-  if (n(after.rsrp) && after.rsrp < MIN_RSRP - 10) return null;
-  if (!before) return null;
-  const why: string[] = [];
-  if (n(before.sinr) && n(after.sinr) && after.sinr - before.sinr >= GAIN_SINR) why.push(`SINR ${Math.round(before.sinr)} ← ${Math.round(after.sinr)}`);
-  if (n(before.rsrp) && n(after.rsrp) && after.rsrp - before.rsrp >= GAIN_RSRP) why.push(`RSRP ${Math.round(before.rsrp)} ← ${Math.round(after.rsrp)}`);
-  if (n(before.cap) && n(after.cap) && before.cap > 0 && (after.cap - before.cap) / before.cap >= GAIN_CAP) {
-    why.push(`السعة +${Math.round(((after.cap - before.cap) / before.cap) * 100)}٪`);
+  const g = gradeOf(after);
+  if (!g || !after) return null;
+  if (before) {
+    if (n(before.sinr) && n(after.sinr) && before.sinr - after.sinr >= GAIN_SINR) return null;
+    if (n(before.rsrp) && n(after.rsrp) && before.rsrp - after.rsrp >= GAIN_RSRP * 2) return null;
   }
-  // ما يصير تحسّن في شي ونزول كبير في الثاني
-  if (n(before.sinr) && n(after.sinr) && before.sinr - after.sinr >= GAIN_SINR) return null;
-  if (n(before.rsrp) && n(after.rsrp) && before.rsrp - after.rsrp >= GAIN_RSRP * 2) return null;
-  return why.length ? why.join(' · ') : null;
+  const parts = [g === 'excellent' ? 'إشارة ممتازة' : 'إشارة جيدة'];
+  if (n(after.rsrp)) parts.push(`RSRP ${Math.round(after.rsrp)}`);
+  if (n(after.sinr)) parts.push(`SINR ${Math.round(after.sinr)}`);
+  return parts.join(' · ');
 }
 
 export type PendingStep = { do: 'wait' } | { do: 'drop'; why: string } | { do: 'save'; held: BestSig };
@@ -102,13 +109,13 @@ export function scoreOf(s: BestSig): number {
 export function tagsOf(s: BestSig, all: BestSig[] = []): BestTag[] {
   const t: BestTag[] = [];
   if (n(s.sinr) && s.sinr >= 18) t.push('game');
-  if (n(s.rsrp) && s.rsrp >= -85) t.push('strong');
+  if (gradeOf(s) === 'excellent') t.push('strong');
   const sc = scoreOf(s);
   if (all.length > 1 && all.every(o => scoreOf(o) <= sc)) t.push('speed');
   return t;
 }
 
-export const TAG_TEXT: Record<BestTag, string> = { game: 'ممتاز للألعاب', speed: 'أعلى سرعة', strong: 'إشارة قوية' };
+export const TAG_TEXT: Record<BestTag, string> = { game: 'ممتاز للألعاب', speed: 'أعلى سرعة', strong: 'إشارة ممتازة' };
 
 /** يضيف المحفوظ الجديد: نفس الإعداد (summary) ينستبدل، الترتيب بالدرجة، والحد ٥ */
 export function addBest(list: BestLock[], p: BestPending, held: BestSig, now: number, max = MAX_SAVED): BestLock[] {

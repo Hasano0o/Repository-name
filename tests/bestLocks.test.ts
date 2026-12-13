@@ -1,7 +1,7 @@
 /** «إعداداتي الممتازة» — طلب حسن ١٢ ديسمبر: ما ينحفظ إلا الإعداد الممتاز اللي ثبت فعلاً. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { excellentWhy, pendingStep, addBest, dropSummary, cellMoved, HOLD_MS, PENDING_MAX_MS, MAX_SAVED, type BestPending } from '../src/utils/bestLocksCore';
+import { excellentWhy, gradeOf, pendingStep, addBest, dropSummary, cellMoved, HOLD_MS, PENDING_MAX_MS, MAX_SAVED, type BestPending } from '../src/utils/bestLocksCore';
 
 const state = (summary: string) => ({ driver: 'fiberhome', summary, at: 0, data: { x: summary } });
 const pend = (over: Partial<BestPending> = {}): BestPending => ({
@@ -9,17 +9,24 @@ const pend = (over: Partial<BestPending> = {}): BestPending => ({
   before: { rsrp: -95, sinr: 6, cap: 40 }, after: { rsrp: -86, sinr: 17, cap: 90, bw: 40, pci: '494' }, ...over,
 });
 
-test('ممتاز: تحسّن حقيقي + جودة زينة', () => {
-  assert.ok(excellentWhy({ rsrp: -95, sinr: 6 }, { rsrp: -86, sinr: 17 }));
-  // تحسّن بس الجودة سيئة (SINR تحت ١٠) ← لا
-  assert.equal(excellentWhy({ rsrp: -110, sinr: 1 }, { rsrp: -100, sinr: 7 }), null);
-  // نفس الشي تقريباً ← لا
-  assert.equal(excellentWhy({ rsrp: -88, sinr: 15 }, { rsrp: -86, sinr: 16 }), null);
-  // قوة أحسن بس الجودة نزلت ← لا
-  assert.equal(excellentWhy({ rsrp: -95, sinr: 20 }, { rsrp: -80, sinr: 12 }), null);
-  // السعة بس (دمج أكثر)
-  assert.ok(excellentWhy({ rsrp: -88, sinr: 15, cap: 50 }, { rsrp: -88, sinr: 15, cap: 80 }));
-  assert.equal(excellentWhy(null, { rsrp: -80, sinr: 20 }), null);
+test('ينحفظ لو الإشارة جيدة أو ممتازة (نفس حدود البطاقة) وما خرّب', () => {
+  // ممتازة (RSRP ‎-80 وفوق)
+  assert.match(excellentWhy({ rsrp: -95, sinr: 6 }, { rsrp: -78, sinr: 17 }) ?? '', /ممتازة/);
+  // جيدة بدون تحسّن كبير ← ينحفظ (الشرط الجديد)
+  assert.match(excellentWhy({ rsrp: -88, sinr: 15 }, { rsrp: -87, sinr: 16 }) ?? '', /جيدة/);
+  // متوسطة (تحت ‎-90) ← لا
+  assert.equal(excellentWhy({ rsrp: -100, sinr: 12 }, { rsrp: -93, sinr: 14 }), null);
+  // «جيدة» بالقوة بس SINR تحت ١٠ (مثل MU5001 حسن: ‎-89 و 3.6) ← لا
+  assert.equal(excellentWhy({ rsrp: -95, sinr: 3 }, { rsrp: -89, sinr: 3.6 }), null);
+  // جيدة بس خرّبت النقاء عن قبل ← لا
+  assert.equal(excellentWhy({ rsrp: -88, sinr: 22 }, { rsrp: -85, sinr: 14 }), null);
+  // بدون قراءة قبل ← يكفي إنها جيدة
+  assert.ok(excellentWhy(null, { rsrp: -82, sinr: 15 }));
+  // بدون RSRP: النقاء ١٣ وفوق
+  assert.ok(excellentWhy(null, { sinr: 14 }));
+  assert.equal(gradeOf({ rsrp: -80, sinr: 10 }), 'excellent');
+  assert.equal(gradeOf({ rsrp: -90 }), 'good');
+  assert.equal(gradeOf({ rsrp: -91 }), null);
 });
 
 test('المرشّح: ينتظر ٣٠ دقيقة وبعدها ينحفظ لو ثبت', () => {
