@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-13', drivers: '*', title: 'منافذ الألعاب الرسمية', icon: '🔌', go: 'router', text: 'في «تعزيز اللعب»: منافذ ألعابك من مواقعها الرسمية، انسخها لراوترك' },
   { at: '2026-12-12', drivers: '*', title: 'إعداداتي الممتازة', icon: '⭐', go: 'router', text: 'التثبيت اللي يثبت ممتاز ينحفظ لحاله، وترجّعه بضغطة من صفحة الراوتر' },
   { at: '2026-12-12', drivers: ['netgear'], text: 'نتقير: مركز التحكم (UPnP · DMZ · الأنوار) ومدى الواي فاي' },
   { at: '2026-12-12', drivers: ['netgear'], text: 'نتقير: قراءة أثبت (طلب واحد بالمرة) وتغيير اسم الواي فاي صار يشتغل' },

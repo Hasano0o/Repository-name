@@ -1,10 +1,11 @@
 /**
  * «تعزيز اللعب» — ميزات راوترات الألعاب اللي تمشي فعلاً على راوترات 4G/5G:
- *   فحص Bufferbloat · NAT/CGNAT/IPv6 · وضع المباراة (إيقاف مؤقت لأجهزة البيت).
+ *   فحص Bufferbloat · NAT/CGNAT/IPv6 · منافذ الألعاب الرسمية (src/utils/gamePorts.ts) · وضع المباراة (إيقاف مؤقت لأجهزة البيت).
  * المنطق: src/utils/gameNet.ts · التشغيل: src/services/gameBoost.ts
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert } from 'react-native';
+import { ActivityIndicator, Alert, Linking } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ScrollView, View, Text, Pressable } from '../../src/i18n/rn';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useFocusEffect, router, Href } from 'expo-router';
@@ -21,6 +22,9 @@ import { useLeaveGuard } from '../../src/ui/useLeaveGuard';
 import { C, tFg } from '../../src/ui/theme';
 import { GlassCard } from '../../src/ui/GlassCard';
 import { sheet } from '../../src/i18n';
+import { GAME_KEY } from '../../src/utils/games';
+import { orderFor, forwardList, copyLines, portsAdvice, hasHugeRange, PortSet } from '../../src/utils/gamePorts';
+import { copyText } from '../../src/utils/clipboard';
 
 const gradeColor = (g: BloatGrade) => (g === 'A+' || g === 'A' ? C.green : g === 'B' ? '#1f9e63' : g === 'C' ? '#e0a100' : C.red);
 const DUR_LABEL: Record<number, string> = { 30: 'نص ساعة', 60: 'ساعة', 90: 'ساعة ونص', 120: 'ساعتين' };
@@ -47,6 +51,10 @@ export default function GameBoost() {
   const [upnp, setUpnp] = useState<boolean | null>(null);
   const [upnpBusy, setUpnpBusy] = useState(false);
 
+  // منافذ الألعاب الرسمية
+  const [gameId, setGameId] = useState<string | null>(null);
+  const [portId, setPortId] = useState<string | null>(null);
+
   // وضع المباراة
   const [canBlock, setCanBlock] = useState<boolean | null>(null);
   const [devices, setDevices] = useState<MatchDevice[]>([]);
@@ -64,6 +72,7 @@ export default function GameBoost() {
     if (!id) return;
     getRouter(id).then(setInfo).catch(() => {});
     selectedRegion().then(setReg).catch(() => {});
+    AsyncStorage.getItem(GAME_KEY).then(setGameId).catch(() => {});
     return () => { cancel.current = true; };
   }, [id]);
 
@@ -207,6 +216,19 @@ export default function GameBoost() {
     }
   };
 
+  /* ── منافذ الألعاب ── */
+  const portSets = orderFor(gameId);
+  const port: PortSet = portSets.find(p => p.id === portId) ?? portSets[0];
+  const copyPorts = async () => {
+    const ok = await copyText(copyLines(port));
+    Alert.alert(ok ? '✓ انسخت المنافذ' : 'ما قدرنا ننسخ', ok ? 'افتح صفحة راوترك ← Port Forwarding (أو Virtual Server / Port Mapping) والصقها على آي بي جهاز اللعب.' : '');
+  };
+  const openRouterPage = () => {
+    if (!info) return;
+    const host = /^https?:\/\//.test(info.host) ? info.host.replace(/\/+$/, '') : `http://${info.host}`;
+    Linking.openURL(host).catch(() => {});
+  };
+
   if (!info) return <View style={s.center}><ActivityIndicator color={C.blue} /></View>;
 
   return (
@@ -273,6 +295,49 @@ export default function GameBoost() {
         )}
       </GlassCard>
 
+      {/* ═══ منافذ الألعاب الرسمية ═══ */}
+      <GlassCard title="منافذ ألعابك الرسمية" icon="🔌" tint={C.blueSoft} collapsible={false}>
+        <Text style={s.hint}>منافذ كل لعبة من موقع الشركة نفسها. فتح المنافذ يحسّن NAT والدردشة والمطابقة — ما يقلل البنق.</Text>
+        <View style={s.chips}>
+          {portSets.map(p => (
+            <Pressable key={p.id} style={[s.chip, p.id === port.id && s.chipOn]} onPress={() => setPortId(p.id)}>
+              <Text style={[s.chipTxt, p.id === port.id && { color: C.onAccent }]}>{p.emoji} {p.short}</Text>
+            </Pressable>
+          ))}
+        </View>
+        <Text style={s.natTitle}>{port.emoji} {port.name}</Text>
+        <Text style={s.hint}>{port.platform}</Text>
+        {(() => {
+          const a = portsAdvice(port, nat?.kind);
+          return <Text style={[s.portAdvice, a.tone === 'warn' ? s.warn : a.tone === 'good' ? s.portGood : null]}>{a.text}</Text>;
+        })()}
+        {port.mode !== 'none' && (() => {
+          const f = forwardList(port);
+          return (
+            <View style={s.portBox}>
+              {!!f.tcp.length && <PortRow l="TCP" v={f.tcp.join(', ')} />}
+              {!!f.udp.length && <PortRow l="UDP" v={f.udp.join(', ')} />}
+              {!!f.any.length && <PortRow l="TCP و UDP" v={f.any.join(', ')} />}
+              {!!port.skip?.length && <Text style={s.hint}>في القائمة الرسمية كمان {port.skip.join(', ')} — هذي للتصفح، لا تحوّلها لجهاز.</Text>}
+            </View>
+          );
+        })()}
+        {port.mode === 'forward' && hasHugeRange(port) && <Text style={s.hint}>فيها مدى كبير — UPnP يفتحه لحاله بأمان أكثر من التحويل اليدوي.</Text>}
+        {port.mode !== 'none' && !!port.note && port.mode === 'forward' && <Text style={s.hint}>{port.note}</Text>}
+        {port.mode === 'forward' && (
+          <>
+            <Text style={s.bullet}>١. ثبّت آي بي جهاز اللعب (DHCP Reservation) عشان ما يتغيّر.</Text>
+            <Text style={s.bullet}>٢. في صفحة الراوتر: Port Forwarding / Virtual Server ← آي بي الجهاز + المنافذ.</Text>
+            <Text style={s.bullet}>٣. أعد تشغيل الجهاز وافحص NAT من إعدادات الشبكة فيه.</Text>
+            <View style={s.portBtns}>
+              <Pressable style={[s.btn, { flex: 1 }]} onPress={copyPorts}><Text style={s.btnTxt}>انسخ المنافذ</Text></Pressable>
+              <Pressable style={[s.btn, s.btnGhost, { flex: 1 }]} onPress={openRouterPage}><Text style={[s.btnTxt, { color: C.blue }]}>افتح صفحة راوترك</Text></Pressable>
+            </View>
+          </>
+        )}
+        {!!port.src && <Pressable onPress={() => Linking.openURL(port.src).catch(() => {})}><Text style={s.link}>المصدر: {port.srcName} ‹</Text></Pressable>}
+      </GlassCard>
+
       {/* ═══ وضع المباراة ═══ */}
       <GlassCard title="وضع المباراة" icon="🎯" tint={C.greenSoft} collapsible={false}>
         <Text style={s.hint}>يوقف النت مؤقتاً عن الأجهزة اللي تختارها (التلفزيون، الجوالات اللي تحمّل…) وقت اللعب، ويرجعها بعد الوقت.</Text>
@@ -335,6 +400,15 @@ export default function GameBoost() {
   );
 }
 
+function PortRow({ l, v }: { l: string; v: string }) {
+  return (
+    <View style={s.portRow}>
+      <Text style={s.portL}>{l}</Text>
+      <Text style={s.portV} selectable>{v}</Text>
+    </View>
+  );
+}
+
 function Stat({ l, v, u, c }: { l: string; v: string; u: string; c: string }) {
   return (
     <View style={s.stat}>
@@ -381,5 +455,13 @@ const s = sheet({
   upnpRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10, backgroundColor: C.rowBg, borderRadius: 14, borderWidth: 1.5, borderColor: C.cardBorder, padding: 11 },
   upnpTitle: { color: C.text, fontWeight: '900', fontSize: 14, textAlign: 'right' },
   upnpBtn: { backgroundColor: C.violetBright, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 18, alignItems: 'center' },
+  portAdvice: { color: C.text, fontSize: 12, textAlign: 'right', lineHeight: 19, backgroundColor: C.rowBg, borderRadius: 12, padding: 10 },
+  portGood: { color: C.green, backgroundColor: C.greenSoft },
+  portBox: { backgroundColor: C.rowBg, borderRadius: 14, borderWidth: 1.5, borderColor: C.cardBorder, padding: 11, gap: 8 },
+  portRow: { flexDirection: 'row-reverse', alignItems: 'flex-start', gap: 10 },
+  portL: { color: C.sub, fontWeight: '900', fontSize: 12, minWidth: 64, textAlign: 'right' },
+  portV: { color: C.text, fontWeight: '800', fontSize: 14, flex: 1, textAlign: 'left', writingDirection: 'ltr' },
+  portBtns: { flexDirection: 'row-reverse', gap: 8 },
+  btnGhost: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: C.blue },
   note: { color: C.muted, fontSize: 11, textAlign: 'center', paddingHorizontal: 20, lineHeight: 17 },
 });

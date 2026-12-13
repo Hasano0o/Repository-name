@@ -206,6 +206,7 @@ const files = [
   // الترجمة: المحرك الصافي + القاموس (والفاحص tests/i18nScan.cjs ينادى من مجلد المشروع)
   // «وش بتلعب؟» — الألعاب ومناطقها
   'src/utils/games.ts',
+  'src/utils/gamePorts.ts',
   // زحمة البرج + حكم «جاهز للعب؟» (AsyncStorage يتبدّل داخل الاختبار)
   'src/utils/congestion.ts',
   'src/utils/loadProbe.ts',
