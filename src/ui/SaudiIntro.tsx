@@ -1,76 +1,109 @@
 /**
- * شاشة «وطننا عزنا وعزنا بوحدتنا» — تطلع كل ما ينفتح التطبيق (إقلاع جديد) مثل تطبيق النهدي:
- * خلفية خضراء + الشهادة والسيف (assets/images/saudi-emblem.png — أبيض بخلفية شفافة)
- * ← السطر الأول يطلع ← «و عزنا بوحدتنا» تنزلق من اليسار ← تختفي الشاشة لحالها (~٣ ثواني).
+ * شاشة الافتتاح الوطنية — تطلع كل ما ينفتح التطبيق (إقلاع جديد).
+ * ١٣ ديسمبر (طلب حسن): صورة «وحدتنا قوتنا» بدل «وطننا عزنا وعزنا بوحدتنا»، على كامل الشاشة والعلم يرفرف.
+ *
+ * الصورة الأصلية مربعة تقريباً (1199×1312)، فركّبناها مرة وحدة على لوحة طولية 1080×2340 بنسبة الجوال
+ * (assets/images/saudi-splash-bg.jpg): الصورة نفسها بالنص، والعلم يمتد فوق والأرض تحت من أطراف الصورة نفسها.
+ * العلم مقصوص لحاله (saudi-splash-flag.webp — شفاف، وحوافه ناعمة) ومكانه في اللوحة FLAG_RECT.
+ * الرفرفة: العلم شرائح طولية، كل شريحة تتحرك فوق/تحت بموجة ماشية من السارية للطرف (تكبر كل ما بعدنا عن السارية)
+ * + ظل ولمعة على الطيّات (نفس صورة العلم ملوّنة أسود/أبيض). حواف العلم ثابتة (الشفافية) فما يبان أي فاصل.
+ * كلها Animated بالـ native driver — توصل بالتحديث عن بعد بدون بناء.
  * ضغطة عليها تقفلها على طول. للإيقاف: SAUDI_INTRO_ON = false.
  */
-import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, Text, useWindowDimensions } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Easing, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { FONT } from './fonts';
 
 export const SAUDI_INTRO_ON = true;
 
-const GREEN = '#015331'; // نفس أخضر الفيديو
-const EMBLEM = require('../../assets/images/saudi-emblem.png'); // 773×557
-const RATIO = 557 / 773;
+const BG = require('../../assets/images/saudi-splash-bg.jpg');
+const FLAG = require('../../assets/images/saudi-splash-flag.webp');
+const CANVAS = { w: 1080, h: 2340 };
+/** مكان طبقة العلم في اللوحة (من سكربت التركيب) */
+const FLAG_RECT = { x: 0, y: 460, w: 1080, h: 626 };
+
+const STRIPS = 30;
+/** أقصى حركة فوق/تحت بنقاط اللوحة (عند طرف العلم) */
+const AMP = 9;
+/** طول الموجة بالشرائح */
+const WAVE = 14;
+const PERIOD_MS = 1500;
+const SHOW_MS = 3800;
+/** نقاط الدورة — كل ما كثرت صارت الحركة أنعم */
+const STEPS = 12;
 
 export function SaudiIntro() {
   const [show, setShow] = useState(SAUDI_INTRO_ON);
-  const { width } = useWindowDimensions();
-  const emblem = useRef(new Animated.Value(0)).current;
-  const line1 = useRef(new Animated.Value(0)).current;
-  const line2 = useRef(new Animated.Value(0)).current;
-  const fade = useRef(new Animated.Value(1)).current;
+  const { width, height } = useWindowDimensions();
+  const t = useRef(new Animated.Value(0)).current;
+  const zoom = useRef(new Animated.Value(0)).current;
+  const fade = useRef(new Animated.Value(0)).current;
   const closing = useRef(false);
 
   const close = () => {
     if (closing.current) return;
     closing.current = true;
-    Animated.timing(fade, { toValue: 0, duration: 350, useNativeDriver: true }).start(() => setShow(false));
+    Animated.timing(fade, { toValue: 0, duration: 380, useNativeDriver: true }).start(() => setShow(false));
   };
 
   useEffect(() => {
     if (!show) return;
-    const ease = Easing.out(Easing.cubic);
-    Animated.sequence([
-      Animated.timing(emblem, { toValue: 1, duration: 500, easing: ease, useNativeDriver: true }),
-      Animated.timing(line1, { toValue: 1, duration: 400, easing: ease, useNativeDriver: true }),
-      Animated.timing(line2, { toValue: 1, duration: 550, easing: ease, useNativeDriver: true }),
-      Animated.delay(1300),
-    ]).start(({ finished }) => { if (finished) close(); });
-    const safety = setTimeout(close, 5000); // لو الحركة علّقت لأي سبب
-    return () => clearTimeout(safety);
+    Animated.timing(fade, { toValue: 1, duration: 300, useNativeDriver: true }).start();
+    const wave = Animated.loop(Animated.timing(t, { toValue: 1, duration: PERIOD_MS, easing: Easing.linear, useNativeDriver: true }));
+    wave.start();
+    Animated.timing(zoom, { toValue: 1, duration: SHOW_MS, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
+    const done = setTimeout(close, SHOW_MS);
+    const safety = setTimeout(close, SHOW_MS + 2500); // لو الحركة علّقت لأي سبب
+    return () => { wave.stop(); clearTimeout(done); clearTimeout(safety); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // اللوحة «cover» على الشاشة — نفس الحساب للخلفية وطبقة العلم عشان ينطبقون بالضبط
+  const geo = useMemo(() => {
+    const k = Math.max(width / CANVAS.w, height / CANVAS.h);
+    const ox = (width - CANVAS.w * k) / 2, oy = (height - CANVAS.h * k) / 2;
+    return { k, bg: { left: ox, top: oy, width: CANVAS.w * k, height: CANVAS.h * k },
+      flag: { left: ox + FLAG_RECT.x * k, top: oy + FLAG_RECT.y * k, width: FLAG_RECT.w * k, height: FLAG_RECT.h * k } };
+  }, [width, height]);
+
+  const strips = useMemo(() => {
+    const sw = geo.flag.width / STRIPS;
+    const input = Array.from({ length: STEPS + 1 }, (_, j) => j / STEPS);
+    return Array.from({ length: STRIPS }, (_, i) => {
+      // السارية يسار: الحركة صفر عندها وتكبر للطرف
+      const ramp = Math.pow((i + 0.5) / STRIPS, 0.85);
+      const amp = AMP * geo.k * ramp;
+      const ph = (-2 * Math.PI * i) / WAVE;
+      const at = (j: number) => Math.sin(ph + 2 * Math.PI * (j / STEPS));
+      return {
+        i, sw,
+        y: t.interpolate({ inputRange: input, outputRange: input.map((_, j) => amp * at(j)) }),
+        // الطيّة النازلة أغمق والطالعة ألمع (مشتقة الموجة)
+        dark: t.interpolate({ inputRange: input, outputRange: input.map((_, j) => Math.max(0, -Math.cos(ph + 2 * Math.PI * (j / STEPS))) * 0.26 * (0.4 + 0.6 * ramp)) }),
+        lite: t.interpolate({ inputRange: input, outputRange: input.map((_, j) => Math.max(0, Math.cos(ph + 2 * Math.PI * (j / STEPS))) * 0.13 * (0.4 + 0.6 * ramp)) }),
+      };
+    });
+  }, [geo, t]);
+
   if (!show) return null;
-  const w = Math.min(width * 0.72, 420);
+
+  const img = (i: number, sw: number) => ({ position: 'absolute' as const, left: -i * sw, top: 0, width: geo.flag.width, height: geo.flag.height });
 
   return (
     <Animated.View style={[StyleSheet.absoluteFill, st.wrap, { opacity: fade }]}>
       <StatusBar style="light" />
-      <Pressable style={st.inner} onPress={close} accessibilityRole="button" accessibilityLabel="وطننا عزنا وعزنا بوحدتنا">
-        <Animated.Image
-          source={EMBLEM}
-          resizeMode="contain"
-          style={{
-            width: w, height: w * RATIO, marginBottom: 56,
-            opacity: emblem,
-            transform: [{ scale: emblem.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) }],
-          }}
-        />
-        <Animated.Text style={[st.txt, {
-          opacity: line1,
-          transform: [{ translateY: line1.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }],
-        }]}>وطننا عزنا</Animated.Text>
-        {/* «و عزنا» تطلع مع السطر الأول، و«بوحدتنا» تنزلق بعدها */}
-        <Animated.View style={[st.row, { opacity: line1 }]}>
-          <Text style={st.txt}>و عزنا </Text>
-          <Animated.Text style={[st.txt, {
-            opacity: line2,
-            transform: [{ translateX: line2.interpolate({ inputRange: [0, 1], outputRange: [-70, 0] }) }],
-          }]}>بوحدتنا</Animated.Text>
+      <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityRole="button" accessibilityLabel="وحدتنا قوتنا">
+        <Animated.View style={[StyleSheet.absoluteFill, { transform: [{ scale: zoom.interpolate({ inputRange: [0, 1], outputRange: [1, 1.045] }) }] }]}>
+          <Animated.Image source={BG} resizeMode="stretch" style={[st.abs, geo.bg]} fadeDuration={0} />
+          <View pointerEvents="none" style={[st.abs, geo.flag]}>
+            {strips.map(s => (
+              <Animated.View key={s.i} style={[st.strip, { left: s.i * s.sw, width: s.sw + 1, height: geo.flag.height, transform: [{ translateY: s.y }] }]}>
+                <Animated.Image source={FLAG} resizeMode="stretch" fadeDuration={0} style={img(s.i, s.sw)} />
+                <Animated.Image source={FLAG} resizeMode="stretch" fadeDuration={0} style={[img(s.i, s.sw), { tintColor: '#000', opacity: s.dark }]} />
+                <Animated.Image source={FLAG} resizeMode="stretch" fadeDuration={0} style={[img(s.i, s.sw), { tintColor: '#fff', opacity: s.lite }]} />
+              </Animated.View>
+            ))}
+          </View>
         </Animated.View>
       </Pressable>
     </Animated.View>
@@ -78,9 +111,7 @@ export function SaudiIntro() {
 }
 
 const st = StyleSheet.create({
-  wrap: { backgroundColor: GREEN, zIndex: 9999, elevation: 9999 },
-  inner: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 },
-  txt: { color: '#fff', fontFamily: FONT.bold, fontSize: 44, lineHeight: 66, textAlign: 'center' },
-  row: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center' },
+  wrap: { backgroundColor: '#06142a', zIndex: 9999, elevation: 9999 },
+  abs: { position: 'absolute' },
+  strip: { position: 'absolute', top: 0, overflow: 'hidden' },
 });
-

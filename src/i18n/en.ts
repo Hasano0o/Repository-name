@@ -4,6 +4,7 @@
  * نص ما له ترجمة يطلع عربي — فزيد هنا بأي وقت.
  */
 export const EN: Record<string, string> = {
+  "وحدتنا قوتنا": "Our unity is our strength",
   // «إعداداتي الممتازة» (١٢ ديسمبر)
   "ثبّت تردد أو برج، ولو طلع ممتاز وثبت ٣٠ دقيقة ينحفظ هنا لحاله وترجّعه بضغطة": "Lock a band or tower — if it’s excellent and holds for 30 minutes it’s saved here automatically, restorable in one tap",
   "إعداداتي الممتازة": "My excellent settings",
