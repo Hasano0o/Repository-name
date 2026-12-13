@@ -1,7 +1,7 @@
 /**
  * «إعداداتي الممتازة» في صفحة الراوتر (١٢ ديسمبر — طلب حسن): الترددات والأبراج اللي ثبتت ممتازة ٣٠ دقيقة
  * تنحفظ لحالها (services/bestLocks)، والعضو يرجّعها بضغطة «رجّعه» — نكتبها ونقرأ الراوتر بعدها ونتأكد.
- * ما تطلع إلا لو فيه محفوظ أو مرشّح تحت المراقبة.
+ * قبل أول حفظ تطلع سطر تعريف صغير (١٣ ديسمبر).
  */
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Alert } from 'react-native';
@@ -35,7 +35,18 @@ export function BestLocksCard({ r, onApplied }: { r: SavedRouter; onApplied?: ()
   }, [r]);
   useFocusEffect(useCallback(() => { load().catch(() => {}); }, [load]));
 
-  if (!list.length && !pend) return null;
+  // ١٣ ديسمبر (حسن: «وين ألقاها؟»): تبان دايماً — قبل أول حفظ سطر صغير يعرّف العضو مكانها
+  if (!list.length && !pend) {
+    return (
+      <View style={[s.card, s.empty, { backgroundColor: tBg('#fff8e6'), borderColor: tBd('#f3d27a') }]}>
+        <Text style={s.emptyIcon}>⭐</Text>
+        <View style={{ flex: 1, alignItems: 'flex-end' }}>
+          <Text style={s.title}>إعداداتي الممتازة</Text>
+          <Text style={s.hint}>ثبّت تردد أو برج، ولو طلع ممتاز وثبت ٣٠ دقيقة ينحفظ هنا لحاله وترجّعه بضغطة</Text>
+        </View>
+      </View>
+    );
+  }
 
   const restore = (b: BestLock) => {
     Alert.alert('رجّع الإعداد الممتاز', `بنرجّع «${b.label}»\n${b.state.summary}\n\nنقيس قبل وبعد، ولو طلع أضعف من اللي عندك الحين نرجّعك تلقائياً.`, [
@@ -130,4 +141,6 @@ const s = sheet({
   del: { width: 36, height: 28, alignItems: 'center', justifyContent: 'center' },
   delTxt: { fontSize: 13, color: C.sub },
   status: { fontSize: 11, color: C.sub, textAlign: 'right', marginTop: 6 },
+  empty: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10, paddingVertical: 10 },
+  emptyIcon: { fontSize: 22 },
 });

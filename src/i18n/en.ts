@@ -5,6 +5,7 @@
  */
 export const EN: Record<string, string> = {
   // «إعداداتي الممتازة» (١٢ ديسمبر)
+  "ثبّت تردد أو برج، ولو طلع ممتاز وثبت ٣٠ دقيقة ينحفظ هنا لحاله وترجّعه بضغطة": "Lock a band or tower — if it’s excellent and holds for 30 minutes it’s saved here automatically, restorable in one tap",
   "إعداداتي الممتازة": "My excellent settings",
   "التثبيت اللي يثبت ممتاز ينحفظ لحاله، وترجّعه بضغطة من صفحة الراوتر": "A lock that stays excellent is saved automatically — restore it with one tap on the router page",
   "رجّع الإعداد الممتاز": "Restore excellent setting",
