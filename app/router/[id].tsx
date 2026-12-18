@@ -1338,7 +1338,7 @@ export default function RouterDashboard() {
         )}
 
         <StoreAd />
-        <TechStrip />
+        <TechStrip rid={feat.cellular ? info?.id : undefined} />
       </ScrollView>
 
       {!!id && <WelcomeTour visible={tour} routerId={id} onClose={closeTour} />}

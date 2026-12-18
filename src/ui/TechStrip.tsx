@@ -1,5 +1,5 @@
 /**
- * شريط تحت البنر: «فنيين قريبين» + «فني أنتينا؟ سجّل معنا» (يفتح البوت على صفحة التسجيل)
+ * شريط تحت البنر: «قسم الفنيين» (app/techhub) + «أنت فني؟ سجّل معنا»
  */
 import type { ReactNode } from 'react';
 import { Pressable, Text, View } from '../i18n/rn';
@@ -60,11 +60,11 @@ function Tile({ title, sub, colors, tint, border, icon, onPress }: {
   );
 }
 
-export function TechStrip() {
+export function TechStrip({ rid }: { rid?: string }) {
   return (
     <View style={s.row}>
-      <Tile title="فنيين قريبين" sub="أنتنا وصيانة" colors={['#3b82f6', '#1d4ed8']}
-        tint={tBg('#e8efff')} border={tBd('#c7d7fe')} icon={<NearIcon />} onPress={() => router.push('/techs' as Href)} />
+      <Tile title="قسم الفنيين" sub="فنيين · وزن الإشارة" colors={['#3b82f6', '#1d4ed8']}
+        tint={tBg('#e8efff')} border={tBd('#c7d7fe')} icon={<NearIcon />} onPress={() => router.push((rid ? `/techhub?rid=${rid}` : '/techhub') as Href)} />
       <Tile title="أنت فني؟" sub="سجّل معنا" colors={['#fb923c', '#ea580c']}
         tint={tBg('#fff1e6')} border={tBd('#fed7aa')} icon={<JoinIcon />} onPress={() => router.push({ pathname: '/techs', params: { join: '1' } } as unknown as Href)} />
     </View>

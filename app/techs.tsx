@@ -16,17 +16,21 @@ import {
 import { getCity } from '../src/services/stats';
 import { listRouters } from '../src/store/routers';
 import { router as nav, Href, useLocalSearchParams } from 'expo-router';
-import { P, shadow } from '../src/ui/Pro';
+import { P } from '../src/ui/Pro';
+import { Icon } from '../src/ui/Icon';
+import { TechPage, TechHeader, TechCard, TechBtn, Forward, K } from '../src/ui/TechKit';
+import { bestInRegion, cityKm, mostRated, searchTechs, serviceTags, sortTechs, SortBy } from '../src/utils/techRank';
+import Svg, { Path } from 'react-native-svg';
 import { C, tBd, tBg, tFg } from '../src/ui/theme';
 
 import { sheet } from '../src/i18n';
 import { copyText, pasteText, techKeyIn } from '../src/utils/clipboard';
 const NEEDS = ['تركيب أنتينا', 'توجيه الأنتينا', 'تمديد كيبل', 'فحص الإشارة', 'إضافة أسلاك أنتنا للراوتر', 'صيانة راوتر'];
-type Tab = 'near' | TechKind;
+type Tab = 'all' | TechKind;
 const TABS: { id: Tab; label: string }[] = [
-  { id: 'near', label: '📍 قريبين مني' },
-  { id: 'antenna', label: '📡 فني أنتنا' },
-  { id: 'repair', label: '🔧 صيانة أجهزة' },
+  { id: 'all', label: 'جميع الفنيين' },
+  { id: 'antenna', label: 'فني أنتنا' },
+  { id: 'repair', label: 'صيانة أجهزة' },
 ];
 const KINDS: TechKind[] = ['antenna', 'repair'];
 type SignupForm = { name: string; phone: string; city: string; areas: string; services: string; years: string; kinds: TechKind[];
@@ -35,63 +39,83 @@ type SignupForm = { name: string; phone: string; city: string; areas: string; se
 
 const AV = [['#38bdf8', '#2563eb'], ['#a78bfa', '#6d28d9'], ['#34d399', '#047857'], ['#fb923c', '#c2410c'], ['#f472b6', '#be185d']] as const;
 
-function Stars({ r, n }: { r: number | null; n: number }) {
-  if (!n || r == null) return <Text style={s.newTag}>جديد</Text>;
-  return <Text style={s.stars}>★ {r.toFixed(1)} <Text style={s.starsN}>({n})</Text></Text>;
+function Rating({ t }: { t: Tech }) {
+  if (!t.rating_n || t.rating == null) return <Text style={s.newTag}>جديد — بدون تقييمات</Text>;
+  return (
+    <View style={s.rate}>
+      <Text style={s.star}>★</Text>
+      <Text style={s.rateN}>{t.rating.toFixed(1)}</Text>
+      <Text style={s.rateC}>{`(${t.rating_n} تقييم)`}</Text>
+    </View>
+  );
 }
 
-function TechCard({ t, i, rid, mine, onOwner }: { t: Tech; i: number; rid: string | null; mine?: boolean; onOwner?: () => void }) {
+/** علامة التوثيق الزرقاء — كل فني في الدليل مقبول من المالك */
+function Verified() {
+  return (
+    <Svg width={18} height={18} viewBox="0 0 24 24" accessibilityLabel="فني معتمد">
+      <Path d="M12 1.5l2.6 2 3.3-.2 1 3.1 2.7 1.9-1 3.2 1 3.2-2.7 1.9-1 3.1-3.3-.2-2.6 2-2.6-2-3.3.2-1-3.1-2.7-1.9 1-3.2-1-3.2 2.7-1.9 1-3.1 3.3.2z" fill="#2F6BFF" />
+      <Path d="M7.8 11.7l2.9 2.9 5.4-5.6" stroke="#fff" strokeWidth={2.3} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    </Svg>
+  );
+}
+
+function PersonCard({ t, i, rid, km, top, mine, onOwner, onRequest }: {
+  t: Tech; i: number; rid: string | null; km: number | null; top?: boolean; mine?: boolean; onOwner?: () => void; onRequest: () => void;
+}) {
   const wa = waNumber(t.phone);
   const kinds = kindsOf(t);
+  const tags = serviceTags(t.note);
   const msg = encodeURIComponent(kinds.includes('antenna')
     ? 'السلام عليكم، تواصلت معك من تطبيق Bandly بخصوص تركيب/توجيه أنتينا'
     : 'السلام عليكم، تواصلت معك من تطبيق Bandly بخصوص صيانة الراوتر');
   return (
-    <View style={[s.card, shadow]}>
+    <TechCard>
       <View style={s.top}>
-        <LinearGradient colors={AV[i % AV.length] as unknown as [string, string]} style={s.av}>
-          <Text style={s.avTxt}>{(t.name || '؟').trim()[0]}</Text>
-        </LinearGradient>
-        <View style={{ flex: 1, gap: 3 }}>
+        <View style={s.avWrap}>
+          <LinearGradient colors={AV[i % AV.length] as unknown as [string, string]} style={s.av}>
+            <Text style={s.avTxt}>{(t.name || '؟').trim()[0]}</Text>
+          </LinearGradient>
+          <View style={s.okTag}><Text style={s.okTxt} numberOfLines={1}>فني معتمد</Text></View>
+        </View>
+        <View style={{ flex: 1, minWidth: 0, gap: 5 }}>
           <View style={s.nameRow}>
             <Text style={s.name} numberOfLines={1}>{t.name}</Text>
-            <Stars r={t.rating} n={t.rating_n} />
+            <Verified />
           </View>
-          <Text style={s.city} numberOfLines={1}>📍 {t.city}{t.areas ? ` · ${t.areas}` : ''}</Text>
+          <View style={s.cityRow}>
+            <Icon name="pin" size={13} color={K.violet} stroke={2.4} />
+            <Text style={s.city} numberOfLines={2}>{`${t.city}${t.areas ? ` · ${t.areas}` : ''}`}</Text>
+          </View>
+          {!!km && <Text style={s.km}>{`${km} كم بين المدينتين`}</Text>}
+          <Rating t={t} />
+          {top && <Text style={s.topTag}>الأكثر تقييماً</Text>}
         </View>
       </View>
       <View style={s.kindRow}>
-        {kinds.map(k => (
-          <Text key={k} style={[s.kindTag, k === 'repair' && s.kindTagRepair]}>{KIND_ICON[k]} {KIND_LABEL[k]}</Text>
-        ))}
+        {[...kinds.map(k => KIND_LABEL[k]), ...tags].map(x => <Text key={x} style={s.kindTag}>{x}</Text>)}
+        {!!t.years && <Text style={s.kindTag}>{`خبرة ${t.years}`}</Text>}
       </View>
-      {!!t.note && <Text style={s.note} numberOfLines={3}>{t.note}</Text>}
-      {!!t.years && <Text style={s.years}>🧰 خبرة {t.years}</Text>}
+      {!!t.note && !tags.length && <Text style={s.note} numberOfLines={3}>{t.note}</Text>}
       <View style={s.actions}>
-        {wa && (
-          <Pressable style={({ pressed }) => [s.waBtn, pressed && { opacity: 0.85 }]} onPress={() => Linking.openURL(`https://wa.me/${wa}?text=${msg}`).catch(() => {})}>
-            <Text style={s.waTxt}>واتساب</Text>
-          </Pressable>
-        )}
-        {!!t.phone && (
-          <Pressable style={({ pressed }) => [s.callBtn, pressed && { opacity: 0.85 }]} onPress={() => Linking.openURL(`tel:${t.phone.replace(/\s/g, '')}`).catch(() => {})}>
-            <Text style={s.callTxt}>اتصال</Text>
-          </Pressable>
-        )}
+        {wa && <TechBtn text="طلب خدمة" icon="report" kind="line" onPress={onRequest} />}
+        {wa && <TechBtn text="واتساب" icon="sms" kind="green" onPress={() => { Linking.openURL(`https://wa.me/${wa}?text=${msg}`).catch(() => {}); }} />}
+        {!!t.phone && <TechBtn text="اتصال" icon="call" onPress={() => { Linking.openURL(`tel:${t.phone.replace(/\s/g, '')}`).catch(() => {}); }} />}
       </View>
       {wa && rid && kinds.includes('antenna') && (
         <Pressable style={({ pressed }) => [s.remoteBtn, pressed && { opacity: 0.85 }]}
           onPress={() => nav.push({ pathname: '/aim/[id]', params: { id: rid, share: '1', wa, tname: t.name } } as unknown as Href)}>
-          <Text style={s.remoteTxt}>📹 ساعدني عن بُعد</Text>
-          <Text style={s.remoteSub}>يشوف إشارتك مباشرة ويوجّهك</Text>
+          <Icon name="video" size={18} color={K.violet} stroke={2.2} />
+          <Text style={s.remoteTxt}>ساعدني عن بُعد</Text>
+          <Text style={s.remoteSub} numberOfLines={1}>يشوف إشارتك ويوجّهك</Text>
         </Pressable>
       )}
       {!!onOwner && (
         <Pressable onPress={onOwner} hitSlop={6} style={({ pressed }) => [s.ownerBtn, mine && s.ownerBtnMine, pressed && { opacity: 0.7 }]}>
-          <Text style={[s.ownerTxt, mine && s.ownerMine]}>{mine ? '✏️ عدّل أو احذف بياناتي' : '✏️ صاحب البطاقة؟ عدّل أو احذف'}</Text>
+          <Text style={[s.ownerTxt, mine && s.ownerMine]}>{mine ? 'عدّل أو احذف بياناتي' : 'صاحب البطاقة؟ عدّل أو احذف'}</Text>
         </Pressable>
       )}
-    </View>
+    </TechCard>
   );
 }
 
@@ -103,9 +127,12 @@ export default function Techs() {
   const [err, setErr] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [rid, setRid] = useState<string | null>(null);
-  const [form, setForm] = useState<{ city: string; phone: string; name: string; needs: string[]; note: string } | null>(null);
+  const [form, setForm] = useState<{ city: string; phone: string; name: string; needs: string[]; note: string; to?: Tech } | null>(null);
+  const [q, setQ] = useState('');
+  const [sort, setSort] = useState<SortBy>('near');
+  const [menu, setMenu] = useState<'kind' | 'city' | 'sort' | null>(null);
   const [sending, setSending] = useState(false);
-  const [tab, setTab] = useState<Tab>('near');
+  const [tab, setTab] = useState<Tab>('all');
   const [signup, setSignup] = useState<TechSignup | null>(null);
   const [join, setJoin] = useState<SignupForm | null>(null);
   const [joining, setJoining] = useState(false);
@@ -224,6 +251,14 @@ export default function Techs() {
 
   const send = async () => {
     if (!form) return;
+    // طلب لفني معيّن ← رسالة واتساب جاهزة له مباشرة (ما يمر على السيرفر ولا يوصل لغيره)
+    if (form.to) {
+      const lines = ['السلام عليكم، أبي خدمة من تطبيق Bandly', form.needs.length ? `الخدمة: ${form.needs.join('، ')}` : '', form.city.trim() ? `المدينة: ${form.city.trim()}` : '',
+        form.name.trim() ? `الاسم: ${form.name.trim()}` : '', form.note.trim() ? `ملاحظة: ${form.note.trim()}` : ''].filter(Boolean).join('\n');
+      try { await Linking.openURL(`https://wa.me/${waNumber(form.to.phone)}?text=${encodeURIComponent(lines)}`); setForm(null); }
+      catch { Alert.alert('ما انفتح الواتساب', `تقدر تتصل عليه: ${form.to.phone}`); }
+      return;
+    }
     const phone = form.phone.replace(/[٠-٩]/g, c => String('٠١٢٣٤٥٦٧٨٩'.indexOf(c))).replace(/[^\d+]/g, '');
     if (!form.city.trim()) { Alert.alert('المدينة', 'اكتب مدينتك عشان يوصل الطلب لفنيينها.'); return; }
     if (!/^(\+?966|0)?5\d{8}$/.test(phone)) { Alert.alert('رقم الجوال', 'اكتب رقم جوال صحيح عشان الفني يتواصل معك.'); return; }
@@ -266,62 +301,60 @@ export default function Techs() {
     return set;
   }, [list]);
 
-  const ofTab = (list ?? []).filter(t => tab === 'near' || kindsOf(t).includes(tab));
-  const shown = ofTab.filter(t => !filter || sameCity(t.city, filter));
-  const others = filter ? ofTab.filter(t => !sameCity(t.city, filter)) : [];
+  const here = filter || city;
+  const ofTab = searchTechs((list ?? []).filter(t => tab === 'all' || kindsOf(t).includes(tab)), q);
+  const shown = sortTechs(ofTab.filter(t => !filter || sameCity(t.city, filter)), sort, here);
+  const others = filter ? sortTechs(ofTab.filter(t => !sameCity(t.city, filter)), sort, here) : [];
+  const best = useMemo(() => bestInRegion(list ?? [], here), [list, here]);
+  const topOne = useMemo(() => mostRated(list ?? []), [list]);
+  const card = (t: Tech, i: number) => (
+    <PersonCard key={t.name + t.phone} t={t} i={i} rid={rid} km={cityKm(city, t.city)} top={topOne === t} mine={isMine(t)} onOwner={() => owner(t)}
+      onRequest={() => setForm({ city, phone: '', name: '', needs: [], note: '', to: t })} />
+  );
   const openJoin = () => setJoin({ name: '', phone: '', city: city || filter, areas: '', services: '', years: '', kinds: tab === 'repair' ? ['repair'] : tab === 'antenna' ? ['antenna'] : [] });
 
+  const pill = (key: 'kind' | 'city' | 'sort', text: string, on: boolean) => (
+    <Pressable key={key} onPress={() => setMenu(key)} accessibilityRole="button" accessibilityLabel={text} style={({ pressed }) => [s.pill, on && s.pillOn, pressed && { opacity: 0.8 }]}>
+      <Text style={[s.pillTxt, on && { color: '#ffffff' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{text}</Text>
+      <View style={{ transform: [{ rotate: '90deg' }] }}><Icon name="chevron" size={12} color={on ? '#ffffff' : K.violet} stroke={3} /></View>
+    </Pressable>
+  );
+  const options: { key: string; text: string; on: boolean; pick: () => void }[] = menu === 'kind'
+    ? TABS.map(x => ({ key: x.id, text: x.label, on: tab === x.id, pick: () => setTab(x.id) }))
+    : menu === 'city'
+      ? [{ key: '', text: 'كل المدن', on: !filter, pick: () => setFilter('') }, ...cities.map(c => ({ key: c, text: c, on: !!filter && sameCity(filter, c), pick: () => setFilter(c) }))]
+      : [{ key: 'near', text: 'الأقرب إليّ', on: sort === 'near', pick: () => setSort('near') }, { key: 'rating', text: 'الأعلى تقييماً', on: sort === 'rating', pick: () => setSort('rating') }];
+
   return (
-    <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <ScrollView contentContainerStyle={[s.page, { paddingBottom: insets.bottom + 40 }]}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} />}>
-        <LinearGradient colors={['#0c4a6e', '#1d4ed8']} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={s.hero}>
-          <View style={s.ring} />
-          <Text style={s.heroTitle}>فنيين قريبين منك</Text>
-          <Text style={s.heroSub}>فنيين معتمدين من Bandly — تركيب وتوجيه الأنتنا، وصيانة الراوترات وإضافة أسلاك الأنتنا. تواصل معهم مباشرة.</Text>
-        </LinearGradient>
-
-        <View style={s.tabs}>
-          {TABS.map(x => (
-            <Pressable key={x.id} style={[s.tab, tab === x.id && s.tabOn]} onPress={() => setTab(x.id)}>
-              <Text style={[s.tabTxt, tab === x.id && s.tabTxtOn]} numberOfLines={1} adjustsFontSizeToFit>{x.label}</Text>
-            </Pressable>
-          ))}
+    <TechPage>
+      <TechHeader title="الفنيون والتقييمات" icon="user" sub="دليل الفنيين المعتمدين وخدماتهم" />
+      <ScrollView contentContainerStyle={[s.page, { paddingBottom: insets.bottom + 40 }]} keyboardShouldPersistTaps="handled"
+        refreshControl={<RefreshControl refreshing={refreshing} tintColor="#ffffff" onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} />}>
+        <View style={s.pills}>
+          {pill('kind', TABS.find(x => x.id === tab)!.label, tab !== 'all')}
+          {pill('city', filter || 'حسب المدينة', !!filter)}
+          {pill('sort', sort === 'near' ? 'الأقرب إليّ' : 'الأعلى تقييماً', true)}
         </View>
-        {tab === 'repair' && (
-          <Text style={s.repairHint}>🔧 للراوترات اللي تحتاج فك وإضافة منافذ وأسلاك أنتنا، أو إصلاح عطل. ⚠️ فتح الراوتر يلغي الضمان، ولو الراوتر ملك شركة الاتصال تأكد منهم أول.</Text>
+        <View style={s.search}>
+          <Icon name="search" size={20} color={K.violet} stroke={2.4} />
+          <TextInput value={q} onChangeText={setQ} placeholder="ابحث عن فني أو مدينة ..." placeholderTextColor={K.sub} style={s.searchIn} returnKeyType="search" />
+          {!!q && <Pressable onPress={() => setQ('')} hitSlop={10} accessibilityRole="button"><Text style={s.clear}>مسح</Text></Pressable>}
+        </View>
+
+        {!!list?.length && (
+          <Pressable disabled={!best} onPress={() => { setQ(best!.name); setTab('all'); setFilter(''); }} accessibilityRole="button" style={s.bestWrap}>
+            <LinearGradient colors={['#141b3d', '#0b1226']} style={s.best}>
+              <Text style={{ fontSize: 30 }}>🏆</Text>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={s.bestT} numberOfLines={1}>أفضل فني في منطقتك</Text>
+                <Text style={s.bestS}>{best ? `${best.name} · ★ ${best.rating!.toFixed(1)} (${best.rating_n} تقييم)` : here ? 'يطلع هنا أول ما ياخذ فني في منطقتك ٣ تقييمات' : 'اختر مدينتك عشان نعرضه لك'}</Text>
+              </View>
+              {!!best && <Forward bg="#ffc53d" color="#3b2600" />}
+            </LinearGradient>
+          </Pressable>
         )}
-
-        <Pressable onPress={() => setForm({ city: filter || city, phone: '', name: '', needs: [], note: '' })}
-          style={({ pressed }) => [s.reqCard, pressed && { opacity: 0.9 }]}>
-          <LinearGradient colors={['#12b76a', '#047857']} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={s.reqIcon}>
-            <Text style={{ fontSize: 22 }}>📨</Text>
-          </LinearGradient>
-          <View style={{ flex: 1 }}>
-            <Text style={s.reqTitle}>ما تبي تدوّر؟ أرسل طلب</Text>
-            <Text style={s.reqSub}>يوصل لكل فنيين {filter || city || 'مدينتك'} ويتواصلون معك</Text>
-          </View>
-        </Pressable>
-
-        {tab !== 'repair' && <View style={s.remoteInfo}>
-          <Text style={s.remoteInfoTitle}>📹 كل فني هنا يقدر يساعدك عن بُعد</Text>
-          <Text style={s.remoteInfoTxt}>اضغط «ساعدني عن بُعد» تحت الفني: يوصله رابط في واتساب، ويشوف قراءات إشارتك لحظة بلحظة ويوجّهك وأنت تحرّك الأنتينا — ويقدر يكلّمك صوت. بدون ما يجيك البيت.</Text>
-        </View>}
-
-        {cities.length > 1 && (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={s.filters}>
-            <Pressable style={[s.fchip, !filter && s.fchipOn]} onPress={() => setFilter('')}>
-              <Text style={[s.fchipTxt, !filter && s.fchipTxtOn]}>كل المدن</Text>
-            </Pressable>
-            {cities.map(c => {
-              const on = !!filter && sameCity(filter, c);
-              return (
-                <Pressable key={c} style={[s.fchip, on && s.fchipOn]} onPress={() => setFilter(c)}>
-                  <Text style={[s.fchipTxt, on && s.fchipTxtOn]}>{c}</Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
+        {tab === 'repair' && (
+          <Text style={s.repairHint}>للراوترات اللي تحتاج فك وإضافة منافذ وأسلاك أنتنا، أو إصلاح عطل. ⚠️ فتح الراوتر يلغي الضمان، ولو الراوتر ملك شركة الاتصال تأكد منهم أول.</Text>
         )}
 
         {list === null ? (
@@ -330,21 +363,30 @@ export default function Techs() {
           <View style={s.empty}><Text style={s.emptyTitle}>ما قدرنا نحمّل القائمة</Text><Text style={s.emptySub}>تأكد من النت واسحب الصفحة لتحت.</Text></View>
         ) : (
           <>
-            {!!filter && <Text style={s.group}>في {filter} ({shown.length})</Text>}
-            {shown.length ? shown.map((t, i) => <TechCard key={t.name + t.phone} t={t} i={i} rid={rid} mine={isMine(t)} onOwner={() => owner(t)} />) : (
+            {!!filter && <Text style={s.group}>{`في ${filter} (${shown.length})`}</Text>}
+            {shown.length ? shown.map(card) : (
               <View style={s.empty}>
-                <Text style={s.emptyTitle}>{filter ? `ما فيه فنيين في ${filter} للحين` : 'ما فيه فنيين للحين'}</Text>
+                <Text style={s.emptyTitle}>{q.trim() ? 'ما لقينا فني بهالاسم أو المدينة' : filter ? `ما فيه فنيين في ${filter} للحين` : 'ما فيه فنيين للحين'}</Text>
                 <Text style={s.emptySub}>تعرف فني شاطر؟ خلّه يسجّل من الزر تحت.</Text>
               </View>
             )}
             {others.length > 0 && (
               <>
                 <Text style={s.group}>مدن ثانية</Text>
-                {others.map((t, i) => <TechCard key={t.name + t.phone} t={t} i={i + shown.length} rid={rid} mine={isMine(t)} onOwner={() => owner(t)} />)}
+                {others.map((t, i) => card(t, i + shown.length))}
               </>
             )}
           </>
         )}
+
+        <Pressable onPress={() => setForm({ city: here, phone: '', name: '', needs: [], note: '' })} accessibilityRole="button"
+          style={({ pressed }) => [s.reqCard, pressed && { opacity: 0.9 }]}>
+          <LinearGradient colors={K.green} style={s.reqIcon}><Icon name="send" size={20} color="#ffffff" stroke={2.2} /></LinearGradient>
+          <View style={{ flex: 1 }}>
+            <Text style={s.reqTitle}>أرسل طلبك لكل فنيين مدينتك</Text>
+            <Text style={s.reqSub}>{`يوصل لفنيين ${here || 'مدينتك'} ويتواصلون معك`}</Text>
+          </View>
+        </Pressable>
 
         {signup?.status === 'new' ? (
           <View style={s.status}>
@@ -403,8 +445,21 @@ export default function Techs() {
             </Pressable>
           </>
         )}
-        {!city && <Text style={s.hint}>💡 اختر مدينتك من الإعدادات عشان نرتّب لك الفنيين الأقرب.</Text>}
+        {!city && <Text style={s.hint}>اختر مدينتك من الإعدادات عشان نرتّب لك الفنيين الأقرب.</Text>}
       </ScrollView>
+
+      <Modal visible={!!menu} transparent animationType="slide" onRequestClose={() => setMenu(null)}>
+        <Pressable style={s.backdrop} onPress={() => setMenu(null)} />
+        <ScrollView style={{ maxHeight: '60%', flexGrow: 0 }} contentContainerStyle={[s.sheet, { paddingBottom: insets.bottom + 16, gap: 8 }]}>
+          <View style={s.grip} />
+          {options.map(o => (
+            <Pressable key={o.key} onPress={() => { o.pick(); setMenu(null); }} accessibilityRole="button" accessibilityState={{ selected: o.on }} style={[s.opt, o.on && s.optOn]}>
+              <Text style={[s.optTxt, o.on && { color: K.violet }]}>{o.text}</Text>
+              {o.on && <Icon name="check" size={18} color={K.violet} stroke={3} />}
+            </Pressable>
+          ))}
+        </ScrollView>
+      </Modal>
 
       <Modal visible={!!form} transparent animationType="slide" onRequestClose={() => setForm(null)}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
@@ -412,8 +467,8 @@ export default function Techs() {
           {form && (
             <ScrollView style={{ maxHeight: '88%', flexGrow: 0 }} contentContainerStyle={[s.sheet, { paddingBottom: insets.bottom + 16 }]} keyboardShouldPersistTaps="handled">
               <View style={s.grip} />
-              <Text style={s.sheetTitle}>طلب فني</Text>
-              <Text style={s.sheetSub}>يوصل للفنيين المعتمدين في مدينتك ويتواصلون معك مباشرة.</Text>
+              <Text style={s.sheetTitle}>{form.to ? `طلب خدمة من ${form.to.name}` : 'طلب فني'}</Text>
+              <Text style={s.sheetSub}>{form.to ? 'نجهّز لك الرسالة وترسلها له من الواتساب.' : 'يوصل للفنيين المعتمدين في مدينتك ويتواصلون معك مباشرة.'}</Text>
 
               <Text style={s.label}>وش تحتاج؟</Text>
               <View style={s.needs}>
@@ -430,18 +485,20 @@ export default function Techs() {
 
               <Text style={s.label}>المدينة</Text>
               <TextInput value={form.city} onChangeText={v => setForm({ ...form, city: v })} placeholder="مثال: شرورة" placeholderTextColor={P.faint} style={s.input} />
+              {!form.to && (<>
               <Text style={s.label}>رقم جوالك (واتساب)</Text>
               <TextInput value={form.phone} onChangeText={v => setForm({ ...form, phone: v })} placeholder="05xxxxxxxx" placeholderTextColor={P.faint}
                 keyboardType="phone-pad" style={[s.input, { textAlign: 'left', writingDirection: 'ltr' }]} />
+              </>)}
               <Text style={s.label}>اسمك وملاحظة <Text style={{ color: P.faint, fontWeight: '600' }}>(اختياري)</Text></Text>
               <TextInput value={form.name} onChangeText={v => setForm({ ...form, name: v })} placeholder="الاسم" placeholderTextColor={P.faint} style={s.input} />
               <TextInput value={form.note} onChangeText={v => setForm({ ...form, note: v })} placeholder="مثلاً: الحي، نوع الراوتر، أفضل وقت للتواصل" placeholderTextColor={P.faint}
                 style={[s.input, { marginTop: 8, minHeight: 64, textAlignVertical: 'top', paddingTop: 10 }]} multiline />
 
               <Pressable onPress={send} disabled={sending} style={({ pressed }) => [s.sendBtn, (pressed || sending) && { opacity: 0.85 }]}>
-                {sending ? <ActivityIndicator color="#fff" /> : <Text style={s.sendTxt}>أرسل الطلب</Text>}
+                {sending ? <ActivityIndicator color="#fff" /> : <Text style={s.sendTxt}>{form.to ? 'افتح الواتساب' : 'أرسل الطلب'}</Text>}
               </Pressable>
-              <Text style={s.privacy}>🔒 رقمك يوصل لفنيين مدينتك بس، عشان يتواصلون معك.</Text>
+              {!form.to && <Text style={s.privacy}>🔒 رقمك يوصل لفنيين مدينتك بس، عشان يتواصلون معك.</Text>}
             </ScrollView>
           )}
         </KeyboardAvoidingView>
@@ -548,39 +605,55 @@ export default function Techs() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
-    </View>
+    </TechPage>
   );
 }
 
 const s = sheet({
-  page: { padding: 16, gap: 12 },
-  hero: { borderRadius: 26, padding: 20, overflow: 'hidden', gap: 6 },
-  ring: { position: 'absolute', width: 200, height: 200, borderRadius: 100, borderWidth: 24, borderColor: 'rgba(255,255,255,0.07)', left: -60, top: -50 },
-  heroTitle: { color: '#ffffff', fontSize: 24, fontWeight: '900', textAlign: 'right' },
-  heroSub: { color: '#dbeafe', fontSize: 13.5, lineHeight: 21, textAlign: 'right' },
-  filters: { flexDirection: 'row-reverse', gap: 8, paddingVertical: 2 },
-  fchip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: C.card, borderWidth: 1.5, borderColor: C.cardBorder },
-  fchipOn: { backgroundColor: tBg('#2563eb'), borderColor: tBd('#2563eb') },
-  fchipTxt: { color: C.text, fontSize: 13, fontWeight: '800' },
-  fchipTxtOn: { color: tFg('#ffffff') },
-  group: { color: P.sub, fontSize: 13, fontWeight: '900', textAlign: 'right', marginTop: 4 },
-  card: { backgroundColor: C.card, borderRadius: 22, padding: 14, gap: 8, borderWidth: 1, borderColor: C.cardBorder },
+  page: { paddingHorizontal: 12, gap: 12 },
+  pills: { flexDirection: 'row-reverse', gap: 8 },
+  pill: { flex: 1, minHeight: 44, flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 5, borderRadius: 14, backgroundColor: K.card, borderWidth: 1.5, borderColor: K.border, paddingHorizontal: 8 },
+  pillOn: { backgroundColor: '#5b36e6', borderColor: '#c9bcff' },
+  pillTxt: { color: K.text, fontSize: 12.5, fontWeight: '800', flexShrink: 1 },
+  search: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8, minHeight: 48, borderRadius: 16, backgroundColor: K.card, borderWidth: 1.5, borderColor: K.border, paddingHorizontal: 14 },
+  searchIn: { flex: 1, minWidth: 0, color: K.text, fontSize: 14.5, textAlign: 'right', paddingVertical: 8 },
+  clear: { color: K.violet, fontSize: 13, fontWeight: '800' },
+  bestWrap: { borderRadius: 20, overflow: 'hidden', borderWidth: 1.5, borderColor: '#e2b04a' },
+  best: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 14 },
+  bestT: { color: '#ffffff', fontSize: 16, fontWeight: '800', textAlign: 'right' },
+  bestS: { color: '#f1dcae', fontSize: 12, textAlign: 'right' },
+  avWrap: { alignItems: 'center', width: 82 },
+  av: { width: 70, height: 70, borderRadius: 35, borderWidth: 3, borderColor: '#ffffff', alignItems: 'center', justifyContent: 'center' },
+  avTxt: { color: '#ffffff', fontSize: 28, fontWeight: '800' },
+  okTag: { backgroundColor: '#15803d', borderRadius: 999, paddingVertical: 2, paddingHorizontal: 9, marginTop: -12 },
+  okTxt: { color: '#ffffff', fontSize: 10.5, fontWeight: '800' },
+  nameRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6 },
+  name: { color: K.text, fontSize: 17, fontWeight: '800', textAlign: 'right', flexShrink: 1 },
+  cityRow: { flexDirection: 'row-reverse', alignItems: 'flex-start', gap: 5 },
+  city: { color: K.sub, fontSize: 12.5, lineHeight: 18, textAlign: 'right', flexShrink: 1 },
+  km: { color: K.sub, fontSize: 11.5, textAlign: 'right' },
+  rate: { flexDirection: 'row-reverse', alignItems: 'center', gap: 5 },
+  star: { color: '#F59E0B', fontSize: 17 },
+  rateN: { color: K.text, fontSize: 16, fontWeight: '800' },
+  rateC: { color: K.sub, fontSize: 12 },
+  newTag: { alignSelf: 'flex-end', color: K.sub, fontSize: 12, fontWeight: '700' },
+  topTag: { alignSelf: 'flex-end', color: '#3b2600', backgroundColor: '#ffd35c', fontSize: 11.5, fontWeight: '800', borderRadius: 10, overflow: 'hidden', paddingVertical: 3, paddingHorizontal: 10 },
+  kindTag: { color: K.text, backgroundColor: K.soft, fontSize: 11.5, fontWeight: '700', paddingHorizontal: 11, paddingVertical: 4, borderRadius: 999, overflow: 'hidden' },
+  note: { color: K.text, fontSize: 13, lineHeight: 20, textAlign: 'right' },
+  remoteBtn: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 14, borderRadius: 14, backgroundColor: K.soft },
+  remoteTxt: { color: K.violet, fontSize: 13.5, fontWeight: '800' },
+  remoteSub: { color: K.sub, fontSize: 11.5, flex: 1, textAlign: 'left' },
+  group: { alignSelf: 'flex-end', color: '#ffffff', backgroundColor: 'rgba(16,28,98,0.72)', fontSize: 13, fontWeight: '800', borderRadius: 999, overflow: 'hidden', paddingVertical: 5, paddingHorizontal: 14 },
+  hint: { color: K.text, backgroundColor: K.card, borderRadius: 12, overflow: 'hidden', padding: 10, fontSize: 12, textAlign: 'center' },
+  repairHint: { color: K.text, backgroundColor: K.card, fontSize: 12.5, lineHeight: 20, textAlign: 'right', borderRadius: 14, overflow: 'hidden', padding: 12 },
+  reqCard: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12, backgroundColor: K.card, borderRadius: 20, padding: 14, borderWidth: 1.5, borderColor: K.border },
+  reqTitle: { color: K.text, fontSize: 15, fontWeight: '800', textAlign: 'right' },
+  reqSub: { color: K.sub, fontSize: 12.5, textAlign: 'right', marginTop: 2 },
+  opt: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between', minHeight: 48, borderRadius: 14, paddingHorizontal: 16, backgroundColor: C.rowBg, borderWidth: 1.5, borderColor: 'transparent' },
+  optOn: { borderColor: K.violet },
+  optTxt: { color: C.text, fontSize: 15, fontWeight: '800', textAlign: 'right' },
   top: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12 },
-  av: { width: 48, height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  avTxt: { color: '#ffffff', fontSize: 21, fontWeight: '900' },
-  nameRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8 },
-  name: { color: C.text, fontSize: 16, fontWeight: '900', textAlign: 'right', flexShrink: 1 },
-  stars: { color: tFg('#b45309'), fontSize: 13, fontWeight: '900' },
-  starsN: { color: P.faint, fontSize: 11.5, fontWeight: '700' },
-  newTag: { color: tFg('#0f7a52'), backgroundColor: tBg('#e7f8ef'), fontSize: 11, fontWeight: '900', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, overflow: 'hidden' },
-  city: { color: P.sub, fontSize: 12.5, textAlign: 'right' },
-  note: { color: C.text, fontSize: 13, lineHeight: 20, textAlign: 'right' },
-  years: { color: P.sub, fontSize: 12, textAlign: 'right' },
   actions: { flexDirection: 'row-reverse', gap: 8, marginTop: 2 },
-  waBtn: { flex: 1, alignItems: 'center', paddingVertical: 11, borderRadius: 14, backgroundColor: tBg('#12b76a') },
-  waTxt: { color: tFg('#ffffff'), fontSize: 14.5, fontWeight: '900' },
-  callBtn: { flex: 1, alignItems: 'center', paddingVertical: 11, borderRadius: 14, backgroundColor: tBg('#e8efff') },
-  callTxt: { color: tFg('#1d4ed8'), fontSize: 14.5, fontWeight: '900' },
   empty: { backgroundColor: C.card, borderRadius: 20, padding: 20, alignItems: 'center', gap: 6, borderWidth: 1, borderColor: C.cardBorder },
   emptyTitle: { color: C.text, fontSize: 15, fontWeight: '900', textAlign: 'center' },
   emptySub: { color: P.sub, fontSize: 13, textAlign: 'center' },
@@ -588,17 +661,7 @@ const s = sheet({
   joinEmoji: { fontSize: 28 },
   joinTitle: { color: tFg('#9a3412'), fontSize: 15.5, fontWeight: '900', textAlign: 'right' },
   joinSub: { color: tFg('#c2410c'), fontSize: 12.5, lineHeight: 19, textAlign: 'right', marginTop: 2 },
-  hint: { color: P.faint, fontSize: 12, textAlign: 'center' },
-  remoteBtn: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 11, paddingHorizontal: 14, borderRadius: 14, backgroundColor: tBg('#f5f3ff'), borderWidth: 1.5, borderColor: tBd('#ddd6fe') },
-  remoteTxt: { color: tFg('#5b21b6'), fontSize: 14.5, fontWeight: '900' },
-  remoteSub: { color: tFg('#7c3aed'), fontSize: 11.5, fontWeight: '700' },
-  remoteInfo: { backgroundColor: tBg('#f5f3ff'), borderRadius: 18, padding: 14, gap: 4, borderWidth: 1, borderColor: tBd('#ddd6fe') },
-  remoteInfoTitle: { color: tFg('#5b21b6'), fontSize: 14, fontWeight: '900', textAlign: 'right' },
-  remoteInfoTxt: { color: tFg('#6d28d9'), fontSize: 12.5, lineHeight: 20, textAlign: 'right' },
-  reqCard: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12, backgroundColor: C.card, borderRadius: 20, padding: 14, borderWidth: 1.5, borderColor: tBd('#a7f3d0') },
   reqIcon: { width: 46, height: 46, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
-  reqTitle: { color: C.text, fontSize: 15.5, fontWeight: '900', textAlign: 'right' },
-  reqSub: { color: P.sub, fontSize: 12.5, textAlign: 'right', marginTop: 2 },
   backdrop: { flex: 1, backgroundColor: 'rgba(8,12,30,0.45)' },
   sheet: { backgroundColor: C.card, borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 18, gap: 4 },
   grip: { alignSelf: 'center', width: 44, height: 5, borderRadius: 3, backgroundColor: C.cardBorder, marginBottom: 6 },
@@ -614,15 +677,7 @@ const s = sheet({
   sendBtn: { marginTop: 16, backgroundColor: tBg('#047857'), borderRadius: 16, paddingVertical: 14, alignItems: 'center' },
   sendTxt: { color: tFg('#ffffff'), fontSize: 16, fontWeight: '900' },
   privacy: { color: P.faint, fontSize: 12, textAlign: 'center', marginTop: 8 },
-  tabs: { flexDirection: 'row-reverse', gap: 6, backgroundColor: C.card, borderRadius: 16, padding: 4, borderWidth: 1, borderColor: C.cardBorder },
-  tab: { flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: 12 },
-  tabOn: { backgroundColor: tBg('#2563eb') },
-  tabTxt: { color: C.text, fontSize: 13, fontWeight: '800' },
-  tabTxtOn: { color: tFg('#ffffff') },
-  repairHint: { color: P.sub, fontSize: 12.5, lineHeight: 19, textAlign: 'right', backgroundColor: C.card, borderRadius: 14, padding: 12, borderWidth: 1, borderColor: C.cardBorder },
   kindRow: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 6 },
-  kindTag: { color: tFg('#1d4ed8'), backgroundColor: tBg('#e8efff'), fontSize: 11.5, fontWeight: '800', paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, overflow: 'hidden' },
-  kindTagRepair: { color: tFg('#9a3412'), backgroundColor: tBg('#fff1e6') },
   status: { backgroundColor: C.card, borderRadius: 20, padding: 16, gap: 6, borderWidth: 1.5, borderColor: C.cardBorder, marginTop: 6 },
   statusOk: { borderColor: tBd('#a7f3d0') },
   statusTitle: { color: C.text, fontSize: 15.5, fontWeight: '900', textAlign: 'right' },
@@ -637,7 +692,6 @@ const s = sheet({
   dangerTxt: { color: tFg('#b91c1c'), fontSize: 13.5, fontWeight: '900', textAlign: 'center' },
   linkBtn: { alignSelf: 'center', paddingVertical: 10, paddingHorizontal: 12 },
   linkTxt: { color: tFg('#1d4ed8'), fontSize: 13, fontWeight: '800', textAlign: 'center' },
-  ownerLink: { alignSelf: 'center', paddingTop: 2 },
   keyRow: { flexDirection: 'row-reverse', gap: 8, marginTop: 12, alignItems: 'center', width: '100%' },
   pasteBtn: { flexShrink: 0, minHeight: 46, paddingHorizontal: 14, borderRadius: 14, backgroundColor: tBg('#e8efff'), alignItems: 'center', justifyContent: 'center' },
   pasteTxt: { color: tFg('#1d4ed8'), fontSize: 14, fontWeight: '900' },

@@ -41,6 +41,7 @@ export function buildFeatureGroups(info: SavedRouter, f: FeatFlags | undefined, 
       key: 'signal', title: 'الإشارة والأبراج', short: 'الإشارة', chipIcon: 'sliders', color: '#4f6bff', band: ['#e3e8ff', '#f4f6ff'], icon: 'antenna', items: pick([
         cell && { key: 'antenna', title: 'الأنتنا', icon: 'antenna', color: VIOLET, onPress: go(`/antenna/${rid}`) },
         cell && { key: 'places', title: 'الأماكن', icon: 'pin', color: GREEN, onPress: go(`/places/${rid}`) },
+        cell && notDevice && { key: 'signalpro', title: 'وزن الإشارة', icon: 'aim', color: ORANGE, onPress: go(`/signalpro/${rid}`) },
         { key: 'details', title: 'التفاصيل', icon: 'trend', color: BLUE, onPress: go(`/details/${rid}`) },
         cell && { key: 'carriers', title: 'أفضل شركة', icon: 'globe', color: PURPLE, onPress: go('/carriers') },
         !cell && !!f?.optic && { key: 'fiber', title: 'مستشار الفايبر', icon: 'spark', color: ORANGE, onPress: go(`/fiber/${rid}`) },

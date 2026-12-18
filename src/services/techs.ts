@@ -37,9 +37,7 @@ export function waNumber(phone: string): string | null {
   return d.length >= 9 ? d : null;
 }
 
-/** «الرياض» يطابق «الرياض - حي النرجس» ويتجاهل «ال» والهمزات */
-const norm = (s: string) => (s || '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/^ال/, '').trim();
-export const sameCity = (a: string, b: string) => !!a && !!b && (norm(a).includes(norm(b)) || norm(b).includes(norm(a)));
+export { sameCity } from '../utils/techRank';
 
 /** طلب فني: يوصل لفنيين المدينة في البوت. يرجّع كم فني وصله */
 export async function requestTech(r: { city: string; phone: string; note: string; name?: string }): Promise<number> {

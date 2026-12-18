@@ -14,6 +14,7 @@ const scan = require(require('path').join(ROOT, 'tests/i18nScan.cjs'));
  * (شوف الناقص: node tests/i18nScan.cjs <الملف>)
  */
 const DONE = [
+  'app/techhub.tsx', 'app/signalpro/[id].tsx', 'src/ui/TechKit.tsx', 'src/ui/TechStrip.tsx', 'src/utils/measureCore.ts',
   'app/pro.tsx', 'app/index.tsx', 'app/_layout.tsx', 'app/setup.tsx', 'app/add-router.tsx', 'app/router/[id].tsx', 'app/recharge/[id].tsx', 'app/labs/[id].tsx',
   'src/ui/StoreUpdate.tsx', 'src/ui/HomeFooter.tsx', 'src/ui/HomeHeader.tsx', 'src/ui/BlockerAsk.tsx', 'src/ui/CityAsk.tsx', 'src/ui/States.tsx',
   'src/ui/WelcomeTour.tsx', 'src/ui/InviteCard.tsx', 'src/ui/ModeChips.tsx', 'src/ui/Congestion.tsx', 'src/ui/RegionGrid.tsx',
