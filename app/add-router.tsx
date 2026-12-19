@@ -14,7 +14,7 @@ import { MESH_HOST, MESH_TIP } from '../src/utils/meshHint';
 import { huaweiModelNoLogin, huaweiSamePwdNoLogin, confirmLabelMixup, modelLine } from '../src/services/labelHint';
 import { addDemoRouter } from '../src/drivers/demo';
 import { DesktopNetCard, explainDetectFailure, useDesktopNet } from '../src/ui/DesktopNet';
-import { getRouter, saveRouter, updateRouter, deleteRouter, listRouters, SavedRouter, setWifi, SavedWifi, getLabel, setLabel, LabelCreds, getPassword } from '../src/store/routers';
+import { getRouter, saveRouter, updateRouter, deleteRouter, listRouters, SavedRouter, setWifi, SavedWifi, getLabel, setLabel, LabelCreds, getPassword, getDevPassword, setDevPassword } from '../src/store/routers';
 import { LabelScannerHost, ensureScanner } from '../src/ui/scanner';
 import type { LabelData } from '../src/utils/routerLabel';
 import { dropSession } from '../src/store/sessions';
@@ -114,6 +114,9 @@ export default function AddRouterScreen() {
   const [scanning, setScanning] = useState(false);
   const [wifi, setWifiState] = useState<SavedWifi | null>(null);
   const [scanMsg, setScanMsg] = useState('');
+  // هواوي (تعديل راوتر محفوظ): كلمة صفحة المطوّر لو مختلفة — H155-383 STC
+  const [isHwEdit, setIsHwEdit] = useState(false);
+  const [devPw, setDevPw] = useState('');
   const scannedLabel = useRef<LabelCreds | null>(null);
   // يظهر حتى بالنسخ القديمة (يطلب التحديث) — بس مو بالويندوز
   const canScan = Platform.OS !== 'web';
@@ -335,6 +338,10 @@ export default function AddRouterScreen() {
         // كلمة المرور المحفوظة تتعبّى — ما يحتاج يكتبها كل مرة، يعدّلها بس لو تغيّرت
         const pw = await getPassword(editId).catch(() => null);
         if (alive && pw) setPassword(pw);
+        if (/^huawei/.test(r.driverId)) {
+          const dp = await getDevPassword(editId);
+          if (alive) { setDevPw(dp); setIsHwEdit(true); }
+        }
       } catch {
         // نتجاهل: النموذج يبقى فارغاً
       } finally {
@@ -680,6 +687,7 @@ export default function AddRouterScreen() {
           saved = await saveRouter(payload, password);
         }
       }
+      if (editId && isHwEdit) { try { await setDevPassword(saved.id, devPw.trim()); } catch {} }
       if (wifiNow?.ssid) { try { await setWifi(saved.id, wifiNow); } catch {} }
       // بيانات الملصق: لو صوّر الملصق نحفظها لحالها (منفصلة عن الكلمة الحالية) — تنفع بعد ضبط المصنع
       if (scannedLabel.current) {
@@ -867,6 +875,27 @@ export default function AddRouterScreen() {
                   </Pressable>
                 </View>
               </Field>
+
+              {isHwEdit && (
+                <Field label="كلمة صفحة المطوّر" hint="اختياري" icon="lock" color={tFg('#8b5cf6')} focused={focus === 'dev'}>
+                  <TextInput
+                    value={devPw}
+                    onChangeText={setDevPw}
+                    onFocus={() => setFocus('dev')}
+                    onBlur={() => setFocus(null)}
+                    placeholder="فاضية = نفس كلمة الراوتر"
+                    placeholderTextColor={tFg('#9aa3bd')}
+                    style={[styles.input, styles.ltr]}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    secureTextEntry={!showPass}
+                    spellCheck={false}
+                    autoComplete="off"
+                    returnKeyType="done"
+                  />
+                  <Text style={styles.devHint}>بعض راوترات هواوي من شركات الاتصالات لها كلمة ثانية لصفحة Developer options. اكتبها بس لو تعرفها — لا تخمّن، المحاولات الغلط تقفل الراوتر.</Text>
+                </Field>
+              )}
 
               <Pressable onPress={() => setPassHelp(v => !v)} hitSlop={6} style={styles.helpToggle}>
                 <Text style={styles.helpToggleTxt}>{passHelp ? '▲' : '▼'}  وين ألقى كلمة المرور؟</Text>
@@ -1159,6 +1188,7 @@ const styles = sheet({
   labelRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8, marginBottom: 7 },
   labelIcon: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   label: { fontSize: 13.5, color: C.text, fontWeight: '800', textAlign: 'right' },
+  devHint: { fontSize: 11.5, color: C.sub, textAlign: 'right', marginTop: 6, lineHeight: 18 },
   labelHint: { fontSize: 11, color: C.muted, fontWeight: '600' },
   inputWrap: { borderRadius: 16, borderWidth: 1.5, borderColor: tBd('#d8e0eb'), backgroundColor: tBg('#e9eef5') },
   input: {

@@ -14,12 +14,13 @@ declare const process: any;
 const Module = require('module');
 const origLoad = Module._load;
 let OS = 'ios';
+const store = new Map<string, string>(); // تخزين الجوال — يبقى بين تشغيلتين (keep)
 Module._load = function (req: string, ...rest: unknown[]) {
   if (req === 'react-native') return { Platform: { get OS() { return OS; }, select: (o: any) => o[OS] ?? o.default } };
   if (req === 'expo-crypto') return { getRandomBytes: (n: number) => Uint8Array.from(require('crypto').randomBytes(n)) };
   if (req === '@react-native-async-storage/async-storage') {
-    const m = new Map<string, string>();
-    return { default: { getItem: async (k: string) => m.get(k) ?? null, setItem: async (k: string, v: string) => { m.set(k, v); }, removeItem: async (k: string) => { m.delete(k); } } };
+    const m = store;
+    return { __esModule: true, default: { getItem: async (k: string) => m.get(k) ?? null, setItem: async (k: string, v: string) => { m.set(k, v); }, removeItem: async (k: string) => { m.delete(k); } } };
   }
   if (/^@noble\//.test(req)) return origLoad.call(this, require.resolve(req, { paths: [process.cwd()] }), ...rest);
   return origLoad.call(this, req, ...rest);
@@ -115,7 +116,8 @@ function router(opts: { devFail?: boolean } = {}) {
   return { log, count: (x: string) => log.filter(l => l.startsWith(x)).length };
 }
 
-async function driver() {
+async function driver(keep = false) {
+  if (!keep) store.clear();
   const { HuaweiDriver, _resetHuaweiGate } = require('../src/drivers/huawei/index');
   _resetHuaweiGate();
   return new HuaweiDriver();
@@ -174,3 +176,20 @@ for (const os of ['ios', 'android']) {
     assert.equal((await d.getSignal()).pci, '134');
   });
 }
+
+test('هواوي: كلمة المطوّر المرفوضة ما تنعاد بعد تشغيل جديد، وكلمة خاصة تنجرّب مرة', async () => {
+  OS = 'android';
+  const r = router({ devFail: true });
+  const d = await driver();
+  await d.login('192.168.8.1', 'admin', PW);
+  await assert.rejects((d as any).get('net/lock-freq'));
+  const dev = () => r.log.filter(l => l === 'POST user/challenge_login → 108006').length;
+  assert.equal(dev(), 1);
+  const d2 = await driver(true); // تشغيل جديد: الذاكرة تنمسح والتخزين يبقى
+  await d2.login('192.168.8.1', 'admin', PW);
+  await assert.rejects((d2 as any).get('net/lock-freq'));
+  assert.equal(dev(), 1, 'نفس الكلمة ما تنعاد');
+  d2.setDevPassword('other');
+  await assert.rejects((d2 as any).get('net/lock-freq'));
+  assert.equal(dev(), 2, 'كلمة جديدة = محاولة وحدة');
+});

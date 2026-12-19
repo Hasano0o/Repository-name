@@ -22,6 +22,7 @@ import * as extras from './extras';
 import * as more from './more';
 import { identifyHuawei, ModelProfile } from '../models';
 import { isH168, h168LoginUser } from './h168';
+import { isBadPassword, markBadPassword } from '../zte/formulaStore';
 import { parseTxPower, parseDlMcs, parseUlMcs } from '../../utils/linkHealth';
 import { buildSnapshot } from '../../utils/snapshot';
 import { noChange } from '../noChange';
@@ -337,10 +338,34 @@ export class HuaweiDriver implements RouterDriver {
     this.devRun = run;
     return run;
   }
+  private devPw = '';
+  setDevPassword(p: string) {
+    if (p === this.devPw) return;
+    this.devPw = p;
+    // كلمة جديدة ← نسمح بمحاولة وحدة من جديد
+    this.devTried = false;
+    devDeadHosts.delete(this.host);
+    this.lockFreqDead = false;
+    this.lockFreq = null;
+  }
+  /**
+   * الكلمة اللي رفضها دخول المطوّر تنحفظ (بصمة بس) — قبل كنا نعيد نفس المحاولة الغلط مع كل تشغيل للتطبيق ونقرّب قفل الدخول
+   * (عضو H155-383 STC ١٩ ديسمبر: كلمة صفحة المطوّر مو كلمة الراوتر). البصمة فيها رقم الأسبوع: نعيد مرة بالأسبوع (تحديث فيرموير).
+   */
+  private devFp(u: string, p: string) { return sha256Hex(`hwdev:${Math.floor(Date.now() / 604_800_000)}:${u}:${p}`); }
   private async devReloginOnce(): Promise<boolean> {
     if (this.devTried || devDeadHosts.has(this.host) || !this.creds || this.scram === false || !(await this.devLockbandOn())) return false;
     this.devTried = true;
     const { u, p } = this.creds;
+    const dp = this.devPw || p;
+    const fp = this.devFp(u, dp);
+    if (await isBadPassword('hwdev:' + this.host, fp)) {
+      diag('[huawei] كلمة صفحة المطوّر رفضها الراوتر قبل — ما نعيدها');
+      devDeadHosts.add(this.host);
+      this.lockFreqDead = true;
+      this.lockFreq = false;
+      return false;
+    }
     this.log('lock-freq 100003 — retrying with developer-mode login (loginflag=2)');
     let done!: () => void;
     this.relog = new Promise<void>(r => { done = r; });
@@ -351,11 +376,14 @@ export class HuaweiDriver implements RouterDriver {
       try { await this.homePage(this.host); } catch {}
       if (this.manualCookie) { try { await this.sesTok(); } catch {} }
       try {
-        await this.loginScram(u, p, true);
+        await this.loginScram(u, dp, true);
+        await markBadPassword('hwdev:' + this.host, null);
         return true;
       } catch (e) {
         this.log('developer login failed:', (e as any)?.message ?? String(e));
-        diag('[huawei] دخول وضع المطوّر فشل — ما نعيده على هالراوتر، وتثبيت التردد يعتبر غير مدعوم');
+        const code = e instanceof HuaweiError ? e.code : '';
+        diag(`[huawei] دخول وضع المطوّر فشل (${code || '—'}${this.devPw ? ' · كلمة خاصة' : ''}) — ما نعيده على هالراوتر، وتثبيت التردد يعتبر غير مدعوم`);
+        if (code === '108006') await markBadPassword('hwdev:' + this.host, fp);
         devDeadHosts.add(this.host);
         this.lockFreqDead = true;
         this.lockFreq = false;

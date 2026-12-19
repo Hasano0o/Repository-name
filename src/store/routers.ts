@@ -33,6 +33,7 @@ const KEY = 'routers:v1';
 const pwKey = (id: string) => `router_pw_${id}`;
 const wifiKey = (id: string) => `router_wifi_${id}`;
 const labelKey = (id: string) => `router_label_${id}`;
+const devPwKey = (id: string) => `router_devpw_${id}`;
 
 /**
  * «بيانات الملصق»: بيانات المصنع اللي تحت الراوتر — تنحفظ مرة وحدة ومنفصلة عن الكلمة الحالية،
@@ -58,6 +59,15 @@ export async function setLabel(id: string, l: LabelCreds | null): Promise<void> 
 /** نغيّر كلمة الدخول المحفوظة بس (مثلاً بعد ما نجحت كلمة الملصق) */
 export async function setPassword(id: string, password: string): Promise<void> {
   if (password) await secret.set(pwKey(id), password);
+}
+
+/** كلمة «صفحة المطوّر» (هواوي) لو تختلف عن كلمة الراوتر — اختيارية ومشفّرة مثلها. فاضية = نمسحها */
+export async function getDevPassword(id: string): Promise<string> {
+  try { return (await secret.get(devPwKey(id))) ?? ''; } catch { return ''; }
+}
+export async function setDevPassword(id: string, password: string): Promise<void> {
+  if (password) await secret.set(devPwKey(id), password);
+  else { try { await secret.del(devPwKey(id)); } catch {} }
 }
 
 /** بيانات الواي فاي (للمشاركة مع الضيوف) — محفوظة مشفّرة مثل كلمة مرور الإدارة */
@@ -145,6 +155,7 @@ export async function deleteRouter(id: string) {
   try { await secret.del(pwKey(id)); } catch {}
   try { await secret.del(wifiKey(id)); } catch {}
   try { await secret.del(labelKey(id)); } catch {}
+  try { await secret.del(devPwKey(id)); } catch {}
 }
 
 export function getPassword(id: string) {

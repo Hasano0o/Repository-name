@@ -363,6 +363,8 @@ export interface RouterDriver {
    * بدونها: لو الجوال داخل الراوتر أصلاً (جلسة قديمة)، الدخول «ينجح» بأي كلمة وتنحفظ الغلط.
    */
   login(host: string, username: string, password: string, opts?: { lastTry?: boolean; fresh?: boolean }): Promise<void>;
+  /** كلمة صفحة المطوّر لو تختلف عن كلمة الراوتر (هواوي) — تنحط قبل login */
+  setDevPassword?(password: string): void;
   logout(): Promise<void>;
   getSignal?(): Promise<Signal>;
   getSnapshot?(): Promise<SignalSnapshot>;

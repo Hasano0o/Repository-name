@@ -2,7 +2,7 @@ import { RouterDriver } from '../drivers/types';
 import { activeOps } from './activeOps';
 import { driverById } from '../drivers/registry';
 import { readOnlyDriver } from '../drivers/readOnly';
-import { SavedRouter, getPassword, getLabel, setPassword, getRouter } from './routers';
+import { SavedRouter, getDevPassword, getPassword, getLabel, setPassword, getRouter } from './routers';
 import { assertLanHost } from '../utils/host';
 import { getBaseline, saveBaseline } from './baseline';
 import { http } from '../drivers/http';
@@ -59,6 +59,7 @@ async function doConnect(r: SavedRouter, force = false): Promise<RouterDriver> {
     throw new Error('الراوتر ما رد — تأكد إنك متصل بشبكته');
   }
   const pw = (await getPassword(r.id)) ?? '';
+  if (d.setDevPassword) d.setDevPassword(await getDevPassword(r.id));
   diag(`[login] ${r.driverId}${force ? ' (force)' : ''}`);
   try {
     try {
