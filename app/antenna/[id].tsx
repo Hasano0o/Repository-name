@@ -378,7 +378,7 @@ export default function AntennaAdvisor() {
 
             {/* ═══ زر CTA — انتقل للتوجيه ═══ */}
             {info && (
-              <Pressable onPress={() => router.push(`/aim/${info.id}` as Href)}>
+              <Pressable onPress={() => router.push(`/hunt/${info.id}` as Href)}>
                 <LinearGradient
                   colors={[BLUE, PURPLE]}
                   start={{ x: 0, y: 0 }}
@@ -386,7 +386,7 @@ export default function AntennaAdvisor() {
                   style={g.cta}
                 >
                   <Icon name="antenna" size={20} color={tFg('#FFF')} />
-                  <Text style={g.ctaTxt}>🔊 وجّه الأنتنا بوضع الصوت</Text>
+                  <Text style={g.ctaTxt}>🧭 صيد الإشارة بالبوصلة</Text>
                 </LinearGradient>
               </Pressable>
             )}

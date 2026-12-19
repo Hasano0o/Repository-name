@@ -196,7 +196,6 @@ export default function SignalPro() {
     { t: 'قفل النطاق', en: 'Band Lock', icon: 'lock', on: !!can?.bands, go: go(`/bands/${id}`) },
   ];
   const more: typeof tools = [
-    { t: 'توجيه بالصوت', en: 'Audio Aim', icon: 'sound', on: true, go: go(`/aim/${id}`) },
     { t: 'الأماكن', en: 'Places', icon: 'pin', on: true, go: go(`/places/${id}`) },
     { t: 'التفاصيل', en: 'Details', icon: 'trend', on: true, go: go(`/details/${id}`) },
     { t: 'سجل اليوم', en: 'History', icon: 'clock', on: true, go: go(`/history/${id}`) },

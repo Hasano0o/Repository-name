@@ -1230,8 +1230,8 @@ export default function RouterDashboard() {
             <GroupTitle title="حسّن اتصالك" color={tFg('#2f6bff')} />
             <TileGrid>
               {feat.cellular && (<>
-              <ToolTile wide icon="aim" color={tFg('#2f6bff')} title="توجيه الأنتنا" sub="الأنتنا أو الراوتر نفسه"
-                onPress={() => router.push(`/aim/${info.id}` as Href)} />
+              <ToolTile wide icon="aim" color={tFg('#2f6bff')} title="صيد الإشارة" sub="البوصلة تدلك على أقوى اتجاه"
+                onPress={() => router.push(`/hunt/${info.id}` as Href)} />
               <ToolTile wide icon="tower" color={tFg('#12b76a')} title="الأبراج" sub="النواقل والدمج"
                 onPress={() => router.push(`/towers/${info.id}` as Href)} />
               <ToolTile wide icon="spark" color={tFg('#f97316')} title="أفضل إعداد" sub="سرعة · ألعاب · ثبات"

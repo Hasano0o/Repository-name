@@ -440,10 +440,10 @@ export default function AutopilotScreen() {
               {changed.length ? `✓ خلصت — حسّنت ${changed.length === 1 ? 'شي واحد' : `${changed.length} أشياء`}` : '✓ خلصت — إعدادك الحالي هو الأفضل'}
             </Text>
             {changed.length > 0 && <Text style={s.note}>تغيّر: {changed.join('، ')}. تلقاها في «سجل التجارب»، وترجّع إعدادك الأصلي من صفحة الراوتر «رجّع الإشارة».</Text>}
-            {!changed.length && <Text style={s.note}>لو النت للحين ضعيف، المشكلة غالباً في مكان الراوتر أو اتجاه الأنتنا — جرّب «توجيه الأنتنا».</Text>}
+            {!changed.length && <Text style={s.note}>لو النت للحين ضعيف، المشكلة غالباً في مكان الراوتر أو اتجاه الأنتنا — جرّب «صيد الإشارة».</Text>}
             <View style={s.btnRow}>
               <Pressable style={[s.ghost, { borderColor: '#1b7a4b' }]} onPress={() => router.push(`/speed/${id}` as Href)}><Text style={[s.ghostTxt, { color: '#7df0a8' }]}>اختبر السرعة</Text></Pressable>
-              {!changed.length && <Pressable style={[s.ghost, { borderColor: '#2c4fb8' }]} onPress={() => router.push(`/aim/${id}` as Href)}><Text style={[s.ghostTxt, { color: '#9bbcff' }]}>وجّه الأنتنا</Text></Pressable>}
+              {!changed.length && <Pressable style={[s.ghost, { borderColor: '#2c4fb8' }]} onPress={() => router.push(`/hunt/${id}` as Href)}><Text style={[s.ghostTxt, { color: '#9bbcff' }]}>وجّه الأنتنا</Text></Pressable>}
             </View>
           </GlassCard>
         )}
