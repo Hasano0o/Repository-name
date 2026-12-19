@@ -3,9 +3,11 @@
  * المحرك في src/assistant/autopilot.ts (كل تغيير بأمان ويرجع لو صار أسوأ).
  */
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Platform, ScrollView, Switch } from 'react-native';
+import { ActivityIndicator, Alert, Platform, ScrollView, Switch, View as RNView } from 'react-native';
 import { View, Text, Pressable } from '../../src/i18n/rn';
 import { useLocalSearchParams, router, Href } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useAutoStart } from '../../src/assistant/auto';
@@ -14,45 +16,63 @@ import { driverById } from '../../src/drivers/registry';
 import { runAutopilot, freshSteps, PilotStep, Measure, StepStatus, scanPlan, choiceFromPlan, revertPilot, PilotReport } from '../../src/assistant/autopilot';
 import { PilotPlan, PlanKey, planDuration } from '../../src/assistant/pilotPlan';
 import { setConsent } from '../../src/services/community';
-import { LEVEL_COLOR, rsrpLevel, sinrLevel } from '../../src/utils/signal';
 import { Icon, IconName } from '../../src/ui/Icon';
-import { C, R, S, tBg, tBd, tFg } from '../../src/ui/theme';
+import { PK, PilotPage, Robot, ShieldCheck, GlassCard, Pill, CtaButton, BackCircle } from '../../src/ui/PilotKit';
+import { FONT } from '../../src/ui/fonts';
 import { sheet, LOCALE } from '../../src/i18n';
 import { getHealer, setHealerOn, HealerState } from '../../src/store/healer';
 import { startMonitor } from '../../src/tasks/monitor';
 import { runHealerNow } from '../../src/tasks/healer';
 
-const ST: Record<StepStatus, { icon: IconName; color: string; word: string }> = {
-  wait: { icon: 'clock', color: '#9aa1bd', word: 'بالدور' },
-  run: { icon: 'refresh', color: '#2f6bff', word: 'شغّال' },
-  done: { icon: 'check', color: '#2f6bff', word: 'تم' },
-  ok: { icon: 'check', color: '#12b76a', word: 'تحسّن' },
-  same: { icon: 'check', color: '#5ba644', word: 'الحالي أفضل' },
-  skip: { icon: 'chevron', color: '#9aa1bd', word: 'تخطّيناها' },
-  fail: { icon: 'power', color: '#e5484d', word: 'ما ضبط' },
+type Tone = 'green' | 'grey' | 'amber' | 'red' | 'blue';
+const ST: Record<StepStatus, { word: string; tone: Tone; check?: boolean }> = {
+  wait: { word: 'بالدور', tone: 'grey' },
+  run: { word: 'شغّال', tone: 'blue' },
+  done: { word: 'تم', tone: 'blue', check: true },
+  ok: { word: 'تحسّن', tone: 'green', check: true },
+  same: { word: 'الحالي أفضل', tone: 'green', check: true },
+  skip: { word: 'تخطّيناها', tone: 'grey' },
+  fail: { word: 'ما ضبط', tone: 'red' },
 };
-const STEP_ICON: Record<string, IconName> = { check: 'antenna', band: 'bands', tower: 'tower', wifi: 'wifi', final: 'chart' };
 
-function Cmp({ label, before, after, unit, lowerBetter, level, min = 3 }: {
-  label: string; before?: number; after?: number; unit: string; lowerBetter?: boolean; level?: (v?: number) => string;
-  /** أقل فرق نعتبره تغيّر حقيقي (غيره تذبذب عادي) */
-  min?: number;
-}) {
-  if (before === undefined && after === undefined) return null;
-  // فرق حقيقي: أكبر من «min» ومن ١٥٪ للبنق/التذبذب — وإلا «=» (تذبذب الشبكة الطبيعي)
-  const th = lowerBetter && before !== undefined ? Math.max(min, Math.abs(before) * 0.15) : min;
-  const better = before !== undefined && after !== undefined && (lowerBetter ? after < before - th : after > before + th);
-  const worse = before !== undefined && after !== undefined && (lowerBetter ? after > before + th : after < before - th);
-  const col = (v?: number) => (level && v !== undefined ? LEVEL_COLOR[level(v) as keyof typeof LEVEL_COLOR] : C.text);
+/** صفوف «نتائج الفحص»: قبل ← بعد (نفس منطق التذبذب الطبيعي القديم: فرق صغير = ما تغيّر شي) */
+const ROWS: { k: keyof Measure; label: string; unit: string; icon: IconName; lowerBetter?: boolean; min: number }[] = [
+  { k: 'rsrp', label: 'قوة 4G', unit: 'dBm', icon: 'chart', min: 3 },
+  { k: 'sinr', label: 'صفاء 4G', unit: 'dB', icon: 'trend', min: 3 },
+  { k: 'nrRsrp', label: 'قوة 5G', unit: 'dBm', icon: 'antenna', min: 3 },
+  { k: 'ping', label: 'البنق', unit: 'ms', icon: 'clock', lowerBetter: true, min: 8 },
+  { k: 'jitter', label: 'التذبذب', unit: 'ms', icon: 'trend', lowerBetter: true, min: 5 },
+  { k: 'game', label: 'درجة اللعب', unit: '/100', icon: 'game', min: 8 },
+];
+function verdictOf(row: typeof ROWS[number], b?: number, a?: number): 'better' | 'worse' | 'same' {
+  if (b === undefined || a === undefined) return 'same';
+  const th = row.lowerBetter ? Math.max(row.min, Math.abs(b) * 0.15) : row.min;
+  const d = a - b;
+  if (Math.abs(d) <= th) return 'same';
+  return (row.lowerBetter ? d < 0 : d > 0) ? 'better' : 'worse';
+}
+/** الأرقام السالبة تنقلب بالعربي (72-) — نثبّتها يسار←يمين */
+const num = (v?: number) => (v === undefined ? '—' : `\u200E${Math.round(v)}`);
+
+const ROW_ICON: Record<PlanKey, { icon: IconName; fg: string; bg: string }> = {
+  band: { icon: 'chart', fg: '#34d399', bg: '#0d3b3a' },
+  tower: { icon: 'tower', fg: '#a78bfa', bg: '#2a1d6b' },
+  wifi: { icon: 'wifi', fg: '#5aa5ff', bg: '#10307a' },
+};
+const ROW_TITLE: Record<PlanKey, string> = { band: 'أفضل تردد', tower: 'أفضل برج', wifi: 'أفضل قناة واي فاي' };
+const ROW_DESC: Record<PlanKey, string> = {
+  band: 'إعداد التردد الأنسب لشبكتك',
+  tower: 'اختيار البرج الأقرب والأفضل',
+  wifi: 'القناة الأنسب لشبكة الواي فاي',
+};
+
+function InfoDot() {
   return (
-    <View style={s.cmpRow}>
-      <Text style={s.cmpLabel}>{label}</Text>
-      <Text style={[s.cmpVal, { color: tFg(col(before)) }]}>{before === undefined ? '—' : Math.round(before)}</Text>
-      <Icon name="chevron" size={14} color={C.muted} />
-      <Text style={[s.cmpVal, { color: tFg(col(after)) }, s.bold]}>{after === undefined ? '—' : Math.round(after)}</Text>
-      <Text style={s.cmpUnit}>{unit}</Text>
-      <Text style={[s.cmpTag, { color: better ? '#12b76a' : worse ? '#e5484d' : C.muted }]}>{better ? '▲' : worse ? '▼' : '='}</Text>
-    </View>
+    <Svg width={22} height={22} viewBox="0 0 24 24">
+      <Circle cx={12} cy={12} r={9.500} stroke="#5a8bff" strokeWidth={1.8} fill="none" />
+      <Path d="M12 11v5.500" stroke="#5a8bff" strokeWidth={2} strokeLinecap="round" />
+      <Circle cx={12} cy={7.800} r={1.200} fill="#5a8bff" />
+    </Svg>
   );
 }
 
@@ -183,264 +203,338 @@ export default function AutopilotScreen() {
   // المساعد يفتحها بـ auto ← نبدأ بالفحص الصامت بس (ما يغيّر شي) — التجارب تحتاج موافقتك على التقرير
   useAutoStart(!!info && !running && !scanning, scan);
 
-  return (
-    <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={[s.page, { paddingBottom: insets.bottom + 40 }]}>
-      <View style={s.hero}>
-        <View style={s.heroIcon}><Icon name="sliders" size={30} color={tFg('#7c5cff')} stroke={2.2} /></View>
-        <Text style={s.heroTitle}>الضبط الشامل للراوتر</Text>
-        <Text style={s.heroSub}>فحص بدون تغيير · تقرير · تجربة اللي توافق عليه بس</Text>
-      </View>
+  const proto = info ? driverById(info.driverId) : undefined;
+  const local = !!info && (info.host === 'demo' || info.host === 'device');
+  const cap: Record<PlanKey, boolean> = {
+    // قبل ما ينقرا الراوتر ما نقول «غير متاح» (وميض كاذب)
+    band: !info || !!(proto?.setBand && proto.readLockState && proto.restoreLockState),
+    tower: !info || (!!(proto?.lockCell && proto.readLockState) && !proto?.cellLockRisk),
+    wifi: !info || (!!(proto?.getWifiRadios && proto.setWifiChannel) && !local),
+  };
+  const [open, setOpen] = useState<PlanKey | null>(null);
+  const stepOf = (k: PlanKey) => steps.find(x => x.key === k);
+  const showSteps = running || done;
+  const phase = running ? 'run' : plan ? 'plan' : 'idle';
 
-      {/* ═══ الحارس: مفتاح واحد ═══ */}
-      {healer && (
-        <View style={[s.card, { borderColor: tBd(healer.on ? '#12b76a77' : C.cardBorder), backgroundColor: healer.on ? tBg('#12b76a0c') : C.card }]}>
-          <View style={s.guardRow}>
-            <Switch value={healer.on} onValueChange={toggleHealer} trackColor={{ true: '#12b76a', false: C.track }} thumbColor={C.onAccent} />
-            <View style={{ flex: 1 }}>
-              <Text style={s.guardTitle}>🛡️ المراقبة والإصلاح التلقائي</Text>
-              <Text style={s.stepNote}>{healer.on ? 'شغّال — لو صار «بدون خدمة» أو ضعفت الإشارة أو طاح 5G، ينصلح ويوصلك إشعار' : 'الحارس: يراقب بالخلفية ويصلّح بالتدريج بدون ما تفتح التطبيق'}</Text>
+  // حبة وحالة كل صف: التجربة الجارية ← اقتراح التقرير ← قدرة الراوتر
+  const rowState = (k: PlanKey): { word: string; tone: Tone; check?: boolean; desc: string; note?: string; expandable: boolean } => {
+    const st = stepOf(k);
+    if (showSteps && st && st.status !== 'wait') {
+      const l = ST[st.status];
+      return { word: l.word, tone: l.tone, check: l.check, desc: ROW_DESC[k], note: st.status === 'run' && status ? status : st.note, expandable: false };
+    }
+    const it = plan?.items.find(i => i.key === k);
+    const sk = plan?.skipped.find(i => i.key === k);
+    if (it) return { word: isOn(k) ? 'ننصح' : 'ما ننصح', tone: isOn(k) ? 'green' : 'grey', check: isOn(k), desc: ROW_DESC[k], expandable: true };
+    if (sk) return { word: 'غير متاح', tone: 'grey', desc: sk.why, expandable: false };
+    if (!cap[k]) return { word: 'غير متاح', tone: 'grey', desc: 'راوترك ما يدعمها من التطبيق', expandable: false };
+    return { word: '', tone: 'grey', desc: ROW_DESC[k], expandable: false };
+  };
+
+  const chips: { icon: IconName; fg: string; title: string; on: boolean }[] = [
+    { icon: 'chart', fg: '#4f9bff', title: 'تحليل الاتصال', on: true },
+    { icon: 'antenna', fg: '#8b7bff', title: 'أفضل تردد', on: cap.band },
+    { icon: 'wifi', fg: '#4fb2ff', title: 'شبكة أفضل', on: cap.tower || cap.wifi },
+    { icon: 'game', fg: '#a78bfa', title: 'الألعاب', on: true },
+  ];
+
+  const showResults = (before || after) && (running || done || !!plan);
+  const rows = ROWS.filter(r => before?.[r.k] !== undefined || after?.[r.k] !== undefined);
+
+  return (
+    <PilotPage>
+      <ScrollView contentContainerStyle={[s.page, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 40 }]} showsVerticalScrollIndicator={false}>
+        {/* الترويسة: رجوع يسار، العنوان بالنص */}
+        <RNView style={s.bar}>
+          <RNView style={s.barBack}><BackCircle onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} /></RNView>
+          <Text style={s.title}>اضبط لي كل شي</Text>
+        </RNView>
+
+        <View style={s.hero}>
+          <Robot />
+          <Text style={s.heroTitle}>ضبط تلقائي لأفضل إعدادات الراوتر</Text>
+          <Text style={s.heroSub}>فحص جهازك وتطبيق أفضل الإعدادات لتحسين السرعة والثبات والألعاب.</Text>
+        </View>
+
+        {/* ضبط ذكي وتلقائي = الحارس (مراقبة وإصلاح بالخلفية) */}
+        {healer && (
+          <GlassCard glow="#3b7bff" style={s.guard}>
+            <LinearGradient colors={['#3a2bd0', '#14246b', '#0d1a47']} start={{ x: 0, y: 1 }} end={{ x: 0.7, y: 0 }} style={s.guardBg} pointerEvents="none" />
+            <View style={s.guardRow}>
+              <ShieldCheck size={44} />
+              <View style={{ flex: 1 }}>
+                <Text style={s.guardTitle}>ضبط ذكي وتلقائي</Text>
+                <Text style={s.guardSub}>{healer.on ? 'شغّال — مراقبة وإصلاح تلقائي بالخلفية، يوصلك إشعار بكل إجراء' : 'تطبيق أفضل الإعدادات بشكل آمن ومتوافق مع جهازك.'}</Text>
+              </View>
+              <Switch value={healer.on} onValueChange={toggleHealer} trackColor={{ true: '#2f6bff', false: '#2a3a7a' }} thumbColor="#fff" />
             </View>
-          </View>
-          {healer.on && (
-            <Text style={s.logAt}>
-              {healer.lastCheckAt
-                ? `آخر فحص: ${new Date(healer.lastCheckAt).toLocaleString(LOCALE, { weekday: 'short', hour: 'numeric', minute: '2-digit' })} · ${healer.lastCheck ?? ''}`
-                : 'ما صار فحص للحين'}
-              {Platform.OS === 'ios' ? ' — الآيفون يحدد وقت الفحص بالخلفية، والفحص يصير كل ما تفتح التطبيق' : ''}
-            </Text>
-          )}
-          {!!healer.log?.length && (
-            <Pressable onPress={() => setShowLog(v => !v)} style={s.logToggle}>
-              <Text style={s.logToggleTxt}>{showLog ? 'اخفِ السجل' : `سجل الإصلاح (${healer.log.length})`}</Text>
-            </Pressable>
-          )}
-          {showLog && [...(healer.log ?? [])].reverse().slice(0, 10).map((l, i) => (
-            <View key={l.at + '-' + i} style={s.logRow}>
-              <Text style={[s.logTxt, l.ok === true && { color: tFg('#12b76a') }, l.ok === false && { color: C.red }]}>{l.text}</Text>
-              <Text style={s.logAt}>{new Date(l.at).toLocaleString(LOCALE, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</Text>
+            {healer.on && (
+              <Text style={s.logAt}>
+                {healer.lastCheckAt
+                  ? `آخر فحص: ${new Date(healer.lastCheckAt).toLocaleString(LOCALE, { weekday: 'short', hour: 'numeric', minute: '2-digit' })} · ${healer.lastCheck ?? ''}`
+                  : 'ما صار فحص للحين'}
+                {Platform.OS === 'ios' ? ' — الآيفون يحدد وقت الفحص بالخلفية، والفحص يصير كل ما تفتح التطبيق' : ''}
+              </Text>
+            )}
+            {!!healer.log?.length && (
+              <Pressable onPress={() => setShowLog(v => !v)} style={s.logToggle}>
+                <Text style={s.logToggleTxt}>{showLog ? 'اخفِ السجل' : `سجل الإصلاح (${healer.log.length})`}</Text>
+              </Pressable>
+            )}
+            {showLog && [...(healer.log ?? [])].reverse().slice(0, 10).map((l, i) => (
+              <View key={l.at + '-' + i} style={s.logRow}>
+                <Text style={[s.logTxt, l.ok === true && { color: '#7df0a8' }, l.ok === false && { color: '#ff9aa5' }]}>{l.text}</Text>
+                <Text style={s.logAt}>{new Date(l.at).toLocaleString(LOCALE, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</Text>
+              </View>
+            ))}
+          </GlassCard>
+        )}
+
+        {/* الأربع خانات */}
+        <View style={s.chips}>
+          {chips.map(c => (
+            <View key={c.title} style={s.chip}>
+              <Icon name={c.icon} size={30} color={c.on ? c.fg : PK.muted} stroke={2.1} />
+              <Text style={s.chipTitle} numberOfLines={1}>{c.title}</Text>
+              <Pill text={c.on ? 'مفعّل' : 'غير متاح'} tone={c.on ? 'green' : 'grey'} check={c.on} />
             </View>
           ))}
         </View>
-      )}
 
-      {/* ═══ التقرير (قبل أي تغيير) ═══ */}
-      {!plan && !running && !done && (
-        <View style={s.card}>
-          <Text style={s.planTitle}>أول شي: فحص بدون ما نغيّر شي</Text>
-          <Text style={s.note}>نقرأ إشارتك والترددات والأبراج حولك ونقيس البنق — النت ما ينقطع أبداً. بعدها نعطيك تقرير مبسط، وأنت تختار وش نجرّب.</Text>
-          {scanning && <View style={s.scanRow}><ActivityIndicator color={tFg('#7c5cff')} /><Text style={s.stepNote}>{status || 'جاري الفحص…'}</Text></View>}
-          {!!scanErr && <Text style={[s.note, { color: C.red }]}>{scanErr}</Text>}
-        </View>
-      )}
+        {/* أول شي: فحص بدون تغيير */}
+        {phase === 'idle' && !done && (
+          <GlassCard>
+            <Text style={s.planTitle}>أول شي: فحص بدون ما نغيّر شي</Text>
+            <Text style={s.note}>نقرأ إشارتك والترددات والأبراج حولك ونقيس البنق — النت ما ينقطع أبداً. بعدها يطلع تقرير مبسط، وأنت تختار وش نجرّب.</Text>
+            {scanning && <View style={s.scanRow}><ActivityIndicator color="#8aa8ff" /><Text style={s.note}>{status || 'جاري الفحص…'}</Text></View>}
+            {!!scanErr && <Text style={[s.note, { color: '#ff9aa5' }]}>{scanErr}</Text>}
+          </GlassCard>
+        )}
 
-      {plan && !running && (
-        <>
-          <View style={[s.card, { borderColor: tBd(LEVEL_BD[plan.level]) }]}>
-            <Text style={[s.verdict, { color: tFg(LEVEL_FG[plan.level]) }]}>{plan.headline}</Text>
+        {/* التقرير */}
+        {plan && !running && (
+          <GlassCard glow={plan.level === 'good' ? '#1b7a4b' : plan.level === 'ok' ? '#8a6118' : '#8a2634'}>
+            <Text style={[s.verdict, { color: plan.level === 'good' ? '#7df0a8' : plan.level === 'ok' ? '#ffcf70' : '#ff9aa5' }]}>{plan.headline}</Text>
             {plan.facts.map(f => <Text key={f} style={s.fact}>• {f}</Text>)}
-            <Text style={s.cmpHint}>✓ هذا كله قراءة — ما غيّرنا شي في الراوتر</Text>
-          </View>
+            <Text style={s.hint}>✓ هذا كله قراءة — ما غيّرنا شي في الراوتر</Text>
+          </GlassCard>
+        )}
 
-          {hasTower && consent === null && (
-            <View style={[s.card, { borderColor: tBd('#2f6bff55') }]}>
-              <Text style={s.planTitle}>تشارك نتايج برجك؟</Text>
-              <Text style={s.note}>
-                نرسل رقم البرج والترددات المدموجة وقوة الإشارة والبنق بس — بدون موقع ولا رقم جوال ولا اسم.
-                كذا نعرف وش أفضل إعداد على كل برج، ونوصي لك ولغيرك من نتايج حقيقية.
-              </Text>
-              <View style={s.row}>
-                <Pressable style={[s.btn2, { borderColor: tBd('#2f6bff66') }]} onPress={() => answerConsent('on')}><Text style={[s.btn2Txt, { color: tFg('#2f6bff') }]}>شارك</Text></Pressable>
-                <Pressable style={[s.btn2, { borderColor: C.cardBorder }]} onPress={() => answerConsent('off')}><Text style={[s.btn2Txt, { color: C.muted }]}>لا شكراً</Text></Pressable>
-              </View>
+        {plan && !running && hasTower && consent === null && (
+          <GlassCard glow="#2c4fb8">
+            <Text style={s.planTitle}>تشارك نتايج برجك؟</Text>
+            <Text style={s.note}>
+              نرسل رقم البرج والترددات المدموجة وقوة الإشارة والبنق بس — بدون موقع ولا رقم جوال ولا اسم.
+              كذا نعرف وش أفضل إعداد على كل برج، ونوصي لك ولغيرك من نتايج حقيقية.
+            </Text>
+            <View style={s.btnRow}>
+              <Pressable style={[s.ghost, { borderColor: '#2c4fb8' }]} onPress={() => answerConsent('on')}><Text style={[s.ghostTxt, { color: '#9bbcff' }]}>شارك</Text></Pressable>
+              <Pressable style={[s.ghost, { borderColor: PK.line }]} onPress={() => answerConsent('off')}><Text style={[s.ghostTxt, { color: PK.muted }]}>لا شكراً</Text></Pressable>
             </View>
-          )}
+          </GlassCard>
+        )}
 
-          {plan.items.length > 0 && (
-            <View style={s.card}>
-              <Text style={s.cardTitle}>وش نقترح نجرّب</Text>
-              {plan.items.map((it, i) => (
-                <View key={it.key} style={[s.planRow, i > 0 && s.stepLine]}>
-                  <Switch value={isOn(it.key)} onValueChange={v => setPicks(p => ({ ...p, [it.key]: v }))} trackColor={{ true: '#7c5cff', false: C.track }} thumbColor={C.onAccent} />
+        {/* الصفوف الثلاثة */}
+        <GlassCard style={{ padding: 10, gap: 10 }}>
+          {(['band', 'tower', 'wifi'] as PlanKey[]).map(k => {
+            const rs = rowState(k);
+            const ic = ROW_ICON[k];
+            const it = plan?.items.find(i => i.key === k);
+            const isOpen = open === k && rs.expandable && !!it;
+            return (
+              <View key={k} style={s.rowBox}>
+                <Pressable
+                  disabled={!rs.expandable}
+                  onPress={() => setOpen(isOpen ? null : k)}
+                  accessibilityRole="button" accessibilityLabel={ROW_TITLE[k]}
+                  style={s.rowTop}>
+                  <View style={[s.rowIcon, { backgroundColor: ic.bg }]}><Icon name={ic.icon} size={26} color={ic.fg} stroke={2.2} /></View>
                   <View style={{ flex: 1 }}>
-                    <View style={s.planHead}>
-                      <Text style={s.stepTitle}>{it.title}</Text>
-                      <Text style={[s.tag, it.on ? { color: tFg('#12b76a'), backgroundColor: tBg('#12b76a18') } : { color: C.muted, backgroundColor: tBg('#9aa1bd18') }]}>{it.on ? 'ننصح' : 'ما ننصح'}</Text>
-                    </View>
-                    <Text style={s.stepNote}>{it.why}</Text>
-                    <Text style={[s.stepNote, { color: tFg('#b26b00') }]}>⏱ {it.cut}</Text>
+                    <Text style={s.rowTitle}>{ROW_TITLE[k]}</Text>
+                    <Text style={s.rowDesc}>{rs.desc}</Text>
+                    {!!rs.note && <Text style={s.rowNote}>{rs.note}</Text>}
                   </View>
-                </View>
-              ))}
-            </View>
-          )}
-
-          {plan.skipped.length > 0 && (
-            <View style={s.card}>
-              <Text style={s.cardTitle}>ما بنجرّبها</Text>
-              {plan.skipped.map(k => <Text key={k.key} style={s.fact}>• {k.title}: {k.why}</Text>)}
-            </View>
-          )}
-
-          {chosen.some(i => i.on) && plan.tips.length > 0 && (
-            <View style={[s.card, { backgroundColor: tBg('#f59e0b0d'), borderColor: tBd('#f59e0b55') }]}>
-              <Text style={s.cardTitle}>قبل ما نبدأ</Text>
-              {plan.tips.map(t => <Text key={t} style={s.fact}>• {t}</Text>)}
-            </View>
-          )}
-        </>
-      )}
-
-      {/* الخطوات */}
-      {(running || done) && <View style={s.card}>
-        {steps.map((st, i) => {
-          const look = ST[st.status];
-          return (
-            <View key={st.key} style={[s.step, i > 0 && s.stepLine]}>
-              <View style={[s.stepIcon, { backgroundColor: tBg(look.color + '1f') }]}>
-                {st.status === 'run'
-                  ? <ActivityIndicator size="small" color={look.color} />
-                  : <Icon name={st.status === 'wait' ? STEP_ICON[st.key] : look.icon} size={18} color={tFg(look.color)} stroke={2.4} />}
+                  {rs.word ? <Pill text={rs.word} tone={rs.tone} check={rs.check} /> : <View style={s.chev}><Icon name="chevron" size={18} color={PK.sub} stroke={2.6} /></View>}
+                  {rs.expandable && !!rs.word && <View style={[s.chev, isOpen && { transform: [{ rotate: '90deg' }] }]}><Icon name="chevron" size={18} color={PK.sub} stroke={2.6} /></View>}
+                </Pressable>
+                {isOpen && it && (
+                  <View style={s.rowOpen}>
+                    <View style={s.switchRow}>
+                      <Switch value={isOn(k)} onValueChange={v => setPicks(p => ({ ...p, [k]: v }))} trackColor={{ true: '#7c5cff', false: '#2a3a7a' }} thumbColor="#fff" />
+                      <Text style={s.fact}>جرّبها ضمن الضبط</Text>
+                    </View>
+                    <Text style={s.fact}>{it.why}</Text>
+                    <Text style={[s.fact, { color: '#ffcf70' }]}>⏱ {it.cut}</Text>
+                  </View>
+                )}
               </View>
-              <View style={{ flex: 1 }}>
-                <Text style={[s.stepTitle, st.status === 'wait' && { color: C.muted }]}>{st.title}</Text>
-                {st.status === 'run' && !!status
-                  ? <Text style={[s.stepNote, { color: tFg('#2f6bff') }]}>{status}</Text>
-                  : !!st.note && <Text style={s.stepNote}>{st.note}</Text>}
-              </View>
-              {st.status !== 'wait' && st.status !== 'run' && (
-                <Text style={[s.tag, { color: tFg(look.color), backgroundColor: tBg(look.color + '18') }]}>{look.word}</Text>
-              )}
+            );
+          })}
+          {running && !!status && !steps.some(x => x.status === 'run') && <Text style={s.note}>{status}</Text>}
+        </GlassCard>
+
+        {plan && !running && chosen.some(i => i.on) && plan.tips.length > 0 && (
+          <GlassCard glow="#8a6118">
+            <Text style={s.cardTitle}>قبل ما نبدأ</Text>
+            {plan.tips.map(t => <Text key={t} style={s.fact}>• {t}</Text>)}
+          </GlassCard>
+        )}
+
+        {/* نتائج الفحص: بعد الضبط ← قبل الضبط */}
+        {showResults && rows.length > 0 && (
+          <GlassCard style={{ padding: 14, gap: 12 }}>
+            <View style={s.resHead}>
+              <Icon name="spark" size={22} color="#7c8cff" stroke={2.2} />
+              <Text style={s.resTitle}>نتائج الفحص</Text>
             </View>
-          );
-        })}
-      </View>}
+            {done && !changed.length && <Text style={s.hint}>ما تغيّر شي — أي فرق صغير هنا تذبذب طبيعي في الشبكة</Text>}
+            <View style={s.resBody}>
+              <View style={s.colLabels}>
+                {rows.map(r => (
+                  <View key={r.k} style={s.cell}>
+                    <Text style={s.lblTxt} numberOfLines={1} adjustsFontSizeToFit>{r.label}</Text>
+                    <Icon name={r.icon} size={20} color="#8b7bff" stroke={2.2} />
+                  </View>
+                ))}
+              </View>
+              <View style={s.colBefore}>
+                <Text style={s.colHead}>قبل الضبط</Text>
+                {rows.map(r => (
+                  <View key={r.k} style={[s.cell, s.cellBefore]}>
+                    <Text style={s.valBefore}>{num(before?.[r.k] as number | undefined)}<Text style={s.unit}> {r.unit}</Text></Text>
+                  </View>
+                ))}
+              </View>
+              <View style={s.colArrow}>
+                <Text style={s.colHead}> </Text>
+                {rows.map(r => <View key={r.k} style={s.cell}><Icon name="back" size={18} color="#6f8cff" stroke={2.4} /></View>)}
+              </View>
+              <View style={s.colAfter}>
+                <View style={s.colHeadRow}><Text style={s.colHead}>بعد الضبط</Text>{done && <Icon name="check" size={16} color="#4ade80" stroke={3} />}</View>
+                {rows.map(r => {
+                  const v = done ? verdictOf(r, before?.[r.k] as number | undefined, after?.[r.k] as number | undefined) : 'same';
+                  return (
+                    <View key={r.k} style={[s.cell, s.cellAfter]}>
+                      <Text style={[s.valAfter, v === 'worse' && { color: '#ff9aa5' }]}>{num(after?.[r.k] as number | undefined)}<Text style={s.unit}> {r.unit}</Text></Text>
+                    </View>
+                  );
+                })}
+              </View>
+            </View>
+          </GlassCard>
+        )}
 
-      {/* قبل وبعد */}
-      {(running || done) && (before || after) && (
-        <View style={s.card}>
-          <Text style={s.cardTitle}>قبل ← بعد</Text>
-          {done && !changed.length && <Text style={s.cmpHint}>ما تغيّر شي — أي فرق صغير هنا تذبذب طبيعي في الشبكة</Text>}
-          <Cmp label="قوة 4G" before={before?.rsrp} after={after?.rsrp} unit="dBm" level={v => rsrpLevel(v)} />
-          <Cmp label="صفاء 4G" before={before?.sinr} after={after?.sinr} unit="dB" level={v => sinrLevel(v)} />
-          <Cmp label="قوة 5G" before={before?.nrRsrp} after={after?.nrRsrp} unit="dBm" level={v => rsrpLevel(v)} />
-          <Cmp label="البنق" before={before?.ping} after={after?.ping} unit="ms" lowerBetter min={8} />
-          <Cmp label="التذبذب" before={before?.jitter} after={after?.jitter} unit="ms" lowerBetter min={5} />
-          <Cmp label="درجة اللعب" before={before?.game} after={after?.game} unit="/100" min={8} />
-        </View>
-      )}
+        {done && lastRep?.worse && changed.length > 0 && (
+          <GlassCard glow="#8a2634">
+            <Text style={[s.verdict, { color: '#ff9aa5' }]}>الأرقام صارت أسوأ بعد التغيير</Text>
+            <Text style={s.note}>{lastRep.worse}. تغيّر: {changed.join('، ')}. ممكن تكون زحمة لحظية — تقدر ترجّع كل شي زي ما كان.</Text>
+            {reverting && !!status && <Text style={[s.note, { color: '#9bbcff' }]}>{status}</Text>}
+            <CtaButton text="رجّع إعدادي" icon="refresh" danger busy={reverting} onPress={revert} />
+          </GlassCard>
+        )}
+        {done && !!revertMsg && <Text style={[s.note, { fontWeight: '800' }]}>{revertMsg}</Text>}
 
-      {done && lastRep?.worse && changed.length > 0 && (
-        <View style={[s.card, { borderColor: tBd('#e5484d77'), backgroundColor: tBg('#e5484d0e') }]}>
-          <Text style={[s.verdict, { color: tFg('#d92d20') }]}>الأرقام صارت أسوأ بعد التغيير</Text>
-          <Text style={s.note}>{lastRep.worse}. تغيّر: {changed.join('، ')}. ممكن تكون زحمة لحظية — تقدر ترجّع كل شي زي ما كان.</Text>
-          {reverting && !!status && <Text style={[s.stepNote, { textAlign: 'center', color: tFg('#2f6bff') }]}>{status}</Text>}
-          <Pressable style={({ pressed }) => [s.btn, { backgroundColor: C.red }, (pressed || reverting) && { opacity: 0.8 }]} onPress={revert} disabled={reverting}>
-            {reverting ? <ActivityIndicator color={C.onAccent} /> : <Icon name="refresh" size={17} color={C.onAccent} />}
-            <Text style={s.btnTxt}>رجّع إعدادي</Text>
-          </Pressable>
-        </View>
-      )}
-      {done && !!revertMsg && <Text style={[s.note, { fontWeight: '800' }]}>{revertMsg}</Text>}
+        {done && !lastRep?.worse && (
+          <GlassCard glow={changed.length ? '#1b7a4b' : '#2c4fb8'}>
+            <Text style={[s.verdict, { color: changed.length ? '#7df0a8' : '#9bbcff' }]}>
+              {changed.length ? `✓ خلصت — حسّنت ${changed.length === 1 ? 'شي واحد' : `${changed.length} أشياء`}` : '✓ خلصت — إعدادك الحالي هو الأفضل'}
+            </Text>
+            {changed.length > 0 && <Text style={s.note}>تغيّر: {changed.join('، ')}. تلقاها في «سجل التجارب»، وترجّع إعدادك الأصلي من صفحة الراوتر «رجّع الإشارة».</Text>}
+            {!changed.length && <Text style={s.note}>لو النت للحين ضعيف، المشكلة غالباً في مكان الراوتر أو اتجاه الأنتنا — جرّب «توجيه الأنتنا».</Text>}
+            <View style={s.btnRow}>
+              <Pressable style={[s.ghost, { borderColor: '#1b7a4b' }]} onPress={() => router.push(`/speed/${id}` as Href)}><Text style={[s.ghostTxt, { color: '#7df0a8' }]}>اختبر السرعة</Text></Pressable>
+              {!changed.length && <Pressable style={[s.ghost, { borderColor: '#2c4fb8' }]} onPress={() => router.push(`/aim/${id}` as Href)}><Text style={[s.ghostTxt, { color: '#9bbcff' }]}>وجّه الأنتنا</Text></Pressable>}
+            </View>
+          </GlassCard>
+        )}
 
-      {done && !lastRep?.worse && (
-        <View style={[s.card, { borderColor: tBd(changed.length ? '#12b76a77' : '#2f6bff55'), backgroundColor: tBg(changed.length ? '#12b76a10' : '#2f6bff0c') }]}>
-          <Text style={[s.verdict, { color: tFg(changed.length ? '#0f9a5f' : '#2f6bff') }]}>
-            {changed.length ? `✓ خلصت — حسّنت ${changed.length === 1 ? 'شي واحد' : `${changed.length} أشياء`}` : '✓ خلصت — إعدادك الحالي هو الأفضل'}
-          </Text>
-          {changed.length > 0 && <Text style={s.note}>تغيّر: {changed.join('، ')}. تلقاها في «سجل التجارب»، وترجّع إعدادك الأصلي من صفحة الراوتر «رجّع الإشارة».</Text>}
-          {!changed.length && <Text style={s.note}>لو النت للحين ضعيف، المشكلة غالباً في مكان الراوتر أو اتجاه الأنتنا — جرّب «توجيه الأنتنا».</Text>}
-          <View style={s.row}>
-            <Pressable style={[s.btn2, { borderColor: tBd('#12b76a66') }]} onPress={() => router.push(`/speed/${id}` as Href)}><Text style={[s.btn2Txt, { color: tFg('#0f9a5f') }]}>اختبر السرعة</Text></Pressable>
-            {!changed.length && <Pressable style={[s.btn2, { borderColor: tBd('#2f6bff55') }]} onPress={() => router.push(`/aim/${id}` as Href)}><Text style={[s.btn2Txt, { color: tFg('#2f6bff') }]}>وجّه الأنتنا</Text></Pressable>}
+        {/* الزر الرئيسي */}
+        {running ? (
+          <CtaButton text="وقّف ورجّع إعدادي" icon="power" danger onPress={() => { cancel.current = true; setStatus('جاري الإيقاف وإرجاع إعدادك…'); }} />
+        ) : plan ? (
+          <>
+            {chosen.some(i => i.on)
+              ? <CtaButton text={`موافق — جرّب (${planDuration(chosen)})`} icon="spark" onPress={approve} />
+              : <Text style={s.note}>ما اخترت شي نجرّبه — إعدادك يبقى مثل ما هو.</Text>}
+            <Pressable style={s.logToggle} onPress={scan} disabled={scanning}>
+              <Text style={s.logToggleTxt}>{scanning ? 'جاري الفحص…' : 'افحص من جديد'}</Text>
+            </Pressable>
+          </>
+        ) : (
+          <CtaButton text={done ? 'افحص مرة ثانية' : 'افحص بدون تغيير'} icon="spark" busy={scanning} disabled={!info} onPress={scan} />
+        )}
+
+        {/* تنبيه التوافق */}
+        <View style={s.infoBox}>
+          <InfoDot />
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={s.infoTxt}>قد لا تنطبق بعض الإعدادات على جميع الأجهزة، وذلك حسب نوع وإصدار الراوتر (مثل أجهزة ZTE قد تتطلب وضع مطوّر).</Text>
+            {zte && <Text style={s.infoTxt}>راوترك ZTE: نتخطى تثبيت البرج لأنه ممكن يطيّح الراوتر.</Text>}
           </View>
         </View>
-      )}
-
-      {running ? (
-        <Pressable
-          style={({ pressed }) => [s.btn, { backgroundColor: C.red }, pressed && { opacity: 0.8 }]}
-          onPress={() => { cancel.current = true; setStatus('جاري الإيقاف وإرجاع إعدادك…'); }}
-          accessibilityRole="button"
-        >
-          <Icon name="power" size={17} color={C.onAccent} />
-          <Text style={s.btnTxt}>وقّف ورجّع إعدادي</Text>
-        </Pressable>
-      ) : plan ? (
-        <>
-          {chosen.some(i => i.on) ? (
-            <Pressable style={({ pressed }) => [s.btn, pressed && { opacity: 0.8 }]} onPress={approve} accessibilityRole="button">
-              <Icon name="spark" size={17} color={C.onAccent} />
-              <Text style={s.btnTxt}>موافق — جرّب ({planDuration(chosen)})</Text>
-            </Pressable>
-          ) : (
-            <Text style={s.note}>ما اخترت شي نجرّبه — إعدادك يبقى مثل ما هو.</Text>
-          )}
-          <Pressable style={s.logToggle} onPress={scan} disabled={scanning}>
-            <Text style={s.logToggleTxt}>{scanning ? 'جاري الفحص…' : 'افحص من جديد'}</Text>
-          </Pressable>
-        </>
-      ) : (
-        <Pressable
-          style={({ pressed }) => [s.btn, (!info || scanning) && { opacity: 0.5 }, pressed && { opacity: 0.8 }]}
-          disabled={!info || scanning}
-          onPress={scan}
-          accessibilityRole="button"
-        >
-          {scanning ? <ActivityIndicator color={C.onAccent} /> : <Icon name="spark" size={17} color={C.onAccent} />}
-          <Text style={s.btnTxt}>{done ? 'افحص مرة ثانية' : 'افحص بدون تغيير'}</Text>
-        </Pressable>
-      )}
-
-      <Text style={s.foot}>
-        🛡️ ما يتغيّر شي قبل ما توافق على التقرير. بدون ضبط مصنع ولا تغيير كلمات المرور. كل تثبيت ينقاس قبله وبعده، ولو صار أسوأ يرجع.
-        {zte ? '\nراوترك ZTE: نتخطى تثبيت البرج لأنه ممكن يطيّح الراوتر.' : ''}
-      </Text>
-    </ScrollView>
+        <Text style={s.foot}>🛡️ ما يتغيّر شي قبل ما توافق على التقرير. بدون ضبط مصنع ولا تغيير كلمات المرور. كل تثبيت ينقاس قبله وبعده، ولو صار أسوأ يرجع.</Text>
+      </ScrollView>
+    </PilotPage>
   );
 }
 
-const LEVEL_FG = { good: '#0f9a5f', ok: '#b26b00', weak: '#e5484d' } as const;
-const LEVEL_BD = { good: '#12b76a77', ok: '#f59e0b77', weak: '#e5484d77' } as const;
-
 const s = sheet({
-  page: { padding: S.lg, gap: S.md },
-  planTitle: { color: C.text, fontWeight: '900', fontSize: 15.5, textAlign: 'center' },
+  page: { paddingHorizontal: 14, gap: 12 },
+  bar: { height: 48, alignItems: 'center', justifyContent: 'center' },
+  barBack: { position: 'absolute', left: 0, top: 1 },
+  title: { color: PK.text, fontSize: 25, fontWeight: '800', textAlign: 'center' },
+  hero: { alignItems: 'center', gap: 4 },
+  heroTitle: { color: PK.text, fontSize: 20, fontWeight: '800', textAlign: 'center', marginTop: -2 },
+  heroSub: { color: PK.sub, fontSize: 14, lineHeight: 21, textAlign: 'center', paddingHorizontal: 8 },
+  guard: { overflow: 'hidden', borderWidth: 1.5, borderRadius: 24 },
+  guardBg: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, opacity: 0.55 },
+  guardRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12, paddingVertical: 4 },
+  guardTitle: { color: PK.text, fontSize: 21, fontWeight: '800', textAlign: 'right' },
+  guardSub: { color: PK.sub, fontSize: 13.5, lineHeight: 20, textAlign: 'right', marginTop: 2 },
+  chips: { flexDirection: 'row-reverse', gap: 8 },
+  chip: { flex: 1, backgroundColor: PK.card, borderColor: PK.cardEdge, borderWidth: 1, borderRadius: 18, paddingVertical: 12, paddingHorizontal: 4, alignItems: 'center', gap: 8 },
+  chipTitle: { color: PK.text, fontSize: 13, lineHeight: 17, fontWeight: '800', textAlign: 'center' },
+  planTitle: { color: PK.text, fontWeight: '800', fontSize: 16, textAlign: 'center' },
   scanRow: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 10, paddingVertical: 4 },
-  fact: { color: C.text, fontSize: 13.5, lineHeight: 21, textAlign: 'right' },
-  planRow: { flexDirection: 'row-reverse', alignItems: 'flex-start', gap: 12, paddingVertical: 10 },
-  planHead: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  hero: { alignItems: 'center', gap: 6, paddingVertical: 6 },
-  heroIcon: { width: 64, height: 64, borderRadius: 22, backgroundColor: tBg('#7c5cff1a'), alignItems: 'center', justifyContent: 'center' },
-  heroTitle: { color: C.text, fontSize: 22, fontWeight: '900', textAlign: 'center' },
-  heroSub: { color: C.sub, fontSize: 13.5, textAlign: 'center' },
-  card: { backgroundColor: C.card, borderColor: C.cardBorder, borderWidth: 1.5, borderRadius: R.lg, padding: 14, gap: 8 },
-  guardRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12 },
-  guardTitle: { color: C.text, fontWeight: '900', fontSize: 15.5, textAlign: 'right' },
+  verdict: { fontSize: 17, fontWeight: '800', textAlign: 'center' },
+  fact: { color: PK.text, fontSize: 13.5, lineHeight: 21, textAlign: 'right' },
+  note: { color: PK.sub, fontSize: 13.5, lineHeight: 21, textAlign: 'center' },
+  hint: { color: PK.muted, fontSize: 12, textAlign: 'center' },
+  cardTitle: { color: PK.sub, fontWeight: '800', fontSize: 14, textAlign: 'center' },
+  btnRow: { flexDirection: 'row-reverse', justifyContent: 'center', gap: 10, marginTop: 4 },
+  ghost: { borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 18, paddingVertical: 8, backgroundColor: PK.inner },
+  ghostTxt: { fontWeight: '800', fontSize: 14 },
+  rowBox: { backgroundColor: PK.inner, borderColor: PK.line, borderWidth: 1, borderRadius: 18, padding: 10, gap: 8 },
+  rowTop: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10 },
+  rowIcon: { width: 52, height: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  rowTitle: { color: PK.text, fontSize: 19, fontWeight: '800', textAlign: 'right' },
+  rowDesc: { color: PK.sub, fontSize: 13, lineHeight: 19, textAlign: 'right', marginTop: 1 },
+  rowNote: { color: '#5aa5ff', fontSize: 13, lineHeight: 19, textAlign: 'right', fontWeight: '700', marginTop: 2 },
+  chev: { width: 28, alignItems: 'center', justifyContent: 'center', transform: [{ scaleX: -1 }] },
+  rowOpen: { gap: 6, borderTopWidth: 1, borderColor: PK.line, paddingTop: 8 },
+  switchRow: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between' },
+  resHead: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  resTitle: { color: PK.text, fontSize: 19, fontWeight: '800' },
+  resBody: { flexDirection: 'row-reverse', alignItems: 'flex-start', gap: 4 },
+  colLabels: { flex: 1.5, paddingTop: 40 },
+  colBefore: { flex: 1.3, backgroundColor: '#12205a', borderRadius: 16, borderWidth: 1, borderColor: PK.line, paddingBottom: 4, overflow: 'hidden' },
+  colAfter: { flex: 1.3, backgroundColor: PK.greenDeep, borderRadius: 16, borderWidth: 1.2, borderColor: PK.greenEdge, paddingBottom: 4, overflow: 'hidden' },
+  colArrow: { width: 26 },
+  colHeadRow: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 5, height: 40 },
+  colHead: { color: PK.text, fontSize: 14, fontWeight: '800', textAlign: 'center', height: 40, lineHeight: 40 },
+  cell: { height: 42, flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  cellBefore: { borderTopWidth: 1, borderColor: PK.line },
+  cellAfter: { backgroundColor: '#15613f', borderRadius: 12, marginHorizontal: 6, marginTop: 3, height: 38 },
+  lblTxt: { color: PK.text, fontSize: 13.5, fontWeight: '800', flexShrink: 1, textAlign: 'right' },
+  valBefore: { color: PK.text, fontSize: 16, fontFamily: FONT.num, fontWeight: '700' },
+  valAfter: { color: '#d8ffe8', fontSize: 16.5, fontFamily: FONT.num, fontWeight: '700' },
+  unit: { fontSize: 12.5, fontFamily: FONT.medium, fontWeight: '500' },
+  infoBox: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10, backgroundColor: '#0d1a47', borderColor: PK.line, borderWidth: 1, borderRadius: 16, padding: 12 },
+  infoTxt: { color: PK.sub, fontSize: 12.5, lineHeight: 19, textAlign: 'right' },
+  foot: { color: PK.muted, fontSize: 11.5, textAlign: 'center', lineHeight: 18 },
   logToggle: { alignSelf: 'center', paddingVertical: 4 },
-  logToggleTxt: { color: tFg('#2f6bff'), fontWeight: '800', fontSize: 13 },
-  logRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8, paddingVertical: 4, borderTopWidth: 1, borderColor: C.lineSoft },
-  logTxt: { flex: 1, color: C.text, fontSize: 12.5, textAlign: 'right' },
-  logAt: { color: C.muted, fontSize: 11 },
-  cardTitle: { color: C.sub, fontWeight: '800', fontSize: 13, textAlign: 'center' },
-  cmpHint: { color: C.muted, fontSize: 11.5, textAlign: 'center' },
-  step: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12, paddingVertical: 8 },
-  stepLine: { borderTopWidth: 1, borderColor: C.lineSoft },
-  stepIcon: { width: 40, height: 40, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  stepTitle: { color: C.text, fontWeight: '800', fontSize: 15, textAlign: 'right' },
-  stepNote: { color: C.sub, fontSize: 12.5, lineHeight: 19, textAlign: 'right', marginTop: 2 },
-  tag: { fontSize: 11.5, fontWeight: '800', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, overflow: 'hidden' },
-  cmpRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8, paddingVertical: 4 },
-  cmpLabel: { flex: 1, color: C.sub, fontSize: 13.5, fontWeight: '700', textAlign: 'right' },
-  cmpVal: { fontSize: 15, fontWeight: '700', minWidth: 40, textAlign: 'center' },
-  cmpUnit: { color: C.muted, fontSize: 11, width: 36, textAlign: 'left' },
-  cmpTag: { fontSize: 13, fontWeight: '900', width: 16, textAlign: 'center' },
-  bold: { fontWeight: '900' },
-  verdict: { fontSize: 17, fontWeight: '900', textAlign: 'center' },
-  note: { color: C.sub, fontSize: 13, lineHeight: 20, textAlign: 'center' },
-  row: { flexDirection: 'row-reverse', justifyContent: 'center', gap: 10, marginTop: 4 },
-  btn2: { borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8, backgroundColor: C.card },
-  btn2Txt: { fontWeight: '800', fontSize: 13.5 },
-  btn: { alignSelf: 'center', flexDirection: 'row-reverse', alignItems: 'center', gap: 8, backgroundColor: '#7c5cff', borderRadius: 999, paddingVertical: 14, paddingHorizontal: 34 },
-  btnTxt: { color: C.onAccent, fontWeight: '900', fontSize: 16 },
-  foot: { color: C.muted, fontSize: 11.5, textAlign: 'center', lineHeight: 18 },
+  logToggleTxt: { color: '#8aa8ff', fontWeight: '800', fontSize: 13 },
+  logRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8, paddingVertical: 4, borderTopWidth: 1, borderColor: PK.line },
+  logTxt: { flex: 1, color: PK.text, fontSize: 12.5, textAlign: 'right' },
+  logAt: { color: PK.muted, fontSize: 11 },
 });
