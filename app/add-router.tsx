@@ -893,9 +893,9 @@ export default function AddRouterScreen() {
                     autoComplete="off"
                     returnKeyType="done"
                   />
-                  <Text style={styles.devHint}>بعض راوترات هواوي من شركات الاتصالات لها كلمة ثانية لصفحة Developer options. اكتبها بس لو تعرفها — لا تخمّن، المحاولات الغلط تقفل الراوتر.</Text>
                 </Field>
               )}
+              {isHwEdit && <Text style={styles.devHint}>بعض راوترات هواوي من شركات الاتصالات لها كلمة ثانية لصفحة Developer options. اكتبها بس لو تعرفها — لا تخمّن، المحاولات الغلط تقفل الراوتر.</Text>}
 
               <Pressable onPress={() => setPassHelp(v => !v)} hitSlop={6} style={styles.helpToggle}>
                 <Text style={styles.helpToggleTxt}>{passHelp ? '▲' : '▼'}  وين ألقى كلمة المرور؟</Text>
