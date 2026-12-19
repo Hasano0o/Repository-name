@@ -6,6 +6,7 @@
  * الرد ممكن يجي JSON أو XML حسب الموديل — نقرأ الاثنين. لسا ما انجرّبت على راوتر حقيقي.
  */
 import type { LabItem } from '../types';
+import { turboLabs, turboRun } from './turbo';
 import { tryVariants, type LabResult } from '../labVariants';
 
 export interface HwLabIo {
@@ -63,6 +64,7 @@ export async function hwLabs(io: HwLabIo): Promise<LabItem[]> {
       desc: 'ميزة هواوي: تقلل فقد الحزم والتأخير لأجهزة الألعاب على الواي فاي.', value: isOn(en) ? '1' : '0',
     });
   }
+  out.push(...await turboLabs(io).catch(() => [] as LabItem[]));
   if (d && !hwErr(d)) {
     const rows = onekeyRows(d);
     if (rows.length) out.push({ id: 'hw-onekey', group: 'التشخيص', kind: 'info', title: 'التشخيص بضغطة', desc: 'فحص راوترك نفسه للاتصال والشريحة (من صفحة «التشخيص» في هواوي).', rows });
@@ -73,6 +75,7 @@ export async function hwLabs(io: HwLabIo): Promise<LabItem[]> {
 /** صيغ القيمة — الصفحة ترسل true/false (JSON)، والبدائل للفيرمويرات اللي تقرأ نص */
 export const HIGAME_VARIANTS = ['bool', 'str', 'num'];
 export async function hwRunLab(io: HwLabIo, id: string, value?: string, prefer?: string): Promise<LabResult> {
+  if (/^hw-turbo/.test(id)) return { msg: await turboRun(io, id, value) };
   if (id !== 'hw-higame') throw new Error('ميزة غير معروفة: ' + id);
   const on = value === '1';
   return tryVariants(HIGAME_VARIANTS, prefer, v => higameSet(io, on, v));
