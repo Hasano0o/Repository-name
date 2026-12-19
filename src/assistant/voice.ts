@@ -88,7 +88,7 @@ export async function startListening(h: ListenHandlers): Promise<boolean> {
   }));
   subs.push(SR.addListener('error', (e: any) => {
     const code = String(e?.error ?? '');
-    const msg = code in ERR ? ERR[code] : `ما قدرت أسمع: ${String(e?.message ?? code).slice(0, 80)}`;
+    const msg = code in ERR ? ERR[code] : `تعذّر التسجيل: ${String(e?.message ?? code).slice(0, 80)}`;
     if (msg) h.onError(msg);
   }));
   subs.push(SR.addListener('end', () => { clear(); h.onEnd(); }));
@@ -107,7 +107,7 @@ export async function startListening(h: ListenHandlers): Promise<boolean> {
     return true;
   } catch (e: any) {
     clear();
-    h.onError(`ما قدرت أشغّل المايك: ${String(e?.message ?? e).slice(0, 80)}`);
+    h.onError(`تعذّر تشغيل المايك: ${String(e?.message ?? e).slice(0, 80)}`);
     h.onEnd();
     return false;
   }

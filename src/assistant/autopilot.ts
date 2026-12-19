@@ -1,5 +1,5 @@
 /**
- * «اضبط لي كل شي» — المساعد يدير الراوتر بنفسه خطوة خطوة، بمحركات Bandly الموجودة:
+ * «الضبط الشامل» — المساعد يدير الراوتر بنفسه خطوة خطوة، بمحركات Bandly الموجودة:
  *   ١) فحص «قبل»  ٢) أفضل تردد 4G  ٣) أفضل برج  ٤) أفضل قناة واي فاي  ٥) فحص «بعد» + تقرير
  *
  * قواعد الأمان (ما تنكسر):
@@ -46,12 +46,12 @@ export interface PilotReport {
   wifiOrig?: { band: '2.4' | '5'; channel: string };
 }
 
-/** «رجّع إعدادي» بعد «اضبط لي كل شي»: القناة الأصلية + الترددات/الأبراج زي ما كانت (بتأكد) */
+/** «رجّع إعدادي» بعد «الضبط الشامل»: القناة الأصلية + الترددات/الأبراج زي ما كانت (بتأكد) */
 export async function revertPilot(r: SavedRouter, rep: PilotReport, onStatus: (s: string) => void): Promise<string> {
   const done: string[] = [];
   if (rep.wifiOrig) {
     const w = rep.wifiOrig;
-    onStatus(`أرجّع قناة الواي فاي ${w.channel === '0' ? 'تلقائي' : w.channel}…`);
+    onStatus(`إرجاع قناة الواي فاي ${w.channel === '0' ? 'تلقائي' : w.channel}…`);
     await withSession(r, d => d.setWifiChannel!(w.band, w.channel), false).catch(e => {
       if (!/network|abort|timeout|مهلة|ما رد/i.test(errText(e))) throw e;
     });
@@ -60,12 +60,12 @@ export async function revertPilot(r: SavedRouter, rep: PilotReport, onStatus: (s
   }
   const snap = rep.startSnap;
   if (snap && rep.changed.some(c => !c.startsWith('قناة الواي فاي'))) {
-    onStatus('أرجّع الترددات والبرج زي ما كانت…');
-    const back = await withRouterLock(r, op => restoreOrFree(r, snap, onStatus, op), { label: 'رجّع إعدادي (اضبط لي كل شي)' });
+    onStatus('إرجاع الترددات والبرج زي ما كانت…');
+    const back = await withRouterLock(r, op => restoreOrFree(r, snap, onStatus, op), { label: 'رجّع إعدادي (الضبط الشامل)' });
     done.push(back.freed ? 'الترددات (فكّينا التثبيت — الراوتر يختار أقوى برج)' : 'الترددات والبرج');
   }
   onStatus('');
-  return done.length ? `رجّعت: ${done.join('، ')}` : 'ما فيه شي أرجّعه';
+  return done.length ? `رجع: ${done.join('، ')}` : 'ما فيه شي يرجع';
 }
 
 /** القياس الأخير بعد ما الشبكة تستقر: نقيس، ولو طلع أسوأ ننتظر ونقيس مرة ثانية وناخذ الأفضل */
@@ -73,7 +73,7 @@ async function measureSettled(r: SavedRouter, before: Measure | undefined, onSta
   await sleep(8000);
   const m1 = await measureNow(r);
   if (!worseAfter(before, m1)) return m1;
-  onStatus('القراءة الأولى أسوأ — أنتظر الشبكة تستقر وأقيس مرة ثانية…');
+  onStatus('القراءة الأولى أسوأ — انتظار استقرار الشبكة وقياس ثاني…');
   await sleep(12000);
   const m2 = await measureNow(r);
   const score = (m: Measure) => (m.game ?? 0) * 2 - (m.ping ?? 999) / 10 - (m.jitter ?? 99) / 5;
@@ -171,10 +171,10 @@ function towerTargetsFrom(cells: CellTower[], confirmed: Set<string>): PlanTarge
  */
 export async function scanPlan(r: SavedRouter, onStatus?: (s: string) => void): Promise<{ plan: PilotPlan; before: Measure; tower: TowerRef | null; consent: 'on' | 'off' | null }> {
   const proto = driverById(r.driverId);
-  onStatus?.('أقرأ الإشارة وأقيس البنق…');
+  onStatus?.('قراءة الإشارة وقياس البنق…');
   const before = await measureNow(r);
-  if (before.rsrp === undefined && before.nrRsrp === undefined) throw new Error('ما قدرت أقرأ من الراوتر — تأكد إن جوالك على واي فاي الراوتر');
-  onStatus?.('أشوف الترددات والأبراج حولك…');
+  if (before.rsrp === undefined && before.nrRsrp === undefined) throw new Error('تعذّرت القراءة من الراوتر — تأكد إن جوالك على واي فاي الراوتر');
+  onStatus?.('فحص الترددات والأبراج حولك…');
   const rd = await withSession(r, async d => {
     const sig = d.getSignal ? await d.getSignal().catch(() => null) : null;
     const cfg = d.getBandConfig ? await d.getBandConfig().catch(() => null) : null;
@@ -188,7 +188,7 @@ export async function scanPlan(r: SavedRouter, onStatus?: (s: string) => void): 
   const tw = rd.sig?.enodebId || rd.sig?.cellId;
   const tower: TowerRef | null = tw ? { tower: String(tw), operator: rd.net?.operator ?? rd.dev?.operator ?? '' } : null;
   const combo = comboOf(rd.carriers, rd.sig);
-  onStatus?.('أشوف وش حصّل الأعضاء على نفس برجك…');
+  onStatus?.('مقارنة نتائج الأعضاء على نفس برجك…');
   const [seen, trials, confirmed, community] = await Promise.all([
     seenOperatorBands(r.id).catch(() => null), loadTrials(r.id), loadConfirmed(r.id),
     tower ? fetchCombos(tower).catch(() => null) : Promise.resolve(null as TowerCombos | null),
@@ -238,7 +238,7 @@ function comboOf(carriers: Carrier[], sig: Signal | null): string {
   return comboKey(carriers.length ? carriers.map(c => ({ tech: c.tech, band: c.band })) : carriersFromSig(sig));
 }
 
-/** بعد «اضبط لي كل شي»: قراءة برجك وتجميعتك الحين (بموافقتك) — تبني توصيات الأعضاء الثانيين */
+/** بعد «الضبط الشامل»: قراءة برجك وتجميعتك الحين (بموافقتك) — تبني توصيات الأعضاء الثانيين */
 async function observeAfter(r: SavedRouter, m: Measure, kept: boolean): Promise<void> {
   if ((await getConsent()) !== 'on') return;
   const rd = await withSession(r, async d => ({
@@ -299,12 +299,12 @@ export async function runAutopilot(r: SavedRouter, o: PilotOpts): Promise<PilotR
 
   // ═══ ١) قبل ═══
   set('check', 'run');
-  o.onStatus('أقرأ الإشارة وأقيس البنق…');
+  o.onStatus('قراءة الإشارة وقياس البنق…');
   const before = o.before ?? await measureNow(r);
   report.before = before;
   o.onMeasure?.('before', before);
   if (before.rsrp === undefined && before.nrRsrp === undefined) {
-    set('check', 'fail', 'ما قدرت أقرأ من الراوتر — تأكد إنك على شبكته');
+    set('check', 'fail', 'تعذّرت القراءة من الراوتر — تأكد إنك على شبكته');
     for (const k of ['band', 'tower', 'wifi', 'final'] as StepKey[]) set(k, 'skip');
     return report;
   }
@@ -320,12 +320,12 @@ export async function runAutopilot(r: SavedRouter, o: PilotOpts): Promise<PilotR
     else {
       set('band', 'run');
       try {
-        o.onStatus('أحفظ إعدادك الحالي…');
+        o.onStatus('حفظ إعدادك الحالي…');
         const snap = await readSnapOrStop(r) as LockSnapshot;
         startSnap = snap;
         report.startSnap = snap;
         // لو انقطعت التجارب في النص (التطبيق بالخلفية / الجوال طلع من الشبكة) نرجّعه أول ما يرجع (recoverPending)
-        await savePending(r.id, snap, 'pilot:band', 'اضبط لي كل شي');
+        await savePending(r.id, snap, 'pilot:band', 'الضبط الشامل');
         const [cfg, cells, nowSig, nowCar] = await withSession(r, async d => Promise.all([
           d.getBandConfig ? d.getBandConfig() : Promise.resolve(null as BandConfig | null),
           d.getCells ? d.getCells().catch(() => [] as CellTower[]) : Promise.resolve([] as CellTower[]),
@@ -369,32 +369,32 @@ export async function runAutopilot(r: SavedRouter, o: PilotOpts): Promise<PilotR
             } catch {}
           };
           // ١) كل تردد لحاله
-          for (const [i, b] of cands.entries()) await tryBands([b], `أجرّب ${bandLabel('LTE', b)} لحاله (${i + 1}/${cands.length})`);
+          for (const [i, b] of cands.entries()) await tryBands([b], `تجربة ${bandLabel('LTE', b)} لحاله (${i + 1}/${cands.length})`);
           // ٢) دمج أفضل ترددين (وأفضل ثلاثة) — الراوتر يدمجها لو البرج يدعم
           const singles = [...tried].sort((a, b) => b.score - a.score).map(x => x.bands[0]);
-          if (singles.length >= 2) await tryBands(singles.slice(0, 2), `أجرّب الدمج ${label(singles.slice(0, 2))}`);
-          if (singles.length >= 3) await tryBands(singles.slice(0, 3), `أجرّب الدمج ${label(singles.slice(0, 3))}`);
+          if (singles.length >= 2) await tryBands(singles.slice(0, 2), `تجربة الدمج ${label(singles.slice(0, 2))}`);
+          if (singles.length >= 3) await tryBands(singles.slice(0, 3), `تجربة الدمج ${label(singles.slice(0, 3))}`);
           // تجميعة أعضاء برجك (لو ما جرّبناها بنفسها فوق)
           const pref = o.choice?.prefer?.filter(b => cfg?.supported.includes(b));
           const key = (bs: number[]) => [...bs].sort((a, b) => a - b).join('+');
           if (pref && pref.length >= 2 && !tried.some(t => key(t.bands) === key(pref))) {
-            await tryBands(pref, `أجرّب ${label(pref)} (اللي نجحت عند أعضاء برجك)`);
+            await tryBands(pref, `تجربة ${label(pref)} (اللي نجحت عند أعضاء برجك)`);
           }
           const best = [...tried].sort((a, b) => b.score - a.score)[0];
-          o.onStatus('أرجّع إعدادك قبل ما أقرر…');
+          o.onStatus('إرجاع إعدادك قبل الاختيار…');
           // قبل: الإرجاع ينبلع لو فشل ← الراوتر يبقى على آخر تجربة (بدون دمج) — تعليقات الأعضاء ٦ نوفمبر
           const back = await restoreOrFree(r, snap, o.onStatus, op);
           if (back.freed) {
             set('band', 'fail', back.online
-              ? 'ما قدرت أرجّع إعدادك بالضبط بعد التجارب، ففكّيت التثبيتات والراوتر رجع يلقط أقوى برج (إعدادك القديم محفوظ في صفحة الراوتر)'
+              ? 'تعذّر إرجاع إعدادك بالضبط بعد التجارب، فانفكّت التثبيتات والراوتر رجع يلقط أقوى برج (إعدادك القديم محفوظ في صفحة الراوتر)'
               : 'ما رجع الاتصال بعد التجارب — من صفحة الراوتر اضغط «رجّع الإشارة»');
             return;
           }
-          if (cancelled()) { set('band', 'skip', 'وقّفته — رجّعت إعدادك'); return; }
+          if (cancelled()) { set('band', 'skip', 'توقف — ورجع إعدادك'); return; }
           if (best && (!base || best.score >= base.score * 1.12)) {
             const name = label(best.bands);
             const merged = best.carriers >= 2;
-            o.onStatus(`${name} أحسن — أثبّته بأمان وأتأكد…`);
+            o.onStatus(`${name} أحسن — جاري تثبيته والتأكد…`);
             const res = await safeApply({
               r, key: `pilot:band:${best.bands.join('+')}`, label: `تثبيت ${name}`, op,
               apply: d => d.setBand!(best.bands, undefined),
@@ -404,7 +404,7 @@ export async function runAutopilot(r: SavedRouter, o: PilotOpts): Promise<PilotR
             if (res.kept) {
               set('band', 'ok', `ثبّتت ${name}${merged ? ` · مدموج (${best.carriers} نواقل)` : best.bands.length > 1 ? ' · البرج ما دمجها الحين' : ' · لحاله أنظف من الدمج'}`);
               changed.push(`التردد ${name}`);
-            } else set('band', 'same', 'جرّبت الأفضل وما فرق — رجّعت إعدادك');
+            } else set('band', 'same', 'الأفضل ما فرق — ورجع إعدادك');
           } else set('band', 'same', `إعدادك الحالي هو الأفضل${base && base.carriers >= 2 ? ` (مدموج ${base.carriers} نواقل)` : ''}`);
         }
       } catch (e) { set('band', 'fail', errText(e)); }
@@ -418,7 +418,7 @@ export async function runAutopilot(r: SavedRouter, o: PilotOpts): Promise<PilotR
     else {
       set('tower', 'run');
       try {
-        o.onStatus('أشوف الأبراج حولك…');
+        o.onStatus('فحص الأبراج حولك…');
         const [cells, prev] = await withSession(r, async d => Promise.all([
           d.getCells ? d.getCells().catch(() => [] as CellTower[]) : Promise.resolve([] as CellTower[]),
           d.getCellLocks ? d.getCellLocks().catch(() => [] as CellLockState[]) : Promise.resolve([] as CellLockState[]),
@@ -437,11 +437,11 @@ export async function runAutopilot(r: SavedRouter, o: PilotOpts): Promise<PilotR
             op, isCancelled: cancelled, samples: 1,
             onStep: st => o.onStatus(`${st.n ? `${st.i}/${st.n} — ` : ''}${st.name}: ${st.step}`),
           });
-          if (cancelled()) { set('tower', 'skip', 'وقّفته — رجّعت إعدادك'); return; }
+          if (cancelled()) { set('tower', 'skip', 'توقف — ورجع إعدادك'); return; }
           const ok = run.rows.filter(x => x.ping && x.ping.score > 0).sort((a, b) => b.ping!.score - a.ping!.score);
           const top = ok[0];
           if (top && top.ping!.score >= curScore + 8) {
-            o.onStatus(`${top.t.name} أقل بنق — أثبّته بأمان وأتأكد…`);
+            o.onStatus(`${top.t.name} أقل بنق — جاري تثبيته والتأكد…`);
             const t = top.t;
             const res = await safeApply({
               r, key: `pilot:cell:${t.tech}:${t.pci}`, label: `التثبيت على ${t.name}`, op, withNr: t.tech === 'NR',
@@ -450,7 +450,7 @@ export async function runAutopilot(r: SavedRouter, o: PilotOpts): Promise<PilotR
               onStatus: o.onStatus, isCancelled: cancelled, keepSame: false,
             });
             if (res.kept) { set('tower', 'ok', `ثبّتت ${t.name} (بنق ${top.ping!.ping}ms)`); changed.push(t.name); }
-            else set('tower', 'same', 'جرّبت الأفضل وما فرق — رجّعت إعدادك');
+            else set('tower', 'same', 'الأفضل ما فرق — ورجع إعدادك');
           } else set('tower', 'same', ok.length ? 'برجك الحالي هو الأفضل' : 'الأبراج الثانية ما اشتغلت كويس — خليت برجك');
         }
       } catch (e) { set('tower', 'fail', errText(e)); }
@@ -474,7 +474,7 @@ export async function runAutopilot(r: SavedRouter, o: PilotOpts): Promise<PilotR
             const orig = rad.channel;
             const list = wifiCandidates(rad).filter(c => c !== orig);
             if (!list.length) continue;
-            o.onStatus(`أقيس الواي فاي (${rad.band})…`);
+            o.onStatus(`قياس الواي فاي (${rad.band})…`);
             const base = await lanQuality(r.host);
             if (base === null) { set('wifi', 'skip', 'جوالك مو متصل بواي فاي الراوتر'); done = true; break; }
             // بنق الإنترنت قبل — القناة تنحكم كمان بالإنترنت، مو بس بسرعة الوصول للراوتر
@@ -485,7 +485,7 @@ export async function runAutopilot(r: SavedRouter, o: PilotOpts): Promise<PilotR
             let onThis = true;
             for (const [i, ch] of list.entries()) {
               if (cancelled()) break;
-              o.onStatus(`أجرّب قناة ${ch} (${rad.band}) — الواي فاي بينقطع ثواني`);
+              o.onStatus(`تجربة قناة ${ch} (${rad.band}) — الواي فاي بينقطع ثواني`);
               await withSession(r, d => d.setWifiChannel!(rad.band, ch), false).catch(e => {
                 if (!/network|abort|timeout|مهلة|ما رد/i.test(errText(e))) throw e;
               });
@@ -500,7 +500,7 @@ export async function runAutopilot(r: SavedRouter, o: PilotOpts): Promise<PilotR
             const keep = onThis && bestCh.ch !== orig && (1 - bestCh.q / base) >= 0.15;
             const target = keep ? bestCh.ch : orig;
             if (current !== target) {
-              o.onStatus(keep ? `أثبّت قناة ${target}` : 'أرجّع قناتك الأصلية');
+              o.onStatus(keep ? `تثبيت قناة ${target}` : 'إرجاع قناتك الأصلية');
               await withSession(r, d => d.setWifiChannel!(rad.band, target), false).catch(() => {});
               if (onThis) await afterChannelChange(r.host, () => false);
               else await sleep(4000);
@@ -513,10 +513,10 @@ export async function runAutopilot(r: SavedRouter, o: PilotOpts): Promise<PilotR
               await latency(3).catch(() => null);
               const netNew = await latency(10);
               if (netNew?.samples && netNew.median > netBase.median * 1.3 && netNew.median - netBase.median >= 15) {
-                o.onStatus('أرجّع قناتك الأصلية');
+                o.onStatus('إرجاع قناتك الأصلية');
                 await withSession(r, d => d.setWifiChannel!(rad.band, orig), false).catch(() => {});
                 await afterChannelChange(r.host, () => false);
-                set('wifi', 'same', `قناة ${target} أنظف للراوتر بس بنق الإنترنت صار أسوأ (${Math.round(netBase.median)}←${Math.round(netNew.median)}ms) — رجّعت قناتك`);
+                set('wifi', 'same', `قناة ${target} أنظف للراوتر بس بنق الإنترنت صار أسوأ (${Math.round(netBase.median)}←${Math.round(netNew.median)}ms) — ورجعت قناتك`);
                 continue;
               }
             }
@@ -524,11 +524,11 @@ export async function runAutopilot(r: SavedRouter, o: PilotOpts): Promise<PilotR
             if (keep) { set('wifi', 'ok', `ثبّتت قناة ${target} (${rad.band}) — أنظف بحوالي ${Math.round((1 - bestCh.q / base) * 100)}٪`); changed.push(`قناة الواي فاي ${target}`); }
             else set('wifi', 'same', `قناتك (${orig === '0' ? 'تلقائي' : orig}) هي الأفضل`);
           }
-          if (!done && !cancelled()) set('wifi', 'same', 'ما لقيت قناة أنظف من الحالية');
+          if (!done && !cancelled()) set('wifi', 'same', 'ما فيه قناة أنظف من الحالية');
         }
       } catch (e) { set('wifi', 'fail', errText(e)); }
     }
-  }, { label: 'اضبط لي كل شي' }).catch(e => {
+  }, { label: 'الضبط الشامل' }).catch(e => {
     for (const st of steps) if (st.status === 'wait' || st.status === 'run') set(st.key, 'fail', errText(e));
   });
 
@@ -536,7 +536,7 @@ export async function runAutopilot(r: SavedRouter, o: PilotOpts): Promise<PilotR
 
   // ═══ ٥) بعد ═══
   set('final', 'run');
-  o.onStatus(changed.length ? 'أنتظر الشبكة تستقر وأقيس مرة ثانية…' : 'أقيس مرة ثانية…');
+  o.onStatus(changed.length ? 'انتظار استقرار الشبكة وقياس ثاني…' : 'قياس ثاني…');
   let after = changed.length ? await measureSettled(r, report.before, o.onStatus) : (await sleep(3000), await measureNow(r));
   // ═══ حماية أخيرة: لو الشبكة طاحت بعد التغييرات (تقرير MU5001: ثبّت B7 وبعد دقيقة صار «بدون خدمة»)
   // ننتظر شوي، ولو ما رجعت نرجّع إعدادك الأصلي بالضبط ونتأكد
@@ -545,25 +545,25 @@ export async function runAutopilot(r: SavedRouter, o: PilotOpts): Promise<PilotR
     return !ok;
   };
   if (startSnap && changed.length && await down()) {
-    o.onStatus('الشبكة طاحت بعد التغيير — أنتظر شوي…');
+    o.onStatus('الشبكة طاحت بعد التغيير — انتظار شوي…');
     await sleep(30000);
     if (await down()) {
-      o.onStatus('أرجّع إعدادك الأصلي…');
+      o.onStatus('إرجاع إعدادك الأصلي…');
       try {
         const snap0 = startSnap as LockSnapshot;
         await withRouterLock(r, async () => {
           await withSessionPatient(r, d => d.restoreLockState!(snap0), 90_000);
           await waitOnline(r, 120_000, () => false).catch(() => false);
-        }, { label: 'رجّع إعدادي (اضبط لي كل شي)' });
+        }, { label: 'رجّع إعدادي (الضبط الشامل)' });
         changed.splice(0, changed.length);
         after = await measureNow(r);
         report.after = after;
         o.onMeasure?.('after', after);
-        set('final', 'fail', 'الشبكة طاحت بعد التغيير — رجّعت إعدادك الأصلي');
+        set('final', 'fail', 'الشبكة طاحت بعد التغيير — ورجع إعدادك الأصلي');
         o.onStatus('');
         return report;
       } catch (e) {
-        set('final', 'fail', 'الشبكة طاحت وما قدرت أرجّع إعدادك — اضغط «رجّع الإشارة» في صفحة الراوتر');
+        set('final', 'fail', 'الشبكة طاحت وتعذّر إرجاع إعدادك — اضغط «رجّع الإشارة» في صفحة الراوتر');
         o.onStatus('');
         return report;
       }
@@ -576,8 +576,8 @@ export async function runAutopilot(r: SavedRouter, o: PilotOpts): Promise<PilotR
   const worse = changed.length ? worseAfter(report.before, after) : null;
   if (worse) report.worse = worse;
   observeAfter(r, after, changed.length > 0 && !worse).catch(() => {});
-  if (worse) set('final', 'fail', `غيّرت: ${changed.join('، ')} — بس الأرقام صارت أسوأ (${worse}). اضغط «رجّع إعدادي»`);
-  else set('final', changed.length ? 'ok' : 'same', changed.length ? `غيّرت: ${changed.join('، ')}` : 'ما احتاج أغيّر شي — إعدادك الحالي هو الأفضل');
+  if (worse) set('final', 'fail', `تغيّر: ${changed.join('، ')} — بس الأرقام صارت أسوأ (${worse}). اضغط «رجّع إعدادي»`);
+  else set('final', changed.length ? 'ok' : 'same', changed.length ? `تغيّر: ${changed.join('، ')}` : 'ما يحتاج تغيير — إعدادك الحالي هو الأفضل');
   o.onStatus('');
   return report;
 }

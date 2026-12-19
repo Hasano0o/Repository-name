@@ -1,9 +1,9 @@
 /**
- * مساعد Bandly — بالصوت (المايك) أو الكتابة أو الأزرار.
+ * الأوامر السريعة — بالصوت (المايك) أو الكتابة أو الأزرار.
  * • يفهم الطلب ويفتح الشاشة المطلوبة على طول، والشاشة تبدأ المطلوب لحالها (?auto=1).
  *   اللي يقطع النت (الترددات/الأبراج/الألعاب) يعرض تأكيده المعتاد أول — والمساعد نفسه ما يكتب على الراوتر.
  * • حالته (شغّال / موقف مؤقتاً / موقف بالكامل) محفوظة على الجهاز ومنفصلة عن الراوتر.
- *   «موقف بالكامل» ما يرجع إلا لما يضغط المستخدم «شغّل المساعد» — حتى بعد إغلاق التطبيق.
+ *   «موقف بالكامل» ما يرجع إلا لما يضغط المستخدم «شغّل الأوامر السريعة» — حتى بعد إغلاق التطبيق.
  * • المايك يظهر بس في النسخ اللي فيها مكتبة السماع (البناء الجديد) — الصوت ما يتسجل ولا يطلع من الجوال.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -17,9 +17,9 @@ import { Icon, IconName } from '../../src/ui/Icon';
 import { C, R, S, tBg, tBd, tFg } from '../../src/ui/theme';
 import { sheet } from '../../src/i18n';
 import {
-  ACTIONS, ActionId, AssistantMode, GRID, MODE_LABEL, cleanName, extractName, matchIntent, pauseFor, pauseLeft,
+  ACTIONS, ActionId, AssistantMode, GRID, MODE_LABEL, matchIntent, pauseFor, pauseLeft,
 } from '../../src/assistant/core';
-import { useAssistantState, loadName, saveName } from '../../src/assistant/store';
+import { useAssistantState } from '../../src/assistant/store';
 import { runAction, Reply } from '../../src/assistant/run';
 import { voiceAvailable, startListening, stopListening, abortListening, speak, stopSpeaking } from '../../src/assistant/voice';
 
@@ -39,7 +39,7 @@ const PAUSES: { label: string; mins: number | null }[] = [
 
 /** لون وأيقونة كل زر — ألوان Bandly: أزرق أساسي، بنفسجي 5G/ذكي، أخضر قياس، وردي ألعاب، برتقالي تحذير */
 const LOOK: Partial<Record<ActionId, { icon: IconName; color: string; sub: string }>> = {
-  autopilot: { icon: 'spark', color: '#7c5cff', sub: 'أفحص وأختار أفضل تردد وبرج وقناة — وأرجّع أي شي صار أسوأ' },
+  autopilot: { icon: 'spark', color: '#7c5cff', sub: 'فحص واختيار أفضل تردد وبرج وقناة — وأي شي صار أسوأ يرجع' },
   check_signal: { icon: 'antenna', color: '#2f6bff', sub: 'قوة وصفاء' },
   my_band: { icon: 'bands', color: '#7c5cff', sub: 'الأساسي والثانوي' },
   temp: { icon: 'sun', color: '#f97316', sub: 'هل هو حار؟' },
@@ -66,9 +66,7 @@ export default function AssistantScreen() {
   const [busy, setBusy] = useState(false);
   /** وش يسوي الحين (لعمليات طويلة مثل إعادة التشغيل) */
   const [progress, setProgress] = useState('');
-  const [name, setName] = useState<string | null>(null);
   /** ننتظر اسمه؟ (أول مرة بس) */
-  const [askName, setAskName] = useState(false);
   const [showPause, setShowPause] = useState(false);
   /** المايك: idle / يسمع (ومعه النص المؤقت) */
   const [listening, setListening] = useState(false);
@@ -76,7 +74,6 @@ export default function AssistantScreen() {
   const hasVoice = voiceAvailable();
   const scroll = useRef<ScrollView>(null);
   const alive = useRef(true);
-  const started = useRef(false);
 
   useEffect(() => () => { alive.current = false; abortListening(); stopSpeaking(); }, []);
 
@@ -97,43 +94,9 @@ export default function AssistantScreen() {
   }, [id]);
 
   useEffect(() => {
-    if (mode !== 'enabled' || started.current) return;
-    started.current = true;
-    loadName().then(({ name: n, asked }) => {
-      if (!alive.current) return;
-      setName(n);
-      if (!n && !asked) {
-        setAskName(true);
-        bot({ text: 'أهلاً بك في Bandly! وش اسمك؟ خلّني أساعدك تضبط اتصالك.\n(الاسم ينحفظ على جوالك بس — وتقدر تتخطى)' });
-      }
-    });
-  }, [mode, bot]);
-
-  useEffect(() => {
     const t = setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 60);
     return () => clearTimeout(t);
   }, [msgs.length, busy]);
-
-  // ═══ الاسم ═══
-  const takeName = async (raw: string | null) => {
-    setAskName(false);
-    const n = raw ? (extractName(raw) ?? cleanName(raw)) : null;
-    try {
-      await saveName(n);
-    } catch {
-      bot({ text: 'ما قدرت أحفظ الاسم على الجهاز — عادي، نكمّل بدونه.', tone: 'warn' });
-    }
-    setName(n);
-    bot({ text: n ? `تشرفنا يا ${n}! اختر من الأزرار فوق أو قل طلبك.` : 'تمام، نكمّل بدون اسم. اختر من الأزرار فوق أو قل طلبك.' });
-  };
-
-  const forgetName = () => Alert.alert('اسمك', name ? `محفوظ: ${name}` : 'ما فيه اسم محفوظ', [
-    { text: 'رجوع', style: 'cancel' },
-    { text: 'غيّره', onPress: () => { setAskName(true); bot({ text: 'وش اسمك؟' }); } },
-    ...(name ? [{ text: 'احذفه', style: 'destructive' as const, onPress: async () => {
-      try { await saveName(null); setName(null); bot({ text: 'حذفت اسمك من الجهاز.' }); } catch { bot({ text: 'ما قدرت أحذفه — جرّب مرة ثانية.', tone: 'warn' }); }
-    } }] : []),
-  ]);
 
   // ═══ تنفيذ إجراء ═══
   const open = (route: string, auto?: boolean) => {
@@ -145,7 +108,7 @@ export default function AssistantScreen() {
   const run = async (aid: ActionId, said?: string, voice = false) => {
     if (busy || mode !== 'enabled') return;
     setMsgs(m => [...m, { id: nid(), from: 'me', text: said ?? ACTIONS[aid].label }]);
-    if (!info) { bot({ text: 'ما لقيت بيانات الراوتر — ارجع واختره من الرئيسية.', tone: 'warn' }); return; }
+    if (!info) { bot({ text: 'بيانات الراوتر غير موجودة — ارجع واختره من الرئيسية.', tone: 'warn' }); return; }
     setBusy(true);
     try {
       const r = await runAction(aid, info, t => { if (alive.current) setProgress(t); });
@@ -156,7 +119,7 @@ export default function AssistantScreen() {
       if (r.confirm) {
         const c = r.confirm;
         Alert.alert(c.title, c.body, [
-          { text: 'لا', style: 'cancel', onPress: () => bot({ text: 'تمام، ما سويت شي.' }) },
+          { text: 'لا', style: 'cancel', onPress: () => bot({ text: 'انلغى الأمر — ما تغيّر شي.' }) },
           { text: c.yes, style: 'destructive', onPress: () => { runRef.current(c.action, undefined, voice); } },
         ]);
       }
@@ -178,14 +141,11 @@ export default function AssistantScreen() {
   const handle = (raw: string, voice = false) => {
     const t = raw.trim();
     if (!t || busy || mode !== 'enabled') return;
-    if (askName) { setMsgs(m => [...m, { id: nid(), from: 'me', text: t }]); takeName(t); return; }
     // «اسمي …» تغيّر الاسم — «أنا …» لا (عشان «أنا أبي أقل بنق» ما تنحسب اسم)
-    const n = /^(اسمي|إسمي|سمني|ناديني|نادني)\s/.test(t) ? extractName(t) : null;
-    if (n) { setMsgs(m => [...m, { id: nid(), from: 'me', text: t }]); takeName(t); return; }
     const hit = matchIntent(t);
     if (!hit) {
       setMsgs(m => [...m, { id: nid(), from: 'me', text: t }]);
-      const r: Reply = { text: 'ما فهمت عليك تماماً. قل مثلاً: «أفضل تردد» أو «أفضل برج» أو «افحص إشارتي».', chips: ['check_signal', 'best_band', 'best_tower', 'open_ping', 'help'] };
+      const r: Reply = { text: 'الأمر غير معروف. جرّب: «أفضل تردد» أو «أفضل برج» أو «افحص إشارتي».', chips: ['check_signal', 'best_band', 'best_tower', 'open_ping', 'help'] };
       bot(r);
       if (voice) speak(r.text);
       return;
@@ -213,18 +173,18 @@ export default function AssistantScreen() {
   };
 
   // ═══ التحكم بالحالة ═══
-  const setMode = async (next: Parameters<typeof update>[0], done: string) => {
+  const setMode = async (next: Parameters<typeof update>[0]) => {
     try {
       await update(next);
       setShowPause(false);
-      if (next.mode === 'enabled') { started.current = false; setMsgs([]); }
+      if (next.mode === 'enabled') { setMsgs([]); }
     } catch {
-      Alert.alert('ما انحفظ', `ما قدرت أحفظ الحالة على الجهاز، فما ${done}. جرّب مرة ثانية.`);
+      Alert.alert('ما انحفظ', 'تعذّر حفظ الحالة على الجهاز. جرّب مرة ثانية.');
     }
   };
-  const stopAll = () => Alert.alert('إيقاف المساعد بالكامل',
-    'المساعد يوقف ويبقى موقف حتى لو قفلت التطبيق أو أعدت تشغيل الجوال — لين تضغط «شغّل المساعد» بنفسك.\n\nباقي Bandly يشتغل عادي، وبيانات الراوتر ما تنلمس.',
-    [{ text: 'إلغاء', style: 'cancel' }, { text: 'أوقفه', style: 'destructive', onPress: () => setMode({ mode: 'disabled', pausedUntil: null }, 'وقفته') }]);
+  const stopAll = () => Alert.alert('إيقاف الأوامر السريعة بالكامل',
+    'الأوامر السريعة توقف حتى لو قفلت التطبيق أو أعدت تشغيل الجوال — لين تضغط «شغّل الأوامر السريعة».\n\nباقي Bandly يشتغل عادي، وبيانات الراوتر ما تنلمس.',
+    [{ text: 'إلغاء', style: 'cancel' }, { text: 'أوقفه', style: 'destructive', onPress: () => setMode({ mode: 'disabled', pausedUntil: null }) }]);
 
   if (!state || !mode) {
     return <LinearGradient colors={[C.bgTop, C.bgBottom]} style={{ flex: 1, justifyContent: 'center' }}><ActivityIndicator color={C.blue} /></LinearGradient>;
@@ -238,7 +198,7 @@ export default function AssistantScreen() {
         {/* ═══ الترويسة (العنوان فوق في شريط التطبيق): الحالة بنص وأيقونة — مو لون بس ═══ */}
         <View style={s.head}>
           <View style={s.headRow}>
-            <View style={[s.status, { backgroundColor: tBg(MODE_COLOR[mode] + '1a'), borderColor: tBd(MODE_COLOR[mode] + '40') }]} accessibilityLabel={`حالة المساعد: ${MODE_LABEL[mode]}`}>
+            <View style={[s.status, { backgroundColor: tBg(MODE_COLOR[mode] + '1a'), borderColor: tBd(MODE_COLOR[mode] + '40') }]} accessibilityLabel={`حالة الأوامر السريعة: ${MODE_LABEL[mode]}`}>
               <Icon name={MODE_ICON[mode]} size={13} color={tFg(MODE_COLOR[mode])} stroke={2.4} />
               <Text style={[s.statusTxt, { color: tFg(MODE_COLOR[mode]) }]}>
                 {MODE_LABEL[mode]}{mode === 'paused' ? ` · ${pauseLeft(state, now)}` : ''}
@@ -252,18 +212,15 @@ export default function AssistantScreen() {
                 <Pressable style={[s.pill, { borderColor: tBd('#e5484d40') }]} onPress={stopAll} accessibilityRole="button" accessibilityLabel="إيقاف كامل">
                   <Icon name="power" size={14} color={C.red} /><Text style={[s.pillTxt, { color: C.red }]}>إيقاف</Text>
                 </Pressable>
-                <Pressable onPress={forgetName} style={s.pill} accessibilityRole="button" accessibilityLabel="اسمك">
-                  <Icon name="user" size={14} color={C.sub} />
-                </Pressable>
               </>
             )}
           </View>
 
           <View style={s.ctrlRow}>
             {mode === 'enabled' ? null : (
-              <Pressable style={[s.ctrl, s.ctrlOn]} onPress={() => setMode({ mode: 'enabled', pausedUntil: null }, 'شغّلته')} accessibilityRole="button">
+              <Pressable style={[s.ctrl, s.ctrlOn]} onPress={() => setMode({ mode: 'enabled', pausedUntil: null })} accessibilityRole="button">
                 <Icon name="power" size={15} color={C.onAccent} />
-                <Text style={[s.ctrlTxt, { color: C.onAccent }]}>{mode === 'paused' ? 'كمّل الحين' : 'شغّل المساعد'}</Text>
+                <Text style={[s.ctrlTxt, { color: C.onAccent }]}>{mode === 'paused' ? 'كمّل الحين' : 'شغّل الأوامر السريعة'}</Text>
               </Pressable>
             )}
           </View>
@@ -271,7 +228,7 @@ export default function AssistantScreen() {
           {showPause && mode === 'enabled' && (
             <View style={s.pauseRow}>
               {PAUSES.map(p => (
-                <Pressable key={p.label} style={s.chip} onPress={() => setMode(pauseFor(p.mins), 'وقفته')}>
+                <Pressable key={p.label} style={s.chip} onPress={() => setMode(pauseFor(p.mins))}>
                   <Text style={s.chipTxt}>{p.label}</Text>
                 </Pressable>
               ))}
@@ -282,11 +239,11 @@ export default function AssistantScreen() {
         {off ? (
           <View style={s.offBox}>
             <Icon name={MODE_ICON[mode]} size={34} color={C.muted} />
-            <Text style={s.offTitle}>{mode === 'paused' ? 'المساعد موقف مؤقتاً' : 'المساعد موقف بالكامل'}</Text>
+            <Text style={s.offTitle}>{mode === 'paused' ? 'الأوامر السريعة موقفة مؤقتاً' : 'الأوامر السريعة موقفة بالكامل'}</Text>
             <Text style={s.offBody}>
               {mode === 'paused'
-                ? 'ما يبدأ أي محادثة وهو موقف. يرجع لحاله لما يخلص الوقت وأنت داخل التطبيق، أو اضغط «كمّل الحين».'
-                : 'ما يرجع إلا لما تضغط «شغّل المساعد». باقي Bandly يشتغل عادي.'}
+                ? 'ترجع لحالها لما يخلص الوقت وأنت داخل التطبيق، أو اضغط «كمّل الحين».'
+                : 'ما يرجع إلا لما تضغط «شغّل الأوامر السريعة». باقي Bandly يشتغل عادي.'}
             </Text>
           </View>
         ) : (
@@ -294,7 +251,7 @@ export default function AssistantScreen() {
             <ScrollView ref={scroll} contentContainerStyle={s.list} keyboardShouldPersistTaps="handled">
               {/* ═══ الترحيب ═══ */}
               <View style={s.hero}>
-                <Text style={s.heroTitle}>{name ? `هلا ${name} 👋` : 'هلا 👋'}</Text>
+                <Text style={s.heroTitle}>الأوامر السريعة</Text>
                 <Text style={s.heroSub}>{hasVoice ? 'اضغط زر أو المايك وقل طلبك' : 'اضغط زر أو اكتب طلبك تحت'}</Text>
               </View>
 
@@ -365,35 +322,30 @@ export default function AssistantScreen() {
               ))}
               {listening && (
                 <View style={[s.bubble, s.me, s.heard]}>
-                  <Text style={s.meTxt}>{heard || 'أسمعك… تكلّم'}</Text>
+                  <Text style={s.meTxt}>{heard || 'تكلّم الحين…'}</Text>
                 </View>
               )}
               {busy && (
                 <View style={[s.bubble, s.bot, s.typing]}>
                   <ActivityIndicator size="small" color={C.blue} />
-                  <Text style={s.botTxt}>{progress || 'أشيك...'}</Text>
+                  <Text style={s.botTxt}>{progress || 'جاري الفحص…'}</Text>
                 </View>
               )}
             </ScrollView>
 
             <View style={[s.bar, { paddingBottom: Math.max(insets.bottom, 10) }]}>
-              {askName && (
-                <Pressable style={s.skip} onPress={() => { setMsgs(m => [...m, { id: nid(), from: 'me', text: 'تخطّى' }]); takeName(null); }}>
-                  <Text style={s.skipTxt}>تخطّى</Text>
-                </Pressable>
-              )}
               <TextInput
                 style={s.input}
                 value={input}
                 onChangeText={setInput}
-                placeholder={askName ? 'اكتب اسمك' : hasVoice ? 'تكلّم بالمايك أو اكتب…' : 'اكتب طلبك… مثل: أفضل تردد'}
+                placeholder={hasVoice ? 'تكلّم بالمايك أو اكتب…' : 'اكتب طلبك… مثل: أفضل تردد'}
                 placeholderTextColor={C.muted}
                 onSubmitEditing={send}
                 returnKeyType="send"
                 editable={!busy}
-                maxLength={askName ? 24 : 200}
+                maxLength={200}
               />
-              {hasVoice && !askName && !input.trim() ? (
+              {hasVoice && !input.trim() ? (
                 <Pressable style={[s.send, listening && s.micOn, busy && { opacity: 0.4 }]} onPress={mic} disabled={busy}
                   accessibilityRole="button" accessibilityLabel={listening ? 'وقّف السماع' : 'تكلّم'}>
                   <Icon name={listening ? 'mic-off' : 'mic'} size={20} color={C.onAccent} />

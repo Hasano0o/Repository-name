@@ -38,12 +38,12 @@ async function needsReboot(r: SavedRouter, sig: Signal | null, traffic: Traffic 
 
 /**
  * يشتغل مع مهمة المراقبة بالخلفية لكل راوتر:
- * ١) الوضع الذكي بالوقت — يطبّق الملف المحدد لفترة اليوم الحالية
+ * ١) التبديل حسب الوقت بالوقت — يطبّق الملف المحدد لفترة اليوم الحالية
  * ٢) الصيانة الليلية — يعيد تشغيل الراوتر بين ٣:٣٠ و٥ الفجر، ويرسل تقرير الصبح
  * يرجع true لو أرسل إشعار.
  */
 export async function runAutomation(r: SavedRouter, sig: Signal | null): Promise<boolean> {
-  if (!(await hasProAsync())) return false; // Bandly Pro: الوضع الذكي والصيانة الليلية (آي بي جديد المجدول)
+  if (!(await hasProAsync())) return false; // Bandly Pro: التبديل حسب الوقت والصيانة الليلية (آي بي جديد المجدول)
   const auto = await getAuto(r.id);
   const st = await getAutoState(r.id);
   const now = new Date();
@@ -93,7 +93,7 @@ export async function runAutomation(r: SavedRouter, sig: Signal | null): Promise
     }
   }
 
-  /* ── الوضع الذكي بالوقت ── */
+  /* ── التبديل حسب الوقت بالوقت ── */
   if (auto.smart.enabled && !busy) {
     const period = periodOf(h);
     const target = auto.smart.map[period];
@@ -109,7 +109,7 @@ export async function runAutomation(r: SavedRouter, sig: Signal | null): Promise
             st.lastProfileId = target;
             st.lastSwitchAt = Date.now();
             const pn = PERIODS.find(x => x.id === period)?.name ?? '';
-            notify('🌙 الوضع الذكي', `${r.name}: بدّلت لـ «${p.name}» — مناسب لوقت ${pn}`, r.id);
+            notify('🌙 التبديل حسب الوقت', `${r.name}: بدّلت لـ «${p.name}» — مناسب لوقت ${pn}`, r.id);
             fired = true;
           }
         }

@@ -101,7 +101,7 @@ export function BlockerAsk({ onAdd, onExplore, onHelp }: { onAdd: () => void; on
             <>
               <Text style={s.sub}>أسهل طريقة: اضغط «إضافة راوتر» ثم «امسح ملصق الراوتر» وصوّر الملصق اللي تحته — نعبّي البيانات لحالها. تأكد إن جوالك متصل بواي فاي الراوتر.</Text>
               <View style={s.row}>
-                <Pressable style={s.btn} onPress={onHelp ?? onAdd}><Text style={s.btnTxt}>{onHelp ? 'خلّ المساعد يدخّلك' : 'إضافة راوتر'}</Text></Pressable>
+                <Pressable style={s.btn} onPress={onHelp ?? onAdd}><Text style={s.btnTxt}>{onHelp ? 'إعداد الراوتر' : 'إضافة راوتر'}</Text></Pressable>
                 <Pressable onPress={() => Linking.openURL('https://t.me/NetGuide1_bot?start=fix_add').catch(() => {})} hitSlop={8}>
                   <Text style={[s.skip, { color: P.blue }]}>الخطوات في تليجرام</Text>
                 </Pressable>

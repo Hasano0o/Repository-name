@@ -1,6 +1,6 @@
 /**
  * «كيف تبدأ» — تطلع مرة وحدة بعد ما يضيف المستخدم أول راوتر (?welcome=1 في صفحة الراوتر).
- * أربع خطوات قصيرة + زر يفتح مساعد Bandly. ما تطلب شي ولا تغيّر شي في الراوتر.
+ * أربع خطوات قصيرة + زر يفتح الأوامر السريعة. ما تطلب شي ولا تغيّر شي في الراوتر.
  */
 import { Modal, ScrollView } from 'react-native';
 import { Pressable, Text, View } from '../i18n/rn';
@@ -11,9 +11,9 @@ import { sheet } from '../i18n';
 
 const STEPS: { icon: IconName; color: string; title: string; text: string }[] = [
   { icon: 'chart', color: '#2f6bff', title: 'فوق: قوة اتصالك', text: 'البطاقات فوق تقول لك إشارتك ممتازة ولا ضعيفة، و4G ولا 5G.' },
-  { icon: 'spark', color: '#7c5cff', title: 'اضبط لي كل شي', text: 'ضغطة وحدة تحت «خلّ Bandly يسويها عنك» — يختار أفضل تردد وبرج وقناة بنفسه.' },
+  { icon: 'spark', color: '#7c5cff', title: 'الضبط الشامل', text: 'ضغطة وحدة من صفحة الراوتر — يفحص ويختار أفضل تردد وبرج وقناة.' },
   { icon: 'aim', color: '#12b76a', title: 'وجّه الأنتنا', text: 'حرّك الراوتر أو الأنتنا وهو يقول لك بالصوت متى صارت الإشارة أقوى.' },
-  { icon: 'power', color: '#d97706', title: 'إعادة التشغيل', text: 'لو علّق النت، قل للمساعد «أعد تشغيل الراوتر» — يسأل قبل ويتأكد إنه رجع.' },
+  { icon: 'power', color: '#d97706', title: 'إعادة التشغيل', text: 'لو علّق النت، افتح «الأوامر السريعة» واضغط «أعد تشغيل الراوتر» — يأكد قبل ويتأكد إنه رجع.' },
 ];
 
 export function WelcomeTour({ visible, routerId, onClose }: { visible: boolean; routerId: string; onClose: () => void }) {
@@ -42,7 +42,7 @@ export function WelcomeTour({ visible, routerId, onClose }: { visible: boolean; 
             onPress={() => { onClose(); router.push(`/assistant/${routerId}` as Href); }}
           >
             <Icon name="mic" size={17} color={C.onAccent} />
-            <Text style={s.primaryTxt}>كلّم المساعد</Text>
+            <Text style={s.primaryTxt}>افتح الأوامر السريعة</Text>
           </Pressable>
           <Pressable style={s.secondary} onPress={onClose} accessibilityRole="button">
             <Text style={s.secondaryTxt}>فهمت، خلني أتصفح</Text>

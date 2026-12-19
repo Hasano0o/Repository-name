@@ -102,14 +102,14 @@ export default function SetupScreen() {
   // ═══ ٢) ندوّر على الراوتر ═══
   const search = async () => {
     setStep('search'); setErr('');
-    setStatus('أدوّر على راوترك…');
+    setStatus('جاري البحث عن الراوتر…');
     // كل العناوين مع بعض (ثانيتين) ← بعدها نتعرّف على النوع بس في اللي ردّ
     const probes = await Promise.all(HOSTS.map(h => probe(h)));
     const alive2 = probes.filter(p => p.ok).map(p => p.host);
     let unsupported = false;
     for (const h of alive2) {
       if (!alive.current) return;
-      setStatus(`لقيت جهاز على ${h} — أتعرّف عليه…`);
+      setStatus(`جهاز على ${h} — جاري التعرّف عليه…`);
       try {
         const d = await detectDriver(h);
         if (d && (d as any).id !== 'unknown') {
@@ -128,7 +128,7 @@ export default function SetupScreen() {
     if (m.why === 'none') m.online = await internetOk();
     if (!alive.current) return;
     setMiss(m);
-    setErr(unsupported && !alive2.length ? 'لقيت راوتر، بس نوعه للحين مو مدعوم بالكامل — جرّب «راوتري مو مدعوم؟» تحت ونضيفه.' : '');
+    setErr(unsupported && !alive2.length ? 'فيه راوتر، بس نوعه للحين مو مدعوم بالكامل — جرّب «راوتري مو مدعوم؟» تحت ونضيفه.' : '');
     setStep('notfound');
     // تقرير مرة وحدة: وش ردّ ووش ما ردّ (عناوين وأوقات بس — بدون أي بيانات شخصية)
     if (!reported.current) {
@@ -150,12 +150,12 @@ export default function SetupScreen() {
     const [hwModel, hwSame] = isHw ? await Promise.all([huaweiModelNoLogin(host), huaweiSamePwdNoLogin(host)]) : [null, false];
     if (isHw && !lastTry && !(await confirmLabelMixup(cp, hwModel, hwSame))) { setStep('password'); return; }
     try {
-      setStatus('أسجّل الدخول عنك…');
+      setStatus('جاري تسجيل الدخول…');
       try { await d.login(host, user, cp, { fresh: true, lastTry }); }
       catch (e0: any) {
-        // «كمّل الإعداد عنّي»: العلامة انحفظت بس جلسة المعالج ناقصة ← دخول جديد مرة وحدة
+        // «كمّل الإعداد»: العلامة انحفظت بس جلسة المعالج ناقصة ← دخول جديد مرة وحدة
         if (e0?.code !== 'SETUP_DONE') throw e0;
-        setStatus('كمّلنا الإعداد ✓ — أسجّل الدخول من جديد…');
+        setStatus('اكتمل الإعداد ✓ — جاري تسجيل الدخول…');
         await new Promise(r => setTimeout(r, 2500));
         await d.login(host, user, cp, { fresh: true });
       }
@@ -171,13 +171,13 @@ export default function SetupScreen() {
           ]);
         return;
       }
-      // هواوي على معالج الإعداد الأولي (الكلمة صحيحة): «كمّل الإعداد عنّي» — نفس «تخطي» في صفحة الراوتر (مرة وحدة)
+      // هواوي على معالج الإعداد الأولي (الكلمة صحيحة): «كمّل الإعداد» — نفس «تخطي» في صفحة الراوتر (مرة وحدة)
       if (isHw && e?.code === 'SETUP' && !setupTried.current) {
         Alert.alert('الراوتر يبي يكمّل إعداده الأولي',
           'كلمتك صحيحة ✓ بس الراوتر جديد (أو انسوى له ضبط مصنع) وما اكتمل إعداده الأولي — يمنع القراءة لين يكتمل.\nنقدر نكمّله عنك بضغطة: نفس زر «تخطي» في صفحة الراوتر، وما نغيّر الواي فاي ولا الكلمة ولا أي إعداد.\nأو افتح 192.168.8.1 من المتصفح وكمّله بنفسك.',
           [
             { text: 'رجوع', style: 'cancel', onPress: () => setStep('password') },
-            { text: 'كمّل الإعداد عنّي', onPress: () => { setupTried.current = true; (d as any).finishSetupOnce = true; login(true); } },
+            { text: 'كمّل الإعداد', onPress: () => { setupTried.current = true; (d as any).finishSetupOnce = true; login(true); } },
           ]);
         return;
       }
@@ -193,7 +193,7 @@ export default function SetupScreen() {
       return;
     }
     try {
-      setStatus('أحفظ راوترك…');
+      setStatus('جاري حفظ الراوتر…');
       const dAny = d as unknown as { id?: string; name?: string };
       const payload = { name: found.model || dAny.name || 'راوتري', host, username: user, driverId: dAny.id ?? 'unknown', driverName: found.model || dAny.name || 'راوتر' };
       const all = await listRouters().catch(() => [] as SavedRouter[]);
@@ -265,8 +265,8 @@ export default function SetupScreen() {
         {step === 'wifi' && (
           <>
             <Bubble><Text style={s.txt}>أول شي: جوالك لازم يكون متصل بـ<Text style={s.bold}>واي فاي الراوتر</Text> (مو بيانات الجوال).</Text></Bubble>
-            <Big icon="wifi" color="#12b76a" title="إيه، متصل" sub="أدوّر على الراوتر لحالي" onPress={search} />
-            <Big icon="phone" color="#2f6bff" title="لا، كيف أتصل؟" sub="أشرح لك"
+            <Big icon="wifi" color="#12b76a" title="إيه، متصل" sub="البحث عن الراوتر تلقائياً" onPress={search} />
+            <Big icon="phone" color="#2f6bff" title="لا، كيف أتصل؟" sub="خطوات الاتصال"
               onPress={() => Alert.alert('اتصل بواي فاي الراوتر',
                 '١) افتح «الإعدادات» في جوالك ← «واي فاي».\n٢) اختر اسم شبكة راوترك — مكتوب على الملصق تحت الراوتر (جنب SSID أو WLAN).\n٣) اكتب كلمة سر الواي فاي اللي على الملصق.\n٤) ارجع لـ Bandly واضغط «إيه، متصل».')} />
           </>
@@ -284,19 +284,19 @@ export default function SetupScreen() {
             {miss.why === 'unknown' ? (
               <View style={s.offline}>
                 <Icon name="compass" size={34} color={tFg('#d97706')} />
-                <Text style={[s.offTitle, { color: tFg('#b45309') }]}>لقيت جهاز بس ما عرفت نوعه</Text>
+                <Text style={[s.offTitle, { color: tFg('#b45309') }]}>فيه جهاز بس نوعه غير معروف</Text>
                 <Text style={s.offSub}>أنت متصل ✓ — فيه جهاز يرد على {miss.hosts.join(' و ')}، بس Bandly ما تعرّف عليه للحين. أرسله لنا من «راوتري مو مدعوم؟» ونضيفه، أو أدخل بياناته بنفسك.{miss.hosts.includes('192.168.100.1') ? '\n\nلو جهازك راوتر فايبر (ألياف بصرية) — Bandly لراوترات الشريحة 4G/5G، بس السرعة والبنق يشتغلون لك بدون إضافة.' : ''}{miss.hosts.includes(MESH_HOST) ? MESH_TIP : ''}</Text>
               </View>
             ) : (
               <View style={s.offline}>
                 <Icon name="wifi" size={34} color={C.red} />
-                <Text style={s.offTitle}>{miss.why === 'perm' ? 'Bandly ما يقدر يوصل لراوترك' : 'ما لقيت راوترك'}</Text>
+                <Text style={s.offTitle}>{miss.why === 'perm' ? 'Bandly ما يقدر يوصل لراوترك' : 'ما لقينا الراوتر'}</Text>
                 <Text style={s.offSub}>{miss.why === 'perm'
-                  ? 'غالباً صلاحية «الشبكة المحلية» مقفولة لـ Bandly في الآيفون — فعّلها من الزر تحت وارجع، أكمّل لحالي.'
+                  ? 'غالباً صلاحية «الشبكة المحلية» مقفولة لـ Bandly في الآيفون — فعّلها من الزر تحت وارجع، والبحث يكمّل تلقائياً.'
                   : miss.online
-                    ? `جوالك يوصل للنت بس ولا راوتر رد — يعني غالباً أنت على بيانات الجوال أو واي فاي ثاني.\nاتصل بواي فاي الراوتر (اسمه على الملصق)${Platform.OS === 'ios' ? '، ولو أنت متصل فيه فعّل «الشبكة المحلية» لـ Bandly من الزر تحت' : ''} — وأنا أكمّل لحالي أول ما يرد.`
-                    : 'تأكد إن جوالك متصل بواي فاي الراوتر (مو بيانات الجوال) — وأنا أكمّل لحالي أول ما يرد.'}</Text>
-                <View style={s.row}><ActivityIndicator size="small" color={C.sub} /><Text style={s.offWait}>أنتظرك…</Text></View>
+                    ? `جوالك يوصل للنت بس ولا راوتر رد — يعني غالباً أنت على بيانات الجوال أو واي فاي ثاني.\nاتصل بواي فاي الراوتر (اسمه على الملصق)${Platform.OS === 'ios' ? '، ولو أنت متصل فيه فعّل «الشبكة المحلية» لـ Bandly من الزر تحت' : ''} — والبحث يكمّل تلقائياً أول ما يرد.`
+                    : 'تأكد إن جوالك متصل بواي فاي الراوتر (مو بيانات الجوال) — والبحث يكمّل تلقائياً أول ما يرد.'}</Text>
+                <View style={s.row}><ActivityIndicator size="small" color={C.sub} /><Text style={s.offWait}>بانتظار الاتصال…</Text></View>
               </View>
             )}
             {Platform.OS === 'ios' && miss.why !== 'unknown' && (
@@ -306,7 +306,7 @@ export default function SetupScreen() {
             )}
             <Big icon="phone" color="#12b76a" title="كيف أتصل بالواي فاي؟" sub="خطوة بخطوة"
               onPress={() => Alert.alert('اتصل بواي فاي الراوتر',
-                '١) افتح «الإعدادات» في جوالك ← «واي فاي».\n٢) اختر اسم شبكة راوترك — مكتوب على الملصق تحت الراوتر (جنب SSID أو WLAN).\n٣) اكتب كلمة سر الواي فاي اللي على الملصق.\n٤) ارجع لـ Bandly — أكمّل لحالي.')} />
+                '١) افتح «الإعدادات» في جوالك ← «واي فاي».\n٢) اختر اسم شبكة راوترك — مكتوب على الملصق تحت الراوتر (جنب SSID أو WLAN).\n٣) اكتب كلمة سر الواي فاي اللي على الملصق.\n٤) ارجع لـ Bandly — والبحث يكمّل تلقائياً.')} />
             <Big icon="refresh" color="#2f6bff" title="جرّب الحين" onPress={search} />
             <Big icon="settings" color="#7c5cff" title="أدخل البيانات بنفسي" sub="لو عنوان راوترك غير المعتاد" onPress={() => router.replace('/add-router' as Href)} />
             <Big icon="compass" color="#64748b" title="راوتري مو مدعوم؟" sub="استكشاف جهاز" onPress={() => router.replace('/newdevice' as Href)} />
@@ -324,7 +324,7 @@ export default function SetupScreen() {
 
             <Text style={s.section}>تقدر تبدأ على طول</Text>
             <Big icon="speed" color="#12b76a" title="اختبر السرعة" sub="تنزيل ورفع وبنق" onPress={() => router.push('/speed/guest' as Href)} />
-            <Big icon="game" color="#ec4899" title={pinging ? 'أقيس…' : 'كم البنق للألعاب؟'} sub={ping ? `${ping.ms ? `${ping.ms}ms لسيرفرات ${ping.region} · ` : ''}${ping.word}` : 'قياس سريع'} onPress={quickPing} disabled={pinging} />
+            <Big icon="game" color="#ec4899" title={pinging ? 'جاري القياس…' : 'كم البنق للألعاب؟'} sub={ping ? `${ping.ms ? `${ping.ms}ms لسيرفرات ${ping.region} · ` : ''}${ping.word}` : 'قياس سريع'} onPress={quickPing} disabled={pinging} />
 
             <Text style={s.section}>تبي تشوف إشارتك وأبراجك وترددك؟</Text>
             <Big icon="antenna" color="#2f6bff" title="افتح كل الأدوات" sub="الراوتر يطلب كلمة المرور مرة وحدة بس — بعدها ما نسألك" onPress={() => setStep('password')} />

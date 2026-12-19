@@ -113,7 +113,7 @@ export default function MonitorScreen() {
           <View style={{ flex: 1 }}>
             <Text style={s.heroTitle}>المراقبة التلقائية</Text>
             <Text style={s.heroSub}>
-              {on ? 'شغّالة — نراقب اتصالك عنك' : 'مطفأة'}
+              {on ? 'شغّالة — اتصالك تحت المراقبة' : 'مطفأة'}
             </Text>
           </View>
           {busy ? <ActivityIndicator color={C.blue} /> : (

@@ -201,7 +201,7 @@ export async function runMonitorCheck(): Promise<boolean> {
       // ═══ «حارس الدمج»: الدمج نايم/عالق ← تحميل خفيف يصحّيه، ولو عالق نعيد الاتصال (services/caGuard) ═══
       if (!rebooting && (await runCaGuard(r, online).catch(() => false))) fired = true;
 
-      // ═══ الوضع الذكي والصيانة الليلية ═══
+      // ═══ التبديل حسب الوقت والصيانة الليلية ═══
       if (!held && (await runAutomation(r, sig).catch(() => false))) fired = true;
 
       // ═══ الملخص الأسبوعي — مساءً، مرة بالأسبوع، لو فيه بيانات ═══

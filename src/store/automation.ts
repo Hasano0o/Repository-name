@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-/* ═══ الوضع الذكي — إعدادات لكل راوتر ═══ */
+/* ═══ التبديل حسب الوقت — إعدادات لكل راوتر ═══ */
 
 export type NightlyMode = 'off' | 'smart' | 'daily';
 

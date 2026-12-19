@@ -121,8 +121,8 @@ export default function ProfilesScreen() {
   return (
     <ScrollView style={s.wrap} contentContainerStyle={s.content}>
       <HubLinks links={[
-        { icon: 'spark', color: '#7c5cff', title: 'الوضع الذكي', sub: 'إعداد حسب الوقت', to: `/auto/${id}` },
-        { icon: 'clock', color: '#a16207', title: 'وش نجح عندي', sub: 'سجل تجاربك', to: `/trials/${id}` },
+        { icon: 'spark', color: '#7c5cff', title: 'التبديل حسب الوقت', sub: 'إعداد حسب الوقت', to: `/auto/${id}` },
+        { icon: 'clock', color: '#a16207', title: 'سجل التجارب', sub: 'سجل تجاربك', to: `/trials/${id}` },
       ]} />
       {!!error && <Text style={s.err}>{error}</Text>}
       {!!status && <Text style={s.status}>{status}</Text>}

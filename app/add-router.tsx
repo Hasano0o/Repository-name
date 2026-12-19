@@ -414,7 +414,7 @@ export default function AddRouterScreen() {
     setScanMsg(got.length ? `✓ عبّينا: ${got.join('، ')}` : '');
     // لقينا كلمة الإدارة ← ندخل عنه على طول (المستخدم شاف البيانات وأكدها في الماسح)
     if (d.adminPassword && !editId) {
-      setScanMsg(`✓ عبّينا: ${got.join('، ')} — ندخل للراوتر عنك...`);
+      setScanMsg(`✓ عبّينا: ${got.join('، ')} — جاري الدخول للراوتر…`);
       setTimeout(() => {
         onSave({
           host: d.host, username: d.username, password: d.adminPassword, findHost: !d.host,
@@ -551,15 +551,15 @@ export default function AddRouterScreen() {
         ? await Promise.all([withTimeout(huaweiModelNoLogin(h), 3500, null), withTimeout(huaweiSamePwdNoLogin(h), 3500, false)])
         : [null, false];
       if (isHw && !over?.finishSetup && !(await confirmLabelMixup(password, hwModel, hwSame))) return;
-      // «كمّل الإعداد عنّي»: الدخول يكمّل معالج الإعداد الأولي بدل ما يوقف (huawei finishSetupOnce)
-      if (isHw && over?.finishSetup) { (driver as any).finishSetupOnce = true; setStep('نكمّل إعداد الراوتر عنك...'); }
+      // «كمّل الإعداد»: الدخول يكمّل معالج الإعداد الأولي بدل ما يوقف (huawei finishSetupOnce)
+      if (isHw && over?.finishSetup) { (driver as any).finishSetupOnce = true; setStep('جاري إكمال إعداد الراوتر…'); }
 
       setStep('نسجّل الدخول...');
       try {
         try {
           await driver.login(h, u, password, { fresh: true });
         } catch (e0) {
-          // «كمّل الإعداد عنّي»: الراوتر حفظ «الإعداد خلص» بس جلسة المعالج ناقصة ← دخول جديد مرة وحدة
+          // «كمّل الإعداد»: الراوتر حفظ «الإعداد خلص» بس جلسة المعالج ناقصة ← دخول جديد مرة وحدة
           if ((e0 as any)?.code !== 'SETUP_DONE') throw e0;
           setStep('كمّلنا الإعداد ✓ — نسجّل الدخول من جديد...');
           await new Promise(r => setTimeout(r, 2500));
@@ -618,13 +618,13 @@ export default function AddRouterScreen() {
           const userTip = /غلط|108006|incorrect|password/i.test(msg) && u === 'admin' && (e as any)?.code !== 'PASS_ONLY'
             ? `\n\nاسم المستخدم مكتوب «admin» — تأكد منه بالملصق (عند بعض الراوترات مثل Soyealink يكون «user»). الخانة فوق كلمة المرور.`
             : '';
-          // راوتر هواوي على معالج الإعداد الأولي (الكلمة صحيحة): نعرض «كمّل الإعداد عنّي» — نفس «تخطي» في صفحة الراوتر
+          // راوتر هواوي على معالج الإعداد الأولي (الكلمة صحيحة): نعرض «كمّل الإعداد» — نفس «تخطي» في صفحة الراوتر
           if (isHw && (e as any)?.code === 'SETUP') {
             failAlert('الراوتر يبي يكمّل إعداده الأولي',
               over?.finishSetup
                 ? 'جرّبنا نكمّل الإعداد عنك والراوتر ما قبل.\nافتح 192.168.8.1 من المتصفح (سفاري أو كروم) وكمّل الخطوات لين توصل الصفحة الرئيسية، وبعدها ارجع لـ Bandly وجرّب.'
                 : 'كلمتك صحيحة ✓ بس الراوتر جديد (أو انسوى له ضبط مصنع) وما اكتمل إعداده الأولي — يمنع القراءة لين يكتمل.\nنقدر نكمّله عنك بضغطة: نفس زر «تخطي» في صفحة الراوتر، وما نغيّر الواي فاي ولا الكلمة ولا أي إعداد.\nأو افتح 192.168.8.1 من المتصفح وكمّله بنفسك.',
-              over?.finishSetup ? [] : [{ text: 'كمّل الإعداد عنّي', onPress: () => { onSave({ ...over, host: h, username: u, password, finishSetup: true }); } }]);
+              over?.finishSetup ? [] : [{ text: 'كمّل الإعداد', onPress: () => { onSave({ ...over, host: h, username: u, password, finishSetup: true }); } }]);
             return;
           }
           const hwTip = isHw && /غلط|108006|incorrect|password/i.test(msg) ? modelLine(hwModel) : '';

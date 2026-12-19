@@ -200,7 +200,7 @@ export default function AntennaAdvisor() {
             <Icon name="antenna" size={20} color={PURPLE} />
           </View>
           <View style={{ flex: 1, alignItems: 'flex-end' }}>
-            <Text style={g.title}>مستشار الأنتنا</Text>
+            <Text style={g.title}>حالة الأنتنا</Text>
             <Text style={g.subtitle}>هل تحتاج أنتنا خارجية؟ — تحليل تلقائي</Text>
           </View>
         </View>

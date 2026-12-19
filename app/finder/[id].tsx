@@ -40,7 +40,7 @@ const SECTIONS: Section[] = [
   {
     key: 'auto',
     icon: '🚀',
-    title: 'اختار لي الأفضل',
+    title: 'أفضل إعداد',
     subtitle: 'وش يهمك أكثر؟ التطبيق يجرّب ويقيس ويثبّت الأفضل لحاله',
     items: [
       {

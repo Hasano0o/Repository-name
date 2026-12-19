@@ -671,7 +671,7 @@ export default function HuntScreen() {
           <TowerMap towers={mapTowers} bestKey={picked?.key ?? arrows.find(a => a.serving)?.key ?? (mapTowers[0]?.key)} heading={heading} />
           {!mapTowers.length && (
             <Text style={[s.sub2, { textAlign: 'center' }]}>
-              {geoNote === 'perm' ? 'أعطِ إذن الموقع أو اضغط «بدء التوجيه الذكي» ونطلّع لك الأبراج حولك' : 'اضغط «بدء التوجيه الذكي» ونطلّع لك الأبراج حولك'}
+              {geoNote === 'perm' ? 'أعطِ إذن الموقع أو اضغط «بدء المسح التلقائي» ونطلّع لك الأبراج حولك' : 'اضغط «بدء المسح التلقائي» ونطلّع لك الأبراج حولك'}
             </Text>
           )}
           {sweep !== 'idle' && arrows.map((ar, i) => {
@@ -819,7 +819,7 @@ export default function HuntScreen() {
               {sweep === 'run' ? <ActivityIndicator color="#ffffff" size="small" /> : <Svg width={16} height={16} viewBox="0 0 16 16"><Path d="M5 3 L13 8 L5 13 Z" fill="#ffffff" /></Svg>}
             </View>
             <View style={{ alignItems: 'center', flexShrink: 1 }}>
-              <Text style={s.goTxt} numberOfLines={1} adjustsFontSizeToFit>{sweep === 'run' ? 'وقّف التوجيه الذكي' : sweep === 'done' ? 'التوجيه الذكي مرة ثانية' : 'بدء التوجيه الذكي'}</Text>
+              <Text style={s.goTxt} numberOfLines={1} adjustsFontSizeToFit>{sweep === 'run' ? 'وقّف المسح التلقائي' : sweep === 'done' ? 'المسح التلقائي مرة ثانية' : 'بدء المسح التلقائي'}</Text>
               <Text style={s.goSub} numberOfLines={1} adjustsFontSizeToFit>توجيه صوتي واهتزاز للوصول لأفضل إشارة</Text>
             </View>
           </LinearGradient>
@@ -928,7 +928,7 @@ function Compass({ size, heading, bins, calc, found, saved, geo, arrows, picked 
           </G>
         );
       })()}
-      {/* أسهم الأبراج من «التوجيه الذكي» */}
+      {/* أسهم الأبراج من «المسح التلقائي» */}
       {arrows.map((ar, i) => {
         const c = ARROW_COLORS[i % ARROW_COLORS.length];
         const on = !picked || picked.key === ar.key;

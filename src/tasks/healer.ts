@@ -9,7 +9,7 @@
  *   • 5G طاح (كان موجود آخر ٢٤ ساعة وصار غايب فحصين ورا بعض) — لو 5G مو مثبّت (المثبّت يتولاه حارس 5G)
  *
  * قواعد ما يتعداها: ١٠ دقايق على الأقل بين كل علاج، ٤ علاجات باليوم، إعادة تشغيل وحدة باليوم،
- * ما يقطع النت والبيت يحمّل (إلا لو النت طايح أصلاً)، يحترم «إيقاف المساعد بالكامل»،
+ * ما يقطع النت والبيت يحمّل (إلا لو النت طايح أصلاً)، يحترم «إيقاف الأوامر السريعة بالكامل»،
  * ما يتدخل لو فيه عملية ثانية على الراوتر. كل علاج يرسل إشعار وينكتب في السجل.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -76,14 +76,14 @@ export async function runHealer(r: SavedRouter, sig: Signal | null, online: bool
   if (issue === h.issue) {
     if (Date.now() - prevCheckAt >= 3 * MIN) h = { ...h, bad: (h.bad ?? 0) + 1 };
   } else {
-    h = addLog({ ...h, issue, bad: 1, step: 0 }, `لاحظت: ${what} — أتأكد بالفحص الجاي قبل ما أصلّح`);
+    h = addLog({ ...h, issue, bad: 1, step: 0 }, `${what} — التأكد بالفحص الجاي قبل الإصلاح`);
   }
   // ما نتصرف من أول فحص (ممكن لحظية) — إلا «بدون خدمة» نصبر فحص واحد بعد
   if ((h.bad ?? 0) < 2) { await saveHealer(r.id, h); return false; }
   if (h.lastActionAt && Date.now() - h.lastActionAt < 10 * MIN) { await saveHealer(r.id, h); return false; }
   if ((h.actionsToday ?? 0) >= 4) {
     if (!(h.log ?? []).some(l => l.at > Date.now() - 12 * HOUR && /حد اليوم/.test(l.text))) {
-      h = addLog(h, `${what} — وصلت حد اليوم (٤ علاجات)، أكمّل بكرة`, false);
+      h = addLog(h, `${what} — وصل حد اليوم (٤ محاولات)، يكمّل بكرة`, false);
     }
     await saveHealer(r.id, h); return false;
   }
@@ -111,7 +111,7 @@ export async function runHealer(r: SavedRouter, sig: Signal | null, online: bool
       run: () => write(d => (d.reattach ? d.reattach(15) : d.reconnectData!({ holdSecs: 5 }))),
     },
     {
-      n: 3, can: !!proto.getBandConfig && !!proto.setBand, text: 'رجّعت الراوتر يختار التردد بنفسه',
+      n: 3, can: !!proto.getBandConfig && !!proto.setBand, text: 'رجع الراوتر يختار التردد بنفسه',
       run: async () => {
         const cfg = await withSession(r, d => d.getBandConfig!(), false).catch(() => null);
         if (!cfg || (!cfg.locked.length && !cfg.nrLocked.length)) return 'skip';
@@ -145,7 +145,7 @@ export async function runHealer(r: SavedRouter, sig: Signal | null, online: bool
   }
   // خلصت الدرجات وما ضبط — نبلّغ مرة وحدة، ونوقف لين تتغيّر المشكلة
   if (cur < 99) {
-    h = addLog({ ...h, step: 99, lastActionAt: Date.now() }, `${what} — جرّبت كل شي وما رجع. غالباً المشكلة من البرج أو الشركة`, false);
+    h = addLog({ ...h, step: 99, lastActionAt: Date.now() }, `${what} — كل المحاولات ما رجّعته. غالباً المشكلة من البرج أو الشركة`, false);
     notify('🛡️ الحارس', `${r.name}: ${what} وجرّبت كل العلاجات. غالباً المشكلة من البرج أو الشركة — جرّب «توجيه الأنتنا» أو كلّم الشركة.`, r.id);
     await saveHealer(r.id, h);
     return true;

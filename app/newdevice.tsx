@@ -141,7 +141,7 @@ export default function NewDeviceScreen() {
     let probe = '';
     let found: string | undefined;
     if (scan) {
-      setBusy('أدوّر على راوترك…');
+      setBusy('جاري البحث عن الراوتر…');
       found = wanted && (await answers(wanted)) ? wanted
         : (await Promise.all(HOSTS.map(async h => ((await answers(h)) ? h : null)))).find(Boolean) as string | undefined;
       if (found) {

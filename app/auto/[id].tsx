@@ -80,7 +80,7 @@ export default function AutoScreen() {
       <ScrollView contentContainerStyle={[s.page, { paddingBottom: insets.bottom + 40 }]}>
         {anyOn && !monitorOn && (
           <Pressable style={s.warn} onPress={() => router.push('/monitor' as Href)}>
-            <Text style={s.warnTxt}>⚠️ الوضع الذكي يشتغل مع «المراقبة» بالخلفية، وهي مقفلة الحين. اضغط هنا وفعّلها ‹</Text>
+            <Text style={s.warnTxt}>⚠️ التبديل حسب الوقت يشتغل مع «المراقبة» بالخلفية، وهي مقفلة الحين. اضغط هنا وفعّلها ‹</Text>
           </Pressable>
         )}
 

@@ -843,7 +843,7 @@ export default function TowersScreen() {
   const scanCands = others.filter(g => g.pci && g.cells.some(c => c.arfcn)).slice(0, 5);
   useAutoStart(!loading && !busy, () => {
     if (!canLock) {
-      Alert.alert('أفضل برج', lockRisk || 'راوترك ما يسمح بالتثبيت على برج من التطبيق. تقدر تشوف الأبراج وقوتها هنا، أو جرّب «اختار لي الأفضل».');
+      Alert.alert('أفضل برج', lockRisk || 'راوترك ما يسمح بالتثبيت على برج من التطبيق. تقدر تشوف الأبراج وقوتها هنا، أو جرّب «أفضل إعداد».');
       return;
     }
     if (!scanCands.length) {
@@ -1049,7 +1049,7 @@ export default function TowersScreen() {
               {!!sigNow && <TowerMapLink router={info} signal={sigNow} tile />}
               {!!sigNow && <TowerMembersCard router={info} signal={sigNow} tile />}
               {trialCount > 0 && (
-                <QuickTile icon="⭐" color={HP.amber} title="وش نجح عندي" sub="تجارب تثبيت سابقة" value={trialCount}
+                <QuickTile icon="⭐" color={HP.amber} title="سجل التجارب" sub="تجارب تثبيت سابقة" value={trialCount}
                   onPress={() => router.push(`/trials/${info.id}` as Href)} />
               )}
               {!!sigNow?.cellId && (

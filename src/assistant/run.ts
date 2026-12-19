@@ -54,7 +54,7 @@ export async function runAction(id: ActionId, r: SavedRouter, say: (s: string) =
   switch (id) {
     case 'help':
       return {
-        text: 'أقدر أفحص إشارتك وأقيس البنق وأشرح لك النتيجة بكلام بسيط، وأوديك للأداة المناسبة: الألعاب، توجيه الأنتنا، اختيار الأفضل، السرعة، الأبراج، والأجهزة.\nاكتب طلبك بكلامك، مثل: «النت بطيء» أو «أبي أقل بنق».',
+        text: 'الأوامر المتاحة: فحص الإشارة، قياس البنق، الألعاب، توجيه الأنتنا، أفضل إعداد، السرعة، الأبراج، والأجهزة.\nاكتب الأمر أو قله بالمايك، مثل: «أفضل تردد» أو «اختبر السرعة».',
         chips: QUICK,
       };
 
@@ -63,10 +63,10 @@ export async function runAction(id: ActionId, r: SavedRouter, say: (s: string) =
       try {
         sig = await withSession(r, d => (d.getSignal ? d.getSignal() : Promise.resolve(null)), false);
       } catch (e) {
-        return { text: `ما قدرت أقرأ الإشارة من الراوتر:\n${errText(e)}\n\nتأكد إنك متصل بشبكة الراوتر وجرّب مرة ثانية.`, tone: 'warn' };
+        return { text: `تعذّرت قراءة الإشارة من الراوتر:\n${errText(e)}\n\nتأكد إنك متصل بشبكة الراوتر وجرّب مرة ثانية.`, tone: 'warn' };
       }
       if (!sig || (sig.rsrp === undefined && sig.nrRsrp === undefined)) {
-        return { text: 'الراوتر ما أعطاني أرقام الإشارة الحين. افتح «التفاصيل» وشوف وش يظهر، أو جرّب بعد شوي.', open: { route: 'details', screen: 'التفاصيل' }, tone: 'warn' };
+        return { text: 'الراوتر ما رجّع أرقام الإشارة الحين. افتح «التفاصيل» وشوف وش يظهر، أو جرّب بعد شوي.', open: { route: 'details', screen: 'التفاصيل' }, tone: 'warn' };
       }
       const lvl = LEVEL_LABEL[overallLevel(sig)];
       const adv = buildAdvice(sig, [], {});
@@ -91,10 +91,10 @@ export async function runAction(id: ActionId, r: SavedRouter, say: (s: string) =
       try {
         res = await measureLatency(10);
       } catch (e) {
-        return { text: `ما قدرت أقيس البنق: ${errText(e)}`, tone: 'warn' };
+        return { text: `تعذّر قياس البنق: ${errText(e)}`, tone: 'warn' };
       }
       if (!res.samples) {
-        return { text: `ما وصلت لسيرفرات ${reg.name}${res.error ? ` (${res.error})` : ''}. تأكد إن النت شغّال.`, tone: 'warn' };
+        return { text: `تعذّر الوصول لسيرفرات ${reg.name}${res.error ? ` (${res.error})` : ''}. تأكد إن النت شغّال.`, tone: 'warn' };
       }
       const sc = gameScore(res);
       const scColor = sc >= 70 ? '#12b76a' : sc >= 45 ? '#f79009' : '#e5484d';
@@ -108,7 +108,7 @@ export async function runAction(id: ActionId, r: SavedRouter, say: (s: string) =
           ],
         },
         text: [
-          'الرقم يتأثر بالسيرفر والزحمة والتغطية، وما أقدر أضمن رقم معيّن. لو تبي أقل بنق، «مُحسّن الألعاب» يجرّب ويقارن ويرجّع إعدادك لو ما تحسّن.',
+          'الرقم يتأثر بالسيرفر والزحمة والتغطية، وما فيه رقم مضمون. لو تبي أقل بنق، «مُحسّن الألعاب» يجرّب ويقارن ويرجّع إعدادك لو ما تحسّن.',
         ].join('\n'),
         open: { route: 'ping', screen: 'مُحسّن الألعاب' },
         tone: sc >= 70 ? 'ok' : 'warn',
@@ -124,7 +124,7 @@ export async function runAction(id: ActionId, r: SavedRouter, say: (s: string) =
           d.getSignal ? d.getSignal().catch(() => null) : Promise.resolve(null),
         ]), false);
       } catch (e) {
-        return { text: `ما قدرت أقرأ من الراوتر:\n${errText(e)}`, tone: 'warn' };
+        return { text: `تعذّرت القراءة من الراوتر:\n${errText(e)}`, tone: 'warn' };
       }
       const rows: { label: string; value: string; color?: string }[] = [];
       if (carriers.length) {
@@ -139,7 +139,7 @@ export async function runAction(id: ActionId, r: SavedRouter, say: (s: string) =
         lte.forEach((b, i) => rows.push({ label: i === 0 ? 'الأساسي' : 'الثانوي 4G', value: bandText('LTE', b), color: i === 0 ? ROLE_COLOR.primary : ROLE_COLOR.lte2 }));
         nr.forEach(b => rows.push({ label: '5G', value: bandText('NR', b), color: ROLE_COLOR.nr }));
       }
-      if (!rows.length) return { text: 'الراوتر ما أعطاني الترددات الحين — افتح «الترددات» تشوف التفاصيل.', open: { route: 'bands', screen: 'الترددات' }, tone: 'warn' };
+      if (!rows.length) return { text: 'الراوتر ما رجّع الترددات الحين — افتح «الترددات» تشوف التفاصيل.', open: { route: 'bands', screen: 'الترددات' }, tone: 'warn' };
       const has5g = rows.some(x => x.color === ROLE_COLOR.nr);
       return {
         card: { title: rows.length > 1 ? `متصل على ${rows.length} ترددات مدموجة` : 'متصل على تردد واحد', color: has5g ? ROLE_COLOR.nr : ROLE_COLOR.primary, rows },
@@ -158,7 +158,7 @@ export async function runAction(id: ActionId, r: SavedRouter, say: (s: string) =
           d.getExtras ? d.getExtras().then(x => x.health?.tempC).catch(() => undefined) : Promise.resolve(undefined),
         ]), false);
       } catch (e) {
-        return { text: `ما قدرت أقرأ من الراوتر:\n${errText(e)}`, tone: 'warn' };
+        return { text: `تعذّرت القراءة من الراوتر:\n${errText(e)}`, tone: 'warn' };
       }
       const list = temps.length ? temps : tempC !== undefined ? [{ key: 'dev', label: 'الجهاز', c: tempC }] : [];
       if (!list.length) return { text: 'راوترك ما يعطي قراءة الحرارة للتطبيق. حط يدك عليه: لو حار مرة، بعّده عن الشمس وخلّ حوله تهوية.', tone: 'warn' };
@@ -176,7 +176,7 @@ export async function runAction(id: ActionId, r: SavedRouter, say: (s: string) =
     case 'reboot':
       if (!proto?.reboot) return { text: 'نوع الراوتر هذا ما يدعم إعادة التشغيل من التطبيق. افصل الكهرباء عنه ١٠ ثواني ورجّعها.', tone: 'warn' };
       return {
-        text: 'أعيد تشغيل الراوتر؟ النت بينقطع عن كل الأجهزة دقيقتين تقريباً.',
+        text: 'إعادة تشغيل الراوتر؟ النت بينقطع عن كل الأجهزة دقيقتين تقريباً.',
         confirm: {
           title: 'إعادة تشغيل الراوتر',
           body: 'النت بينقطع عن كل الأجهزة المتصلة دقيقتين تقريباً، وبعدها يرجع لحاله.',
@@ -188,14 +188,14 @@ export async function runAction(id: ActionId, r: SavedRouter, say: (s: string) =
 
     case 'reboot_now': {
       if (!proto?.reboot) return { text: 'نوع الراوتر هذا ما يدعم إعادة التشغيل من التطبيق.', tone: 'warn' };
-      say('أرسل أمر إعادة التشغيل...');
+      say('جاري إرسال أمر إعادة التشغيل…');
       try {
         await routerWrite(r, d => d.reboot!(), { label: 'إعادة تشغيل' });
       } catch (e) {
         if (isRouterBusyError(e)) return { text: `الراوتر مشغول بعملية ثانية الحين — ${errText(e)}`, tone: 'warn' };
         // بعض الراوترات تقفل الاتصال وهي تطفي — الرد يضيع بس الأمر وصل. نتأكد بالانتظار تحت.
         if (!/timeout|network|fetch|abort|ما رد|ما قدرنا نوصل/i.test(errText(e))) {
-          return { text: `ما قدرت أعيد التشغيل:\n${errText(e)}`, tone: 'warn' };
+          return { text: `تعذّرت إعادة التشغيل:\n${errText(e)}`, tone: 'warn' };
         }
       }
       dropSession(r.id);
@@ -204,39 +204,39 @@ export async function runAction(id: ActionId, r: SavedRouter, say: (s: string) =
       await sleep(25_000);
       say('ننتظر الراوتر يرجع (دقيقتين تقريباً)...');
       const back = await waitOnline(r, 180_000, () => false);
-      if (back) return { text: '✓ الراوتر رجع واشتغل، والإشارة رجعت. تبي أفحصها لك؟', chips: ['check_signal', 'open_speed'], tone: 'ok' };
+      if (back) return { text: '✓ الراوتر رجع واشتغل، والإشارة رجعت.', chips: ['check_signal', 'open_speed'], tone: 'ok' };
       return {
-        text: 'أرسلت أمر إعادة التشغيل، بس الراوتر ما رجع خلال ٣ دقايق.\nتأكد إن جوالك رجع اتصل بواي فاي الراوتر، وإن أنواره شغالة. لو طوّل، افصل الكهرباء ١٠ ثواني ورجّعها.',
+        text: 'انرسل أمر إعادة التشغيل، بس الراوتر ما رجع خلال ٣ دقايق.\nتأكد إن جوالك رجع اتصل بواي فاي الراوتر، وإن أنواره شغالة. لو طوّل، افصل الكهرباء ١٠ ثواني ورجّعها.',
         tone: 'warn',
       };
     }
 
     case 'power_on':
       return {
-        text: 'لو الراوتر طافي ما أقدر أوصله من التطبيق — شغّله من زر التشغيل أو وصّله بالكهرباء، وانتظر دقيقتين لين تثبت الأنوار. بعدها افتح Bandly وأفحص لك الإشارة.',
+        text: 'لو الراوتر طافي ما يوصله التطبيق — شغّله من زر التشغيل أو وصّله بالكهرباء، وانتظر دقيقتين لين تثبت الأنوار. بعدها افتح Bandly وافحص الإشارة.',
         chips: ['check_signal'],
       };
 
     case 'factory_reset':
       if (!proto?.factoryReset) return { text: 'نوع الراوتر هذا ما يدعم ضبط المصنع من التطبيق — يتسوى من زر Reset في الراوتر نفسه.', tone: 'warn' };
       return {
-        text: '⚠️ ضبط المصنع يمسح كل شي: اسم الواي فاي وكلمته وكلمة دخول الراوتر والترددات.\nأنا ما أسويه بنفسي. جرّب قبله «رجّع الإشارة» من صفحة الراوتر. ولو لازم، تلقاه آخر «مركز التحكم» وفيه تأكيدين.',
+        text: '⚠️ ضبط المصنع يمسح كل شي: اسم الواي فاي وكلمته وكلمة دخول الراوتر والترددات.\nجرّب قبله «رجّع الإشارة» من صفحة الراوتر. ولو لازم، تلقاه آخر «مركز التحكم» وفيه تأكيدين.',
         open: { route: 'control', screen: 'مركز التحكم' },
         tone: 'danger',
       };
 
     case 'power_off':
-      return { text: 'الراوترات ما فيها أمر إطفاء من التطبيق — ولو طفّيته ما نقدر نرجّعه من الجوال. لو تبي تطفيه، افصل الكهرباء أو اضغط زر التشغيل. ولو تبي تريّحه وتصلّح التعليق، «إعادة التشغيل» أفضل وأسويها لك.', chips: ['reboot'] };
+      return { text: 'الراوترات ما فيها أمر إطفاء من التطبيق — ولو طفّيته ما نقدر نرجّعه من الجوال. لو تبي تطفيه، افصل الكهرباء أو اضغط زر التشغيل. ولو تبي تريّحه وتصلّح التعليق، «إعادة التشغيل» أفضل.', chips: ['reboot'] };
 
     default:
       if (a.route) {
         const what: Partial<Record<ActionId, string>> = {
-          best_band: 'وأجرّب الترددات وأختار لك الأفضل — النت بينقطع شوي وأسألك قبل أبدأ.',
-          best_tower: 'وأجرّب الأبراج حولك وأقيس البنق — النت بينقطع شوي وأسألك قبل أبدأ.',
-          open_ping: 'وأدوّر لك أقل بنق لسيرفر لعبتك — أسألك قبل أي تغيير.',
-          open_speed: 'وأبدأ الاختبار على طول.',
-          best_channel: 'وأجرّب قنوات الواي فاي وأثبّت الأنظف — الواي فاي بينقطع ثواني وأسألك قبل أبدأ.',
-          autopilot: 'وأضبط كل شي بنفسي: الترددات والأبراج وقناة الواي فاي — وأقارن قبل وبعد. أسألك قبل أبدأ.',
+          best_band: 'لتجربة الترددات واختيار الأفضل — النت بينقطع شوي، وفيه تأكيد قبل البدء.',
+          best_tower: 'لتجربة الأبراج حولك وقياس البنق — النت بينقطع شوي، وفيه تأكيد قبل البدء.',
+          open_ping: 'لأقل بنق لسيرفر لعبتك — وفيه تأكيد قبل أي تغيير.',
+          open_speed: 'والاختبار يبدأ على طول.',
+          best_channel: 'لتجربة قنوات الواي فاي وتثبيت الأنظف — الواي فاي بينقطع ثواني، وفيه تأكيد قبل البدء.',
+          autopilot: 'لضبط الترددات والأبراج وقناة الواي فاي مع مقارنة قبل وبعد. فيه تأكيد قبل البدء.',
         };
         return {
           text: `أفتح لك «${a.screen}»${what[id] ? ` ${what[id]}` : '.'}`,
@@ -244,6 +244,6 @@ export async function runAction(id: ActionId, r: SavedRouter, say: (s: string) =
           go: true,
         };
       }
-      return { text: 'ما عرفت أنفّذ هذا للحين.', tone: 'warn' };
+      return { text: 'هذا الأمر غير متاح للحين.', tone: 'warn' };
   }
 }

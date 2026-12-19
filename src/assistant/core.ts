@@ -1,5 +1,5 @@
 /**
- * مساعد Bandly — المنطق الصافي (بدون react-native): حالة المساعد + فهم الطلب.
+ * الأوامر السريعة — المنطق الصافي (بدون react-native): حالة المساعد + فهم الطلب.
  * ─────────────────────────────────────────────
  * • هذا الملف ما يلمس الراوتر أبداً. يحوّل كلام المستخدم لـ «إجراء» من قائمة محدودة (ACTIONS)،
  *   والتنفيذ الفعلي في run.ts عبر دوال Bandly الموجودة.
@@ -36,7 +36,7 @@ export function parseState(raw: string | null | undefined): AssistantState {
     }
     return { ...DEFAULT_STATE };
   } catch {
-    // الملف تالف — لو فيه كلمة disabled نحترمها (ما نشغّل المساعد غصب على المستخدم)
+    // الملف تالف — لو فيه كلمة disabled نحترمها (ما نشغّل الأوامر السريعة غصب على المستخدم)
     return /disabled/.test(raw) ? { mode: 'disabled', pausedUntil: null } : { ...DEFAULT_STATE };
   }
 }
@@ -89,14 +89,14 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   help: { id: 'help', label: 'وش تقدر تسوي؟', risk: 'none' },
   check_signal: { id: 'check_signal', label: 'افحص إشارتي', risk: 'read' },
   ping_now: { id: 'ping_now', label: 'كم البنق عندي؟', risk: 'read' },
-  best_band: { id: 'best_band', label: 'اختار لي أفضل تردد', risk: 'write', route: 'optimize', screen: 'المُحسِّن التلقائي', auto: true },
+  best_band: { id: 'best_band', label: 'أفضل تردد', risk: 'write', route: 'optimize', screen: 'المُحسِّن التلقائي', auto: true },
   best_tower: { id: 'best_tower', label: 'أفضل برج', risk: 'write', route: 'towers', screen: 'الأبراج', auto: true },
-  autopilot: { id: 'autopilot', label: 'اضبط لي كل شي', risk: 'write', route: 'autopilot', screen: 'اضبط لي كل شي', auto: true },
+  autopilot: { id: 'autopilot', label: 'الضبط الشامل', risk: 'write', route: 'autopilot', screen: 'الضبط الشامل', auto: true },
   best_channel: { id: 'best_channel', label: 'أفضل قناة واي فاي', risk: 'write', route: 'wifich', screen: 'قناة الواي فاي', auto: true },
   my_band: { id: 'my_band', label: 'ترددي الحالي', risk: 'read' },
   temp: { id: 'temp', label: 'حرارة الراوتر', risk: 'read' },
   open_ping: { id: 'open_ping', label: 'مُحسّن الألعاب', risk: 'write', route: 'ping', screen: 'مُحسّن الألعاب', auto: true },
-  open_finder: { id: 'open_finder', label: 'اختار لي الأفضل', risk: 'none', route: 'finder', screen: 'اختار لي الأفضل' },
+  open_finder: { id: 'open_finder', label: 'أفضل إعداد', risk: 'none', route: 'finder', screen: 'أفضل إعداد' },
   open_aim: { id: 'open_aim', label: 'وجّه الأنتنا', risk: 'none', route: 'aim', screen: 'توجيه الأنتنا' },
   open_towers: { id: 'open_towers', label: 'الأبراج', risk: 'none', route: 'towers', screen: 'الأبراج' },
   open_speed: { id: 'open_speed', label: 'اختبر السرعة', risk: 'read', route: 'speed', screen: 'اختبار السرعة', auto: true },
@@ -120,7 +120,7 @@ export const QUICK: ActionId[] = ['check_signal', 'best_band', 'best_tower', 'op
 /** شبكة الأزرار الملوّنة في شاشة المساعد — مرتّبة: اعرف وضعك ← حسّنه ← الراوتر */
 export const GRID: { title: string; items: ActionId[] }[] = [
   { title: 'اعرف وضعك', items: ['check_signal', 'my_band', 'temp', 'open_speed'] },
-  { title: '🤖 خلّني أسويها عنك', items: ['autopilot'] },
+  { title: 'الضبط التلقائي', items: ['autopilot'] },
   { title: 'حسّن اتصالك', items: ['best_band', 'best_tower', 'best_channel', 'open_ping'] },
   { title: 'الراوتر', items: ['reboot', 'power_off'] },
 ];

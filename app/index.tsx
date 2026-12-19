@@ -204,7 +204,7 @@ export default function RoutersList() {
           <>
             <Pressable style={s.demoBtn} onPress={addByLabel} accessibilityRole="button">
               <Text style={s.demoTxt}>📷 {Platform.OS === 'ios' ? 'صوّر رمز الملصق' : 'صوّر ملصق الراوتر'}</Text>
-              <Text style={s.demoSub}>{Platform.OS === 'ios' ? 'نقرأ الواي فاي من الرمز' : 'نقرأ العنوان وكلمة المرور ونسجّل الدخول عنك'}</Text>
+              <Text style={s.demoSub}>{Platform.OS === 'ios' ? 'نقرأ الواي فاي من الرمز' : 'نقرأ العنوان وكلمة المرور ويسجّل الدخول'}</Text>
             </Pressable>
             {/* بديل التصوير — بطاقة واضحة بنفس شكل «جرّب بدون راوتر» عشان ما تنفهم غلط */}
             <Pressable style={s.demoBtn} onPress={add} accessibilityRole="button">

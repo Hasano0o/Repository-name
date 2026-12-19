@@ -1,5 +1,5 @@
 /**
- * 🤖 «اضبط لي كل شي» — المساعد يدير الراوتر بنفسه: يفحص، يختار أفضل تردد وبرج وقناة، ويقارن قبل وبعد.
+ * 🤖 «الضبط الشامل» — المساعد يدير الراوتر بنفسه: يفحص، يختار أفضل تردد وبرج وقناة، ويقارن قبل وبعد.
  * المحرك في src/assistant/autopilot.ts (كل تغيير بأمان ويرجع لو صار أسوأ).
  */
 import { useEffect, useRef, useState } from 'react';
@@ -79,7 +79,7 @@ export default function AutopilotScreen() {
       const msg = await revertPilot(info, lastRep, t => alive.current && setStatus(t));
       if (alive.current) { setRevertMsg(`✓ ${msg}`); setChanged([]); setLastRep(null); }
     } catch (e: any) {
-      if (alive.current) setRevertMsg(`ما قدرت أرجّع: ${String(e?.message ?? e)} — من صفحة الراوتر اضغط «رجّع الإشارة»`);
+      if (alive.current) setRevertMsg(`تعذّر الإرجاع: ${String(e?.message ?? e)} — من صفحة الراوتر اضغط «رجّع الإشارة»`);
     } finally {
       deactivateKeepAwake('pilot');
       if (alive.current) { setReverting(false); setStatus(''); }
@@ -103,7 +103,7 @@ export default function AutopilotScreen() {
     if (!id) return;
     if (on) {
       const ok = await new Promise<boolean>(res => Alert.alert('🛡️ الحارس',
-        `أراقب راوترك بالخلفية، ولو صار «بدون خدمة» أو ضعفت الإشارة أو طاح 5G أصلّح لحالي بالتدريج:\n\n١) أصحّي الراديو\n٢) أعيد الاتصال بالبرج\n٣) أرجّع الراوتر يختار بنفسه\n٤) إعادة تشغيل (مرة باليوم كحد أقصى)\n\n• ما أقطع النت وأحد يحمّل\n• أرسل لك إشعار بكل شي أسويه${Platform.OS === 'ios' ? '\n• على الآيفون النظام يصحّي التطبيق أحياناً بس — المراقبة مو كل ١٥ دقيقة' : ''}`,
+        `مراقبة الراوتر بالخلفية. لو صار «بدون خدمة» أو ضعفت الإشارة أو طاح 5G، ينصلح بالتدريج:\n\n١) تنشيط الراديو\n٢) إعادة الاتصال بالبرج\n٣) إرجاع الراوتر للاختيار التلقائي\n٤) إعادة تشغيل (مرة باليوم كحد أقصى)\n\n• ما ينقطع النت وأحد يحمّل\n• يوصلك إشعار بكل إجراء${Platform.OS === 'ios' ? '\n• على الآيفون النظام يصحّي التطبيق أحياناً بس — المراقبة مو كل ١٥ دقيقة' : ''}`,
         [{ text: 'لا', style: 'cancel', onPress: () => res(false) }, { text: 'شغّله', onPress: () => res(true) }]));
       if (!ok) return;
     }
@@ -148,7 +148,7 @@ export default function AutopilotScreen() {
     const sel = chosen.filter(i => i.on);
     if (!sel.length) return;
     const cuts = sel.some(i => i.key !== 'wifi');
-    Alert.alert('أبدأ التجارب؟',
+    Alert.alert('بدء التجارب؟',
       `${sel.map(i => `• ${i.title}`).join('\n')}\n\nالمدة ${planDuration(chosen)}${cuts ? '\n\n• النت بينقطع ثواني مع كل تجربة\n• خلّ جوالك على واي فاي الراوتر وطفّ بيانات الجوال\n• بالآخر نرجّع إعدادك أو نثبّت بس اللي فرق بوضوح' : ''}`,
       [{ text: 'لا', style: 'cancel' }, { text: 'ابدأ', onPress: () => start() }]);
   };
@@ -186,9 +186,9 @@ export default function AutopilotScreen() {
   return (
     <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={[s.page, { paddingBottom: insets.bottom + 40 }]}>
       <View style={s.hero}>
-        <View style={s.heroIcon}><Text style={{ fontSize: 30 }}>🤖</Text></View>
-        <Text style={s.heroTitle}>أضبط لك كل شي بنفسي</Text>
-        <Text style={s.heroSub}>أفحص بدون تغيير · أعطيك تقرير · أجرّب اللي توافق عليه بس</Text>
+        <View style={s.heroIcon}><Icon name="sliders" size={30} color={tFg('#7c5cff')} stroke={2.2} /></View>
+        <Text style={s.heroTitle}>الضبط الشامل للراوتر</Text>
+        <Text style={s.heroSub}>فحص بدون تغيير · تقرير · تجربة اللي توافق عليه بس</Text>
       </View>
 
       {/* ═══ الحارس: مفتاح واحد ═══ */}
@@ -197,21 +197,21 @@ export default function AutopilotScreen() {
           <View style={s.guardRow}>
             <Switch value={healer.on} onValueChange={toggleHealer} trackColor={{ true: '#12b76a', false: C.track }} thumbColor={C.onAccent} />
             <View style={{ flex: 1 }}>
-              <Text style={s.guardTitle}>🛡️ خلّني أراقب وأصلّح لحالي</Text>
-              <Text style={s.stepNote}>{healer.on ? 'شغّال — لو صار «بدون خدمة» أو ضعفت الإشارة أو طاح 5G، أصلّحه وأرسل لك إشعار' : 'الحارس: يراقب بالخلفية ويصلّح بالتدريج بدون ما تفتح التطبيق'}</Text>
+              <Text style={s.guardTitle}>🛡️ المراقبة والإصلاح التلقائي</Text>
+              <Text style={s.stepNote}>{healer.on ? 'شغّال — لو صار «بدون خدمة» أو ضعفت الإشارة أو طاح 5G، ينصلح ويوصلك إشعار' : 'الحارس: يراقب بالخلفية ويصلّح بالتدريج بدون ما تفتح التطبيق'}</Text>
             </View>
           </View>
           {healer.on && (
             <Text style={s.logAt}>
               {healer.lastCheckAt
                 ? `آخر فحص: ${new Date(healer.lastCheckAt).toLocaleString(LOCALE, { weekday: 'short', hour: 'numeric', minute: '2-digit' })} · ${healer.lastCheck ?? ''}`
-                : 'ما وصلني فحص للحين'}
-              {Platform.OS === 'ios' ? ' — الآيفون يشغّلني بالخلفية على كيفه، وأشيّك كل ما تفتح التطبيق' : ''}
+                : 'ما صار فحص للحين'}
+              {Platform.OS === 'ios' ? ' — الآيفون يحدد وقت الفحص بالخلفية، والفحص يصير كل ما تفتح التطبيق' : ''}
             </Text>
           )}
           {!!healer.log?.length && (
             <Pressable onPress={() => setShowLog(v => !v)} style={s.logToggle}>
-              <Text style={s.logToggleTxt}>{showLog ? 'اخفِ السجل' : `وش سويت لك (${healer.log.length})`}</Text>
+              <Text style={s.logToggleTxt}>{showLog ? 'اخفِ السجل' : `سجل الإصلاح (${healer.log.length})`}</Text>
             </Pressable>
           )}
           {showLog && [...(healer.log ?? [])].reverse().slice(0, 10).map((l, i) => (
@@ -228,7 +228,7 @@ export default function AutopilotScreen() {
         <View style={s.card}>
           <Text style={s.planTitle}>أول شي: فحص بدون ما نغيّر شي</Text>
           <Text style={s.note}>نقرأ إشارتك والترددات والأبراج حولك ونقيس البنق — النت ما ينقطع أبداً. بعدها نعطيك تقرير مبسط، وأنت تختار وش نجرّب.</Text>
-          {scanning && <View style={s.scanRow}><ActivityIndicator color={tFg('#7c5cff')} /><Text style={s.stepNote}>{status || 'أفحص…'}</Text></View>}
+          {scanning && <View style={s.scanRow}><ActivityIndicator color={tFg('#7c5cff')} /><Text style={s.stepNote}>{status || 'جاري الفحص…'}</Text></View>}
           {!!scanErr && <Text style={[s.note, { color: C.red }]}>{scanErr}</Text>}
         </View>
       )}
@@ -319,7 +319,7 @@ export default function AutopilotScreen() {
       {(running || done) && (before || after) && (
         <View style={s.card}>
           <Text style={s.cardTitle}>قبل ← بعد</Text>
-          {done && !changed.length && <Text style={s.cmpHint}>ما غيّرت شي — أي فرق صغير هنا تذبذب طبيعي في الشبكة</Text>}
+          {done && !changed.length && <Text style={s.cmpHint}>ما تغيّر شي — أي فرق صغير هنا تذبذب طبيعي في الشبكة</Text>}
           <Cmp label="قوة 4G" before={before?.rsrp} after={after?.rsrp} unit="dBm" level={v => rsrpLevel(v)} />
           <Cmp label="صفاء 4G" before={before?.sinr} after={after?.sinr} unit="dB" level={v => sinrLevel(v)} />
           <Cmp label="قوة 5G" before={before?.nrRsrp} after={after?.nrRsrp} unit="dBm" level={v => rsrpLevel(v)} />
@@ -332,7 +332,7 @@ export default function AutopilotScreen() {
       {done && lastRep?.worse && changed.length > 0 && (
         <View style={[s.card, { borderColor: tBd('#e5484d77'), backgroundColor: tBg('#e5484d0e') }]}>
           <Text style={[s.verdict, { color: tFg('#d92d20') }]}>الأرقام صارت أسوأ بعد التغيير</Text>
-          <Text style={s.note}>{lastRep.worse}. غيّرت: {changed.join('، ')}. ممكن تكون زحمة لحظية — لو تبي، أرجّع كل شي زي ما كان.</Text>
+          <Text style={s.note}>{lastRep.worse}. تغيّر: {changed.join('، ')}. ممكن تكون زحمة لحظية — تقدر ترجّع كل شي زي ما كان.</Text>
           {reverting && !!status && <Text style={[s.stepNote, { textAlign: 'center', color: tFg('#2f6bff') }]}>{status}</Text>}
           <Pressable style={({ pressed }) => [s.btn, { backgroundColor: C.red }, (pressed || reverting) && { opacity: 0.8 }]} onPress={revert} disabled={reverting}>
             {reverting ? <ActivityIndicator color={C.onAccent} /> : <Icon name="refresh" size={17} color={C.onAccent} />}
@@ -347,7 +347,7 @@ export default function AutopilotScreen() {
           <Text style={[s.verdict, { color: tFg(changed.length ? '#0f9a5f' : '#2f6bff') }]}>
             {changed.length ? `✓ خلصت — حسّنت ${changed.length === 1 ? 'شي واحد' : `${changed.length} أشياء`}` : '✓ خلصت — إعدادك الحالي هو الأفضل'}
           </Text>
-          {changed.length > 0 && <Text style={s.note}>غيّرت: {changed.join('، ')}. تلقاها في «وش نجح عندي»، وترجّع إعدادك الأصلي من صفحة الراوتر «رجّع الإشارة».</Text>}
+          {changed.length > 0 && <Text style={s.note}>تغيّر: {changed.join('، ')}. تلقاها في «سجل التجارب»، وترجّع إعدادك الأصلي من صفحة الراوتر «رجّع الإشارة».</Text>}
           {!changed.length && <Text style={s.note}>لو النت للحين ضعيف، المشكلة غالباً في مكان الراوتر أو اتجاه الأنتنا — جرّب «توجيه الأنتنا».</Text>}
           <View style={s.row}>
             <Pressable style={[s.btn2, { borderColor: tBd('#12b76a66') }]} onPress={() => router.push(`/speed/${id}` as Href)}><Text style={[s.btn2Txt, { color: tFg('#0f9a5f') }]}>اختبر السرعة</Text></Pressable>
@@ -359,7 +359,7 @@ export default function AutopilotScreen() {
       {running ? (
         <Pressable
           style={({ pressed }) => [s.btn, { backgroundColor: C.red }, pressed && { opacity: 0.8 }]}
-          onPress={() => { cancel.current = true; setStatus('أوقف وأرجّع إعدادك…'); }}
+          onPress={() => { cancel.current = true; setStatus('جاري الإيقاف وإرجاع إعدادك…'); }}
           accessibilityRole="button"
         >
           <Icon name="power" size={17} color={C.onAccent} />
@@ -376,7 +376,7 @@ export default function AutopilotScreen() {
             <Text style={s.note}>ما اخترت شي نجرّبه — إعدادك يبقى مثل ما هو.</Text>
           )}
           <Pressable style={s.logToggle} onPress={scan} disabled={scanning}>
-            <Text style={s.logToggleTxt}>{scanning ? 'أفحص…' : 'افحص من جديد'}</Text>
+            <Text style={s.logToggleTxt}>{scanning ? 'جاري الفحص…' : 'افحص من جديد'}</Text>
           </Pressable>
         </>
       ) : (
@@ -392,7 +392,7 @@ export default function AutopilotScreen() {
       )}
 
       <Text style={s.foot}>
-        🛡️ ما أغيّر شي قبل ما توافق على التقرير. ما أسوي ضبط مصنع ولا أغيّر كلمات المرور. كل تثبيت أقيس قبله وبعده، ولو صار أسوأ أرجّعه.
+        🛡️ ما يتغيّر شي قبل ما توافق على التقرير. بدون ضبط مصنع ولا تغيير كلمات المرور. كل تثبيت ينقاس قبله وبعده، ولو صار أسوأ يرجع.
         {zte ? '\nراوترك ZTE: نتخطى تثبيت البرج لأنه ممكن يطيّح الراوتر.' : ''}
       </Text>
     </ScrollView>

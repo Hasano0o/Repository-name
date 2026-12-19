@@ -123,7 +123,7 @@ export function FiberHero({ routerId, name, mode, online, optic, opticSupported,
               <View style={[f.adv, { backgroundColor: P.soft }]}>
                 <Text style={[f.advTitle, { color: LEVEL_COL[lv] }]}>{adv.title}</Text>
                 <Text style={f.advWhy} numberOfLines={2}>{adv.why}</Text>
-                <Text style={f.link}>مستشار الفايبر ‹</Text>
+                <Text style={f.link}>حالة الفايبر ‹</Text>
               </View>
             )}
           </>

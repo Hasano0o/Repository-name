@@ -566,7 +566,7 @@ export default function GameScreen() {
 
   // فتحها المساعد («أبي أقل بنق») ← تأكيد مباشر بنفس الخيارات المختارة تلقائياً
   useAutoStart(!loading && !!info && !!cfg && picked.length > 0 && !busy && !running, () => Alert.alert(
-    'أدوّر لك أقل بنق؟',
+    'البحث عن أقل بنق؟',
     `بقيس البنق لسيرفرات ${reg.name} على إعدادك الحالي${changing ? ` و${changing} إعدادات ثانية` : ''} (تقريباً ${mins} دقيقة).${changing ? ' النت بينقطع شوي مع كل تغيير، وبعدها نرجّع إعدادك.' : ''}`,
     [{ text: 'لا', style: 'cancel' }, { text: 'ابدأ', onPress: () => { run(); } }],
   ));

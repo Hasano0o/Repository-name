@@ -154,7 +154,7 @@ export interface ObsReading {
   combo: string; carriers: number; model?: string;
   rsrp?: number; sinr?: number; nrRsrp?: number;
   ping?: number; jitter?: number; score?: number;
-  /** scan = الفحص الصامت · after = بعد «اضبط لي كل شي» · kept = إعداد ثبّتناه لأنه أفضل */
+  /** scan = الفحص الصامت · after = بعد «الضبط الشامل» · kept = إعداد ثبّتناه لأنه أفضل */
   src: 'scan' | 'after' | 'kept';
 }
 

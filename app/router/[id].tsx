@@ -207,7 +207,7 @@ export default function RouterDashboard() {
   // أول راوتر للمستخدم ← «كيف تبدأ» مرة وحدة (نشيل welcome من الرابط عشان الرجوع ما يعيدها)
   const [tour, setTour] = useState(welcome === '1');
   const closeTour = () => { setTour(false); try { router.setParams({ welcome: undefined }); } catch {} };
-  // مساعد Bandly — ظاهر للكل (٥ ضغطات على «نسخة التطبيق» تخفيه على نفس الجهاز)
+  // الأوامر السريعة — ظاهر للكل (٥ ضغطات على «نسخة التطبيق» تخفيه على نفس الجهاز)
   const assistantOn = useAssistantUnlocked();
   const insets = useSafeAreaInsets();
   const [info, setInfo] = useState<SavedRouter | null>(null);
@@ -240,7 +240,7 @@ export default function RouterDashboard() {
   const [uplink, setUplink] = useState<Uplink | null>(null);
   /** مودم DSL (H188A): حالة الخط */
   const [dsl, setDsl] = useState<DslStatus | null>(null);
-  /** فايبر: تاريخ القراءات (نفس مستشار الفايبر) + وقت آخر تحديث */
+  /** فايبر: تاريخ القراءات (نفس حالة الفايبر) + وقت آخر تحديث */
   const [fiberHist, setFiberHist] = useState<FiberSample[]>([]);
   const [fiberAt, setFiberAt] = useState<number | undefined>();
   const [has5g, setHas5g] = useState<boolean | undefined>();
@@ -284,7 +284,7 @@ export default function RouterDashboard() {
   useEffect(() => {
     AsyncStorage.getItem('bandly.router.moreOpen').then(v => { if (v === '1') setMoreOpen(true); }).catch(() => {});
   }, []);
-  // فايبر: كل قراءة ضوء تنحفظ في تاريخ مستشار الفايبر (وحدة كل ١٠ دقايق) — عشان «نزل عن المعتاد»
+  // فايبر: كل قراءة ضوء تنحفظ في تاريخ حالة الفايبر (وحدة كل ١٠ دقايق) — عشان «نزل عن المعتاد»
   useEffect(() => {
     if (!id || feat.cellular) return;
     setFiberAt(Date.now());
@@ -1205,14 +1205,14 @@ export default function RouterDashboard() {
             {feat.cellular && <EsimCard r={info} model={details?.model} />}
             {/* رجعت بطلب حسن (١٦ نوفمبر): المجموعتين و«باقتي» تبقى هنا، والباقي في «كل المزايا» */}
             {feat.cellular && (<>
-            <GroupTitle title="خلّ Bandly يسويها عنك" color={tFg('#7c5cff')} />
+            <GroupTitle title="الضبط التلقائي" color={tFg('#7c5cff')} />
             <TileGrid>
               {feat.bands && (
-                <ToolTile wide icon="spark" color={tFg('#7c5cff')} title="اضبط لي كل شي" sub="تردد · برج · قناة"
+                <ToolTile wide icon="spark" color={tFg('#7c5cff')} title="الضبط الشامل" sub="تردد · برج · قناة"
                   onPress={() => router.push(`/autopilot/${info.id}` as Href)} />
               )}
               {assistantOn && (
-                <ToolTile wide icon="mic" color={tFg('#0e7d93')} title="المساعد" sub="اسأله بكلامك"
+                <ToolTile wide icon="mic" color={tFg('#0e7d93')} title="الأوامر السريعة" sub="بالصوت أو بالأزرار"
                   onPress={() => router.push(`/assistant/${info.id}` as Href)} />
               )}
             </TileGrid>
@@ -1224,7 +1224,7 @@ export default function RouterDashboard() {
                 onPress={() => router.push(`/aim/${info.id}` as Href)} />
               <ToolTile wide icon="tower" color={tFg('#12b76a')} title="الأبراج" sub="النواقل والدمج"
                 onPress={() => router.push(`/towers/${info.id}` as Href)} />
-              <ToolTile wide icon="spark" color={tFg('#f97316')} title="اختار الأفضل" sub="سرعة · ألعاب · ثبات"
+              <ToolTile wide icon="spark" color={tFg('#f97316')} title="أفضل إعداد" sub="سرعة · ألعاب · ثبات"
                 onPress={() => router.push(`/finder/${info.id}` as Href)} />
               </>)}
               <ToolTile wide icon="game" color={tFg('#ec4899')} title="مُحسّن الألعاب" sub="أقل بنق للعبتك"

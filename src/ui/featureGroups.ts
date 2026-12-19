@@ -44,7 +44,7 @@ export function buildFeatureGroups(info: SavedRouter, f: FeatFlags | undefined, 
         cell && notDevice && { key: 'signalpro', title: 'وزن الإشارة', icon: 'aim', color: ORANGE, onPress: go(`/signalpro/${rid}`) },
         { key: 'details', title: 'التفاصيل', icon: 'trend', color: BLUE, onPress: go(`/details/${rid}`) },
         cell && { key: 'carriers', title: 'أفضل شركة', icon: 'globe', color: PURPLE, onPress: go('/carriers') },
-        !cell && !!f?.optic && { key: 'fiber', title: 'مستشار الفايبر', icon: 'spark', color: ORANGE, onPress: go(`/fiber/${rid}`) },
+        !cell && !!f?.optic && { key: 'fiber', title: 'حالة الفايبر', icon: 'spark', color: ORANGE, onPress: go(`/fiber/${rid}`) },
         (info.driverId === 'huawei-lte' || (info.driverId === 'fiberhome' && !!f?.antenna)) &&
           { key: 'hwtools', title: info.driverId === 'fiberhome' ? 'الأنتنا' : 'الأنتنا والباقة', icon: 'layers', color: AMBER, onPress: go(`/hwtools/${rid}`) },
         !!f?.network && { key: 'network', title: 'الشبكة', icon: 'settings', color: PINK, onPress: go(`/network/${rid}`) },
@@ -58,7 +58,7 @@ export function buildFeatureGroups(info: SavedRouter, f: FeatFlags | undefined, 
     {
       key: 'devices', title: 'الأجهزة والباقة', short: 'الأجهزة', chipIcon: 'router', color: '#8b5cf6', band: ['#ede4ff', '#f7f3ff'], icon: 'wifi', items: pick([
         { key: 'devices', title: 'الأجهزة', icon: 'phone', color: GREEN, onPress: go(`/device/${rid}`) },
-        { key: 'heavy', title: 'وش يثقّل نتك؟', icon: 'down', color: PURPLE, onPress: go(`/heavy/${rid}`) },
+        { key: 'heavy', title: 'ضغط الشبكة', icon: 'down', color: PURPLE, onPress: go(`/heavy/${rid}`) },
         cell && (!!f?.ussd || !!f?.sms) && { key: 'recharge', title: 'اشحن رصيدك', icon: 'star', color: ORANGE, onPress: go(`/recharge/${rid}`) },
         notDevice && { key: 'wifi', title: 'شارك الواي فاي', icon: 'wifi', color: BLUE, onPress: go(`/wifi/${rid}`) },
         !!f?.sms && { key: 'sms', title: 'الرسائل', icon: 'sms', color: VIOLET, onPress: go(`/sms/${rid}`) },

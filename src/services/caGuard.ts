@@ -116,6 +116,6 @@ export async function ensureCaGuardTask(): Promise<void> {
       const { getMonitorSettings } = await import('../store/monitor');
       await m.startMonitor((await getMonitorSettings()).intervalMin || 15);
     }
-    // «طافي»: ما نشيل المهمة — ممكن الحارس/الوضع الذكي يحتاجونها، والفحص يطلع بسرعة لو ما فيه شي شغال
+    // «طافي»: ما نشيل المهمة — ممكن الحارس/التبديل حسب الوقت يحتاجونها، والفحص يطلع بسرعة لو ما فيه شي شغال
   } catch {}
 }

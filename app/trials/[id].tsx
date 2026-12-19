@@ -41,7 +41,7 @@ export default function TrialsScreen() {
     <LinearGradient colors={[C.bgTop, C.bgBottom]} style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={[s.page, { paddingBottom: insets.bottom + 40 }]}>
         <View style={s.card}>
-          <Text style={s.title}>⭐ وش نجح عندي</Text>
+          <Text style={s.title}>⭐ سجل التجارب</Text>
           <Text style={s.body}>
             كل تجربة قفل أو دمج سويناها على {info?.name ?? 'راوترك'}، ونتيجتها. عشان ما نعيد تجربة طلعت أسوأ قبل.
           </Text>

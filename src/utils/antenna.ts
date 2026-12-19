@@ -30,7 +30,7 @@ function freqNum(tech: 'LTE' | 'NR', band: number): number | undefined {
 }
 
 /**
- * مستشار الأنتنا: يقرر من الإشارة وصحة الوصلة إذا الأنتنا الخارجية بتفيد،
+ * حالة الأنتنا: يقرر من الإشارة وصحة الوصلة إذا الأنتنا الخارجية بتفيد،
  * وأي نوع، ويفحص التركيب لو فيه أنتنا.
  */
 export function adviseAntenna(sig: Signal, carriers: Carrier[], cells: CellTower[]): AntennaAdvice {
