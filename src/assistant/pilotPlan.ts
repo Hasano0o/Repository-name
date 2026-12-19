@@ -40,7 +40,10 @@ export interface PlanInput {
   opLte?: number[] | null;
   /** تجارب سابقة محفوظة (safeLock) */
   trials: { key: string; verdict: string; at: number }[];
-  caps: { band: boolean; tower: boolean; towerRisk?: string; wifi: boolean };
+  /** towerAsk: الراوتر يثبّت الخلية بس ممكن يرفض الفك ← تنفتح بموافقة العضو ('on' = فتحها) */
+  caps: { band: boolean; tower: boolean; towerRisk?: string; towerAsk?: 'on' | 'off'; wifi: boolean };
+  /** الراوتر مثبّت على خلية 4G بهالتردد ← كل توليفة لازم يكون فيها */
+  anchor?: number;
   /** الأبراج المرشحة (من groupTowers — الشاشة/المحرك يحسبها) */
   towerTargets: PlanTarget[];
   /** وش حصّل الأعضاء على نفس برجك (السيرفر — بدون موقع) */
@@ -150,6 +153,8 @@ export const RECENT_DAYS = 7;
 /** ثواني تقريبية لكل تجربة (تغيير + رجوع الاتصال + قياس) */
 export const SECS_BAND = 45;
 export const SECS_TOWER = 60;
+/** موديلات تطبّق تثبيت الخلية بإعادة تشغيل */
+export const SECS_TOWER_REBOOT = 200;
 export const SECS_WIFI = 25;
 
 const num = (v?: string) => {
@@ -183,6 +188,33 @@ export function bandCandidates(cells: CellTower[], supported: number[], opLte?: 
   // ٢١ نوفمبر: كانت تكمّل من القائمة الثابتة (B40 لـ stc…) حتى لو ما فيه برج عليه عند العضو
   for (const b of (opLte ?? [])) if (out.length < max && supported.includes(b) && !out.includes(b)) out.push(b);
   return out.slice(0, max);
+}
+
+/** التوليفات والراوتر مثبّت على خلية: لحالها، ومع كل تردد ثاني، ومع الاثنين (بدون تردد الخلية تروح الإشارة) */
+export function anchoredSets(anchor: number, cands: number[]): number[][] {
+  const o = cands.filter(b => b !== anchor).slice(0, 2);
+  return [[anchor], ...o.map(b => [anchor, b]), ...(o.length === 2 ? [[anchor, ...o]] : [])];
+}
+
+/** الترددات اللي نفتحها قبل تجربة الأبراج: المثبّت عندك + تردد كل خلية بنجرّبها. undefined = ما فيه تثبيت ترددات */
+export function towerOpenBands(locked: number[], targets: { band?: number }[], anchor?: number): number[] | undefined {
+  if (!locked.length) return undefined;
+  const all = [...locked, anchor, ...targets.map(t => t.band)].filter((b): b is number => !!b);
+  return [...new Set(all)].sort((a, b) => a - b);
+}
+
+/** خلايا نجرّبها على راوتر ممكن يرفض الفك: 4G بس، تردد مدعوم، وقراءة واضحة (مو أضعف من ‎-105) */
+export const safeTowerTargets = <T extends PlanTarget>(ts: T[], supported: number[]): T[] =>
+  ts.filter(t => t.tech === 'LTE' && !!t.band && supported.includes(t.band) && (t.rsrp ?? -999) >= -105);
+
+/** أفضل خلية: درجة اللعب +٨، أو نقاء أعلى بـ ٥ والدرجة مو أقل بوضوح */
+export function pickTower<T extends { ping?: { score: number }; sinr?: number }>(rows: T[], curScore: number, curSinr?: number): T | undefined {
+  const val = (x: T) => x.ping!.score + Math.max(-10, Math.min(20, x.sinr ?? 0));
+  return rows
+    .filter(x => x.ping && x.ping.score > 0)
+    .filter(x => x.ping!.score >= curScore + 8
+      || (x.sinr !== undefined && curSinr !== undefined && x.sinr >= curSinr + 5 && x.ping!.score >= curScore - 3))
+    .sort((a, b) => val(b) - val(a))[0];
 }
 
 function recent(trials: PlanInput['trials'], re: RegExp, now: number) {
@@ -236,18 +268,21 @@ export function buildPlan(p: PlanInput): PilotPlan {
     const supported = p.bandCfg.supported;
     const prefer = comm.lte?.length && comm.lte.every(b => supported.includes(b)) ? comm.lte : undefined;
     let bands = bandCandidates(p.cells, supported, p.opLte);
-    if (prefer) bands = [...prefer, ...bands.filter(b => !prefer.includes(b))].slice(0, Math.max(4, prefer.length));
+    const anchor = p.anchor && supported.includes(p.anchor) ? p.anchor : undefined;
+    if (anchor) bands = [anchor, ...bands.filter(b => b !== anchor)].slice(0, 3);
+    if (prefer && !anchor) bands = [...prefer, ...bands.filter(b => !prefer.includes(b))].slice(0, Math.max(4, prefer.length));
     if (bands.length < 2) skipped.push({ key: 'band', title: 'أفضل تردد', why: 'ما شفت عندك إلا تردد واحد شغال — ما فيه شي نجرّبه (تقدر تختار بنفسك من المُحسّن)' });
     else {
-      const tests = bands.length + (bands.length >= 3 ? 2 : 1) + (prefer && prefer.length >= 2 ? 1 : 0);
+      const tests = anchor ? anchoredSets(anchor, bands).length : bands.length + (bands.length >= 3 ? 2 : 1) + (prefer && prefer.length >= 2 ? 1 : 0);
       const secs = tests * SECS_BAND;
       const last = recent(p.trials, /^pilot:band/, now);
       let on = true;
       let why = `نجرّب ${bands.map(b => bandLabel('LTE', b)).join(' و')} كل واحد لحاله، وبعدها دمج الأفضل — ونثبّت بس لو فرق واضح (١٢٪ وأكثر).`;
+      if (anchor) why = `راوترك مثبّت على خلية ترددها ${bandLabel('LTE', anchor)}، فنجرّب توليفاته مع ${bands.slice(1).map(b => bandLabel('LTE', b)).join(' و')} — ونثبّت بس لو فرق واضح (١٢٪ وأكثر).`;
       if (p.bandCfg.lteLockKills5g && has5g) {
         on = false;
         why = 'تثبيت تردد 4G في راوترك يحوّله «4G بس» ويطفي 5G — ما ننصح فيها.';
-      } else if (prefer && comm.best) {
+      } else if (prefer && comm.best && !anchor) {
         why = `أعضاء على نفس برجك (${members(comm.best.users)}) حصّلوا أفضل مع ${prefer.map(b => bandLabel('LTE', b)).join(' + ')}`
           + `${comm.best.ping !== null ? ` (بنق ${comm.best.ping}ms)` : ''} — نجرّبها عندك ونقيس، ونثبّت بس لو فرق فعلاً.`;
       } else if (merged && level === 'good') {
@@ -258,17 +293,19 @@ export function buildPlan(p: PlanInput): PilotPlan {
         why = `جرّبناها ${daysAgo(now, last.at)} وما فرقت — ما ننصح نعيدها الحين.`;
       }
       items.push({
-        key: 'band', title: 'أفضل تردد', on, why, bands, secs, prefer: prefer && prefer.length >= 2 ? prefer : undefined,
+        key: 'band', title: 'أفضل تردد', on, why, bands, secs, prefer: prefer && !anchor && prefer.length >= 2 ? prefer : undefined,
         cut: `${tests} تجارب · النت ينقطع ١٠–٣٠ ثانية مع كل وحدة`,
       });
     }
   }
 
   // ═══ الأبراج ═══
-  if (p.caps.towerRisk) skipped.push({ key: 'tower', title: 'أفضل برج', why: 'نوع راوترك يطيح لو ثبّتناه على برج — ما نجرّبها لسلامتك' });
+  if (p.caps.towerAsk === 'off') skipped.push({ key: 'tower', title: 'أفضل برج', why: 'مقفولة على راوترك — تقدر تفتحها من المفتاح تحت' });
+  else if (p.caps.towerRisk) skipped.push({ key: 'tower', title: 'أفضل برج', why: 'نوع راوترك يطيح لو ثبّتناه على برج — ما نجرّبها لسلامتك' });
   else if (!p.caps.tower) skipped.push({ key: 'tower', title: 'أفضل برج', why: 'راوترك ما يدعم التثبيت على برج' });
   else if (!p.towerTargets.length) skipped.push({ key: 'tower', title: 'أفضل برج', why: 'الراوتر ما يشوف أبراج ثانية حولك — برجك الحالي هو المتاح' });
   else {
+    const ask = p.caps.towerAsk === 'on';
     const targets = p.towerTargets.slice(0, 3);
     const bestN = Math.max(...targets.map(t => t.rsrp ?? -999));
     const last = recent(p.trials, /^pilot:cell:/, now);
@@ -282,8 +319,10 @@ export function buildPlan(p: PlanInput): PilotPlan {
       why = `جرّبنا الأبراج ${daysAgo(now, last.at)} وما فرقت — ما ننصح نعيدها الحين.`;
     }
     items.push({
-      key: 'tower', title: 'أفضل برج', on, why, targets, secs: targets.length * SECS_TOWER,
-      cut: `${targets.length} ${targets.length === 1 ? 'تجربة' : 'تجارب'} · النت ينقطع ١٥–٣٠ ثانية مع كل برج`,
+      key: 'tower', title: 'أفضل برج', on, why, targets, secs: targets.length * (ask ? SECS_TOWER_REBOOT : SECS_TOWER),
+      cut: ask
+        ? `${targets.length} ${targets.length === 1 ? 'تجربة' : 'تجارب'} · راوترك ممكن يعيد التشغيل مع كل برج (لين ٣ دقائق)`
+        : `${targets.length} ${targets.length === 1 ? 'تجربة' : 'تجارب'} · النت ينقطع ١٥–٣٠ ثانية مع كل برج`,
     });
   }
 

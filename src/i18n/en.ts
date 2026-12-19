@@ -2502,6 +2502,14 @@ export const EN: Record<string, string> = {
   'البرج يختار': 'The tower chooses',
   'أساسي': 'Primary',
   'أساسي 5G': '5G primary',
+  'نفتح تجربة الأبراج؟': 'Turn on tower testing?',
+  'افتحها': 'Turn on',
+  'افتح تجربة الأبراج والتوليفات': 'Test towers and band combos',
+  'رجّع كل شي مثل ما كان': 'Put everything back as it was',
+  'نفتح ترددات الأبراج...': 'Opening the towers\' bands...',
+  'مقفولة على راوترك — تقدر تفتحها من المفتاح تحت': 'Off for your router — you can turn it on with the switch below',
+  'الضبط الشامل: مفتاح تجربة الأبراج والتوليفات، وزر يرجّع كل شي': 'Full tune-up: a switch to test towers and band combos, and a button to undo it all',
+  'نثبّت الراوتر على أقوى الأبراج حولك بالدور، ونفتح تردداتها، ونقيس النقاء والبنق. الأفضل بوضوح يثبت، وغير كذا ترجع خليتك وتردداتك.\n\n⚠️ راوترك ممكن يرفض فك الخلية. وقتها الرجوع يكون تثبيت على نفس خليتك الأصلية، ويبقى مثبّت عليها.\n\n• ممكن يعيد التشغيل مع كل برج (لين ٣ دقائق)\n• لو ما رجعت الخدمة أبد، آخر حل ضبط المصنع — خلّ كلمة الملصق عندك': "We lock the router to the strongest towers around you one by one, open their bands, and measure signal quality and ping. A clear winner is kept; otherwise your cell and bands are restored.\n\n⚠️ Your router may refuse to unlock a cell. In that case, restoring means locking it to your original cell, and it stays locked there.\n\n• It may restart for each tower (up to 3 minutes)\n• If service never comes back, a factory reset is the last resort — keep the sticker password handy",
   'تثبيت الترددات: تنبيه لو الراوتر مثبّت على خلية بتردد ثاني': 'Band lock: a warning if the router is locked to a cell on another band',
   'إصلاح الدخول بعد القفل المؤقت: ما نطلب الكلمة من جديد': "Login fix after a temporary lockout: you won't be asked for the password again",
   'ثانوي 5G': '5G secondary',
@@ -3882,6 +3890,9 @@ export const EN: Record<string, string> = {
 };
 
 export const EN_PATTERNS: Record<string, string> = {
+  "راوترك مثبّت على خلية ترددها {0}، فنجرّب توليفاته مع {1} — ونثبّت بس لو فرق واضح (١٢٪ وأكثر).": "Your router is locked to a cell on {0}, so we test its combos with {1} — and only keep one if it's clearly better (12% or more).",
+  "{0} {1} · راوترك ممكن يعيد التشغيل مع كل برج (لين ٣ دقائق)": "{0} {1} · your router may restart for each tower (up to 3 minutes)",
+  "{0} أفضل — جاري تثبيته والتأكد…": "{0} is better — locking and checking…",
   "راوترك مثبّت على خلية {0} وترددها B{1}، والترددات اللي اخترتها ما فيها B{2} — لو طبّقناها تروح الإشارة. ما غيّرنا أي شي. أضف B{3} لاختيارك، أو فك تثبيت الخلية من شاشة الأبراج وجرّب مرة ثانية.": "Your router is locked to cell {0} on B{1}, and the bands you picked don't include B{2} — applying them would drop the signal. We changed nothing. Add B{3} to your selection, or unlock the cell from the Towers screen and try again.",
   'الحين {0} أجهزة مختارة من صفحة الراوتر — لو اخترت هنا يصير جهاز واحد بس.': '{0} devices are selected on the router page — choosing here leaves only one.',
   'المعتاد عندك {0} Mbps': 'Your usual speed: {0} Mbps',

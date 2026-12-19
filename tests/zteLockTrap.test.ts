@@ -87,3 +87,27 @@ test('الدخول رد 5 والعدّاد مو صفر ← رسالة قفل ب�
   await go();
   assert.equal(logins(), 2);
 });
+
+test('تجربة برج B1 والراوتر مثبّت على 274 (B3) وترددات B3 بس ← نفتح، نثبّت، ونرجّع 274 وB3 بالضبط', async () => {
+  const { st } = router({});
+  // راوتر بحالة حقيقية: الترددات والخلية يتغيرون، والفك الفاضي مرفوض
+  Object.assign(st, { lte_pci_lock: '274', lte_earfcn_lock: '1450', lte_band_lock: '0x4', lte_pci: '112', wan_active_channel: '1450', lte_rsrp: '-80', network_type: 'LTE' });
+  const base = (globalThis as any).fetch;
+  (globalThis as any).fetch = async (url: string, o?: any) => {
+    const p = new URLSearchParams(String(o?.body ?? ''));
+    if (p.get('goformId') === 'BAND_SELECT') st.lte_band_lock = p.get('lte_band_mask')!;
+    if (p.get('goformId') === 'LTE_LOCK_CELL_SET') {
+      if (!p.get('lte_pci_lock')) return { ok: true, status: 200, headers: { get: () => null }, text: async () => '{"result":"failure"}' } as any;
+      st.lte_pci_lock = p.get('lte_pci_lock')!; st.lte_earfcn_lock = p.get('lte_earfcn_lock')!;
+      st.lte_pci = Number(st.lte_pci_lock).toString(16); st.wan_active_channel = st.lte_earfcn_lock;
+    }
+    return base(url, o);
+  };
+  const d = drv('10.0.0.9');
+  const snap = await d.readLockState();
+  await d.setBand([1, 3]);
+  await d.lockCell({ tech: 'LTE', band: 1, arfcn: '100', pci: '120' });
+  assert.deepEqual([st.lte_pci_lock, st.lte_band_lock], ['120', '0x5']);
+  await d.restoreLockState(snap);
+  assert.deepEqual([st.lte_pci_lock, st.lte_earfcn_lock, st.lte_band_lock], ['274', '1450', '0x4']);
+});

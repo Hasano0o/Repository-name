@@ -70,6 +70,8 @@ export async function runTowerTrials(r: SavedRouter, targets: TrialTarget[], pre
   op?: RouterOp;
   /** نقيس كمان سرعة التحميل (٥ ثواني) على كل برج — لـ«أفضل برج للتحميل» */
   speed?: boolean;
+  /** ترددات 4G نفتحها قبل أول برج — لو عندك تثبيت ترددات ما فيه تردد البرج ما يمسك (ترجع مع اللقطة) */
+  openBands?: number[];
 } = {}): Promise<TrialRun> {
   const cancelled = o.isCancelled ?? (() => false);
   const step = o.onStep ?? (() => {});
@@ -77,6 +79,7 @@ export async function runTowerTrials(r: SavedRouter, targets: TrialTarget[], pre
   const touched = new Set<'LTE' | 'NR'>();
   const region = await selectedRegion();
   let freed = false;
+  let opened = false;
   let restored = true;
   const n = targets.length;
   const push = (row: TrialRow) => { rows.push(row); o.onRow?.(row); diag(`[trial] ${row.t.name}: ${row.outcome} ${row.note}`); };
@@ -109,6 +112,12 @@ export async function runTowerTrials(r: SavedRouter, targets: TrialTarget[], pre
       for (let i = 0; i < n; i++) {
         if (cancelled()) break;
         const t = targets[i];
+        if (o.openBands?.length && !opened) {
+          step({ i: i + 1, n, name: t.name, step: 'نفتح ترددات الأبراج...' });
+          touched.add('LTE');
+          await withSession(r, d => d.setBand!(o.openBands!, undefined), false);
+          opened = true;
+        }
         step({ i: i + 1, n, name: t.name, step: 'نثبّت عليه...' });
         try {
           await withSession(r, d => d.lockCell!({ tech: t.tech, band: t.band, arfcn: t.arfcn, pci: t.pci }), false);
@@ -128,6 +137,7 @@ export async function runTowerTrials(r: SavedRouter, targets: TrialTarget[], pre
           push({ t, outcome: 'noconn', samples: 0, note: 'ما اتصل — فكّينا التثبيت' });
           step({ i: i + 1, n, name: t.name, step: 'ما اتصل — نرجّع الخدمة...' });
           try { await restoreAll(); } catch {}
+          opened = false; // الإرجاع رجّع الترددات كمان
           touched.clear();
           if (!(await waitOnline(r, snap ? settleMsFor(r.driverId) : 120000, () => false))) {
             // ولا رجع — نفك كل شي ويلقط أقوى برج، ونوقف التجربة

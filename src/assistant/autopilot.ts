@@ -22,7 +22,9 @@ import { groupTowers, loadConfirmed, bandName } from '../utils/towers';
 import { bandLabel } from '../utils/bands';
 import { operatorBands, seenOperatorBands } from '../store/operator';
 import { servingBands, verifyServing, knownBands } from '../utils/bandVerify';
-import { bandCandidates } from './pilotPlan';
+import { bandCandidates, anchoredSets, towerOpenBands, safeTowerTargets, pickTower } from './pilotPlan';
+import { getTowerTry } from '../store/towerTry';
+import { saveReleaseSnap } from '../store/lockSnap';
 import { loadTrials } from '../utils/safeLock';
 import type { Carrier } from '../drivers/types';
 import { buildPlan, PilotPlan, PlanTarget, worseAfter } from './pilotPlan';
@@ -169,7 +171,7 @@ function towerTargetsFrom(cells: CellTower[], confirmed: Set<string>): PlanTarge
  * المرحلة الأولى: فحص صامت — **قراءة بس**، ما يرسل أي أمر تغيير للراوتر.
  * يرجّع التقرير (وش نقترح نجرّب وليش وكم بينقطع النت) + قياس «قبل» عشان التجارب ما تعيده.
  */
-export async function scanPlan(r: SavedRouter, onStatus?: (s: string) => void): Promise<{ plan: PilotPlan; before: Measure; tower: TowerRef | null; consent: 'on' | 'off' | null }> {
+export async function scanPlan(r: SavedRouter, onStatus?: (s: string) => void): Promise<{ plan: PilotPlan; before: Measure; tower: TowerRef | null; consent: 'on' | 'off' | null; towerAsk: 'on' | 'off' | null }> {
   const proto = driverById(r.driverId);
   onStatus?.('قراءة الإشارة وقياس البنق…');
   const before = await measureNow(r);
@@ -182,12 +184,16 @@ export async function scanPlan(r: SavedRouter, onStatus?: (s: string) => void): 
     const carriers = d.getCarriers ? await d.getCarriers().catch(() => [] as Carrier[]) : [];
     const net = d.getNetworkInfo ? await d.getNetworkInfo().catch(() => null) : null;
     const dev = d.getDeviceDetails ? await d.getDeviceDetails().catch(() => null) : null;
-    return { sig, cfg, cells, carriers, net, dev };
+    // ZTE: الموديل ينعرف بعد الدخول — MU5001 يقبل تثبيت خلية 4G، فما نحكم من الدرايفر الخام
+    const locks = d.getCellLocks ? await d.getCellLocks().catch(() => [] as CellLockState[]) : [];
+    return { sig, cfg, cells, carriers, net, dev, locks, risk: d.cellLockRisk };
   }, false);
   // البرج = رقم الموقع (eNodeB) أو رقم الخلية — نفس مفتاح «مجتمع Bandly»
   const tw = rd.sig?.enodebId || rd.sig?.cellId;
   const tower: TowerRef | null = tw ? { tower: String(tw), operator: rd.net?.operator ?? rd.dev?.operator ?? '' } : null;
   const combo = comboOf(rd.carriers, rd.sig);
+  const ask = !!proto?.cellLockRisk && !rd.risk && !!proto.lockCell && !!proto.readLockState;
+  const asked = ask && await getTowerTry(r.id);
   onStatus?.('مقارنة نتائج الأعضاء على نفس برجك…');
   const [seen, trials, confirmed, community] = await Promise.all([
     seenOperatorBands(r.id).catch(() => null), loadTrials(r.id), loadConfirmed(r.id),
@@ -216,14 +222,16 @@ export async function scanPlan(r: SavedRouter, onStatus?: (s: string) => void): 
     caps: {
       band: !!(proto?.setBand && proto.readLockState && proto.restoreLockState),
       tower: !!(proto?.lockCell && proto.readLockState),
-      towerRisk: proto?.cellLockRisk,
+      towerRisk: ask ? undefined : proto?.cellLockRisk,
+      towerAsk: ask ? (asked ? 'on' : 'off') : undefined,
       wifi: !!(proto?.getWifiRadios && proto.setWifiChannel) && !local,
     },
-    towerTargets: towerTargetsFrom(rd.cells, confirmed),
+    anchor: proto?.cellLockRisk ? rd.locks.find(l => l.tech === 'LTE')?.band : undefined,
+    towerTargets: ask ? safeTowerTargets(towerTargetsFrom(rd.cells, confirmed), rd.cfg?.supported ?? []) : towerTargetsFrom(rd.cells, confirmed),
     community: community ? { users: community.users, combos: community.combos } : null,
   });
   onStatus?.('');
-  return { plan, before, tower, consent: await getConsent() };
+  return { plan, before, tower, consent: await getConsent(), towerAsk: ask ? (asked ? 'on' : 'off') : null };
 }
 
 /** راوترات ما تعطي النواقل (getCarriers) ← الأساسي من قراءة الإشارة */
@@ -326,12 +334,15 @@ export async function runAutopilot(r: SavedRouter, o: PilotOpts): Promise<PilotR
         report.startSnap = snap;
         // لو انقطعت التجارب في النص (التطبيق بالخلفية / الجوال طلع من الشبكة) نرجّعه أول ما يرجع (recoverPending)
         await savePending(r.id, snap, 'pilot:band', 'الضبط الشامل');
-        const [cfg, cells, nowSig, nowCar] = await withSession(r, async d => Promise.all([
+        const [cfg, cells, nowSig, nowCar, locks] = await withSession(r, async d => Promise.all([
           d.getBandConfig ? d.getBandConfig() : Promise.resolve(null as BandConfig | null),
           d.getCells ? d.getCells().catch(() => [] as CellTower[]) : Promise.resolve([] as CellTower[]),
           d.getSignal ? d.getSignal().catch(() => null) : Promise.resolve(null),
           d.getCarriers ? d.getCarriers().catch(() => [] as Carrier[]) : Promise.resolve([] as Carrier[]),
+          proto?.cellLockRisk && d.getCellLocks ? d.getCellLocks().catch(() => [] as CellLockState[]) : Promise.resolve([] as CellLockState[]),
         ]), false);
+        /** مثبّت على خلية 4G (ZTE): كل توليفة لازم فيها ترددها */
+        const anchor = locks.find(l => l.tech === 'LTE')?.band;
         // المرشحين: ترددات 4G اللي لها أبراج حولك فعلاً (الأقوى أول)، وبعدها المعروفة لمنطقتك
         // (المتصل الحين + اللي انشافت شغالة على شبكتك) — ٢١ نوفمبر: كانت تكمّل من القائمة الثابتة (B40…)
         const known = knownBands(servingBands(nowSig, nowCar), await seenOperatorBands(r.id).catch(() => null));
@@ -368,16 +379,20 @@ export async function runAutopilot(r: SavedRouter, o: PilotOpts): Promise<PilotR
               if (j) tried.push({ bands, score: j.score, carriers: j.carriers });
             } catch {}
           };
+          if (anchor) {
+            const sets = anchoredSets(anchor, cands);
+            for (const [i, bs] of sets.entries()) await tryBands(bs, `تجربة ${label(bs)} (${i + 1}/${sets.length})`);
+          }
           // ١) كل تردد لحاله
-          for (const [i, b] of cands.entries()) await tryBands([b], `تجربة ${bandLabel('LTE', b)} لحاله (${i + 1}/${cands.length})`);
+          if (!anchor) for (const [i, b] of cands.entries()) await tryBands([b], `تجربة ${bandLabel('LTE', b)} لحاله (${i + 1}/${cands.length})`);
           // ٢) دمج أفضل ترددين (وأفضل ثلاثة) — الراوتر يدمجها لو البرج يدعم
           const singles = [...tried].sort((a, b) => b.score - a.score).map(x => x.bands[0]);
-          if (singles.length >= 2) await tryBands(singles.slice(0, 2), `تجربة الدمج ${label(singles.slice(0, 2))}`);
-          if (singles.length >= 3) await tryBands(singles.slice(0, 3), `تجربة الدمج ${label(singles.slice(0, 3))}`);
+          if (!anchor && singles.length >= 2) await tryBands(singles.slice(0, 2), `تجربة الدمج ${label(singles.slice(0, 2))}`);
+          if (!anchor && singles.length >= 3) await tryBands(singles.slice(0, 3), `تجربة الدمج ${label(singles.slice(0, 3))}`);
           // تجميعة أعضاء برجك (لو ما جرّبناها بنفسها فوق)
           const pref = o.choice?.prefer?.filter(b => cfg?.supported.includes(b));
           const key = (bs: number[]) => [...bs].sort((a, b) => a - b).join('+');
-          if (pref && pref.length >= 2 && !tried.some(t => key(t.bands) === key(pref))) {
+          if (!anchor && pref && pref.length >= 2 && !tried.some(t => key(t.bands) === key(pref))) {
             await tryBands(pref, `تجربة ${label(pref)} (اللي نجحت عند أعضاء برجك)`);
           }
           const best = [...tried].sort((a, b) => b.score - a.score)[0];
@@ -413,43 +428,55 @@ export async function runAutopilot(r: SavedRouter, o: PilotOpts): Promise<PilotR
     // ═══ ٣) أفضل برج ═══
     if (cancelled()) return;
     if (o.choice && !o.choice.tower) set('tower', 'skip', 'ما اخترتها في التقرير');
-    else if (proto?.cellLockRisk) set('tower', 'skip', 'نوع راوترك يطيح لو ثبّتناه على برج — تخطيناها لسلامتك');
+    else if (proto?.cellLockRisk && !(await getTowerTry(r.id) && await withSession(r, async d => { await d.getSignal?.(); return !d.cellLockRisk; }, false).catch(() => false))) {
+      set('tower', 'skip', 'نوع راوترك يطيح لو ثبّتناه على برج — تخطيناها لسلامتك');
+    }
     else if (!proto?.lockCell || !proto.readLockState) set('tower', 'skip', 'راوترك ما يدعم التثبيت على برج');
     else {
       set('tower', 'run');
       try {
         o.onStatus('فحص الأبراج حولك…');
-        const [cells, prev] = await withSession(r, async d => Promise.all([
+        /** راوتر ممكن يرفض الفك (انفتحت بموافقة العضو): خلايا 4G واضحة بس، والرجوع = خليته الأصلية */
+        const gated = !!proto.cellLockRisk;
+        const [cells, prev, cfg, sig0] = await withSession(r, async d => Promise.all([
           d.getCells ? d.getCells().catch(() => [] as CellTower[]) : Promise.resolve([] as CellTower[]),
           d.getCellLocks ? d.getCellLocks().catch(() => [] as CellLockState[]) : Promise.resolve([] as CellLockState[]),
+          gated && d.getBandConfig ? d.getBandConfig().catch(() => null) : Promise.resolve(null as BandConfig | null),
+          d.getSignal ? d.getSignal().catch(() => null) : Promise.resolve(null),
         ]), false);
         // من التقرير: نفس الأبراج اللي وافق عليها (لو لسا يشوفها الراوتر) — وإلا اللي حوله الحين
-        const fresh: TrialTarget[] = towerTargetsFrom(cells, await loadConfirmed(r.id)).map(({ rsrp: _r, ...t }) => t);
+        const near = towerTargetsFrom(cells, await loadConfirmed(r.id));
+        const fresh: TrialTarget[] = (gated ? safeTowerTargets(near, cfg?.supported ?? []) : near).map(({ rsrp: _r, ...t }) => t);
         const targets: TrialTarget[] = o.choice?.tower?.length
           ? o.choice.tower.filter(t => cells.some(c => c.tech === t.tech && String(c.pci) === t.pci))
           : fresh;
         if (!targets.length) set('tower', 'same', 'ما فيه أبراج ثانية حولك — برجك الحالي هو المتاح');
         else {
           const snap = await readSnapOrStop(r) as LockSnapshot;
+          if (!startSnap) { startSnap = snap; report.startSnap = snap; }
+          const openBands = gated ? towerOpenBands(cfg?.locked ?? [], targets, prev.find(l => l.tech === 'LTE')?.band) : undefined;
           const cur = await latency(8);
           const curScore = cur?.samples ? gameScore(cur) : 0;
           const run = await runTowerTrials(r, targets, prev, {
-            op, isCancelled: cancelled, samples: 1,
+            op, isCancelled: cancelled, samples: gated ? 2 : 1, openBands,
             onStep: st => o.onStatus(`${st.n ? `${st.i}/${st.n} — ` : ''}${st.name}: ${st.step}`),
           });
           if (cancelled()) { set('tower', 'skip', 'توقف — ورجع إعدادك'); return; }
           const ok = run.rows.filter(x => x.ping && x.ping.score > 0).sort((a, b) => b.ping!.score - a.ping!.score);
-          const top = ok[0];
-          if (top && top.ping!.score >= curScore + 8) {
-            o.onStatus(`${top.t.name} أقل بنق — جاري تثبيته والتأكد…`);
+          const top = gated ? pickTower(ok, curScore, sig0?.sinr) : ok[0];
+          if (top && (gated || top.ping!.score >= curScore + 8)) {
+            o.onStatus(`${top.t.name} أفضل — جاري تثبيته والتأكد…`);
             const t = top.t;
             const res = await safeApply({
               r, key: `pilot:cell:${t.tech}:${t.pci}`, label: `التثبيت على ${t.name}`, op, withNr: t.tech === 'NR',
-              apply: d => d.lockCell!({ tech: t.tech, band: t.band, arfcn: t.arfcn, pci: t.pci }),
+              apply: async d => {
+                if (openBands) await d.setBand!(openBands, undefined);
+                await d.lockCell!({ tech: t.tech, band: t.band, arfcn: t.arfcn, pci: t.pci });
+              },
               revert: d => d.restoreLockState!(snap),
               onStatus: o.onStatus, isCancelled: cancelled, keepSame: false,
             });
-            if (res.kept) { set('tower', 'ok', `ثبّتت ${t.name} (بنق ${top.ping!.ping}ms)`); changed.push(t.name); }
+            if (res.kept) { set('tower', 'ok', `ثبّتت ${t.name} (بنق ${top.ping!.ping}ms)`); changed.push(t.name); if (gated && startSnap) await saveReleaseSnap(r.id, startSnap); }
             else set('tower', 'same', 'الأفضل ما فرق — ورجع إعدادك');
           } else set('tower', 'same', ok.length ? 'برجك الحالي هو الأفضل' : 'الأبراج الثانية ما اشتغلت كويس — خليت برجك');
         }

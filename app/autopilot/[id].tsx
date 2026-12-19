@@ -15,6 +15,7 @@ import { SavedRouter, getRouter } from '../../src/store/routers';
 import { driverById } from '../../src/drivers/registry';
 import { runAutopilot, freshSteps, PilotStep, Measure, StepStatus, scanPlan, choiceFromPlan, revertPilot, PilotReport } from '../../src/assistant/autopilot';
 import { PilotPlan, PlanKey, planDuration } from '../../src/assistant/pilotPlan';
+import { setTowerTry } from '../../src/store/towerTry';
 import { setConsent } from '../../src/services/community';
 import { Icon, IconName } from '../../src/ui/Icon';
 import { PK, PilotPage, Robot, ShieldCheck, GlassCard, Pill, CtaButton, BackCircle } from '../../src/ui/PilotKit';
@@ -143,6 +144,8 @@ export default function AutopilotScreen() {
   /** مشاركة قراءات البرج (نفس موافقة «مجتمع Bandly») — null = ما سألناه */
   const [consent, setConsentS] = useState<'on' | 'off' | null>('on');
   const [hasTower, setHasTower] = useState(false);
+  /** راوتر ممكن يرفض فك الخلية (MU5001): مفتاح تجربة الأبراج — null = ما يخصه */
+  const [towerAsk, setTowerAsk] = useState<'on' | 'off' | null>(null);
   const answerConsent = (v: 'on' | 'off') => { setConsent(v).catch(() => {}); setConsentS(v); };
   const scan = async () => {
     if (!info || running || scanning) return;
@@ -151,12 +154,25 @@ export default function AutopilotScreen() {
       const res = await scanPlan(info, t => alive.current && setStatus(t));
       if (!alive.current) return;
       setPlan(res.plan); setPlanBefore(res.before); setBefore(res.before); setAfter(undefined);
-      setConsentS(res.consent); setHasTower(!!res.tower);
+      setConsentS(res.consent); setHasTower(!!res.tower); setTowerAsk(res.towerAsk);
     } catch (e: any) {
       if (alive.current) setScanErr(String(e?.message ?? e));
     } finally {
       if (alive.current) { setScanning(false); setStatus(''); }
     }
+  };
+  const toggleTower = async (on: boolean) => {
+    if (!info || running || scanning) return;
+    if (on) {
+      const ok = await new Promise<boolean>(res => Alert.alert('نفتح تجربة الأبراج؟',
+        'نثبّت الراوتر على أقوى الأبراج حولك بالدور، ونفتح تردداتها، ونقيس النقاء والبنق. الأفضل بوضوح يثبت، وغير كذا ترجع خليتك وتردداتك.\n\n⚠️ راوترك ممكن يرفض فك الخلية. وقتها الرجوع يكون تثبيت على نفس خليتك الأصلية، ويبقى مثبّت عليها.\n\n• ممكن يعيد التشغيل مع كل برج (لين ٣ دقائق)\n• لو ما رجعت الخدمة أبد، آخر حل ضبط المصنع — خلّ كلمة الملصق عندك',
+        [{ text: 'لا', style: 'cancel', onPress: () => res(false) }, { text: 'افتحها', onPress: () => res(true) }]));
+      if (!ok) return;
+    }
+    try { await setTowerTry(info.id, on); } catch { return; }
+    if (!alive.current) return;
+    setTowerAsk(on ? 'on' : 'off');
+    scan();
   };
   const isOn = (k: PlanKey) => {
     const it = plan?.items.find(i => i.key === k);
@@ -208,7 +224,7 @@ export default function AutopilotScreen() {
   const cap: Record<PlanKey, boolean> = {
     // قبل ما ينقرا الراوتر ما نقول «غير متاح» (وميض كاذب)
     band: !info || !!(proto?.setBand && proto.readLockState && proto.restoreLockState),
-    tower: !info || (!!(proto?.lockCell && proto.readLockState) && !proto?.cellLockRisk),
+    tower: !info || (!!(proto?.lockCell && proto.readLockState) && (!proto?.cellLockRisk || towerAsk === 'on')),
     wifi: !info || (!!(proto?.getWifiRadios && proto.setWifiChannel) && !local),
   };
   const [open, setOpen] = useState<PlanKey | null>(null);
@@ -357,6 +373,14 @@ export default function AutopilotScreen() {
                   {rs.word ? <Pill text={rs.word} tone={rs.tone} check={rs.check} /> : <View style={s.chev}><Icon name="chevron" size={18} color={PK.sub} stroke={2.6} /></View>}
                   {rs.expandable && !!rs.word && <View style={[s.chev, isOpen && { transform: [{ rotate: '90deg' }] }]}><Icon name="chevron" size={18} color={PK.sub} stroke={2.6} /></View>}
                 </Pressable>
+                {k === 'tower' && towerAsk && !running && (
+                  <View style={s.rowOpen}>
+                    <View style={s.switchRow}>
+                      <Switch value={towerAsk === 'on'} disabled={scanning} onValueChange={toggleTower} trackColor={{ true: '#7c5cff', false: '#2a3a7a' }} thumbColor="#fff" />
+                      <Text style={s.fact}>افتح تجربة الأبراج والتوليفات</Text>
+                    </View>
+                  </View>
+                )}
                 {isOpen && it && (
                   <View style={s.rowOpen}>
                     <View style={s.switchRow}>
@@ -441,6 +465,8 @@ export default function AutopilotScreen() {
             </Text>
             {changed.length > 0 && <Text style={s.note}>تغيّر: {changed.join('، ')}. تلقاها في «سجل التجارب»، وترجّع إعدادك الأصلي من صفحة الراوتر «رجّع الإشارة».</Text>}
             {!changed.length && <Text style={s.note}>لو النت للحين ضعيف، المشكلة غالباً في مكان الراوتر أو اتجاه الأنتنا — جرّب «صيد الإشارة».</Text>}
+            {reverting && !!status && <Text style={[s.note, { color: '#9bbcff' }]}>{status}</Text>}
+            {changed.length > 0 && !!lastRep && <CtaButton text="رجّع كل شي مثل ما كان" icon="refresh" busy={reverting} onPress={revert} />}
             <View style={s.btnRow}>
               <Pressable style={[s.ghost, { borderColor: '#1b7a4b' }]} onPress={() => router.push(`/speed/${id}` as Href)}><Text style={[s.ghostTxt, { color: '#7df0a8' }]}>اختبر السرعة</Text></Pressable>
               {!changed.length && <Pressable style={[s.ghost, { borderColor: '#2c4fb8' }]} onPress={() => router.push(`/hunt/${id}` as Href)}><Text style={[s.ghostTxt, { color: '#9bbcff' }]}>وجّه الأنتنا</Text></Pressable>}
@@ -469,7 +495,7 @@ export default function AutopilotScreen() {
           <InfoDot />
           <View style={{ flex: 1, gap: 4 }}>
             <Text style={s.infoTxt}>قد لا تنطبق بعض الإعدادات على جميع الأجهزة، وذلك حسب نوع وإصدار الراوتر (مثل أجهزة ZTE قد تتطلب وضع مطوّر).</Text>
-            {zte && <Text style={s.infoTxt}>راوترك ZTE: نتخطى تثبيت البرج لأنه ممكن يطيّح الراوتر.</Text>}
+            {zte && towerAsk !== 'on' && <Text style={s.infoTxt}>راوترك ZTE: نتخطى تثبيت البرج لأنه ممكن يطيّح الراوتر.</Text>}
           </View>
         </View>
         <Text style={s.foot}>🛡️ ما يتغيّر شي قبل ما توافق على التقرير. بدون ضبط مصنع ولا تغيير كلمات المرور. كل تثبيت ينقاس قبله وبعده، ولو صار أسوأ يرجع.</Text>

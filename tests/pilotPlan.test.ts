@@ -195,3 +195,37 @@ test('ZTE: «@1450(B3)» ← B3 مو B1450', () => {
     assert.ok(!/B1450|B20:/.test(JSON.stringify(p)));
   }
 });
+
+import { anchoredSets, towerOpenBands, safeTowerTargets, pickTower } from '../src/assistant/pilotPlan';
+
+test('مثبّت على خلية B3: كل التوليفات فيها B3', () => {
+  assert.deepEqual(anchoredSets(3, [1, 3, 28]), [[3], [3, 1], [3, 28], [3, 1, 28]]);
+  assert.deepEqual(anchoredSets(3, [3]), [[3]]);
+  const it = buildPlan(base({ anchor: 3 })).items.find(i => i.key === 'band')!;
+  assert.equal(it.bands![0], 3);
+  assert.equal(it.secs, (4 + 2) * SECS_BAND - 2 * SECS_BAND);
+});
+
+test('ترددات الأبراج تنفتح مع المثبّت، وبدون تثبيت ما نكتب شي', () => {
+  assert.deepEqual(towerOpenBands([3], [{ band: 1 }, { band: 28 }], 3), [1, 3, 28]);
+  assert.equal(towerOpenBands([], [{ band: 1 }]), undefined);
+});
+
+test('خلايا التجربة: 4G مدعوم وواضح بس', () => {
+  const T = (tech: 'LTE' | 'NR', band: number, rsrp?: number) => ({ tech, band, rsrp, pci: '1', arfcn: '1', name: 'x' });
+  assert.deepEqual(safeTowerTargets([T('LTE', 1, -90), T('LTE', 1, -110), T('LTE', 1), T('NR', 78, -80), T('LTE', 41, -80)], [1, 3]).map(t => t.rsrp), [-90]);
+});
+
+test('اختيار البرج: درجة أعلى أو نقاء أنظف بوضوح، وإلا نبقى', () => {
+  const R = (score: number, sinr: number) => ({ ping: { score }, sinr });
+  assert.equal(pickTower([R(50, 0)], 48, -2), undefined);
+  assert.deepEqual(pickTower([R(50, 12), R(58, -5)], 48, -2), R(50, 12));
+  assert.equal(pickTower([R(30, 20)], 48, -2), undefined);
+});
+
+test('مفتاح تجربة الأبراج: مقفول ← ما تنعرض، مفتوح ← تنعرض بوقت إعادة التشغيل', () => {
+  const off = buildPlan(base({ caps: { band: true, tower: true, towerAsk: 'off', wifi: true } }));
+  assert.ok(!off.items.some(i => i.key === 'tower') && /المفتاح/.test(off.skipped.find(x => x.key === 'tower')!.why));
+  const on = buildPlan(base({ caps: { band: true, tower: true, towerAsk: 'on', wifi: true } }));
+  assert.match(on.items.find(i => i.key === 'tower')!.cut, /يعيد التشغيل/);
+});
