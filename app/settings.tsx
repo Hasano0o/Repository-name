@@ -27,6 +27,7 @@ import { CityPicker } from '../src/ui/CityAsk';
 import { DiagRow, VersionRow, WAYS, openWay, REVIEW_URL } from '../src/ui/HomeFooter';
 import { desktop } from '../src/desktop/bridge';
 import { usePro } from '../src/ui/proGate';
+import { nativeOk } from '../src/services/pro';
 
 // ═══ قطع التصميم ═══
 function Section({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
@@ -160,10 +161,11 @@ export default function Settings() {
 
   return (
     <ScrollView style={s.wrap} contentContainerStyle={[s.content, { paddingBottom: insets.bottom + 32 }]}>
-      {pro.active && (
+      {/* آيفون: يظهر حتى والاشتراكات طافية — مراجع آبل لازم يوصل شاشة الشراء (١٩ ديسمبر). ما يقفل شي */}
+      {(pro.active || (Platform.OS === 'ios' && nativeOk())) && (
         <Section title="الاشتراك">
           <Row first icon="star" tint={P.violet} label="Bandly Pro"
-            value={pro.why === 'sub' ? 'اشتراكك فعّال' : pro.why === 'gift' ? `هديتك شغالة — باقي ${pro.giftLeft} يوم` : 'افتح كل المزايا'}
+            value={pro.why === 'sub' ? 'اشتراكك فعّال' : pro.why === 'gift' ? `هديتك شغالة — باقي ${pro.giftLeft} يوم` : pro.why === 'off' ? 'كل المزايا مفتوحة لك حالياً' : 'افتح كل المزايا'}
             onPress={() => router.push('/pro' as Href)} />
         </Section>
       )}
