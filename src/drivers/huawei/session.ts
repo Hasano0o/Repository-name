@@ -80,6 +80,8 @@ export function cookieShape(sc: string): string {
  * لين العضو يوافق على البيان. نفس شرط main.js (isNeedPrivacy) و common.js (getUpdateStatus):
  *  • يحتاج موافقة لو IsPrivacyPolicyUpdate=1 أو IsEULAUpdate=1، و change_status ≠ 2
  *  • Liscence: change_status=0 (أول مرة) ← "0" · الاثنين ← "0" · الاتفاقية بس ← "1" · البيان بس ← "2"
+ *  • الصفحة القديمة jQuery (H122-373، ملفات ١٤ ديسمبر): ردها بدون change_status أصلاً، وشرطها (public.js checkPrivacyNotice)
+ *    أي علم = 1 ← Approve "2" و Liscence "0". كنا نحسبها «ما يحتاج» والقراءة تبقى 100003.
  * null = ما يحتاج (أو رد مو مفهوم — ما نرسل شي).
  */
 export function privacyNeed(txt: string): { liscence: '0' | '1' | '2' } | null {
@@ -88,6 +90,7 @@ export function privacyNeed(txt: string): { liscence: '0' | '1' | '2' } | null {
   if (!j || typeof j !== 'object') return null;
   const n = (v: unknown) => (v === undefined || v === null || v === '' ? NaN : Number(v));
   const pp = n(j.IsPrivacyPolicyUpdate) === 1, eula = n(j.IsEULAUpdate) === 1, cs = n(j.change_status);
+  if ((pp || eula) && !('change_status' in j)) return { liscence: '0' };
   if ((!pp && !eula) || cs === 2 || Number.isNaN(cs)) return null;
   if (cs === 0) return { liscence: '0' };
   return { liscence: pp && eula ? '0' : eula ? '1' : '2' };

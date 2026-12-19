@@ -1397,6 +1397,7 @@ export const EN: Record<string, string> = {
   'التشخيص بضغطة': 'One-tap diagnosis',
   'فحص راوترك نفسه للاتصال والشريحة (من صفحة «التشخيص» في هواوي).': "Your router's own check of the connection and SIM (from Huawei's «Diagnosis» page).",
   'صيد الإشارة': 'Signal Hunt',
+  'إصلاح 5G CPE Pro 2: الموافقة على بيان الخصوصية بعد ضبط المصنع': 'Fixed 5G CPE Pro 2: accepting the privacy notice after a factory reset',
   'MU5001: العائلة ← أوقف النت عن جهاز معيّن بمدة': 'MU5001: Family ← pause the internet for a specific device',
   'فلتر الواي فاي في راوترك على «المسموح بس» — غيّره من صفحة الراوتر أول. ما غيّرنا شي.': 'Your router\'s Wi-Fi filter is set to "allow only" — change it on the router page first. Nothing was changed.',
   'هذا جوالك — ما نقدر نوقفه وأنت متصل منه.': 'This is your phone — we can\'t pause it while you\'re connected from it.',

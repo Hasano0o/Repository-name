@@ -39,7 +39,7 @@ const rnd = () => Math.random().toString(36).slice(2, 12);
  * rds: قيمة restore_default_status · guide: المعالج ما اكتمل ← الراوتر يمنع القراءات المحمية حتى بعد الدخول
  * (monitoring/status و device/information تبقى مفتوحة — مثل التقارير)
  */
-function router(st: { rds: '0' | '1'; guide: boolean; privacy?: boolean; privacyBroken?: boolean }) {
+function router(st: { rds: '0' | '1'; guide: boolean; privacy?: boolean; privacyBroken?: boolean; oldPage?: boolean }) {
   type Sess = { tok: string[]; logged: boolean; scram?: { first: string; server: string } };
   const sessions = new Map<string, Sess>();
   let jar = '';
@@ -69,7 +69,7 @@ function router(st: { rds: '0' | '1'; guide: boolean; privacy?: boolean; privacy
     // بيان الخصوصية (JSON) — نفس فيرموير Vue: يرد بدون دخول
     if (p === 'app/privacypolicy' && method === 'GET') {
       if (st.privacyBroken) return res('<html>not found</html>');
-      return res(JSON.stringify(st.privacy ? { IsPrivacyPolicyUpdate: 1, IsEULAUpdate: 1, change_status: 0 } : { IsPrivacyPolicyUpdate: 0, IsEULAUpdate: 0, change_status: 2 }));
+      return res(JSON.stringify(st.privacy ? { IsPrivacyPolicyUpdate: 1, IsEULAUpdate: 1, ...(st.oldPage ? {} : { change_status: 0 }) } : { IsPrivacyPolicyUpdate: 0, IsEULAUpdate: 0, change_status: 2 }));
     }
     if (method === 'GET') {
       if (p === 'monitoring/status') return res(xml('<CurrentNetworkTypeEx>101</CurrentNetworkTypeEx>'));
@@ -275,4 +275,22 @@ test('هواوي: privacyNeed / privacyAccepted', () => {
   assert.equal(privacyAccepted('{"errcode":0}'), true);
   assert.equal(privacyAccepted('{"errcode":100003}'), false);
   assert.equal(privacyAccepted('OK'), false);
+});
+
+for (const os of ['ios', 'android']) {
+  test(`هواوي (${os}): H122-373 — بيان الخصوصية بدون change_status ← نوافق مثل صفحته والقراءة تشتغل`, async () => {
+    OS = os;
+    const r = router({ rds: '0', guide: false, privacy: true, oldPage: true });
+    const d = await driver();
+    await d.login('192.168.8.1', 'admin', PW, { fresh: true });
+    assert.equal((await d.getSignal()).pci, '134', r.log.join('\n'));
+    assert.equal(r.count('POST app/privacypolicy'), 1, 'موافقة وحدة');
+  });
+}
+
+test('هواوي: privacyNeed بدون change_status — أي علم = 1 يكفي، وبدون أعلام ما نرسل شي', () => {
+  const { privacyNeed } = require('../src/drivers/huawei/session');
+  assert.deepEqual(privacyNeed('{"IsPrivacyPolicyUpdate":1,"IsEULAUpdate":0}'), { liscence: '0' });
+  assert.equal(privacyNeed('{"IsPrivacyPolicyUpdate":0,"IsEULAUpdate":0}'), null);
+  assert.equal(privacyNeed('{"IsPrivacyPolicyUpdate":1,"IsEULAUpdate":1,"change_status":"x"}'), null);
 });
