@@ -10,6 +10,7 @@ import { SavedRouter } from '../store/routers';
 import { withSession, isRouterBusy } from '../store/sessions';
 import { trafficBurst } from '../utils/nrprobe';
 import type { Carrier, Signal } from '../drivers/types';
+import { noteCaSeen } from '../store/caGuard';
 import { realScc } from '../utils/caView';
 import { diag } from './diag';
 
@@ -77,6 +78,7 @@ export async function burstRead(r: SavedRouter, heavy = false): Promise<WokeCa |
     diag(`[cawake] نواقل وقت التحميل: ${best ? best.carriers.map(c => (c.tech === 'NR' ? 'n' : 'B') + c.band).join('+') || '—' : 'ما وصلنا'} · ${Math.round(used / 1e5) / 10}MB`);
     if (best && scc(best.carriers) > 0) {
       misses.delete(r.id);
+      if (hasCa(best)) noteCaSeen(r.id, realScc(best.carriers).length).catch(() => {});
       cache.set(r.id, best);
       subs.forEach(f => { try { f(r.id); } catch {} });
     } else misses.set(r.id, (misses.get(r.id) ?? 0) + 1);

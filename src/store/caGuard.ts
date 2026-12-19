@@ -2,7 +2,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { CaGuardMode, CaGuardState } from '../utils/caGuardCore';
 
-const KEY = (id: string) => `bandly.caGuard.${id}`;
+/** v2 (١٩ ديسمبر): السجل القديم كان يحسب أساسي 5G دمج ← نبدأ من جديد */
+const KEY = (id: string) => `bandly.caGuard2.${id}`;
 const MODE = 'bandly.caGuard.mode';
 
 export async function getCaGuard(id: string): Promise<CaGuardState> {
@@ -10,6 +11,11 @@ export async function getCaGuard(id: string): Promise<CaGuardState> {
 }
 export async function saveCaGuard(id: string, s: CaGuardState): Promise<void> {
   try { await AsyncStorage.setItem(KEY(id), JSON.stringify(s)); } catch {}
+}
+/** شفنا دمج فعلي والتطبيق مفتوح ← الحارس يعرف إن البرج يدمج هنا */
+export async function noteCaSeen(id: string, scc: number): Promise<void> {
+  const s = await getCaGuard(id);
+  await saveCaGuard(id, { ...s, seenAt: Date.now(), maxScc: Math.max(s.maxScc ?? 0, scc), stuck: 0 });
 }
 /** الافتراضي «تلقائي» (حسن ٥ ديسمبر: «لازم تحلها») */
 export async function getCaGuardMode(): Promise<CaGuardMode> {

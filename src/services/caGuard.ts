@@ -17,13 +17,16 @@ import { notify } from '../utils/notify';
 import { diag } from './diag';
 import { hasProAsync } from '../ui/proGate';
 import type { Carrier } from '../drivers/types';
+import { realScc } from '../utils/caView';
 
 const BUSY_DOWN_BPS = 250_000;
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 const dayKey = (d = new Date()) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
-const scc = (l: Carrier[]) => l.filter(c => c.role === 'SCC').length;
+/** أساسي الـ5G في NSA مو دمج — قبل ١٩ ديسمبر كان ينحسب، فالحارس ما يصحّي شي طول ما 5G شغال */
+const scc = (l: Carrier[]) => realScc(l).length;
+const nsa = (l: Carrier[]) => l.some(c => c.role === 'PCC' && c.tech === 'LTE') && l.some(c => c.tech === 'NR');
 
-async function readCa(r: SavedRouter): Promise<{ scc: number; busy: boolean; online: boolean; rc: boolean } | null> {
+async function readCa(r: SavedRouter): Promise<{ scc: number; nsa: boolean; busy: boolean; online: boolean; rc: boolean } | null> {
   return withSession(r, async d => {
     if (!d.getCarriers) return null;
     const [c, tr, net] = await Promise.all([
@@ -32,7 +35,7 @@ async function readCa(r: SavedRouter): Promise<{ scc: number; busy: boolean; onl
       d.getNetworkInfo ? d.getNetworkInfo().catch(() => null) : Promise.resolve(null),
     ]);
     if (!c) return null;
-    return { scc: scc(c), busy: !!tr && tr.downBytesPerSec > BUSY_DOWN_BPS, online: net ? net.connected !== false : true, rc: !!d.reconnectData };
+    return { scc: scc(c), nsa: nsa(c), busy: !!tr && tr.downBytesPerSec > BUSY_DOWN_BPS, online: net ? net.connected !== false : true, rc: !!d.reconnectData };
   }, false).catch(() => null);
 }
 
@@ -50,7 +53,7 @@ export async function runCaGuard(r: SavedRouter, online = true): Promise<boolean
     || (await getAutoState(r.id).then(a => !!a.pending && Date.now() - a.pending.at < 20 * 60000).catch(() => false));
   const now = Date.now();
   const st0 = await getCaGuard(r.id);
-  const { do: act, state } = caDecide(st0, { scc: o.scc, online: o.online, busy: o.busy, canReconnect: o.rc, hold }, now, dayKey(), mode);
+  const { do: act, state } = caDecide(st0, { scc: o.scc, online: o.online, busy: o.busy, canReconnect: o.rc, hold, nsa: o.nsa }, now, dayKey(), mode);
   await saveCaGuard(r.id, state);
   if (act === 'none') return false;
 

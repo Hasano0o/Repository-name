@@ -37,6 +37,8 @@ export interface CaObs {
   canReconnect: boolean;
   /** «ثبّت للعب» / حماية الآي بي / صيانة — ما نقطع النت */
   hold: boolean;
+  /** 5G شغال مع 4G: النت سريع أصلاً ← نصحّي بتحميل خفيف بس، ما نقطع ولا ننبّه */
+  nsa?: boolean;
 }
 
 export type CaAction = 'none' | 'burst' | 'reconnect' | 'warn';
@@ -69,7 +71,7 @@ export function caDecide(s0: CaGuardState, o: CaObs, now: number, day: string, m
   // البيت يحمّل والدمج طافي = نفس «التحميل ما رجّعه»
   if (o.busy) s = { ...s, stuck: (s.stuck ?? 0) + 1 };
 
-  if ((s.stuck ?? 0) >= STUCK_N) {
+  if ((s.stuck ?? 0) >= STUCK_N && !o.nsa) {
     const fixOk = !s.fixAt || now - s.fixAt >= FIX_GAP;
     if (mode === 'auto' && o.canReconnect && !o.hold && fixOk && (s.fixes ?? 0) < MAX_FIXES) {
       return { do: 'reconnect', state: { ...s, fixAt: now, fixes: (s.fixes ?? 0) + 1, stuck: 0 } };

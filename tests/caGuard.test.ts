@@ -79,3 +79,11 @@ test('حارس الدمج: بعد إعادة الاتصال رجع ← يتسج�
   assert.equal(caAfterFix({ seenAt: 1 }, 2, T).seenAt, T);
   assert.equal(caAfterFix({ seenAt: 1 }, 0, T).seenAt, 1);
 });
+
+test('حارس الدمج: مع 5G (NSA) ← تحميل خفيف بس، ما نقطع النت ولا ننبّه', () => {
+  const s: CaGuardState = { seenAt: T - 1000, stuck: 5 };
+  assert.equal(caDecide(s, obs({ nsa: true }), T, D, 'auto').do, 'burst');
+  assert.equal(caDecide(s, obs({ nsa: true, busy: true }), T, D, 'auto').do, 'none');
+  assert.equal(caDecide(s, obs({ nsa: true }), T, D, 'light').do, 'burst');
+  assert.equal(caDecide(s, obs(), T, D, 'auto').do, 'reconnect');
+});
