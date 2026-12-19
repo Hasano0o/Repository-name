@@ -16,6 +16,9 @@ export interface FeatFlags { usage?: boolean; cellular?: boolean; optic?: boolea
 /** درايفرات فيها «مزايا تجريبية» (getLabs) — ٢٨ نوفمبر */
 export const LAB_DRIVERS = ['huawei-lte', 'zte', 'greenpacket', 'zyxel', 'luci', 'srt', 'inseego', 'netgear'];
 
+/** راوترات صفحتها فيها فلتر مواقع (urlBlocks) — الشاشة نفسها تتأكد من الموديل */
+export const FAMILY_DRIVERS = ['huawei-lte', 'zte', 'demo'];
+
 export const CONTROL_DRIVERS = ['huawei-lte', 'zte', 'fiberhome', 'oppo', 'greenpacket', 'zyxel', 'demo'];
 
 const ORANGE = '#f97316', BLUE = '#2563eb', GREEN = '#16a34a', PURPLE = '#9333ea', PINK = '#e11d48', TEAL = '#0d9488', VIOLET = '#7c3aed', AMBER = '#d97706';
@@ -30,6 +33,7 @@ export function buildFeatureGroups(info: SavedRouter, f: FeatFlags | undefined, 
       key: 'hot', title: 'الأكثر طلباً', short: 'الأكثر طلباً', chipIcon: 'fire', color: '#f59e0b', band: ['#fde8c8', '#fff7ea'], icon: 'star', hot: true, items: pick([
         notDevice && cell && { key: 'newip', title: 'آي بي جديد', icon: 'refresh', color: ORANGE, onPress: go(`/newip/${rid}`) },
         (CONTROL_DRIVERS.includes(info.driverId) || !!f?.control) && { key: 'control', title: 'مركز التحكم', icon: 'settings', color: BLUE, onPress: go(`/control/${rid}`) },
+        FAMILY_DRIVERS.includes(info.driverId) && { key: 'family', title: 'العائلة', icon: 'lock', color: PINK, onPress: go(`/family/${rid}`) },
         { key: 'speed', title: 'السرعة', icon: 'speed', color: GREEN, onPress: go(`/speed/${rid}`) },
         !cell && { key: 'planspeed', title: 'سرعتك وباقتك', icon: 'chart', color: TEAL, onPress: go(`/planspeed/${rid}`) },
         !cell && { key: 'wifiboost', title: 'سرّع واي فايك', icon: 'spark', color: ORANGE, onPress: go(`/wifiboost/${rid}`) },

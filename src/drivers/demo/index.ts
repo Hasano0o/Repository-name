@@ -250,7 +250,7 @@ export class DemoDriver implements RouterDriver {
     uptime: '76:12:09',
     timeRules: [{ id: 'r1', mac: '3C:22:FB:7E:10:42', on: true, days: '1111001', start: '16:00', end: '21:00' }],
     timeRuleMax: 16,
-    urlBlocks: [{ url: 'tiktok.com', macs: [] }],
+    urlBlocks: [], urlBlockPerDevice: true,
     autoRecover: false,
     wifiSleep: 10,
     health: { battery: 64, charging: false, tempC: 46, throttle: false },

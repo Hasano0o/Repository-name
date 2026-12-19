@@ -49,6 +49,7 @@ export async function zteExtras(io: ZteIo): Promise<RouterExtras> {
   }
   if (f.websURLFilters !== undefined) {
     ex.urlBlocks = f.websURLFilters.split(';').map(s => s.trim()).filter(Boolean).map(url => ({ url, macs: [] }));
+    ex.urlBlockMax = 10; // urlFilterMax في js/config/config.js
   }
   if (f.ps_no_service_restart_flag === '0' || f.ps_no_service_restart_flag === '1') ex.autoRecover = f.ps_no_service_restart_flag === '1';
   if (/^-?\d+$/.test(f.sysIdleTimeToSleep ?? '')) ex.wifiSleep = Number(f.sysIdleTimeToSleep);

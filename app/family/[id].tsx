@@ -1,0 +1,249 @@
+/**
+ * العائلة ← حجب التطبيقات (١٩ ديسمبر ٢٠٢٦ — طلب حسن: نفس ترتيب صورته).
+ * الجهاز + تحديث · تسع تطبيقات بمفاتيح · حفظ وتطبيق · جدول المحجوب وإزالته.
+ * المنطق utils/appBlockCore · الحفظ مع التأكد والإرجاع services/appBlock.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Modal, Switch } from 'react-native';
+import { router, Href, useLocalSearchParams } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ScrollView, View, Text, Pressable } from '../../src/i18n/rn';
+import { sheet } from '../../src/i18n';
+import type { ConnectedDevice, RouterExtras } from '../../src/drivers/types';
+import { getRouter, SavedRouter } from '../../src/store/routers';
+import { withSession } from '../../src/store/sessions';
+import { useDevNicks } from '../../src/store/devNames';
+import { shownName } from '../../src/utils/devNames';
+import { saveAppBlocks } from '../../src/services/appBlock';
+import { reportError } from '../../src/services/errors';
+import { APPS, appState, applyApps, blockedApps, blockedMacs, clearScope, Scope, UrlBlock } from '../../src/utils/appBlockCore';
+import { haptic } from '../../src/utils/haptic';
+import { Icon, IconName } from '../../src/ui/Icon';
+import { FONT } from '../../src/ui/fonts';
+import { C } from '../../src/ui/theme';
+import { TechPage, TechHeader, TechCard, CardTitle, TechBtn, K, LVL } from '../../src/ui/TechKit';
+
+const up = (m: string) => m.toUpperCase();
+
+export default function Family() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const insets = useSafeAreaInsets();
+  const nicks = useDevNicks();
+  const [info, setInfo] = useState<SavedRouter | null>(null);
+  const [ex, setEx] = useState<RouterExtras | null>(null);
+  const [list, setList] = useState<UrlBlock[] | null>(null);
+  const [devs, setDevs] = useState<ConnectedDevice[]>([]);
+  /** null = ما اختار للحين */
+  const [scope, setScope] = useState<Scope | null>(null);
+  const [draft, setDraft] = useState<Record<string, boolean>>({});
+  const [pick, setPick] = useState(false);
+  const [busy, setBusy] = useState<'' | 'load' | 'save'>('load');
+  const [err, setErr] = useState('');
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+
+  const load = useCallback(async () => {
+    setBusy('load'); setErr('');
+    try {
+      const r = await getRouter(id);
+      if (!r) throw new Error('الراوتر غير موجود');
+      const [can, e, d] = await withSession(r, async drv => [
+        !!drv.setUrlBlocks,
+        drv.getExtras ? await drv.getExtras() : null,
+        drv.getDevices ? await drv.getDevices().catch(() => null) : null,
+      ] as const);
+      if (!alive.current) return;
+      setInfo(r); setEx(e);
+      setList(can ? e?.urlBlocks ?? null : null);
+      if (d) setDevs(d);
+      // راوتر ما يحجب لجهاز لحاله ← كل الأجهزة
+      if (e?.urlBlocks && !e.urlBlockPerDevice) setScope('');
+    } catch (e: any) {
+      if (alive.current) setErr(e?.message ?? String(e));
+    } finally { if (alive.current) setBusy(''); }
+  }, [id]);
+  useEffect(() => { load(); }, [load]);
+
+  const perDev = !!ex?.urlBlockPerDevice;
+  const nameOf = (mac: string) => {
+    const d = devs.find(x => up(x.mac) === up(mac));
+    return shownName(nicks, { mac, name: d?.name, ip: d?.ip });
+  };
+  const changed = Object.keys(draft).length > 0;
+
+  const run = async (make: (cur: UrlBlock[], e: RouterExtras) => UrlBlock[], okMsg: string) => {
+    if (!info || busy) return;
+    setBusy('save');
+    try {
+      const got = await saveAppBlocks(info, make);
+      if (!alive.current) return;
+      setList(got); setDraft({});
+      haptic.success();
+      Alert.alert('✓ تم', okMsg);
+    } catch (e: any) {
+      reportError('family', e, info);
+      if (!alive.current) return;
+      Alert.alert('ما تغيّر الحجب', e?.message ?? String(e));
+      await load();
+    } finally { if (alive.current) setBusy(''); }
+  };
+
+  const save = () => {
+    if (scope === null) { Alert.alert('اختر الجهاز', 'اختر الجهاز اللي تبي تحجب عليه التطبيقات.'); return; }
+    const go = () => run((cur, e) => applyApps(cur, draft, scope, e.urlBlockMax),
+      'انحفظ في الراوتر. لو التطبيق لسا يفتح: افصل الجهاز عن الواي فاي ورجّعه.');
+    if (!scope && Object.values(draft).some(Boolean)) {
+      Alert.alert('حجب على كل الأجهزة؟', 'التطبيقات المختارة تنحجب على كل جهاز على واي فاي الراوتر، وجوالك معهم.', [
+        { text: 'إلغاء', style: 'cancel' }, { text: 'احجب على الكل', style: 'destructive', onPress: go }]);
+    } else go();
+  };
+  const remove = (sc: Scope) => Alert.alert('إزالة الحجب؟', sc ? nameOf(sc) : 'كل الأجهزة', [
+    { text: 'إلغاء', style: 'cancel' },
+    { text: 'أزل الحجب', onPress: () => run(cur => clearScope(cur, sc), 'انشال الحجب من الراوتر.') },
+  ]);
+
+  const rows: { key: string; sc: Scope; name: string; ip: string }[] = !list ? [] : [
+    ...(!perDev || blockedApps(list, '').length ? [{ key: 'all', sc: '', name: 'كل الأجهزة', ip: '' }] : []),
+    ...(perDev ? [...devs.map(d => up(d.mac)), ...blockedMacs(list).filter(m => !devs.some(d => up(d.mac) === m))]
+      .map(m => ({ key: m, sc: m, name: nameOf(m), ip: devs.find(d => up(d.mac) === m)?.ip ?? 'غير متصل' })) : []),
+  ];
+  const scopeName = scope === null ? 'اختر الجهاز' : scope === '' ? 'كل الأجهزة' : nameOf(scope);
+
+  return (
+    <TechPage>
+      <TechHeader title="العائلة" icon="lock" sub="حجب التطبيقات عن أجهزة البيت" />
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 12, gap: 12, paddingBottom: insets.bottom + 32 }} showsVerticalScrollIndicator={false}>
+        {!!err && <View style={s.err}><Text style={s.errT}>{err}</Text></View>}
+        {!ex && busy === 'load' ? <ActivityIndicator color="#ffffff" size="large" style={{ marginVertical: 80 }} /> : !list ? (
+          <TechCard>
+            <Text style={s.none}>{err ? 'اتصل بواي فاي الراوتر وجرّب مرة ثانية.' : 'راوترك ما يسمح بحجب التطبيقات من التطبيق. تقدر توقف النت عن الجهاز كامل من صفحة الأجهزة.'}</Text>
+            <TechBtn text={err ? 'جرّب مرة ثانية' : 'صفحة الأجهزة'} icon={err ? 'refresh' : 'phone'} flex={false} busy={busy === 'load'}
+              onPress={() => (err ? load() : router.push(`/device/${id}` as Href))} />
+          </TechCard>
+        ) : (
+          <>
+            <TechCard>
+              <CardTitle icon="lock" text="حجب التطبيقات" />
+              <Text style={s.desc}>الراوتر يمنع عناوين التطبيق على الواي فاي. بيانات الجوال والـ VPN والـ DNS المشفّر تتخطى الحجب، والتطبيق المفتوح ممكن يكمّل لين يعيد الاتصال.</Text>
+              {ex?.urlFilterOff && <Text style={s.warn}>⚠️ فلتر المواقع أو جدار الحماية طافي في راوترك، فالحجب ما يشتغل. شغّله من صفحة الراوتر ← الأمان ← جدار الحماية.</Text>}
+
+              <Text style={s.lbl}>الجهاز المتصل</Text>
+              <View style={s.devRow}>
+                <Pressable onPress={() => perDev && setPick(true)} disabled={!perDev || !!busy} accessibilityRole="button" accessibilityLabel="الجهاز المتصل" style={s.select}>
+                  <Text style={[s.selectT, scope === null && { color: K.sub }]} numberOfLines={1}>{scopeName}</Text>
+                  {perDev && <View style={{ transform: [{ rotate: '90deg' }] }}><Icon name="chevron" size={14} color={K.violet} stroke={3} /></View>}
+                </Pressable>
+                <TechBtn text="تحديث الأجهزة" icon="refresh" flex={false} busy={!!busy} onPress={load} />
+              </View>
+              {!perDev && <Text style={s.desc}>راوترك يحجب على البيت كله، ما يقدر يخصص جهاز.</Text>}
+
+              <View style={s.grid}>
+                {APPS.map(a => {
+                  const st = appState(list, a, scope ?? '');
+                  const base = scope !== null && st !== 'off';
+                  const on = draft[a.id] ?? base;
+                  const locked = st === 'all';
+                  return (
+                    <View key={a.id} style={[s.app, on && s.appOn]}>
+                      <View style={[s.ic, { backgroundColor: a.color }]}><Icon name={a.icon as IconName} size={16} color="#ffffff" stroke={2.3} /></View>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={s.appT} numberOfLines={1} adjustsFontSizeToFit>{a.name}</Text>
+                        {locked ? <Text style={s.appS} numberOfLines={1}>على الكل</Text> : a.weak ? <Text style={s.appS} numberOfLines={1}>حجب جزئي</Text> : null}
+                      </View>
+                      <Switch value={on} disabled={!!busy || scope === null || locked} accessibilityLabel={a.name}
+                        onValueChange={v => setDraft(p => { const n = { ...p }; if (v === base) delete n[a.id]; else n[a.id] = v; return n; })}
+                        trackColor={{ true: '#7C5CFF', false: '#a3add6' }} thumbColor="#ffffff" ios_backgroundColor="#a3add6" {...({ activeThumbColor: '#ffffff' } as object)}
+                        style={{ transform: [{ scale: 0.82 }] }} />
+                    </View>
+                  );
+                })}
+              </View>
+              {scope === null && <Text style={s.desc}>اختر الجهاز أول عشان تشتغل المفاتيح.</Text>}
+              <View style={!changed && { opacity: 0.45 }}>
+                <TechBtn text={busy === 'save' ? 'جاري الحفظ…' : 'حفظ وتطبيق'} icon="check" flex={false} busy={!!busy || !changed} onPress={save} />
+              </View>
+            </TechCard>
+
+            <TechCard>
+              <CardTitle icon="layers" text="الحجب المحفوظ" />
+              <View style={s.tr}>
+                <Text style={[s.th, s.c1]}>الجهاز</Text><Text style={[s.th, s.c2]}>المحجوب</Text><Text style={[s.th, s.c3]}>إزالة الحجب</Text>
+              </View>
+              {!rows.length && <Text style={s.none}>ما فيه أجهزة متصلة.</Text>}
+              {rows.map(r => {
+                const apps = blockedApps(list, r.sc);
+                return (
+                  <View key={r.key} style={[s.tr, s.line]}>
+                    <View style={s.c1}>
+                      <Text style={s.td} numberOfLines={1}>{r.name}</Text>
+                      {!!r.ip && r.ip !== r.name && <Text style={s.ip} numberOfLines={1}>{r.ip}</Text>}
+                    </View>
+                    <View style={[s.c2, s.names]}>
+                      {apps.length ? apps.map(a => <Text key={a.id} style={s.tag}>{a.name}</Text>) : <Text style={s.off}>ما فيه حجب</Text>}
+                    </View>
+                    <View style={[s.c3, { alignItems: 'center' }]}>
+                      {apps.length ? (
+                        <Pressable onPress={() => remove(r.sc)} disabled={!!busy} hitSlop={6} accessibilityRole="button" accessibilityLabel="إزالة الحجب" style={({ pressed }) => [s.del, pressed && { opacity: 0.6 }]}>
+                          <Icon name="trash" size={18} color={LVL.poor.c} />
+                        </Pressable>
+                      ) : <Text style={s.off}>—</Text>}
+                    </View>
+                  </View>
+                );
+              })}
+            </TechCard>
+          </>
+        )}
+      </ScrollView>
+
+      <Modal visible={pick} transparent animationType="slide" onRequestClose={() => setPick(false)}>
+        <Pressable style={s.back} onPress={() => setPick(false)} />
+        <ScrollView style={{ maxHeight: '65%', flexGrow: 0 }} contentContainerStyle={[s.sheet, { paddingBottom: insets.bottom + 16 }]}>
+          {[{ mac: '', name: 'كل الأجهزة', ip: '' }, ...devs.map(d => ({ mac: up(d.mac), name: shownName(nicks, d), ip: d.ip ?? '' }))].map(d => {
+            const on = scope === d.mac;
+            return (
+              <Pressable key={d.mac || 'all'} onPress={() => { setScope(d.mac); setDraft({}); setPick(false); }} accessibilityRole="button" accessibilityState={{ selected: on }} style={[s.opt, on && s.optOn]}>
+                <Icon name={d.mac ? 'phone' : 'home'} size={18} color={K.violet} />
+                <Text style={s.optT} numberOfLines={1}>{d.name}</Text>
+                {!!d.ip && d.ip !== d.name && <Text style={s.ip}>{d.ip}</Text>}
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      </Modal>
+    </TechPage>
+  );
+}
+
+const s = sheet({
+  err: { backgroundColor: '#7f1d1d', borderRadius: 14, padding: 12 },
+  errT: { color: '#ffffff', fontSize: 13, fontWeight: '700', textAlign: 'center' },
+  none: { color: K.sub, fontSize: 13.5, lineHeight: 22, textAlign: 'center', paddingVertical: 10 },
+  desc: { color: K.sub, fontSize: 12.5, lineHeight: 20, textAlign: 'right' },
+  warn: { color: '#7c2d12', backgroundColor: '#ffedd5', borderRadius: 12, overflow: 'hidden', padding: 10, fontSize: 12.5, lineHeight: 20, fontWeight: '700', textAlign: 'right' },
+  lbl: { color: K.text, fontSize: 13, fontWeight: '800', textAlign: 'right' },
+  devRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8 },
+  select: { flex: 1, minWidth: 0, minHeight: 46, flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between', gap: 8, backgroundColor: K.inner, borderRadius: 14, borderWidth: 1.5, borderColor: K.line, paddingHorizontal: 12 },
+  selectT: { color: K.text, fontSize: 14, fontWeight: '800', textAlign: 'right', flexShrink: 1 },
+  grid: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8 },
+  app: { flexBasis: '47%', flexGrow: 1, maxWidth: '49%', minWidth: 0, minHeight: 54, flexDirection: 'row-reverse', alignItems: 'center', gap: 7, backgroundColor: K.inner, borderRadius: 14, borderWidth: 1.5, borderColor: K.line, paddingRight: 9, paddingLeft: 2 },
+  appOn: { borderColor: K.violet },
+  ic: { width: 28, height: 28, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  appT: { color: K.text, fontSize: 13, fontWeight: '800', textAlign: 'right' },
+  appS: { color: K.sub, fontSize: 10, textAlign: 'right' },
+  tr: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8 },
+  line: { borderTopWidth: 1, borderTopColor: K.line, paddingTop: 10, minHeight: 52 },
+  c1: { flex: 1.1, minWidth: 0 }, c2: { flex: 1.5, minWidth: 0 }, c3: { width: 72 },
+  th: { color: K.sub, fontSize: 11.5, fontWeight: '800', textAlign: 'right' },
+  td: { color: K.text, fontSize: 13, fontWeight: '800', textAlign: 'right' },
+  ip: { color: K.sub, fontSize: 11, fontFamily: FONT.numSemi, textAlign: 'right' },
+  names: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 4 },
+  tag: { color: K.text, backgroundColor: K.soft, fontSize: 11, fontWeight: '700', borderRadius: 999, overflow: 'hidden', paddingVertical: 3, paddingHorizontal: 8 },
+  off: { color: K.sub, fontSize: 12.5 },
+  del: { width: 44, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: K.inner },
+  back: { flex: 1, backgroundColor: 'rgba(8,12,30,0.5)' },
+  sheet: { backgroundColor: C.card, borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 16, gap: 8 },
+  opt: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10, minHeight: 50, borderRadius: 14, paddingHorizontal: 14, backgroundColor: C.rowBg, borderWidth: 1.5, borderColor: 'transparent' },
+  optOn: { borderColor: K.violet },
+  optT: { flex: 1, color: C.text, fontSize: 14.5, fontWeight: '800', textAlign: 'right' },
+});

@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-19', drivers: ['huawei-lte', 'zte'], title: 'حجب التطبيقات للعائلة', icon: '👨‍👩‍👧', go: 'router', text: 'العائلة: احجب التطبيقات عن أجهزة عيالك (هواوي وبعض ZTE)' },
   { at: '2026-12-19', drivers: '*', title: 'قسم الفنيين الجديد', icon: '🛠️', go: 'router', text: 'قسم الفنيين: التقييمات ووزن الإشارة وتقرير PDF للعميل' },
   { at: '2026-12-13', drivers: '*', title: 'منافذ الألعاب الرسمية', icon: '🔌', go: 'router', text: 'في «تعزيز اللعب»: منافذ ألعابك من مواقعها الرسمية، انسخها لراوترك' },
   { at: '2026-12-12', drivers: '*', title: 'إعداداتي الممتازة', icon: '⭐', go: 'router', text: 'التثبيت اللي يثبت ممتاز ينحفظ لحاله، وترجّعه بضغطة من صفحة الراوتر' },

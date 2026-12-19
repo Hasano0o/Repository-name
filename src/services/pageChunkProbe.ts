@@ -45,7 +45,7 @@ export async function sendPageChunkOnce(r: SavedRouter, name: string, reason: st
  * حماية الأطفال · إدارة الأجهزة · الواي فاي المتقدم · بنق الدوري · تثبيت البرج.
  * + معلومات الخلية (٣٠ نوفمبر): ترتيب خانات device/seccellinfo (وين SINR الثانوي) من صفحة الراوتر نفسها. قراءة ملفات JS بس.
  */
-export const HUAWEI_HARVEST = ['onekey', 'higame', 'statistic', 'appacceleration', 'childrenprotect', 'devicemanagement', 'wifiadvanced', 'pingpolling', 'celllock', 'cellinformation'];
+export const HUAWEI_HARVEST = ['onekey', 'higame', 'statistic', 'appacceleration', 'childrenprotect', 'devicemanagement', 'wifiadvanced', 'pingpolling', 'celllock', 'cellinformation', 'urlfilter', 'firewallswitch'];
 /** هواوي واي فاي BE3: صفحة القناة (wlanadvance) + ردود قراءة الراديو — عشان نضيف تغيير القناة بأمر صفحته */
 export const HWWIFI_HARVEST = ['wlanadvance', 'common', 'api-wlanradio', 'api-aichanoptinfo'];
 export async function harvestPagesOnce(r: SavedRouter): Promise<void> {

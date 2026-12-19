@@ -107,6 +107,10 @@ export async function getExtras(io: Io): Promise<RouterExtras> {
       url: unesc(tag(m[1], 'value') ?? ''),
       macs: [...m[1].matchAll(/<devicemac>([^<]*)<\/devicemac>/g)].map(x => x[1].toUpperCase()),
     })).filter(x => x.url);
+    out.urlBlockPerDevice = true;
+    // نفس شرط صفحته (getFirewareModel في common.js): المفتاح الرئيسي أو مفتاح فلتر المواقع = 0 ← الحجب ما يشتغل
+    const fw = await ok(io, 'security/firewall-switch');
+    if (fw && (tag(fw, 'FirewallMainSwitch') === '0' || tag(fw, 'firewallurlfilterswitch') === '0')) out.urlFilterOff = true;
   }
   // ── مدة التشغيل ──
   const bt = await ok(io, 'device/boot_time');

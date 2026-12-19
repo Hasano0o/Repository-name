@@ -472,6 +472,13 @@ export default function ControlCenter() {
                   </Row>
                 )}
                 {ex.urlBlocks && (
+                  <>
+                  <Row title="حجب التطبيقات" sub="واتساب، سناب، تيك توك، يوتيوب وغيرها — لجهاز أو للبيت كله.">
+                    <Pressable onPress={() => router.push(`/family/${id}` as Href)} disabled={!!busy} accessibilityRole="button" style={s.addBtn}>
+                      <Icon name="lock" size={16} color={tFg('#be123c')} stroke={2.4} />
+                      <Text style={s.addTxt}>افتح حجب التطبيقات</Text>
+                    </Pressable>
+                  </Row>
                   <Row title="حجب المواقع" last sub="المواقع اللي تضيفها ما تفتح على أي جهاز في البيت."
                     right={busy === 'url' ? <ActivityIndicator color="#be123c" /> : undefined}>
                     {ex.urlBlocks.length > 0 && (
@@ -492,6 +499,7 @@ export default function ControlCenter() {
                       </Pressable>
                     </View>
                   </Row>
+                  </>
                 )}
               </Section>
             )}

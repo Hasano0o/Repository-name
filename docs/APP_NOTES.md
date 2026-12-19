@@ -146,3 +146,10 @@ Bandly: تطبيق Expo (SDK 57، expo-router، TypeScript strict) يدير را
 - «طلب خدمة» من بطاقة فني = رسالة واتساب له مباشرة؛ الطلب العام (كل فنيين المدينة) ما زال `/live-api/techreq`.
 - PDF ما يشتغل في الويندوز (view-shot يحتاج html2canvas).
 - **لهجة النصوص (ملاحظة الأعضاء ١٩ ديسمبر):** التطبيق ما يتكلم بصيغة «أنا» ولا «المساعد/الذكي» — نكتب «جاري الفحص…» مو «أفحص…».
+
+## العائلة — حجب التطبيقات (١٩ ديسمبر ٢٠٢٦ — طلب حسن من صورة منافس)
+- `app/family/[id].tsx` · المنطق والحفظ `src/utils/appBlockCore.ts` (`saveBlocks`: قراءة ← كتابة ← تأكد ← إرجاع القديم لو ما انحفظ) · `src/services/appBlock.ts`.
+- الحجب = نطاقات التطبيق في `urlBlocks`. هواوي `security/url-filter` لكل جهاز (`devicemacs`؛ نص صفحته «Designated device»، ومجرّب على H158-381 من مركز التحكم)؛ ZTE `URL_FILTER_ADD/DELETE` على الكل و١٠ خانات (`urlFilterMax`). MC801A ما يدعم (`noUrlFilter`).
+- هواوي: `security/firewall-switch` — لو `FirewallMainSwitch` أو `firewallurlfilterswitch` = 0 الفلتر ما يشتغل ← ننبّه بس (ما نكتب؛ صفحة المفتاح ما وصلتنا). أضفنا `urlfilter` و`firewallswitch` لـ HUAWEI_HARVEST عشان توصل.
+- حد هواوي لعدد المواقع غير معروف ← نعتمد على التأكد بعد الكتابة.
+- لا تضيف نطاق قصير (x.com / t.me): ممكن يطابق netflix.com.

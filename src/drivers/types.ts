@@ -94,6 +94,12 @@ export interface RouterExtras {
   timeRuleMax?: number;
   /** حجب المواقع — macs فاضية = على كل الأجهزة */
   urlBlocks?: { url: string; macs: string[] }[];
+  /** الحجب ينضبط لجهاز لحاله (هواوي) — غيره على كل الأجهزة */
+  urlBlockPerDevice?: boolean;
+  /** أكثر عدد مواقع تسمح به صفحة الراوتر — undefined = ما نعرف */
+  urlBlockMax?: number;
+  /** فلتر المواقع أو جدار الحماية طافي في الراوتر ← الحجب ما يشتغل (قراءة بس) */
+  urlFilterOff?: boolean;
   /** يرجّع الاتصال لحاله لو طاحت الخدمة (No Service) */
   autoRecover?: boolean;
   /** الواي فاي ينام بعد كذا دقيقة بدون أجهزة — -1 = دايماً شغّال (راوترات البطارية) */
