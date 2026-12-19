@@ -54,3 +54,20 @@ export async function loadAdFormula(host: string): Promise<string | null> {
 export async function saveAdFormula(host: string, f: string): Promise<void> {
   try { await AsyncStorage.setItem(adKey(host), f); } catch {}
 }
+
+/**
+ * تجربة تثبيت الخلية الآمن (G5C Ooredoo، ١٩ ديسمبر) — موافقة العضو + الخلية الأصلية، لكل راوتر وموديله.
+ * الخلية الأصلية تنحفظ على الجهاز: لو تقفل التطبيق والراوتر مثبّت، نقدر نرجّعه عليها بعدين.
+ */
+export interface CellTrial { on: boolean; home?: { pci: string; earfcn: string } }
+const trialKey = (host: string, model: string) => `bandly.zte.celltrial.${model}.${host}`;
+export async function loadCellTrial(host: string, model: string): Promise<CellTrial> {
+  try {
+    const v = JSON.parse((await AsyncStorage.getItem(trialKey(host, model))) ?? 'null');
+    return v && typeof v === 'object' ? { on: v.on === true, home: v.home } : { on: false };
+  } catch { return { on: false }; }
+}
+/** ترمي لو الحفظ فشل — بدون حفظ ما نثبّت */
+export async function saveCellTrial(host: string, model: string, t: CellTrial): Promise<void> {
+  await AsyncStorage.setItem(trialKey(host, model), JSON.stringify(t));
+}

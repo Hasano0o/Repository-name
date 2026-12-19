@@ -12,8 +12,8 @@ const Module = require('module');
 const origLoad = Module._load;
 Module._load = function (req: string, ...rest: unknown[]) {
   if (req === '@react-native-async-storage/async-storage') {
-    const m = new Map<string, string>();
-    return { default: { getItem: async (k: string) => m.get(k) ?? null, setItem: async (k: string, v: string) => { m.set(k, v); }, removeItem: async (k: string) => { m.delete(k); } } };
+    const m: Map<string, string> = ((globalThis as any).__zteStore ??= new Map<string, string>());
+    return { __esModule: true, default: { getItem: async (k: string) => m.get(k) ?? null, setItem: async (k: string, v: string) => { m.set(k, v); }, removeItem: async (k: string) => { m.delete(k); } } };
   }
   if (/^@noble\//.test(req)) return origLoad.call(this, require.resolve(req, { paths: [process.cwd()] }), ...rest);
   return origLoad.call(this, req, ...rest);
@@ -23,10 +23,11 @@ Module._load = function (req: string, ...rest: unknown[]) {
 const VER: Record<string, string> = {
   mu5001: 'BD_STCMU5001V1.0.2B04',
   mc801a: 'BD_SASTCMC801AV1.0.0B15',
+  g5c: 'BD_ORDTNG5CV1.0.0B07',
 };
 
 /** راوتر محاكى بحالة: القفل يتغيّر بالأوامر، والفك بالفاضي مرفوض (مثل MU5001 الحقيقي) */
-function router(model: 'mu5001' | 'mc801a') {
+function router(model: 'mu5001' | 'mc801a' | 'g5c') {
   const st = { pci: '', ear: '', nr: '' };
   const sets: string[] = [];
   (globalThis as any).fetch = async (url: string, init?: any) => {
@@ -127,4 +128,47 @@ test('MC801A: التثبيت موقوف وما ينرسل أي أمر', async ()
   const d = drv();
   await assert.rejects(d.lockCell({ tech: 'LTE', pci: '120', arfcn: '1850' }), (e: any) => e.noChange === true);
   assert.ok(!r.sets.some(s => s.startsWith('LTE')));
+});
+
+// ═══ G5C Ooredoo: نفس الطريقة، بس مقفولة لين العضو يشغّل التجربة (١٩ ديسمبر) ═══
+const cells = (r: { sets: string[] }) => r.sets.filter(s => s.startsWith('LTE'));
+const target = { tech: 'LTE' as const, band: 3, arfcn: '1850', pci: '120' };
+
+test('G5C Ooredoo: مقفول افتراضياً بدون أي أمر، والمفتاح يطلع في المزايا التجريبية له بس', async () => {
+  const r = router('g5c');
+  const d = drv();
+  await assert.rejects(d.lockCell(target), /لسا تجربة/);
+  assert.equal(cells(r).length, 0);
+  const it = (await d.getLabs()).find((x: any) => x.id === 'cell-trial');
+  assert.equal(it.value, '0');
+  assert.match(it.confirm, /ضبط مصنع/);
+  router('mc801a');
+  assert.ok(!(await drv().getLabs()).some((x: any) => x.id === 'cell-trial'));
+});
+
+test('G5C Ooredoo: بعد التشغيل ← بدون خلية محفوظة ما يثبّت، وبعد اللقطة يثبّت', async () => {
+  const r = router('g5c');
+  const d = drv();
+  await d.runLab('cell-trial', '1');
+  assert.equal(d.cellLockRisk, undefined);
+  await assert.rejects(d.lockCell(target), /ما ثبّتنا شي/);
+  assert.equal(cells(r).length, 0);
+  await d.readLockState();
+  await d.lockCell(target);
+  assert.deepEqual(cells(r), ['LTE:120/1850']);
+  await assert.rejects(d.lockCell({ ...target, tech: 'NR', band: 78 }), /5G/);
+});
+
+test('G5C Ooredoo: التطبيق انقفل والراوتر مثبّت ← الفك المرفوض يرجّعه على الخلية المحفوظة، وما تنقفل التجربة وهو مثبّت', async () => {
+  const r = router('g5c');
+  const a = drv();
+  await a.runLab('cell-trial', '1');
+  await a.readLockState();
+  r.st.pci = '300'; r.st.ear = '3000'; r.sets.length = 0;
+  const d = drv(); // تشغيل جديد: الذاكرة فاضية
+  await assert.rejects(d.runLab('cell-trial', '0'), /فك التثبيت أول/);
+  await d.unlockCell('LTE');
+  const l = cells(r);
+  assert.equal(l[l.length - 1], 'LTE:120/1850');
+  assert.ok(!l.some(s => s === 'LTE:0/0'));
 });
