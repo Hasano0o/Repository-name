@@ -9,7 +9,7 @@ import { View, Text, Pressable } from '../i18n/rn';
 import { useFocusEffect } from 'expo-router';
 import type { SavedRouter } from '../store/routers';
 import { getBestLocks, getBestPending } from '../store/bestLocks';
-import { restoreBest, deleteBest } from '../services/bestLocks';
+import { restoreBest, deleteBest, checkBest, canSaveBest } from '../services/bestLocks';
 import { TAG_TEXT, HOLD_MS, type BestLock, type BestPending } from '../utils/bestLocksCore';
 import { C, tBg, tBd, tFg } from './theme';
 import { sheet } from '../i18n';
@@ -33,16 +33,24 @@ export function BestLocksCard({ r, onApplied }: { r: SavedRouter; onApplied?: ()
     setList(l.filter(b => b.state.driver === r.driverId));
     setPend(p && p.state.driver === r.driverId ? p : null);
   }, [r]);
-  useFocusEffect(useCallback(() => { load().catch(() => {}); }, [load]));
+  // الصفحة مفتوحة ← نفحص كل ٥ دقايق (كان ينتظر مهمة الخلفية، وهي طافية عند أغلب الأعضاء)
+  useFocusEffect(useCallback(() => {
+    load().catch(() => {});
+    const go = () => { checkBest(r).then(ch => (ch ? load() : undefined)).catch(() => {}); };
+    const first = setTimeout(go, 15_000);
+    const iv = setInterval(go, 5 * 60_000);
+    return () => { clearTimeout(first); clearInterval(iv); };
+  }, [load, r]));
 
   // ١٣ ديسمبر (حسن: «وين ألقاها؟»): تبان دايماً — قبل أول حفظ سطر صغير يعرّف العضو مكانها
+  if (!canSaveBest(r)) return null;
   if (!list.length && !pend) {
     return (
       <View style={[s.card, s.empty, { backgroundColor: tBg('#fff8e6'), borderColor: tBd('#f3d27a') }]}>
         <Text style={s.emptyIcon}>⭐</Text>
         <View style={{ flex: 1, alignItems: 'flex-end' }}>
           <Text style={s.title}>إعداداتي الممتازة</Text>
-          <Text style={s.hint}>ثبّت تردد أو برج، ولو صارت إشارته جيدة أو ممتازة وثبتت ٣٠ دقيقة ينحفظ هنا لحاله وترجّعه بضغطة</Text>
+          <Text style={s.hint}>ثبّت تردد أو برج، ولو بقت إشارته جيدة ٣٠ دقيقة ينحفظ هنا لحاله وترجّعه بضغطة</Text>
         </View>
       </View>
     );

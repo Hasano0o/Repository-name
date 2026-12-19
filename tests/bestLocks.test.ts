@@ -1,7 +1,8 @@
 /** «إعداداتي الممتازة» — طلب حسن ١٢ ديسمبر: ما ينحفظ إلا الإعداد الممتاز اللي ثبت فعلاً. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { excellentWhy, gradeOf, pendingStep, addBest, dropSummary, cellMoved, HOLD_MS, PENDING_MAX_MS, MAX_SAVED, type BestPending } from '../src/utils/bestLocksCore';
+import { huaweiSummary } from '../src/drivers/huawei/lockState';
+import { excellentWhy, gradeOf, pendingStep, addBest, dropSummary, cellMoved, HOLD_MS, BAD_MS, PENDING_MAX_MS, isAutoSummary, labelOf, MAX_SAVED, type BestPending } from '../src/utils/bestLocksCore';
 
 const state = (summary: string) => ({ driver: 'fiberhome', summary, at: 0, data: { x: summary } });
 const pend = (over: Partial<BestPending> = {}): BestPending => ({
@@ -36,15 +37,41 @@ test('المرشّح: ينتظر ٣٠ دقيقة وبعدها ينحفظ لو ث
   assert.equal(s.do, 'save');
 });
 
-test('المرشّح ينشال: نزلت الإشارة / طاح النت / تغيّر الإعداد / قديم', () => {
+test('المرشّح: قراءة سيئة وحدة ما تشيله، فحصين بينهم ١٠ دقايق تشيله', () => {
   const p = pend();
-  assert.equal(pendingStep(p, { rsrp: -87, sinr: 11 }, true, '4G: B3', 60_000).do, 'drop');
-  assert.equal(pendingStep(p, { rsrp: -95, sinr: 16 }, true, '4G: B3', 60_000).do, 'drop');
-  assert.equal(pendingStep(p, null, false, '4G: B3', 60_000).do, 'drop');
-  assert.equal(pendingStep(p, { rsrp: -86, sinr: 17 }, true, '4G: B1+B3', 60_000).do, 'drop');
-  assert.equal(pendingStep(p, { rsrp: -86, sinr: 17 }, true, '4G: B3', PENDING_MAX_MS + 1).do, 'drop');
-  // ما فيه قراءة ← ننتظر
+  const weak = { rsrp: -97, sinr: 16 };
+  assert.deepEqual(pendingStep(p, weak, true, '4G: B3', 60_000), { do: 'wait', badAt: 60_000 });
+  assert.equal(pendingStep({ ...p, badAt: 60_000 }, weak, true, '4G: B3', 120_000).do, 'wait');
+  assert.equal(pendingStep({ ...p, badAt: 60_000 }, weak, true, '4G: B3', 60_000 + BAD_MS).do, 'drop');
+  assert.equal(pendingStep({ ...p, badAt: 60_000 }, null, false, '4G: B3', 60_000 + BAD_MS).do, 'drop');
+  // رجعت ← ينمسح badAt
+  assert.deepEqual(pendingStep({ ...p, badAt: 60_000 }, { rsrp: -86, sinr: 17 }, true, '4G: B3', 120_000), { do: 'wait' });
+  // نزلت بس لسا ممتازة (تقرير ZTE ١٩ ديسمبر: ‎-64 ← ‎-73) ← ينحفظ
+  assert.equal(pendingStep(pend({ after: { rsrp: -64, sinr: 17 } }), { rsrp: -73, sinr: 15 }, true, '4G: B3', HOLD_MS + 1).do, 'save');
+});
+
+test('المرشّح: تغيّر الإعداد ← ينشال · رجع للتطبيق بعد يوم ← ينحفظ', () => {
+  const p = pend();
+  const ok = { rsrp: -86, sinr: 17 };
+  assert.equal(pendingStep(p, ok, true, '4G: B1+B3', 60_000).do, 'drop');
+  assert.equal(pendingStep(p, ok, true, '4G: B3', 24 * 3600_000).do, 'save');
+  assert.equal(pendingStep(p, ok, true, '4G: B3', PENDING_MAX_MS + 1).do, 'drop');
   assert.equal(pendingStep(p, null, true, undefined, HOLD_MS + 1).do, 'wait');
+});
+
+test('كله تلقائي ما ينحفظ · اسم الإعداد المثبّت من قبل', () => {
+  assert.ok(isAutoSummary('الشبكة: تلقائي'));
+  assert.ok(isAutoSummary('4G: تلقائي · 5G: تلقائي · الشبكة: 4G + 5G'));
+  assert.ok(isAutoSummary('4G: B1+B3+B5+B7+B8+B20+B28+B38+B40 · 5G: تلقائي · الشبكة: تلقائي'));
+  assert.ok(!isAutoSummary('الشبكة: 4G فقط'));
+  assert.ok(!isAutoSummary('4G: B3 · 5G: تلقائي · الشبكة: تلقائي'));
+  assert.equal(labelOf('4G: B3 · 5G: n78 · الشبكة: تلقائي'), 'B3 + n78');
+});
+
+test('هواوي القديم (بدون lock-freq): الملخص يبيّن ترددات LTEBand', () => {
+  const st = (m: string) => huaweiSummary({ netMode: [['NetworkMode', '03'], ['LTEBand', m]], lockFreq: null });
+  assert.equal(st('80040'), '4G: B7+B20 · الشبكة: 4G فقط');
+  assert.equal(st('7FFFFFFFFFFFFFFF'), '4G: تلقائي · الشبكة: 4G فقط');
 });
 
 test('الحفظ: نفس الإعداد ينستبدل، الترتيب بالجودة، والحد ٥', () => {

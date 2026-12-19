@@ -68,8 +68,8 @@ export async function runLockWatch(r: SavedRouter, background: boolean, pre?: { 
   }, false).catch(() => null);
   if (!data) return null;
 
-  // «إعداداتي الممتازة»: نفس القراءة تأكّد المرشّح أو تشيله
-  if (bp) await stepBestPending(r, bp, data.sig, data.online && data.active !== null, data.active === null ? '' : data.summary).catch(() => {});
+  // «إعداداتي الممتازة»: نفس القراءة تأكّد المرشّح أو تشيله (المقارنة بالملخص — active فاضي مع وضع الشبكة وهواوي القديم)
+  if (bp) await stepBestPending(r, bp, data.sig, data.online, data.summary).catch(() => {});
   if (!w || mode === 'off') return null;
 
   // الراوتر ما عاد مثبّت (العضو فك أو سوّى رسيت) ← ننسى

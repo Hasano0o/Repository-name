@@ -51,6 +51,9 @@ export const EN: Record<string, string> = {
   // «إعداداتي الممتازة» (١٢ ديسمبر)
   "ثبّت تردد أو برج، ولو صارت إشارته جيدة أو ممتازة وثبتت ٣٠ دقيقة ينحفظ هنا لحاله وترجّعه بضغطة": "Lock a band or tower — if its signal is good or excellent and holds for 30 minutes it’s saved here automatically, restorable in one tap",
   "إعداداتي الممتازة": "My excellent settings",
+  "إصلاح إعداداتي الممتازة": "My excellent settings: fixed",
+  "تثبيتك الجيد صار ينحفظ فعلاً، حتى لو مثبّته من قبل": "Good locks are now really saved, even ones you set earlier",
+  "ثبّت تردد أو برج، ولو بقت إشارته جيدة ٣٠ دقيقة ينحفظ هنا لحاله وترجّعه بضغطة": "Lock a band or tower. If its signal stays good for 30 minutes it's saved here, ready to restore in one tap",
   "التثبيت اللي يثبت ممتاز ينحفظ لحاله، وترجّعه بضغطة من صفحة الراوتر": "A lock that stays excellent is saved automatically — restore it with one tap on the router page",
   "رجّع الإعداد الممتاز": "Restore excellent setting",
   "ما رجع": "Not restored",

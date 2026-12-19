@@ -6,14 +6,67 @@
 import type { SavedRouter } from '../store/routers';
 import type { Signal } from '../drivers/types';
 import type { LockSnapshot } from '../drivers/lockSnapshot';
-import { getBestLocks, setBestLocks, getBestPending, clearBestPending } from '../store/bestLocks';
-import { pendingStep, addBest, dropSummary, cellMoved, type BestLock, type BestPending } from '../utils/bestLocksCore';
+import { getBestLocks, setBestLocks, getBestPending, setBestPending, clearBestPending, getBestSkip, addBestSkip } from '../store/bestLocks';
+import { withSession, isRouterBusyAnywhere } from '../store/sessions';
+import { getGameLock } from '../store/gameLock';
+import { driverById } from '../drivers/registry';
+import { isNoService } from '../utils/signal';
+import { hasProAsync } from '../ui/proGate';
+import { pendingStep, addBest, dropSummary, cellMoved, excellentWhy, isAutoSummary, labelOf, type BestLock, type BestPending, type BestSig } from '../utils/bestLocksCore';
 import { diag } from './diag';
+
+/** قراءة الإشارة — راوتر على 5G بس (SA) ما يعطي أرقام 4G، فناخذ أرقام 5G (نفس snapshot في safeLock) */
+const sigOf = (s: Signal): BestSig => (s.rsrp === undefined && s.nrRsrp !== undefined
+  ? { rsrp: s.nrRsrp, sinr: s.nrSinr, pci: s.nrPci } : { rsrp: s.rsrp, sinr: s.sinr, pci: s.pci });
+
+/** الراوتر هذا نقدر نحفظ إعداده ونرجّعه؟ (غير كذا البطاقة ما تطلع — ما نوعد بشي ما يصير) */
+export function canSaveBest(r: SavedRouter): boolean {
+  const d = driverById(r.driverId);
+  return !!(d?.readLockState && d?.restoreLockState);
+}
+
+let checking = false;
+/**
+ * فحص من صفحة الراوتر وهي مفتوحة (قراءة بس): المرشّح يكمّل بدون ما ينتظر مهمة الخلفية،
+ * والعضو اللي مثبّت من قبل (وإشارته جيدة) يصير إعداده مرشّح لحاله. يرجّع true لو تغيّر شي.
+ */
+export async function checkBest(r: SavedRouter): Promise<boolean> {
+  if (checking || r.host === 'demo' || r.host === 'device' || !canSaveBest(r)) return false;
+  checking = true;
+  try {
+    if (!(await hasProAsync()) || (await getGameLock(r.id)) || (await isRouterBusyAnywhere(r))) return false;
+    const p = await getBestPending(r.id);
+    const got = await withSession(r, async d => {
+      const sig = d.getSignal ? await d.getSignal().catch(() => null) : null;
+      const active = !p && d.getActiveLock ? await d.getActiveLock().catch(() => null) : null;
+      if (!p && !active) return null;
+      return { sig, state: d.readLockState ? await d.readLockState().catch(() => null) : null };
+    }, false);
+    // تجربة بدأت وإحنا نقرأ ← القراءة ممكن تكون لإعداد التجربة
+    if (!got || (await isRouterBusyAnywhere(r))) return false;
+    if (p) {
+      await stepBestPending(r, p, got.sig, !got.sig || !isNoService(got.sig), got.state?.summary);
+      return true;
+    }
+    const st = got.state;
+    if (!got.sig || !st || isAutoSummary(st.summary)) return false;
+    const cur = sigOf(got.sig);
+    if (isNoService(got.sig) || !excellentWhy(null, cur)) return false;
+    if ((await getBestLocks(r.id)).some(b => b.state.summary === st.summary && b.state.driver === st.driver)) return false;
+    if ((await getBestSkip(r.id)).includes(st.summary)) return false;
+    const label = labelOf(st.summary);
+    await setBestPending(r.id, { at: Date.now(), label, state: st, before: {}, after: cur });
+    diag(`[best] مرشّح (مثبّت من قبل): ${st.summary}`);
+    return true;
+  } catch { return false; } finally { checking = false; }
+}
 
 /** فحص المرشّح مع قراءة الحارس */
 export async function stepBestPending(r: SavedRouter, p: BestPending, sig: Signal | null, online: boolean, summary: string | undefined): Promise<void> {
-  const st = pendingStep(p, sig ? { rsrp: sig.rsrp, sinr: sig.sinr, pci: sig.pci } : null, online, summary, Date.now());
-  if (st.do === 'wait') return;
+  const st = pendingStep(p, sig ? sigOf(sig) : null, online, summary, Date.now());
+  // العضو ثبّت شي ثاني وإحنا نقرأ ← المرشّح الجديد ما نلمسه
+  if ((await getBestPending(r.id))?.at !== p.at) return;
+  if (st.do === 'wait') { if (st.badAt !== p.badAt) await setBestPending(r.id, { ...p, badAt: st.badAt }); return; }
   await clearBestPending(r.id);
   if (st.do === 'drop') { diag(`[best] ما انحفظ «${p.label}»: ${st.why}`); return; }
   await setBestLocks(r.id, addBest(await getBestLocks(r.id), p, st.held, Date.now()));
@@ -24,13 +77,17 @@ export async function stepBestPending(r: SavedRouter, p: BestPending, sig: Signa
 export async function forgetBestState(r: SavedRouter, summary: string | undefined): Promise<void> {
   await clearBestPending(r.id);
   if (!summary) return;
+  await addBestSkip(r.id, summary);
   const l = await getBestLocks(r.id);
   const n = dropSummary(l, summary);
   if (n.length !== l.length) { await setBestLocks(r.id, n); diag(`[best] انشال (الحارس رجّعه): ${summary}`); }
 }
 
 export async function deleteBest(r: SavedRouter, id: string): Promise<void> {
-  await setBestLocks(r.id, (await getBestLocks(r.id)).filter(b => b.id !== id));
+  const l = await getBestLocks(r.id);
+  const gone = l.find(b => b.id === id);
+  if (gone) await addBestSkip(r.id, gone.state.summary);
+  await setBestLocks(r.id, l.filter(b => b.id !== id));
 }
 
 export interface BestRestore { ok: boolean; msg: string }

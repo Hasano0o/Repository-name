@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { BestLock, BestPending } from '../utils/bestLocksCore';
 
 const LIST = (id: string) => `bandly.bestLocks.${id}`;
+const SKIP = (id: string) => `bandly.bestLocks.skip.${id}`;
 const PEND = (id: string) => `bandly.bestLocks.pending.${id}`;
 
 export async function getBestLocks(id: string): Promise<BestLock[]> {
@@ -19,4 +20,12 @@ export async function setBestPending(id: string, p: BestPending): Promise<void> 
 }
 export async function clearBestPending(id: string): Promise<void> {
   try { await AsyncStorage.removeItem(PEND(id)); } catch {}
+}
+
+/** إعدادات العضو حذفها أو الحارس رجّعها — ما نلقطها لحالنا مرة ثانية (لو ثبّتها بنفسه تنحسب عادي) */
+export async function getBestSkip(id: string): Promise<string[]> {
+  try { const s = await AsyncStorage.getItem(SKIP(id)); const l = s ? JSON.parse(s) : []; return Array.isArray(l) ? l : []; } catch { return []; }
+}
+export async function addBestSkip(id: string, summary: string): Promise<void> {
+  try { const l = await getBestSkip(id); await AsyncStorage.setItem(SKIP(id), JSON.stringify([summary, ...l.filter(x => x !== summary)].slice(0, 20))); } catch {}
 }

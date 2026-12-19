@@ -141,6 +141,12 @@ export function huaweiSummary(d: HuaweiLockData): string {
   if (d.lockFreq) {
     parts.push(`4G: ${secText(d.lockFreq.lte, 'B')}`);
     parts.push(`5G: ${secText(d.lockFreq.nr, 'n')}`);
+  } else {
+    // الموديلات القديمة (B715/B535/H112): قفل 4G في LTEBand نفسه — بدونه الملخص ما يفرّق بين B3 وتلقائي
+    const m = hex(d.netMode.find(f => f[0] === 'LTEBand')?.[1] ?? '');
+    const bands: number[] = [];
+    if (m !== null) for (let b = 1; b <= 64; b++) if ((m >> BigInt(b - 1)) & BigInt(1)) bands.push(b);
+    if (bands.length) parts.push(`4G: ${bands.length >= 9 ? 'تلقائي' : bands.map(b => 'B' + b).join('+')}`);
   }
   parts.push(`الشبكة: ${MODE_TEXT[mode] ?? (mode || '—')}`);
   return parts.join(' · ');

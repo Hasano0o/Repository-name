@@ -18,7 +18,7 @@ import { savePending, getPending, clearPending, PENDING_MAX_AGE } from '../store
 import { startWatch } from '../store/lockWatch';
 import { noteWin } from '../store/rateAsk';
 import { setBestPending } from '../store/bestLocks';
-import { excellentWhy } from './bestLocksCore';
+import { excellentWhy, isAutoSummary } from './bestLocksCore';
 import { netWatch } from './saTrial';
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
@@ -853,9 +853,9 @@ async function safeApplyInner(o: SafeApplyOpts, track: Tracker = progress.none):
     if (after) await startWatch(o.r.id, o.label, { rsrp: after.rsrp, sinr: after.sinr, pci: after.pci }, snap).catch(() => {});
     if (verdict === 'better' && !userKeptAnyway) noteWin().catch(() => {});
     // «إعداداتي الممتازة»: إشارة جيدة/ممتازة وما خرّب ← مرشّح بلقطة الإعداد الجديد؛ ينحفظ لو ثبت ٣٠ دقيقة (services/bestLocks)
-    if ((verdict === 'better' || verdict === 'same') && !userKeptAnyway && canSnap && after && excellentWhy(before, after)) {
+    if ((verdict === 'better' || verdict === 'same') && !userKeptAnyway && o.key !== 'best-restore' && canSnap && after && excellentWhy(before, after)) {
       const st = await withTimeout(withSession(o.r, d => d.readLockState!(), false), 30_000).catch(() => STEP_TIMEOUT);
-      if (st && typeof st === 'object') {
+      if (st && typeof st === 'object' && !isAutoSummary(st.summary)) {
         await setBestPending(o.r.id, { at: Date.now(), label: o.label, state: st, before: before ?? {}, after }).catch(() => {});
         diag(`[best] مرشّح: ${o.label} · ${st.summary}`);
       }
