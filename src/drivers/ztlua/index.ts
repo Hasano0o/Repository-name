@@ -3,9 +3,10 @@
  * المرحلة ١ (١٢ ديسمبر ٢٠٢٦ — طلب حسن من فيديو عضو): التعرّف + الدخول + كرت FULL/AUTH (كل صفحات القائمة وبياناتها، GET بس).
  * بدون أي أمر كتابة. ما فيه شريحة ولا ترددات جوال — صفحة الراوتر بشكل «راوتر واي فاي».
  * المرحلة ٢ (FULL ١٢ ديسمبر ٤:١٧ م): حالة الخط `getDsl` (dsl_interface_status) · الأجهزة (dhcp4s_dhcphostinfo + ssiddev)
- *   · تنبيه وضع الواي فاي (wlan_basicadconf: b/a بس). قراءة بس — الحفظ فيه Check + تشفير.
+ *   · تنبيه وضع الواي فاي (wlan_basicadconf: b/a بس).
+ * H288A (١٩ ديسمبر): صفحة البيانات لازم تنفتح قبلها (ZL_VIEW) · قناة الواي فاي — الحفظ للفيرموير اللي Check فيه sha256 مباشر بس.
  */
-import { RouterDriver, Capability, DeviceDetails, NetworkInfo, ConnectedDevice, DslStatus } from '../types';
+import { RouterDriver, Capability, DeviceDetails, NetworkInfo, ConnectedDevice, DslStatus, WifiRadio } from '../types';
 import { sha256 } from '@noble/hashes/sha2';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
 import { http } from '../http';
@@ -14,7 +15,8 @@ import { isLanHost } from '../../utils/host';
 import { isBadPassword, markBadPassword } from '../zte/formulaStore';
 import type { ModelProfile } from '../models';
 import { isZtLuaLogin, ztLuaModel, ztLuaTokenText, ztLuaBody, ztLuaReply, ztLuaMenuPages, ztLuaDataUrls, ztLuaLoggedIn, ztLuaNowStatus, ztLuaMergeCookies, ztLuaCookieHeader, ZL_DANGER,
-  ztLuaExpired, ztLuaDsl, ztLuaRadios, ztLuaWifiWarnings, ztLuaDevices, ZL_DSL, ZL_WLAN, ZL_HOSTS, ZL_SSIDDEV } from './parse';
+  ztLuaExpired, ztLuaDsl, ztLuaRadios, ztLuaWifiWarnings, ztLuaDevices, ZL_DSL, ZL_WLAN, ZL_HOSTS, ZL_SSIDDEV,
+  ZL_VIEW, ztLuaView, ztLuaPageToken, ztLuaPlainCheck, ztLuaWlanFields, ztLuaChannels, ztLuaChannelBody, ztLuaCheck, ztLuaSaved } from './parse';
 
 const ENTRY = '/?_type=loginData&_tag=login_entry';
 const TOKEN = '/?_type=loginData&_tag=login_token';
@@ -64,7 +66,7 @@ export class ZteLuaDriver implements RouterDriver {
     return {
       id: 'ztlua' + (key ? '-' + key : ''), label: this.name, brand: 'ont', tech: '4G',
       writeUnverified: true,
-      note: 'مودم DSL (خط أرضي) — ما فيه شريحة ولا ترددات جوال. الدعم للحين: الدخول بس. أرسل ملفات راوترك (الكرت تحت) عشان نضيف حالة الخط والأجهزة والواي فاي.',
+      note: 'مودم DSL (خط أرضي) — ما فيه شريحة ولا ترددات جوال. المدعوم: حالة الخط والأجهزة وقناة الواي فاي (تغييرها حسب فيرموير راوترك).',
     };
   }
 
@@ -182,12 +184,24 @@ export class ZteLuaDriver implements RouterDriver {
     return ['/', '/?_type=hiddenData&_tag=accessdev_data', ...this.pages];
   }
 
-  /** menuData بالجلسة — انتهت ← دخول جديد مرة */
-  private async data(path: string): Promise<string> {
-    let r = await this.req(path, { method: 'GET' }, 8000);
-    if (ztLuaExpired(r.text) && await this.relogin(path)) r = await this.req(path, { method: 'GET' }, 8000);
-    return r.text;
+  /** الراوتر يتذكر آخر صفحة انفتحت — القراءات بالدور عشان ما تتداخل صفحتين */
+  private chain: Promise<unknown> = Promise.resolve();
+  private locked<T>(f: () => Promise<T>): Promise<T> {
+    const p = this.chain.then(f, f);
+    this.chain = p.catch(() => {});
+    return p;
   }
+  /** صفحتها (menuView) ثم بياناتها (menuData) — مثل المتصفح. انتهت الجلسة ← دخول جديد مرة */
+  private async viewData(path: string): Promise<{ view: string; xml: string }> {
+    const once = async () => {
+      const view = ZL_VIEW[path] ? (await this.req(ztLuaView(ZL_VIEW[path]), { method: 'GET' }, 10000)).text : '';
+      return { view, xml: (await this.req(path, { method: 'GET' }, 8000)).text };
+    };
+    let r = await once();
+    if (ztLuaExpired(r.xml) && await this.relogin(path)) r = await once();
+    return r;
+  }
+  private data(path: string): Promise<string> { return this.locked(async () => (await this.viewData(path)).xml); }
 
   async getDsl(): Promise<DslStatus | null> {
     const line = ztLuaDsl(await this.data(ZL_DSL));
@@ -199,6 +213,40 @@ export class ZteLuaDriver implements RouterDriver {
   async getDevices(): Promise<ConnectedDevice[]> {
     const [h, w] = await Promise.all([this.data(ZL_HOSTS), this.data(ZL_SSIDDEV).catch(() => '')]);
     return ztLuaDevices(h, w).map(d => ({ mac: d.mac, ip: d.ip, name: d.name }));
+  }
+
+  async getWifiRadios(): Promise<WifiRadio[]> {
+    const { view, xml } = await this.locked(() => this.viewData(ZL_WLAN));
+    const fields = ztLuaWlanFields(view);
+    const plain = ztLuaPlainCheck(this.home);
+    return ztLuaRadios(xml).map(r => {
+      const ch = ztLuaChannels(xml, r.band);
+      // نجرّب نبني الجسم: أي خانة أو وضع ما نعرفه ← عرض بس
+      const writable = plain && !!fields && ch.length > 0 && !!ztLuaChannelBody(xml, fields, r.band, '0', 'x') && !!ztLuaChannelBody(xml, fields, r.band, ch[0], 'x');
+      return { band: r.band, channel: r.auto ? '0' : String(r.channel ?? '0'), allowed: ch.length ? ['0', ...ch] : undefined, writable };
+    });
+  }
+
+  async setWifiChannel(band: '2.4' | '5', channel: string): Promise<void> {
+    if (!ztLuaPlainCheck(this.home)) throw new Error('فيرموير راوترك يشفّر الحفظ بطريقة ما ندعمها للحين — غيّر القناة من صفحة الراوتر');
+    await this.locked(async () => {
+      const { view, xml } = await this.viewData(ZL_WLAN);
+      const fields = ztLuaWlanFields(view), token = ztLuaPageToken(view);
+      const body = fields && token ? ztLuaChannelBody(xml, fields, band, channel, token) : null;
+      if (!body) throw new Error(`الراوتر ما قبل القناة ${channel} — مو من القنوات المسموحة أو إعداد الواي فاي مختلف عن اللي نعرفه`);
+      const r = await this.req(ZL_WLAN, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'X-Requested-With': 'XMLHttpRequest', Check: ztLuaCheck(body) },
+        body,
+      }, 30000);
+      const res = ztLuaSaved(r.text);
+      diag(`[ztlua] قناة ${band} ← ${channel === '0' ? 'تلقائي' : channel}: ${r.status} · ${res.err.slice(0, 60) || '؟'}`);
+      if (!res.ok) throw new Error(`الراوتر ما قبل تغيير القناة${res.err ? ` («${res.err.slice(0, 60)}»)` : ''}`);
+    });
+  }
+  async wifiDebug(): Promise<string> {
+    const { view, xml } = await this.locked(() => this.viewData(ZL_WLAN));
+    return `Check مباشر: ${ztLuaPlainCheck(this.home)} · الخانات: ${ztLuaWlanFields(view)?.join(',') ?? 'شكل ثاني'} · الرمز: ${ztLuaPageToken(view) ? '✓' : '✗'}\n${xml}`;
   }
 
   async isConnected(): Promise<boolean> {

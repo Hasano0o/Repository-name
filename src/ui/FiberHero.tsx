@@ -33,10 +33,12 @@ function fiberSub(mode?: string, uptime?: string): string {
 interface SpeedPoint { down: number; up: number; ping: number; at: number }
 
 export function FiberHero({ routerId, name, mode, online, optic, opticSupported, devices, uptime, updatedAt, hist,
-  onAdvisor, onSpeed, onDevices, wifiOnly, uplink }: {
+  onAdvisor, onSpeed, onDevices, onWifiCh, wifiOnly, uplink }: {
   routerId: string; name: string; mode?: string; online: boolean | null; optic: OpticReading | null; opticSupported: boolean;
   devices?: number; uptime?: string; updatedAt?: number; hist?: FiberSample[];
   onAdvisor: () => void; onSpeed: () => void; onDevices?: () => void;
+  /** قناة الواي فاي — لو الدرايفر يقراها */
+  onWifiCh?: () => void;
   /** راوتر واي فاي بدون فايبر (هواوي BE3 — ٤ ديسمبر): بدون «ألياف بصرية» ولا بطاقة الضوء */
   wifiOnly?: boolean;
   /** مكان بطاقة الضوء لراوتر الواي فاي: «النت جاي من…» (UplinkCard) */
@@ -178,6 +180,16 @@ export function FiberHero({ routerId, name, mode, online, optic, opticSupported,
           </View>
         </Pressable>
       </View>
+
+      {!!onWifiCh && (
+        <Pressable onPress={onWifiCh} style={[f.card, f.rowCard, { borderColor: tBd('#dbe5f3') }]} accessibilityRole="button">
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={f.tileLbl}>قناة الواي فاي</Text>
+            <Text style={f.rowVal}>القناة الحالية وأنظف قناة لبيتك</Text>
+          </View>
+          <Text style={f.link}>افتح ‹</Text>
+        </Pressable>
+      )}
 
       {/* الأجهزة + آخر تحديث */}
       <View style={[f.card, f.rowCard, { borderColor: tBd('#dbe5f3') }]}>

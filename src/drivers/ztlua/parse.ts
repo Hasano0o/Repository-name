@@ -239,3 +239,105 @@ export const ZL_DSL = '/?_type=menuData&_tag=dsl_interface_status_lua.lua';
 export const ZL_HOSTS = '/?_type=menuData&_tag=dhcp4s_dhcphostinfo_m.lua';
 export const ZL_SSIDDEV = '/?_type=menuData&_tag=accessdev_ssiddev_lua.lua';
 export const ZL_WLAN = '/?_type=menuData&_tag=wlan_basicadconf_lua.lua';
+
+/**
+ * الراوتر ما يعطي menuData إلا لو صفحتها (menuView) انفتحت قبلها بنفس الجلسة — غيره SessionTimeout حتى بعد دخول جديد بلحظة
+ * (ملفات H288A ١٦–١٩ ديسمبر: «حالة الخط: ما فيه رد»، ونفس الرابط رد في الجمع لأن صفحته انطلبت قبله).
+ */
+export const ZL_VIEW: Record<string, string> = {
+  [ZL_DSL]: 'dslWanStatus', [ZL_HOSTS]: 'lanMgrIpv4', [ZL_SSIDDEV]: 'localNetStatus', [ZL_WLAN]: 'wlanBasic',
+};
+export const ztLuaView = (tag: string) => `/?_type=menuView&_tag=${tag}&Menu3Location=0`;
+
+// ───────── قناة الواي فاي (H288A — كود wlanBasic و dataPost من ملف ١٩ ديسمبر) ─────────
+
+/** رمز الحفظ: آخر `_sessionTmpToken = "\x31…"` في الصفحة */
+export function ztLuaPageToken(html: string): string | null {
+  const all = [...html.matchAll(/_sessionTmpToken\s*=\s*"((?:\\x[0-9a-fA-F]{2}|[\w-]){4,400})"/g)];
+  if (!all.length) return null;
+  return all[all.length - 1][1].replace(/\\x([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
+}
+
+/** الحفظ برأس Check = sha256(الجسم) مباشرة. فيرمويرات ثانية تشفّره (postCheckData) — ما نكتب عليها */
+export function ztLuaPlainCheck(home: string): boolean {
+  return /selfHeader\["Check"\]\s*=\s*sha256\(\s*PostDataTmp\s*\)/.test(home) && !/postCheckData/.test(home);
+}
+
+/** خانات نموذج «WLAN Global Configuration» بترتيب الصفحة (InitialPostData: كل input/select ما عليه PostIgnore). null = شكل ما نعرفه */
+export function ztLuaWlanFields(html: string): string[] | null {
+  const at = html.search(/<div[^>]*id="template_WlanBasicAdConf"/);
+  if (at < 0) return null;
+  const end = html.indexOf('buttongroup', at);
+  if (end < 0) return null;
+  const out: string[] = [];
+  for (const m of html.slice(at, end).matchAll(/<(input|select)\b[^>]*>/gi)) {
+    const t = m[0];
+    const id = t.match(/\bid="([^"]+)"/)?.[1];
+    if (!id || /\bclass="[^"]*\bPostIgnore\b/.test(t)) continue;
+    // راديو/مربع/تشفير: قيمتها مو مباشرة من الـXML — ما نخمّن
+    if (/\bencode=/.test(t) || (m[1].toLowerCase() === 'input' && !/type="(hidden|text)"/i.test(t))) return null;
+    out.push(id);
+  }
+  return out.length ? out : null;
+}
+
+/** ParaChangeByStandard في الصفحة: [BasicDataRates, OpDataRates, 11nMode, GreenField] */
+const R_B = '1,2,5.5,11', R_BG = '1,2,5.5,11,6,9,12,18,24,36,48,54', R_G = '1,2,5.5,11,6,9,12,18,24', R_A = '6,9,12,18,24,36,48,54';
+const BY_STD: Record<string, [string, string, string, string]> = {
+  b: ['1,2', R_B, '0', '0'], g: [R_G, R_BG, '0', '0'], 'b,g': [R_B, R_BG, '0', '0'], '2.4n': [R_B, R_BG, '1', '1'], '5n': [R_A, R_A, '1', '1'],
+  'g,n': [R_G, R_BG, '1', '0'], 'b,g,n': [R_B, R_BG, '1', '0'], a: [R_A, R_A, '0', '0'], 'a,n': [R_A, R_A, '1', '0'], 'a,n,ac': [R_A, R_A, '1', '0'],
+};
+
+const wlanInst = (xml: string, band: '2.4' | '5') => (ztLuaObjs(xml).OBJ_WLANSETTING_ID ?? []).find(r => r.Band === `${band}GHz`);
+
+/** القنوات المسموحة للبلد والنطاق والعرض الحالي (g_fulfilChannelOption) */
+export function ztLuaChannels(xml: string, band: '2.4' | '5'): string[] {
+  const r = wlanInst(xml, band);
+  if (!r) return [];
+  const width = /n/.test(r.Standard ?? '') ? r.BandWidth : '20MHz';
+  const c = (ztLuaObjs(xml).OBJ_CHANNEL_ID ?? []).find(x => x.Band === r.Band && x.CountryCode === r.CountryCode && x.BandWidth === width);
+  return (c?.ChannelList ?? '').split(',').map(x => x.trim()).filter(x => /^\d{1,3}$/.test(x));
+}
+
+/**
+ * جسم الحفظ لتغيير القناة بس ('0' = تلقائي) — نفس الصفحة: hiddenValueChangeByCustom ثم InitialPostData.
+ * null = فيه خانة أو وضع ما نعرف قيمته ← ما نرسل شي.
+ */
+export function ztLuaChannelBody(xml: string, fields: string[], band: '2.4' | '5', channel: string, token: string): string | null {
+  const cur = wlanInst(xml, band);
+  if (!cur || !token) return null;
+  const auto = channel === '0';
+  if (!auto && !ztLuaChannels(xml, band).includes(channel)) return null;
+  const v: Record<string, string> = { ...cur };
+  const rates = BY_STD[cur.Standard === 'n' ? (band === '5' ? '5n' : '2.4n') : cur.Standard];
+  if (!rates) return null;
+  [v.BasicDataRates, v.OpDataRates, v['11nMode'], v.GreenField] = rates;
+  v.AutoChannelEnabled = auto ? '1' : '0';
+  v.Channel = auto ? 'NULL' : channel;
+  const hasN = /n/.test(cur.Standard);
+  const side = hasN && band === '2.4' && !auto && (cur.BandWidth === '40MHz' || cur.BandWidth === 'Auto');
+  if (side) {
+    // g_fulfilSideBandOption: الأطراف لها جهة وحدة، والوسط يبقى على اختياره
+    const n = Number(channel), us = cur.CountryCode === 'CAI' || cur.CountryCode === 'USI';
+    if (n <= 4) v.SideBand = 'AboveControlChannel';
+    else if (n >= (us ? 8 : 10)) v.SideBand = 'BelowControlChannel';
+  }
+  const skip = new Set([...(side ? [] : ['SideBand']), ...(hasN ? [] : ['BandWidth'])]);
+  const need = ['_InstID', 'AutoChannelEnabled', 'Band', 'Channel', 'SideBand', 'Standard', 'BandWidth'];
+  if (need.some(k => !fields.includes(k))) return null;
+  const out = ['IF_ACTION=Apply'];
+  for (const k of fields) {
+    if (skip.has(k)) continue;
+    if (v[k] === undefined) return null;
+    out.push(`${k}=${encodeURIComponent(v[k])}`);
+  }
+  return `${out.join('&')}&_sessionTOKEN=${token}`;
+}
+
+export const ztLuaCheck = (body: string) => bytesToHex(sha256(utf8ToBytes(body)));
+
+/** نتيجة الحفظ (IF_ERRORSTR) */
+export function ztLuaSaved(xml: string): { ok: boolean; err: string } {
+  const s = decodeEntities(xml.match(/<IF_ERRORSTR>([^<]*)<\/IF_ERRORSTR>/)?.[1] ?? '').trim();
+  return { ok: s === 'SUCC', err: s };
+}

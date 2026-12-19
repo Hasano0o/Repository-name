@@ -167,6 +167,7 @@ const files = [
   'src/drivers/hgont/parse.ts',
   'src/drivers/ztont/parse.ts',
   'src/drivers/ztlua/parse.ts',
+  'src/drivers/ztlua/index.ts',
   'src/utils/dumpQuality.ts',
   'src/drivers/hgont/index.ts',
   'src/drivers/hwwifi/parse.ts',

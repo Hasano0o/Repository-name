@@ -86,6 +86,8 @@ interface Features {
   cellular: boolean;
   /** الدرايفر يعرف يقرأ الإشارة الضوئية (فايبر) */
   optic: boolean;
+  /** يقرا قنوات الواي فاي — تطلع في صفحة الفايبر/DSL */
+  wifiCh?: boolean;
   /** مركز التحكم لدرايفر مو في القائمة — ZTE TopFlow MU5252 بس */
   control?: boolean;
   /** العائلة: إيقاف النت عن جهاز أو حجب التطبيقات */
@@ -108,7 +110,7 @@ const featuresOf = (d: RouterDriver): Features => ({
   carriers: !!d.getCarriers,
   antenna: !!d.getAntenna,
   cellular: !!d.getSignal,
-  optic: !!d.getOptic,
+  optic: !!d.getOptic, wifiCh: !!d.getWifiRadios,
   control: d.id === 'zte-ng' && !!d.getExtras, family: (!!d.blockDevice && !!d.getDevices) || !!d.setUrlBlocks,
 });
 
@@ -1028,6 +1030,7 @@ export default function RouterDashboard() {
             onAdvisor={() => router.push(`/fiber/${info.id}` as Href)}
             onSpeed={() => router.push(`/speed/${info.id}` as Href)}
             onDevices={feat.devices ? () => router.push(`/device/${info.id}` as Href) : undefined}
+            onWifiCh={feat.wifiCh ? () => router.push(`/wifich/${info.id}` as Href) : undefined}
             wifiOnly={info.driverId === 'hwwifi' || info.driverId === 'tplink-mr' || info.driverId === 'ztlua'}
             uplink={dsl ? <DslCard dsl={dsl} /> : uplink ? <UplinkCard selfId={info.id} uplink={uplink} /> : undefined}
           />

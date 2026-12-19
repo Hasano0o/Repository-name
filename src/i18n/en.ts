@@ -716,6 +716,9 @@ export const EN: Record<string, string> = {
   'وضع الألعاب، شبكة الضيوف، أوقات النت للعيال، وحجب المواقع — من مكان واحد.':
     'Gaming mode, guest Wi-Fi, kids’ internet hours and site blocking — all in one place.',
   'قناة الواي فاي': 'Wi-Fi channel',
+  'افتح ‹': 'Open ‹',
+  'القناة الحالية وأنظف قناة لبيتك': 'Current channel and the cleanest one for your home',
+  'ZTE H288A: إصلاح حالة الخط والأجهزة، وقناة الواي فاي': 'ZTE H288A: fixed line status and devices, plus Wi-Fi channel',
   'يجرّب القنوات ويثبّت الأنظف — بنق أثبت وتقطيع أقل داخل البيت.':
     'Tests channels and locks the cleanest one — steadier ping and fewer drops at home.',
   'فنيين قريبين منك': 'Technicians near you',
