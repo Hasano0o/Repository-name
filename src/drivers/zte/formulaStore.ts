@@ -59,12 +59,12 @@ export async function saveAdFormula(host: string, f: string): Promise<void> {
  * تجربة تثبيت الخلية الآمن (G5C Ooredoo، ١٩ ديسمبر) — موافقة العضو + الخلية الأصلية، لكل راوتر وموديله.
  * الخلية الأصلية تنحفظ على الجهاز: لو تقفل التطبيق والراوتر مثبّت، نقدر نرجّعه عليها بعدين.
  */
-export interface CellTrial { on: boolean; home?: { pci: string; earfcn: string } }
+export interface CellTrial { on: boolean; home?: { pci: string; earfcn: string }; homeNr?: string }
 const trialKey = (host: string, model: string) => `bandly.zte.celltrial.${model}.${host}`;
 export async function loadCellTrial(host: string, model: string): Promise<CellTrial> {
   try {
     const v = JSON.parse((await AsyncStorage.getItem(trialKey(host, model))) ?? 'null');
-    return v && typeof v === 'object' ? { on: v.on === true, home: v.home } : { on: false };
+    return v && typeof v === 'object' ? { on: v.on === true, home: v.home, homeNr: typeof v.homeNr === 'string' ? v.homeNr : undefined } : { on: false };
   } catch { return { on: false }; }
 }
 /** ترمي لو الحفظ فشل — بدون حفظ ما نثبّت */

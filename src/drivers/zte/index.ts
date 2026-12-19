@@ -34,6 +34,7 @@ import { identifyZte, ModelProfile } from '../models';
 import { zteUssd } from './ussd';
 import { U30_NET_FIELDS, u30Signal, u30Carriers, u30NetBrief, u30Battery } from './u30net';
 import { u30SetBands, u30ReadLock, u30Supported, u30Locked, u30CellLocks, u30UnlockAll, u30Neighbors, u30Summary, u30Diff, U30Lock } from './u30';
+import { g5cBlock, g5cBlocked, g5cLed, g5cSetLed, g5cLabs, g5cRunLab } from './g5c';
 import { ZTE_LOCK_KEYS, ZteLockData, checkComplete, zteDiff, zteSummary, ZTE_PART_LABEL, lteBands, nrBands, lteCell, nrCell } from './lockState';
 const sha256Upper = (s: string) => bytesToHex(sha256(utf8ToBytes(s))).toUpperCase();
 const sha256Hex = (s: string) => bytesToHex(sha256(utf8ToBytes(s)));
@@ -211,7 +212,7 @@ export class ZteDriver implements RouterDriver {
   // لين ضبط المصنع. ما عندنا فك مضمون — فنوقف تثبيت البرج على ZTE (تثبيت الترددات يبقى شغّال).
   get cellLockRisk(): string | undefined {
     if (this.safeCell()) return undefined;
-    if (this.profile?.cellTrial) return 'تثبيت الخلية على راوترك لسا تجربة. تقدر تفتحه من: كل المزايا ← مزايا تجريبية ← تثبيت خلية 4G. أو استخدم تثبيت الترددات بداله.';
+    if (this.profile?.cellTrial) return 'تثبيت الخلية على راوترك لسا تجربة. تقدر تفتحه من: كل المزايا ← مزايا تجريبية ← تثبيت الخلية. أو استخدم تثبيت الترددات بداله.';
     return 'تثبيت البرج موقوف على راوترات ZTE — فكّه ما يشتغل بأمان على هالموديلات، وممكن يعلّق الراوتر بدون خدمة لين ضبط المصنع. استخدم تثبيت الترددات بداله.';
   }
   /** موديل انفتح له التثبيت الآمن (الموديل يتعرّف في ensure — قبلها نعتبره موقوف) */
@@ -228,9 +229,9 @@ export class ZteDriver implements RouterDriver {
   private async setTrial(on: boolean): Promise<string> {
     if (!on) {
       // ما نقفلها والراوتر مثبّت — الإرجاع على الخلية الأصلية يحتاجها
-      const r = await this.get(['lte_pci_lock', 'lte_earfcn_lock']).catch(() => null);
+      const r = await this.get(['lte_pci_lock', 'lte_earfcn_lock', 'nr5g_cell_lock']).catch(() => null);
       if (!r || r.lte_earfcn_lock === undefined) throw noChange('ما قدرنا نقرأ حالة التثبيت من الراوتر — ما غيّرنا شي.');
-      if (lteCell(r) !== 'off') throw noChange('الراوتر مثبّت على خلية الحين — فك التثبيت أول من شاشة الأبراج، وبعدها اقفل التجربة.');
+      if (lteCell(r) !== 'off' || nrCell(r) !== 'off') throw noChange('الراوتر مثبّت على خلية الحين — فك التثبيت أول من شاشة الأبراج، وبعدها اقفل التجربة.');
     }
     const next = { ...this.trial, on };
     await saveCellTrial(this.host, this.profile!.id, next);
@@ -805,6 +806,10 @@ export class ZteDriver implements RouterDriver {
     else { this.getDns = undefined; this.setDns = undefined; }
     // إيقاف جهاز (قائمة الواي فاي السوداء): MU5001 بس — من كود صفحته (wifi/mac_filter.js)
     if (this.profile?.id === 'mu5001') { this.blockDevice = (m, b, n) => this.zteBlock(m, b, n); this.getBlockedDevices = () => this.zteBlocked(); }
+    else if (this.profile?.g5cPage) {
+      this.blockDevice = async (m, b, n) => { await this.ensure(); await g5cBlock(this.io(), () => this.getDevices(), m, b, n); };
+      this.getBlockedDevices = async () => { await this.ensure(); return (await g5cBlocked(this.io())).map(x => ({ mac: x.mac, name: x.name || undefined, blocked: true })); };
+    }
     else { this.blockDevice = undefined; this.getBlockedDevices = undefined; }
     if (await this.verifyLogin()) return;
     if (this.password) await this.login(this.host, '', this.password);
@@ -1617,6 +1622,16 @@ export class ZteDriver implements RouterDriver {
         }
       }
     }
+    // التجربة: نفس الحماية لخلية 5G — الصيغة نفسها اللي تكتبها صفحته pci,arfcn,band,scs
+    if (this.profile?.cellTrial && this.trial.on && nrCell(data) === 'off') {
+      const s = await this.getSignal().catch(() => null);
+      const pci = String(parsePci(s?.nrPci, 1007) ?? '').trim();
+      const ar = (s?.nrArfcn ?? '').trim();
+      const b = bandNum(s?.nrBand);
+      const homeNr = /^\d+$/.test(pci) && /^[1-9]\d*$/.test(ar) && b ? `${pci},${ar},${b},${nrScs(b)}` : undefined;
+      this.trial = { ...this.trial, homeNr };
+      await saveCellTrial(this.host, this.profile.id, this.trial);
+    }
     return { driver: this.id, at: Date.now(), summary: zteSummary(data), data };
   }
   /**
@@ -1643,7 +1658,7 @@ export class ZteDriver implements RouterDriver {
     if (todo.includes('lte') && lteBands(d).length) await this.setLteBands(lteBands(d));
     if (todo.includes('nr') && nrBands(d).length) await this.setNrBands(nrBands(d));
     let cellChanged = false;
-    let homed = '';
+    let homed = '', homedNr = '';
     if (todo.includes('lteCell')) {
       const c = lteCell(d);
       let out = c === 'off'
@@ -1659,9 +1674,14 @@ export class ZteDriver implements RouterDriver {
     }
     if (todo.includes('nrCell')) {
       const c = nrCell(d);
-      must('إرجاع قفل برج 5G', c === 'off'
+      let out = c === 'off'
         ? await this.clearNrCell()
-        : await this.act({ goformId: 'NR5G_LOCK_CELL_SET', nr5g_cell_lock: d.nr5g_cell_lock }));
+        : await this.act({ goformId: 'NR5G_LOCK_CELL_SET', nr5g_cell_lock: d.nr5g_cell_lock });
+      if (c === 'off' && !/success/i.test(out) && this.homeNr()) {
+        out = await this.relockHomeNr();
+        if (/success/i.test(out)) homedNr = this.homeNr()!.split(',').slice(0, 3).join('/');
+      }
+      must('إرجاع قفل برج 5G', out);
       cellChanged = true;
     }
     if (cellChanged && rebootToApply.has(this.host)) await this.rebootAndWait();
@@ -1673,12 +1693,14 @@ export class ZteDriver implements RouterDriver {
     }
     // رجّعناه على خليته الأصلية (الفك انرفض): قفل برج 4G = خليته = المطلوب
     if (homed && left.includes('lteCell') && lteCell(await read()) === homed) left = left.filter(x => x !== 'lteCell');
+    if (homedNr && left.includes('nrCell') && nrCell(await read()) === homedNr) left = left.filter(x => x !== 'nrCell');
     this.log('restore verify', left.join(',') || 'match', homed ? '(home ' + homed + ')' : '');
     if (left.length) throw restoreMismatch(left.map(x => ZTE_PART_LABEL[x]));
   }
   async lockCell(t: CellLockTarget): Promise<void> {
     // كل الفحوص هنا قبل أي أمر — نعلّمها noChange عشان safeApply ما يرجّع ولا يفك شي
-    const pci = String(parsePci(t.pci) ?? t.pci ?? '').trim();
+    // PCI في 5G لين ١٠٠٧ — بدون الحد الصح «882» كانت تنقرا هكس وتصير رقم غلط
+    const pci = String(parsePci(t.pci, t.tech === 'NR' ? 1007 : 503) ?? t.pci ?? '').trim();
     const arfcn = (t.arfcn ?? '').trim();
     if (!pci) throw noChange('ما عندنا رقم البرج (PCI) — ما نقدر نثبّت عليه');
     if (!arfcn) throw noChange('الراوتر ما أعطانا رقم تردد هذا البرج (EARFCN) — ثبّت التردد بدلاً منه');
@@ -1686,10 +1708,11 @@ export class ZteDriver implements RouterDriver {
     try { await this.ensure(); } catch (e) { throw markNoChange(e); }
     // الموقوف ما ينرسل له شي (الواجهة تخفي الزر — هذا حماية ثانية)
     if (this.cellLockRisk) throw noChange(this.cellLockRisk);
-    // كود 5G تحت يبقى للمستقبل (لين نلقى فكّه الآمن) — cast عشان TS ما يعتبره ميت
-    if ((t.tech as string) === 'NR') throw noChange('تثبيت خلية 5G لسا موقوف على راوترك — ثبّت على خلية 4G أو على تردد 5G.');
+    // 5G: موقوف إلا في التجربة (G5C Ooredoo — صفحته نفسها فيها زر قفل خلية 5G)
+    if (t.tech === 'NR' && !this.profile?.cellTrial) throw noChange('تثبيت خلية 5G لسا موقوف على راوترك — ثبّت على خلية 4G أو على تردد 5G.');
     // التجربة: بدون خلية أصلية محفوظة ما عندنا رجعة ← ما نثبّت
-    if (this.profile?.cellTrial && !this.trial.home) throw noChange('ما قدرنا نحفظ خليتك الحالية عشان نرجع لها لو صار شي — ما ثبّتنا شي. خل الراوتر متصل على 4G وجرّب مرة ثانية.');
+    if (this.profile?.cellTrial && t.tech !== 'NR' && !this.trial.home) throw noChange('ما قدرنا نحفظ خليتك الحالية عشان نرجع لها لو صار شي — ما ثبّتنا شي. خل الراوتر متصل على 4G وجرّب مرة ثانية.');
+    if (this.profile?.cellTrial && t.tech === 'NR' && !this.trial.homeNr) throw noChange('ما قدرنا نحفظ خلية 5G الحالية عشان نرجع لها لو صار شي — ما ثبّتنا شي. خل الراوتر ماسك 5G وجرّب مرة ثانية.');
     let out: string;
     if (t.tech === 'NR') {
       if (!t.band) throw noChange('ما نعرف تردد 5G لهذا البرج');
@@ -1711,6 +1734,11 @@ export class ZteDriver implements RouterDriver {
     if (!this.safeCell()) return null;
     if (d?._home_pci && d._home_earfcn) return { pci: d._home_pci, earfcn: d._home_earfcn };
     return HOME_CELL.get(this.host) ?? null;
+  }
+  private homeNr(): string | null { return this.profile?.cellTrial && this.trial.on ? this.trial.homeNr ?? null : null; }
+  private async relockHomeNr(): Promise<string> {
+    this.log('cell-lock: NR unlock refused → relock home', this.homeNr());
+    return this.act({ goformId: 'NR5G_LOCK_CELL_SET', nr5g_cell_lock: this.homeNr()! });
   }
   private async relockHome(h: { pci: string; earfcn: string }): Promise<string> {
     this.log('cell-lock: unlock refused → relock home', h.pci, h.earfcn);
@@ -1753,6 +1781,7 @@ export class ZteDriver implements RouterDriver {
       const h = this.homeOf(null);
       if (h) { o1 = await this.relockHome(h); }
     }
+    if ((!tech || tech === 'NR') && !/success/i.test(o2) && this.homeNr() && had.some(h => h.tech === 'NR')) o2 = await this.relockHomeNr();
     if (!/success/i.test(o1) && !/success/i.test(o2)) throw this.rejected('فك التثبيت', o1 || o2);
     if (had.length && rebootToApply.has(this.host)) await this.rebootAndWait();
   }
@@ -2135,11 +2164,12 @@ export class ZteDriver implements RouterDriver {
   async getLabs(): Promise<LabItem[]> {
     await this.ensure();
     const list = await this.lab().list();
+    if (this.profile?.g5cPage) list.push(...await g5cLabs(this.io(), () => this.getDevices()));
     if (this.profile?.cellTrial) {
       const on = this.trial.on;
       list.push({
         id: 'cell-trial', group: 'تثبيت الخلية', kind: 'toggle', cmd: 'LTE_LOCK_CELL_SET', value: on ? '1' : '0',
-        title: 'تثبيت خلية 4G (تجربة)',
+        title: 'تثبيت الخلية 4G و5G (تجربة)',
         desc: 'مجرّب على MU5001 بس، وما انجرّب على راوترك. نحفظ خليتك الحالية ونرجّعه لها لو رفض الفك.',
         confirm: on ? undefined : 'تنبيه: لو علّق الراوتر «بدون خدمة» ممكن يحتاج ضبط مصنع، وإعداداته تنمسح. خل كلمة الملصق وإعدادات الشبكة (APN) عندك قبل. نكمل؟',
       });
@@ -2149,6 +2179,7 @@ export class ZteDriver implements RouterDriver {
   async runLab(id: string, value?: string, prefer?: string) {
     await this.ensure();
     if (id === 'cell-trial' && this.profile?.cellTrial) return this.setTrial(value === '1');
+    if (this.profile?.g5cPage) { const m = await g5cRunLab(this.io(), () => this.getDevices(), id, value); if (m) return m; }
     await this.g5Guard(id);
     return this.lab().run(id, value, prefer);
   }
@@ -2158,6 +2189,7 @@ export class ZteDriver implements RouterDriver {
     // حجب المواقع بنظام ثاني (MC801A) ← ما نعرض البطاقة أصلاً
     const prof = await this.identify().catch(() => null);
     if (prof?.noUrlFilter) delete ex.urlBlocks;
+    if (prof?.g5cPage) ex.ledNight = await g5cLed(this.io());
     // MC801A: config.js حق الموديل WIFI_SLEEP_SUPPORT:!1 — الصفحة تخفيها والراوتر يرد failure (٩ أخطاء control ٢٦–٢٨ نوفمبر)
     if (prof?.noWifiSleep) delete ex.wifiSleep;
     return ex;
@@ -2166,7 +2198,10 @@ export class ZteDriver implements RouterDriver {
   async ussd(code: string): Promise<string> { await this.ensure(); return zteUssd(this.io(), code); }
   async setUpnp(on: boolean) { await this.ensure(); return zteSetUpnp(this.io(), on); }
   async setDmz(on: boolean, ip: string) { await this.ensure(); return zteSetDmz(this.io(), on, ip); }
-  async setLedNight(on: boolean, start: string, end: string) { await this.ensure(); return zteSetLedNight(this.io(), on, start, end); }
+  async setLedNight(on: boolean, start: string, end: string) {
+    await this.ensure();
+    return this.profile?.g5cPage ? g5cSetLed(this.io(), on, start, end) : zteSetLedNight(this.io(), on, start, end);
+  }
   async setBandOn(band: '2.4' | '5', on: boolean) { await this.ensure(); return zteSetBandOn(this.io(), band, on); }
   async setGuest(on: boolean, offHours: number) { await this.ensure(); return zteSetGuest(this.io(), on, offHours); }
   async setUrlBlocks(list: { url: string; macs: string[] }[]) {

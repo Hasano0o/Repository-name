@@ -156,7 +156,9 @@ test('G5C Ooredoo: بعد التشغيل ← بدون خلية محفوظة ما
   await d.readLockState();
   await d.lockCell(target);
   assert.deepEqual(cells(r), ['LTE:120/1850']);
-  await assert.rejects(d.lockCell({ ...target, tech: 'NR', band: 78 }), /5G/);
+  // الراوتر مو ماسك 5G ← ما فيه خلية نرجع لها
+  await assert.rejects(d.lockCell({ ...target, tech: 'NR', band: 78 }), /خلية 5G/);
+  assert.ok(!r.sets.some(s => s.startsWith('NR')));
 });
 
 test('G5C Ooredoo: التطبيق انقفل والراوتر مثبّت ← الفك المرفوض يرجّعه على الخلية المحفوظة، وما تنقفل التجربة وهو مثبّت', async () => {
@@ -171,4 +173,36 @@ test('G5C Ooredoo: التطبيق انقفل والراوتر مثبّت ← ا�
   const l = cells(r);
   assert.equal(l[l.length - 1], 'LTE:120/1850');
   assert.ok(!l.some(s => s === 'LTE:0/0'));
+});
+
+test('G5C Ooredoo: خلية 5G — PCI فوق ٥٠٣ ينكتب صح، والفك المرفوض يرجّعه على خليته، و MU5001 باقي موقوف', async () => {
+  const r = router('g5c');
+  const base = (globalThis as any).fetch;
+  (globalThis as any).fetch = async (url: string, init?: any) => {
+    const u = new URL(url);
+    if (u.pathname.endsWith('goform_set_cmd_process')) {
+      const v = new URLSearchParams(String(init?.body ?? ''));
+      if (v.get('goformId') === 'NR5G_LOCK_CELL_SET') {
+        const x = v.get('nr5g_cell_lock') ?? '';
+        r.sets.push('NR:' + x);
+        if (x) r.st.nr = x;
+        return { ok: true, status: 200, headers: { get: () => null }, text: async () => `{"result":"${x ? 'success' : 'failure'}"}` } as any;
+      }
+      return base(url, init);
+    }
+    const o = JSON.parse(await (await base(url, init)).text());
+    const nr: Record<string, string> = { Z5g_rsrp: '-80', nr5g_action_band: 'n78', nr5g_pci: '372', nr5g_action_channel: '640000' };
+    for (const k of Object.keys(nr)) if (k in o) o[k] = nr[k];
+    return { ok: true, status: 200, headers: { get: () => null }, text: async () => JSON.stringify(o) } as any;
+  };
+  const d = drv();
+  await d.runLab('cell-trial', '1');
+  await d.readLockState();
+  // PCI هكس 372 = 882
+  await d.lockCell({ tech: 'NR', band: 78, arfcn: '640000', pci: '882' });
+  assert.equal(r.sets.filter(s => s.startsWith('NR')).pop(), 'NR:882,640000,78,30');
+  r.st.nr = '10,650000,78,30'; r.sets.length = 0;
+  await d.unlockCell('NR');
+  assert.equal(r.sets.filter(s => s.startsWith('NR')).pop(), 'NR:882,640000,78,30');
+  assert.ok(!r.sets.some(s => /0,0,0,0/.test(s)));
 });

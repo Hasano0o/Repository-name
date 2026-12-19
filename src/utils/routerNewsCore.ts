@@ -14,6 +14,7 @@ export type NewsGo = 'router' | 'device' | 'labs' | 'settings';
 
 export const ROUTER_NEWS: RouterNews[] = [
   { at: '2026-12-19', drivers: ['zte'], text: 'ZTE G5C (Ooredoo): إصلاح الدخول باسم المستخدم وكلمة المرور' },
+  { at: '2026-12-19', drivers: ['zte'], text: 'ZTE G5C (Ooredoo): إيقاف جهاز، لمبات الليل، إعادة تشغيل مجدولة' },
   { at: '2026-12-19', drivers: ['srt', 'zte', 'zyxel'], text: 'الأساسي والثانوي: ثانوي 4G صار ظاهر، اختر أكثر من تردد' },
   { at: '2026-12-19', drivers: '*', title: 'إعداداتي الممتازة: جديد', icon: '⭐', go: 'router', text: 'يلقى لك أقوى تردد وتثبّته بضغطة، وحدد مكانه: الصالة أو الدوام' },
   { at: '2026-12-19', drivers: '*', title: 'تقييد السرعة: تقرير ينشارك', icon: '🚦', go: 'router', text: 'المتوسط وأعلى سرعة جنب بعض، وحكم أدق' },

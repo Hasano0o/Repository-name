@@ -38,7 +38,7 @@ const files = [
   'src/drivers/noChange.ts',
   'src/drivers/zte/ussd.ts',
   'src/drivers/zte/caSig.ts',
-  'src/drivers/zte/labs.ts',
+  'src/drivers/zte/labs.ts', 'src/drivers/zte/g5c.ts',
   'src/drivers/greenpacket/labs.ts',
   'src/drivers/huawei/labs.ts',
   'src/drivers/huawei/turbo.ts',

@@ -47,6 +47,8 @@ export interface ModelProfile {
   multiUser?: boolean;
   /** ZTE: تثبيت خلية 4G الآمن ينفتح بس لو العضو شغّل التجربة بنفسه (مزايا تجريبية) — لين يثبت ميداني */
   cellTrial?: boolean;
+  /** ZTE: خدمات صفحة G5C Ooredoo (zte/g5c.ts) — إيقاف جهاز · لمبات الليل · إعادة تشغيل مجدولة · أوقات */
+  g5cPage?: boolean;
 }
 
 import { U30_WRITES } from './zte/u30';
@@ -96,7 +98,7 @@ export const MODELS = {
   // الكتابة goform من service.js: BAND_SELECT · WAN_PERFORM_NR5G_BAND_LOCK · SET_BEARER_PREFERENCE، وما فيه ubus ولا URL_FILTER.
   // G5C السعودي (SAG5C / ATEEBSAG5C) دخوله LOGIN العادي وشغال — ما يمر من هنا.
   g5cOoredoo: P({ id: 'zte-g5c-ooredoo', label: 'ZTE G5C', brand: 'zte', tech: '5G', write: 'goform', nrLock: true,
-    noUrlFilter: true, noWifiSleep: true, multiUser: true, cellTrial: true,
+    noUrlFilter: true, noWifiSleep: true, multiUser: true, cellTrial: true, g5cPage: true,
     pageBands: { lte: [1, 3, 7, 8, 20, 40, 41, 42], nr: [1, 3, 8, 20, 28, 40, 41, 78] },
     netModes: [
       { value: '00', label: 'تلقائي (5G/4G/3G)' },
