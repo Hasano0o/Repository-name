@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-19', drivers: ['netgear'], text: 'نتقير: إصلاح الدخول من الآيفون، وقراءة 5G لأجهزة M5' },
   { at: '2026-12-19', drivers: ['zte'], text: 'U30 Pro و U30 Air: قراءة الإشارة والترددات والدمج والبطارية' },
   { at: '2026-12-19', drivers: ['huawei-lte'], text: 'إصلاح عدد نواقل 5G: كان ينحسب ناقل مرتين في بعض الراوترات' },
   { at: '2026-12-19', drivers: '*', title: 'تقييم خدمة الفني', icon: '⭐', go: 'router', text: 'بعد طلبك من التطبيق قيّم الفني من «طلباتي»، وقسم الفنيين صار واحد' },

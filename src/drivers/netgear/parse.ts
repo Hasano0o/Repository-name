@@ -64,6 +64,25 @@ export function techOf(j: any): string | undefined {
   return t;
 }
 
+/** M5/M6 (MR5xxx · MR6xxx · M5100) فيها 5G. M2 (MR2100) 4G بس — الفورم الحقيقي ما فيه أي حقل 5G (ملف ١٦ ديسمبر) */
+export function is5gModel(model: unknown): boolean { return /(^|[^A-Z0-9])(MR|M)[56]\d*/i.test(String(model ?? '')); }
+
+/**
+ * M5: صفحته تعرض 5G من wwan.diagInfo[0] (script.js: np) — nr5gsigRsrp «-85 dBm» · nr5gsigRsrq · nr5gsigSnr، و-32768 = فاضي.
+ * نكمّل منها signalStrength لو خاناته فاضية.
+ */
+function withDiagInfo(j: any): any {
+  const ss = pick(j, 'wwan.signalStrength') ?? {};
+  const d = pick(j, 'wwan.diagInfo.0');
+  if (!d || typeof d !== 'object') return ss;
+  const on = (v: unknown) => !/^(false|0|no|invalid)$/i.test(String(v ?? ''));
+  const g = (v: unknown) => { const n = num(v); return n === undefined || n <= -32768 ? undefined : n; };
+  const out = { ...ss };
+  if (rsrpOf(out.rsrp) === undefined && on(d.ltesigValid)) Object.assign(out, { rsrp: g(d.ltesigRsrp), rsrq: g(d.ltesigRsrq), sinr: g(d.ltesigSnr), rssi: g(d.ltesigRssi) ?? out.rssi });
+  if (rsrpOf(out.nr5gRsrp) === undefined && on(d.nr5gsigValid)) Object.assign(out, { nr5gRsrp: g(d.nr5gsigRsrp), nr5gRsrq: g(d.nr5gsigRsrq), nr5gSinr: g(d.nr5gsigSnr) });
+  return out;
+}
+
 export function connectedOf(j: any): boolean {
   return /^connected$/i.test(String(pick(j, 'wwan.connection') ?? ''));
 }
@@ -103,7 +122,7 @@ export function carriersFrom(j: any): Carrier[] {
 
 export function signalFrom(j: any): Signal {
   const s: Signal = {};
-  const ss = pick(j, 'wwan.signalStrength') ?? {};
+  const ss = withDiagInfo(j);
   const adv = pick(j, 'wwanadv') ?? {};
   const tech = techOf(j);
   if (tech) s.network = tech;

@@ -298,3 +298,50 @@ test('netgear: رد جهاز العضو الحقيقي (MR1100 12.06.11، بدو
   assert.deepEqual(P.wifiFields([{ index: 'primary', name: ' A ' }], 'p'), { 'wifi.SSID': 'A', 'wifi.passPhrase': 'p' });
   assert.equal(P.uptimeText(90061), '1 يوم 1:01');
 });
+
+// ─── ١٩ ديسمبر: دخول الآيفون + ردود MR1100/MR2100 الحقيقية + M5 ───
+test('netgear: أوامر /Forms ما تتبع التحويل، والوجهة من Location — والكوكي ما ينرسل يدوي', async () => {
+  const st = router();
+  const orig = (globalThis as any).fetch;
+  (globalThis as any).fetch = async (url: string, init?: any) => {
+    assert.equal(init?.headers?.Cookie, undefined);
+    const r = await orig(url, init);
+    if (!new URL(url).pathname.startsWith('/Forms/')) return r;
+    // نظام الآيفون: اتباع التحويل = حلقة
+    if (init.redirect !== 'manual') throw new Error('UnexpectedException: too many HTTP redirects');
+    const to = new URL(r.url).pathname;
+    return { ok: false, status: 302, url, headers: { get: (k: string) => (k === 'location' ? to : null) }, text: async () => '' };
+  };
+  const d = new NetgearDriver();
+  await d.detect('192.168.1.1');
+  await assert.rejects(d.login('192.168.1.1', '', 'wrongpass2', { fresh: true }), /الكلمة غلط/);
+  await d.login('192.168.1.1', '', 'admin1234', { fresh: true });
+  assert.equal((await d.getSignal()).rsrp, -94);
+  assert.equal(st.posts.length, 2, 'محاولة وحدة لكل كلمة');
+});
+test('netgear: الرد انقطع بس الراوتر دخّلنا ← نكمّل بدون محاولة ثانية؛ وما دخّلنا ← «ما رد» مو «غلط»', async () => {
+  const st = router();
+  const orig = (globalThis as any).fetch;
+  (globalThis as any).fetch = async (url: string, init?: any) => {
+    const r = await orig(url, init);
+    if (new URL(url).pathname.startsWith('/Forms/')) throw new Error('UnexpectedException: too many HTTP redirects');
+    return r;
+  };
+  const d = new NetgearDriver();
+  await d.detect('192.168.1.1');
+  await assert.rejects(d.login('192.168.1.1', '', 'nope12345', { fresh: true }), /ما رد على الدخول/);
+  await d.login('192.168.1.1', '', 'admin1234', { fresh: true });
+  assert.equal(st.posts.length, 2);
+});
+test('netgear: MR2100 (رد عضو ١٦ ديسمبر) — 4G+ مو 5G', () => {
+  const j = { wwan: { currentPSserviceType: 'LTE', ca: { SCCcount: 1 }, signalStrength: { rssi: -57, rscp: 0, ecio: 0, rsrp: -93, rsrq: -16, bars: 4, sinr: 6, end: '' } }, wwanadv: { curBand: 'LTE B3', LAC: 44072, cellId: 10665731, chanId: 1548 } };
+  const s = P.signalFrom(j);
+  assert.deepEqual([s.network, s.band, s.rsrp, s.rsrq, s.sinr, s.earfcn, s.caCount, s.nrBand], ['4G', 'B3', -93, -16, 6, '1548', 2, undefined]);
+  assert.deepEqual(['MR1100', 'MR2100', 'MR5100', 'MR5200', 'M5100', 'MR6150', 'Nighthawk M5', ''].map(P.is5gModel), [false, false, true, true, true, true, true, false]);
+});
+test('netgear: M5 — 5G من diagInfo، و-32768 = فاضي', () => {
+  const j = (v: object) => ({ wwan: { currentPSserviceType: '5GSUB6', signalStrength: { rsrp: -95, rsrq: -12, sinr: 8 }, diagInfo: [{ nr5gsigValid: true, nr5gsigRsrp: '-85 dBm', nr5gsigRsrq: '-11 dB', nr5gsigSnr: '17 dB', ...v }], nr5gBandInfo: [{ band: 78, channel: 636666, phyCid: 400 }] }, wwanadv: { curBand: 'LTE B3' } });
+  const s = P.signalFrom(j({}));
+  assert.deepEqual([s.rsrp, s.nrRsrp, s.nrRsrq, s.nrSinr, s.nrBand], [-95, -85, -11, 17, 'n78']);
+  assert.equal(P.signalFrom(j({ nr5gsigRsrp: '-32768 dBm' })).nrRsrp, undefined);
+});

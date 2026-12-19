@@ -25,7 +25,7 @@ import { buildSnapshot } from '../../utils/snapshot';
 import { isBadPassword, markBadPassword } from '../zte/formulaStore';
 import type { ModelProfile } from '../models';
 import {
-  isNetgearPage, isModelJson, pick, num, str, techOf, connectedOf, signalFrom, carriersFrom, cellsFrom, usageFrom,
+  isNetgearPage, isModelJson, is5gModel, pick, num, str, techOf, connectedOf, signalFrom, carriersFrom, cellsFrom, usageFrom,
   devicesFrom, blackListFrom, smsFrom, bandRegionsFrom, netScanFrom, formBody, formFailed, scrubModel,
   wifiNetsFrom, wifiFields, uptimeText, TX_POWER,
 } from './parse';
@@ -42,7 +42,6 @@ export class NetgearDriver implements RouterDriver {
   /** الانتظار بين الأوامر — الاختبارات تبدّله */
   sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
   private host = '';
-  private cookie = '';
   private creds: { password: string } | null = null;
   private reloginAt = 0;
   private cache: { at: number; j: any } | null = null;
@@ -50,26 +49,19 @@ export class NetgearDriver implements RouterDriver {
 
   private base(host = this.host) { return 'http://' + host.replace(/^https?:\/\//, '').replace(/\/+$/, ''); }
 
-  private keepCookie(r: Response) {
-    try {
-      const sc = r.headers?.get?.('set-cookie') || '';
-      if (!sc) return;
-      const jar = new Map<string, string>();
-      for (const kv of this.cookie.split(/;\s*/)) { const i = kv.indexOf('='); if (i > 0) jar.set(kv.slice(0, i), kv.slice(i + 1)); }
-      for (const part of sc.split(/,(?=\s*[A-Za-z0-9_.-]+=)/)) {
-        const m = part.trim().match(/^([A-Za-z0-9_.-]+)=([^;]*)/);
-        if (m && !/^(path|expires|domain|max-age|samesite)$/i.test(m[1])) jar.set(m[1], m[2]);
-      }
-      this.cookie = [...jar].map(([k, v]) => `${k}=${v}`).join('; ');
-    } catch {}
-  }
-
+  /**
+   * الكوكي على جرة النظام (credentials: include) — ما نرسله يدوي: الآيفون يضيف اليدوي فوق حق الجرة (addValue ← «a,a»).
+   * أوامر /Forms: ما نتبع التحويل (١٩ ديسمبر — كل أعضاء الآيفون «ما رد على الدخول» = too many redirects):
+   * الآيفون يعيد كوكي ما قبل الدخول مع كل تحويل ← الراوتر يحوّله لنفس الصفحة للأبد. نقرا الوجهة من Location بس
+   * (success.json / error.json) والكوكي الجديد تحفظه الجرة من رد 302.
+   */
   private async req(path: string, init: RequestInit = {}, timeout = 8000): Promise<{ status: number; url: string; text: string }> {
-    const headers: Record<string, string> = { ...(init.headers as any ?? {}) };
-    if (this.cookie) headers.Cookie = this.cookie;
-    const r = await http(this.base() + path, { ...init, headers }, timeout);
-    this.keepCookie(r);
-    return { status: r.status, url: String((r as any).url ?? ''), text: await r.text() };
+    const form = path.startsWith('/Forms/');
+    const r = await http(this.base() + path, form ? { ...init, redirect: 'manual' } : init, timeout);
+    const loc = r.status >= 300 && r.status < 400 ? String(r.headers?.get?.('location') ?? '') : '';
+    let text = '';
+    try { text = await r.text(); } catch (e) { if (!loc) throw e; }
+    return { status: r.status, url: loc || String((r as any).url ?? ''), text };
   }
 
   /**
@@ -120,7 +112,7 @@ export class NetgearDriver implements RouterDriver {
   async identify(): Promise<ModelProfile | null> {
     let model = '';
     try { model = str(pick(await this.model(), 'general.model')) ?? ''; } catch {}
-    const is5g = /MR2|M5|M6|MR5|MR6/i.test(model);
+    const is5g = is5gModel(model);
     if (model) this.name = `Netgear ${model}`;
     return {
       id: 'netgear-' + (model ? model.toLowerCase().replace(/[^a-z0-9]+/g, '') : 'nighthawk'),
@@ -149,17 +141,25 @@ export class NetgearDriver implements RouterDriver {
     diag(`[netgear] model.json · ${pick(j, 'general.model') ?? '—'} · fw ${pick(j, 'general.FWversion') ?? '—'} · role ${this.role(j) || '—'} · token ${token ? token.length + ' خانة' : '✗'}`);
     if (!token) throw new Error('الراوتر ما أعطى رمز الدخول (secToken) — اضغط «أرسل الخطأ للمطوّر»');
 
-    let r: { status: number; url: string; text: string };
+    let r: { status: number; url: string; text: string } | null = null;
+    let fail = '';
     try {
       r = await this.req('/Forms/config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded', Referer: this.base() + '/index.html' },
         body: formBody({ 'session.password': password }, token),
       }, 15000);
-    } catch (e: any) { throw new Error(`الراوتر ما رد على الدخول — ${String(e?.message ?? e).slice(0, 60)}`); }
+    } catch (e: any) { fail = String(e?.message ?? e).slice(0, 60); }
+    // انقطع الرد؟ الراوتر ممكن قبل الكلمة — نسأله عن الجلسة قبل ما نقول «فشل» (بدون محاولة ثانية)
     let after: any = null;
     try { after = await this.model(true); } catch {}
-    diag(`[netgear] login (طول الكلمة ${password.length}) → ${r.status} · ${r.url.replace(/^https?:\/\/[^/]+/, '') || '—'} · role ${after ? this.role(after) || '—' : '✗'}`);
+    const to = r ? r.url.replace(/^https?:\/\/[^/]+/, '') : '';
+    diag(`[netgear] login (طول الكلمة ${password.length}) → ${r ? r.status : '✗ ' + fail} · ${to || '—'} · role ${after ? this.role(after) || '—' : '✗'}`);
+    if (!r && !(after && this.loggedIn(after))) throw new Error(`الراوتر ما رد على الدخول — ${fail}`);
+    // قبل الكلمة (success) بس الجلسة ما ثبتت ← مو «كلمة غلط» وما نحفظها كغلط
+    if (/\/success\.json/i.test(to) && !(after && this.loggedIn(after))) {
+      throw new Error('الراوتر قبل الكلمة بس الجلسة ما ثبتت — سكّر صفحة الراوتر لو مفتوحة في المتصفح وجرّب بعد دقيقة');
+    }
     if (!after || !this.loggedIn(after)) {
       const c2 = num(pick(after, 'session.passwordCooloff'));
       await markBadPassword(key, fp);
@@ -177,7 +177,7 @@ export class NetgearDriver implements RouterDriver {
   }
 
   async logout(): Promise<void> { /* الجلسة تنتهي لحالها */ }
-  markStale(): void { this.cache = null; this.cookie = ''; }
+  markStale(): void { this.cache = null; }
 
   /** model.json بجلسة — لو رجعنا Guest ندخل مرة وحدة كل دقيقتين بالكثير (أو دايماً قبل الكتابة) */
   private async ensure(forWrite = false): Promise<any> {
@@ -263,7 +263,7 @@ export class NetgearDriver implements RouterDriver {
     const sim = String(pick(j, 'sim.status') ?? '');
     const info: NetworkInfo = {
       operator: str(pick(j, 'wwan.registerNetworkDisplay')), connected: connectedOf(j), mode: techOf(j),
-      supports5g: Array.isArray(pick(j, 'wwan.nr5gBandInfo')) || /MR2|M5|M6|MR5|MR6/i.test(String(pick(j, 'general.model') ?? '')),
+      supports5g: Array.isArray(pick(j, 'wwan.nr5gBandInfo')) || is5gModel(pick(j, 'general.model')),
     };
     if (/absent|not.?inserted|nosim/i.test(sim)) info.sim = 'absent';
     else if (/puk/i.test(sim)) info.sim = 'puk';
@@ -309,6 +309,7 @@ export class NetgearDriver implements RouterDriver {
     const j = await this.ensure();
     const p = num(pick(j, 'power.battChargeLevel'));
     if (p === undefined || p < 0 || p > 100) return null;
+    if (/no.?battery/i.test(String(pick(j, 'power.batteryState') ?? ''))) return null; // M1 شغال بدون بطارية: يرجّع 0
     const ch = pick(j, 'power.charging');
     const state = String(pick(j, 'power.batteryState') ?? '');
     const src = String(pick(j, 'power.battChargeSource') ?? '');
@@ -587,7 +588,7 @@ export class NetgearDriver implements RouterDriver {
     const type = isJson ? 'application/json' : /\.js(\?|$)/i.test(path) ? 'application/javascript' : /\.css(\?|$)/i.test(path) ? 'text/css' : 'text/html';
     return { ok: r.status >= 200 && r.status < 400, status: r.status, text: isJson ? scrubModel(r.text) : r.text, type };
   }
-  authHeaders(): Record<string, string> { return this.cookie ? { Cookie: this.cookie } : {}; }
+  authHeaders(): Record<string, string> { return {}; } // الجلسة في جرة الكوكيز
   afterLoginPages(): string[] {
     return [MODEL_PATH, '/index.html', '/js/NetgearStrings.js', '/static/js/script.js', '/success.json', '/error.json', '/api/model.json'];
   }

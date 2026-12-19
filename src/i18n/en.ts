@@ -134,6 +134,8 @@ export const EN: Record<string, string> = {
   'بدون خدمة': 'No service',
   'الإشارة ضعيفة': 'Weak signal',
   'دعم جديد: نتقير MR1100/MR2100 — الإشارة والدمج والأجهزة والرسائل': 'New: Netgear MR1100/MR2100 — signal, carrier aggregation, devices and SMS',
+  'نتقير: إصلاح الدخول من الآيفون، وقراءة 5G لأجهزة M5': 'Netgear: fixed sign-in on iPhone, and 5G readings for M5 models',
+  'الراوتر قبل الكلمة بس الجلسة ما ثبتت — سكّر صفحة الراوتر لو مفتوحة في المتصفح وجرّب بعد دقيقة': 'The router accepted the password but the session did not hold — close the router page if it is open in a browser and try again in a minute',
   'نتقير: آي بي جديد، حظر الأجهزة، وتغيير اسم وكلمة الواي فاي': 'Netgear: new IP, device blocking, and Wi-Fi name/password change',
   'إصلاح الدخول لجيب SAM M50 (كان «ما عطانا رمز الدخول»)': 'Fixed login for SAM M50 pocket router (was "no login code")',
   'نتقير: مركز التحكم (UPnP · DMZ · الأنوار) ومدى الواي فاي': 'Netgear: control center (UPnP · DMZ · LEDs) and Wi-Fi range',
