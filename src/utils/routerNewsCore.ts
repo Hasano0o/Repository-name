@@ -13,6 +13,8 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-19', drivers: ['zte'], text: 'تثبيت الترددات: تنبيه لو الراوتر مثبّت على خلية بتردد ثاني' },
+  { at: '2026-12-19', drivers: ['zte'], text: 'إصلاح الدخول بعد القفل المؤقت: ما نطلب الكلمة من جديد' },
   { at: '2026-12-19', drivers: '*', title: 'شاشة الترددات: علامة الدور', icon: '🏷️', go: 'router', text: 'كل تردد شغّال عليه علامته: أساسي أو ثانوي، لـ 4G و5G' },
   { at: '2026-12-19', drivers: ['aurora'], text: 'إصلاح إضافة الراوتر لو كتبت عنوانه my.5g.device' },
   { at: '2026-12-19', drivers: ['zte'], text: 'ZTE G5C (Ooredoo): إصلاح الدخول باسم المستخدم وكلمة المرور' },

@@ -165,9 +165,18 @@ const rebootToApply = new Set<string>();
  * نرجّعه مثبّت عليها (خلية حقيقية = ترجع الخدمة) بدل ما يعلق. 5G يبقى موقوف.
  */
 export const SAFE_CELL_MODELS = new Set<string>(['mu5001']);
+/**
+ * الراوتر رد «5» على الدخول = قافله مؤقتاً (service.js) ← لين متى (لكل راوتر).
+ * MU5001 (حسن ١٩ ديسمبر، control-1219-224429): login_lock_time ينزل والعدّاد psw_fail_num_str مو صفر،
+ * فما كنا نعرف إنه قفل، ونحسب «5» كلمة غلط ونوقف الدخول حتى بعد ما ينفتح القفل.
+ */
+const LOGIN_LOCK_UNTIL = new Map<string, number>();
 /** الخلية الأصلية لكل راوتر (العنوان ← pci/earfcn) — تنحفظ وقت اللقطة قبل أي تثبيت */
 const HOME_CELL = new Map<string, { pci: string; earfcn: string }>();
 export function _resetZteHomeCells() { HOME_CELL.clear(); }
+
+const lockText = (secs: number) =>
+  `الراوتر قفل تسجيل الدخول مؤقتاً بسبب محاولات كثيرة — انتظر ${Math.max(1, Math.ceil(secs / 60))} دقيقة وبعدها جرّب`;
 
 const bandNum = (v?: string): number | undefined => {
   if (!v) return undefined;
@@ -671,6 +680,13 @@ export class ZteDriver implements RouterDriver {
       if (/"result"\s*:\s*"failure"/i.test(out) && await this.pageMultiUser()) return this.loginMulti(host, password, lastTry);
       // 2 = duplicateUser (مستخدم آخر داخل) — نتذكره ونكمل
       if (/"result"\s*:\s*"?2"?/.test(out)) { sawBusy = true; continue; }
+      // 5 = الدخول مقفول مؤقتاً — الكلمة ما انجرّبت أصلاً: ما نحسبها غلط ولا نجرّب صيغ ثانية
+      if (/"result"\s*:\s*"?5"?\s*[,}]/.test(out)) {
+        const secs = parseInt((await this.get(['login_lock_time']).catch(() => ({} as Record<string, string>))).login_lock_time ?? '', 10);
+        LOGIN_LOCK_UNTIL.set(host, Date.now() + (secs > 0 && secs <= 3600 ? secs : 300) * 1000);
+        diag(`[zte] الدخول مقفول (result=5) · باقي ${Number.isFinite(secs) ? secs : '؟'}ث`);
+        throw new Error(lockText(secs > 0 ? secs : 300));
+      }
       blindFails++;
       // انرفضت بالصيغة الأكيدة (المعروفة، أو المحاولة الأخيرة) = الكلمة نفسها غلط ← نتذكرها
       if ((known && c.name === known) || lastTry) await markBadPassword(host, fp);
@@ -707,10 +723,12 @@ export class ZteDriver implements RouterDriver {
       const r = await this.get(['psw_fail_num_str', 'login_lock_time']);
       const left = parseInt(r.psw_fail_num_str ?? '', 10);
       const secs = parseInt(r.login_lock_time ?? '', 10);
-      if (left === 0 && Number.isFinite(secs) && secs > 0) {
-        const mins = Math.max(1, Math.ceil(secs / 60));
-        return `الراوتر قفل تسجيل الدخول مؤقتاً بسبب محاولات كثيرة — انتظر ${mins} دقيقة وبعدها جرّب`;
-      }
+      if (left === 0 && Number.isFinite(secs) && secs > 0) return lockText(secs);
+      // رد «5» قبل شوي: مقفول حتى لو العدّاد مو صفر — لين ينفتح (‎-1) أو تخلص المدة (موديلات تثبّت الرقم على ٣٠٠ دايماً)
+      const until = LOGIN_LOCK_UNTIL.get(this.host) ?? 0;
+      const rest = Math.ceil((until - Date.now()) / 1000);
+      if (rest > 0 && !(secs <= 0)) return lockText(rest);
+      LOGIN_LOCK_UNTIL.delete(this.host);
     } catch {}
     return null;
   }
@@ -1338,8 +1356,25 @@ export class ZteDriver implements RouterDriver {
       if (await u30SetBands(this.io(), bands, nrBands)) await this.rebootAndWait();
       return;
     }
+    if (bands !== 'keep' && bands.length) await this.assertCellFits(bands);
     if (bands !== 'keep') await this.setLteBands(bands);
     if (nrBands) await this.setNrBands(nrBands);
+  }
+  /**
+   * الراوتر مثبّت على خلية، وترددها مو من الترددات المطلوبة ← ما يقدر يمسك شي: «بلا خدمة» لين ينفك.
+   * MU5001 حسن ١٩ ديسمبر: مثبّت على خلية 274 (B3) وطلب B1 ← ما رجعت الإشارة لين إعادة التشغيل.
+   * نوقف قبل أي أمر، وما نفك من نفسنا: الفك على هالموديلات ممكن ينرفض.
+   */
+  private async assertCellFits(bands: number[]): Promise<void> {
+    const r = await this.get(['lte_pci_lock', 'lte_earfcn_lock']).catch(() => null);
+    if (!r) return;
+    const cell = lteCell(r);
+    if (cell === 'off') return;
+    const [pci, ear] = cell.split('/');
+    const b = lteBandOf(num(ear));
+    if (!b || bands.includes(b)) return;
+    diag(`[zte] cell lock ${cell} (B${b}) ≠ ${bands.map(x => 'B' + x).join('+')} — وقفنا`);
+    throw noChange(`راوترك مثبّت على خلية ${pci} وترددها B${b}، والترددات اللي اخترتها ما فيها B${b} — لو طبّقناها تروح الإشارة. ما غيّرنا أي شي. أضف B${b} لاختيارك، أو فك تثبيت الخلية من شاشة الأبراج وجرّب مرة ثانية.`);
   }
   private async setLteBands(bands: number[]): Promise<void> {
     // «فك التثبيت» = الترددات الأصلية للراوتر لو نعرفها (مو قائمة تخمينية — كانت تشيل ترددات زي B38 ويطيح الراوتر بدون خدمة)

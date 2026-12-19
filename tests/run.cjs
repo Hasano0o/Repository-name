@@ -211,6 +211,7 @@ const files = [
   'src/utils/heavyNet.ts',
   'src/utils/bandChips.ts',
   'src/utils/bandRole.ts', 'tests/bandRole.test.ts',
+  'tests/zteLockTrap.test.ts',
   'src/utils/gameLockCore.ts',
   'src/utils/operatorBrand.ts',
   'src/utils/comboPlan.ts',
