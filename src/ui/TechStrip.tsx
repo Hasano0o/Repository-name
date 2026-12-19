@@ -9,7 +9,7 @@ import { rateState } from '../utils/techRank';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { FONT } from './fonts';
-import { C, tBd, tBg } from './theme';
+import { C, tBd, tBg, tFg } from './theme';
 
 import { sheet, EN_MODE } from '../i18n';
 /** دبوس موقع وفوقه موجات إشارة */
@@ -17,7 +17,7 @@ function NearIcon() {
   return (
     <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
       <Path d="M12 22s-6.5-5.6-6.5-10.6a6.5 6.5 0 0 1 13 0C18.5 16.4 12 22 12 22z" fill="#ffffff" />
-      <Circle cx={12} cy={11.3} r={2.4} fill="#2563eb" />
+      <Circle cx={12} cy={11.3} r={2.4} fill="#ea580c" />
       <Path d="M16.6 3.2a8 8 0 0 1 3.3 3.6" stroke="#ffffff" strokeWidth={1.8} strokeLinecap="round" />
       <Path d="M18.8 1.2a11 11 0 0 1 4 5" stroke="#ffffff" strokeWidth={1.6} strokeLinecap="round" opacity={0.6} />
     </Svg>
@@ -41,13 +41,13 @@ export function TechStrip({ rid }: { rid?: string }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel="قسم الفنيين"
       onPress={() => router.push((due ? '/techs?tab=orders' : rid ? `/techhub?rid=${rid}` : '/techhub') as Href)}
-      style={({ pressed }) => [s.tile, { borderColor: tBd('#c7d7fe') }, pressed && s.pressed]}>
-      <LinearGradient colors={['#3b82f6', '#1d4ed8']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.icon}><NearIcon /></LinearGradient>
+      style={({ pressed }) => [s.tile, { borderColor: tBd('#fdba74') }, pressed && s.pressed]}>
+      <LinearGradient colors={['#fbbf24', '#f97316', '#db2777']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.icon}><NearIcon /></LinearGradient>
       <View style={s.txt}>
         <Text style={s.title} numberOfLines={1}>قسم الفنيين</Text>
         <Text style={s.sub} numberOfLines={2}>{due ? `⭐ كيف كانت خدمة ${due}؟ قيّمها` : 'اطلب فني · قيّم الخدمة · وزن الإشارة · سجّل كفني'}</Text>
       </View>
-      <View style={[s.chev, { backgroundColor: tBg('#e8efff') }]}><Chevron color="#1d4ed8" /></View>
+      <View style={[s.chev, { backgroundColor: tBg('#ffedd5') }]}><Chevron color={tFg('#c2410c')} /></View>
     </Pressable>
   );
 }
