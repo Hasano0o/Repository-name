@@ -228,7 +228,7 @@ export async function scanPlan(r: SavedRouter, onStatus?: (s: string) => void): 
 
 /** راوترات ما تعطي النواقل (getCarriers) ← الأساسي من قراءة الإشارة */
 function carriersFromSig(sig: Signal | null): { tech: 'LTE' | 'NR'; band: number }[] {
-  const n = (v?: string) => Number(String(v ?? '').match(/\d+/)?.[0] ?? NaN);
+  const n = (v?: string) => Number(String(v ?? '').match(/\b(?:band\s*|B|n)(\d+)/i)?.[1] ?? String(v ?? '').match(/^\s*(\d+)\s*$/)?.[1] ?? NaN);
   const out: { tech: 'LTE' | 'NR'; band: number }[] = [];
   if (sig && Number.isFinite(n(sig.band))) out.push({ tech: 'LTE', band: n(sig.band) });
   if (sig && Number.isFinite(n(sig.nrBand)) && (sig.nrRsrp !== undefined || sig.nrActiveFromStatus)) out.push({ tech: 'NR', band: n(sig.nrBand) });

@@ -187,3 +187,11 @@ test('أحسن ← مو أسوأ · بدون قياس ← null', () => {
   assert.equal(worseAfter({ ping: 90, jitter: 30, game: 40 }, { ping: 50, jitter: 8, game: 75 }), null);
   assert.equal(worseAfter(undefined, { ping: 50 }), null);
 });
+
+test('ZTE: «@1450(B3)» ← B3 مو B1450', () => {
+  for (const band of ['@1450(B3)', '20MHz@1450(B3) + 10MHz@9310(B28)', '3', undefined]) {
+    const p = buildPlan(base({ sig: { rsrp: -80, sinr: -2, band } }));
+    assert.match(JSON.stringify(p), /4G B3:/);
+    assert.doesNotMatch(JSON.stringify(p), /B1450|B20:/);
+  }
+});

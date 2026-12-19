@@ -202,7 +202,9 @@ export function buildPlan(p: PlanInput): PilotPlan {
 
   // ═══ وضعك الحين ═══
   const facts: string[] = [];
-  const b4 = num(sig.band);
+  // ZTE: «20MHz@1450(B3)» — أول رقم هو العرض أو القناة مو التردد (صورة حسن ١٩ ديسمبر: «4G B1450»)
+  const b4 = num(sig.band?.match(/\bB\d+/i)?.[0] ?? (/^\s*\d+\s*$/.test(sig.band ?? '') ? sig.band : undefined))
+    ?? p.carriers.find(c => c.tech === 'LTE')?.band;
   if (sig.rsrp !== undefined) {
     facts.push(`4G${b4 ? ` ${bandLabel('LTE', b4)}` : ''}: القوة ${r0(sig.rsrp)} (${RSRP_WORD(sig.rsrp)})${sig.sinr !== undefined ? ` · النقاء ${r0(sig.sinr)} (${SINR_WORD(sig.sinr)})` : ''}`);
   }
