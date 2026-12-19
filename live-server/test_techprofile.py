@@ -41,6 +41,25 @@ s = A.Session("222222", "tok", "x"); s.tech_keys[K] = "سالم"; A.SESSIONS["22
 c.post("/live-api/rate/222222", json={"token": "tok", "stars": 3, "note": "خاص"})
 assert c.get(rv).json() == {"reviews": []}
 
+# تقييم الخدمة بعد التواصل من التطبيق
+J = f"/live-api/techs/{t['id']}"
+tok = c.post(J + "/job").json()["token"]
+rt = lambda tk, stars=5, note="": c.post(J + "/rate", json={"token": tk, "stars": stars, "note": note})
+assert rt(tok).status_code == 425, "قبل ساعتين"
+def old(h):
+    ts = str(int(time.time() - h * 3600)); return f"{ts}.ab{h}.{T._job_sig(t['id'], ts, f'ab{h}')}"
+assert rt(old(3)[:-1] + "x").status_code == 403 and rt("١.a.ب").status_code == 403 and rt(old(24 * 91)).status_code == 410
+assert rt(old(3), 9).status_code == 400 and rt(old(3), True).status_code == 400
+n0 = me()["rating_n"]
+assert rt(old(3), 4, "شغل نظيف 0551234567").json() == {"ok": True} and rt(old(3), 1).json()["dup"]
+assert me()["rating_n"] == n0 + 1 and "055" not in c.get(rv).json()["reviews"][0]["note"]
+rid = sent[-1][1]["reply_markup"]["inline_keyboard"][0][0]["callback_data"].split(":")[2]
+assert c.post(f"/live-api/hub/decide/{rid}", json={"action": "no"}).json()["msg"] == "انحذف التقييم" and me()["rating_n"] == n0
+assert rt(old(3), 1).json()["dup"], "المحذوف ما يتكرر"
+assert rt(old(4), 5).json() == {"ok": True} and "طلب خدمة" in sent[-1][1]["text"]
+assert rt(old(5), 5).status_code == 429, "مرتين لنفس الفني بالأسبوع"
+assert c.post("/live-api/techs/bad/job").status_code == 404
+
 add = lambda slot, data=JPG, key=K: c.post("/live-api/tech/photos/add", data={"key": key, "slot": slot}, files={"img": ("a.jpg", data)})
 assert add("photo", key="T00000000").status_code == 404
 assert add("photo", b"<svg onload=1>").status_code == 400

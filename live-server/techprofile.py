@@ -2,6 +2,8 @@
 ملف الفني (١٩ ديسمبر ٢٠٢٦ — تصميم حسن): صورة الفني وأعماله السابقة وتوزيع التقييمات وكلام العملاء.
 
   GET  /live-api/techs/{pid}/reviews       ← آخر تعليقات العملاء (اللي وافق صاحبها تطلع)
+  POST /live-api/techs/{pid}/job           ← العميل تواصل مع الفني من التطبيق ← رمز يقيّم به مرة وحدة (بعد ساعتين، لين ٩٠ يوم)
+  POST /live-api/techs/{pid}/rate          ← {token,stars,note} تقييم الخدمة بدون جلسة «وضع الفني»
   GET  /live-api/tech/photos               ← صفحة رفع الصور (تنفتح من التطبيق — المفتاح بعد # فما يوصل السجلات)
   POST /live-api/tech/photos/list|add|del  ← {key,…}  الفني يدير صوره بمفتاحه
 
@@ -83,8 +85,9 @@ def clean_note(s: str) -> str:
 
 
 def review_added(key: str, t: dict, entry: dict):
-    """تعليق عام جديد ← خبر للمالك مع زر إخفاء."""
-    if not entry.get("pub") or not entry.get("note"):
+    """تعليق عام جديد ← خبر للمالك مع زر إخفاء. تقييم خدمة (job) ← خبر دايماً، والزر يحذف التقييم كامل."""
+    job_ = entry.get("job")
+    if not entry.get("pub") or not (entry.get("note") or job_):
         return
     rid = f"techreview-{int(time.time())}-{secrets.token_hex(3)}"
     entry["rid"] = rid
@@ -92,8 +95,8 @@ def review_added(key: str, t: dict, entry: dict):
                "source": "app", "user": {"id": None, "name": "", "username": None}})
     if A._owner():
         A._tg("sendMessage", {"chat_id": A._owner(), "parse_mode": "HTML",
-                              "text": f"⭐ تقييم جديد للفني <b>{A._esc(t.get('name', ''))}</b>: {entry['stars']}/5\n«{A._esc(entry['note'])}»\n\nيطلع في ملفه بالتطبيق.",
-                              "reply_markup": {"inline_keyboard": [[{"text": "🙈 أخفِ التعليق", "callback_data": f"hub:no:{rid}"}]]}})
+                              "text": f"⭐ تقييم جديد للفني <b>{A._esc(t.get('name', ''))}</b>: {entry['stars']}/5\n" + (f"«{A._esc(entry['note'])}»\n" if entry["note"] else "") + ("\nبعد طلب خدمة من التطبيق (بدون جلسة عن بُعد)." if job_ else "") + "\nيطلع في ملفه بالتطبيق.",
+                              "reply_markup": {"inline_keyboard": [[{"text": "🗑️ احذف التقييم" if job_ else "🙈 أخفِ التعليق", "callback_data": f"hub:no:{rid}"}]]}})
 
 
 def _save_rec(rec: dict):
@@ -113,6 +116,71 @@ async def reviews(pid: str):
             lst = [x for x in A.ratings().get(key) or [] if x.get("pub") and x.get("note") and not x.get("hide")]
             return {"reviews": [{"stars": x["stars"], "at": x["at"], "note": x["note"]} for x in reversed(lst[-20:])]}
     raise HTTPException(404, "الفني غير موجود")
+
+
+JOB_WAIT = 2 * 3600
+JOB_MAX = 90 * 86400
+
+
+def _find(pid: str) -> tuple[str, dict]:
+    for key, t in A.techs().items():
+        if hmac.compare_digest(pid_of(key), pid) and t.get("listed", True) and t.get("active", True):
+            return key, t
+    raise HTTPException(404, "الفني غير موجود")
+
+
+def _ip(req: Request) -> str:
+    return req.headers.get("x-real-ip") or (req.client.host if req.client else "?")
+
+
+def _job_sig(pid: str, ts: str, rnd: str) -> str:
+    return hmac.new(_sec(), f"job|{pid}|{ts}|{rnd}".encode(), hashlib.sha256).hexdigest()[:24]
+
+
+@router.post("/live-api/techs/{pid}/job")
+async def job(pid: str, req: Request):
+    """رمز موقّع بدون تخزين: يثبت إن التواصل صار من التطبيق ومتى."""
+    _find(pid)
+    if not A._limit(HITS, "job|" + _ip(req), 20, 86400):
+        raise HTTPException(429, "محاولات كثيرة — جرّب بكرة")
+    ts, rnd = str(int(time.time())), secrets.token_hex(6)
+    return {"token": f"{ts}.{rnd}.{_job_sig(pid, ts, rnd)}", "wait": JOB_WAIT}
+
+
+@router.post("/live-api/techs/{pid}/rate")
+async def rate_job(pid: str, req: Request):
+    b = await req.json()
+    key, t = _find(pid)
+    p = str(b.get("token") or "").split(".")
+    if len(p) != 3 or not p[0].isascii() or not p[0].isdigit() or not hmac.compare_digest(_job_sig(pid, p[0], p[1]).encode(), p[2].encode()):
+        raise HTTPException(403, "ما قدرنا نتأكد من الطلب")
+    age = time.time() - int(p[0])
+    if age < JOB_WAIT:
+        raise HTTPException(425, "التقييم ينفتح بعد ساعتين من تواصلك مع الفني")
+    if age > JOB_MAX:
+        raise HTTPException(410, "انتهى وقت تقييم هالطلب")
+    stars = b.get("stars")
+    if type(stars) is not int or not 1 <= stars <= 5:
+        raise HTTPException(400, "اختر النجوم")
+    used_f = A.DATA / "tech_jobs_used.json"
+    used = A.load_json(used_f, {})
+    if p[1] in used:
+        return {"ok": True, "dup": True}
+    ip = _ip(req)
+    if not A._limit(HITS, f"rate|{ip}|{pid}", 2, 7 * 86400) or not A._limit(HITS, "rate|" + ip, 5, 86400):
+        raise HTTPException(429, "وصلت حد التقييمات — جرّب بعدين")
+    used = {k: v for k, v in used.items() if time.time() - v < JOB_MAX + 86400}
+    used[p[1]] = int(p[0])
+    used_f.write_text(json.dumps(used), "utf-8")
+    entry = {"stars": stars, "at": int(time.time()), "job": True, "pub": True, "note": clean_note(b.get("note"))}
+    try:
+        review_added(key, t, entry)
+    except Exception:
+        pass
+    r = A.ratings()
+    r[key] = (r.get(key) or [])[-499:] + [entry]
+    A.RATINGS_FILE.write_text(json.dumps(r, ensure_ascii=False), "utf-8")
+    return {"ok": True}
 
 
 def _auth(req: Request, b: dict) -> tuple[dict, str]:
@@ -203,12 +271,16 @@ def decide(rec: dict, action: str) -> str:
             rec["status"] = "ok"
             return "التعليق باقي في ملف الفني"
         r = A.ratings()
-        for x in r.get(key) or []:
+        lst = r.get(key) or []
+        gone = [x for x in lst if x.get("rid") == rec["id"] and x.get("job")]
+        if gone:
+            r[key] = [x for x in lst if x is not gone[0]]
+        for x in lst:
             if x.get("rid") == rec["id"]:
                 x["hide"] = True
         A.RATINGS_FILE.write_text(json.dumps(r, ensure_ascii=False), "utf-8")
         rec["status"] = "no"
-        return "انخفى التعليق — النجوم باقية في التقييم"
+        return "انحذف التقييم" if gone else "انخفى التعليق — النجوم باقية في التقييم"
     src = _pend_dir() / Path(rec["file"]).name
     all_t = A.techs()
     t = all_t.get(key)
