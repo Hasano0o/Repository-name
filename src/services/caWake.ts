@@ -10,6 +10,7 @@ import { SavedRouter } from '../store/routers';
 import { withSession, isRouterBusy } from '../store/sessions';
 import { trafficBurst } from '../utils/nrprobe';
 import type { Carrier, Signal } from '../drivers/types';
+import { realScc } from '../utils/caView';
 import { diag } from './diag';
 
 export interface WokeCa { carriers: Carrier[]; signal: Signal | null; at: number }
@@ -85,5 +86,5 @@ export async function burstRead(r: SavedRouter, heavy = false): Promise<WokeCa |
   }
 }
 
-/** في دمج الحين (قراءة قصيرة بعد التحميل)؟ */
-export const hasCa = (w: WokeCa | null) => !!w && scc(w.carriers) > 0;
+/** في دمج الحين (قراءة قصيرة بعد التحميل)؟ أساسي الـ5G في NSA مو دمج (utils/caView) */
+export const hasCa = (w: WokeCa | null) => !!w && realScc(w.carriers).length > 0;

@@ -60,7 +60,7 @@ import { LabFixedCard } from '../../src/ui/LabFixedCard';
 import { enbOf } from '../../src/utils/towerMap';
 import { BandChips } from '../../src/ui/BandChips';
 import { OperatorBadge } from '../../src/ui/OperatorBadge';
-import { bandChips } from '../../src/utils/bandChips';
+import { bandChips, withIdle } from '../../src/utils/bandChips';
 import { wakeCa, getWoke, onWoke, WokeCa } from '../../src/services/caWake';
 import { TempCard } from '../../src/ui/TempCard';
 import { AntennaPortsCard } from '../../src/ui/AntennaPortsCard';
@@ -274,6 +274,8 @@ export default function RouterDashboard() {
   /** عدد نواقل 5G الشغالة (٢ = دمج 5G مزدوج مثل n78+n78) */
   const [nrCc, setNrCc] = useState(0);
   const [carriers, setCarriers] = useState<Carrier[] | null>(null);
+  /** ثانويات نايمة من الراوتر نفسه — مربعات باهتة جنب الشغّالة */
+  const [idleCa, setIdleCa] = useState<string[]>([]);
   /** النواقل وقت تحميل قصير بالخلفية (services/caWake) — الدمج الحقيقي بدل «يرجع وقت التحميل» */
   const [wokeRaw, setWokeRaw] = useState<WokeCa | null>(() => (id ? getWoke(String(id)) : null));
   const netFails = useRef(0);
@@ -463,7 +465,7 @@ export default function RouterDashboard() {
     polling.current = true;
     setSyncing(true);
     try {
-      const [sig, trf, car] = await withSession(r, async d => {
+      const [sig, trf, car, idl] = await withSession(r, async d => {
         const [s1, t1] = await Promise.all([
           d.getSignal ? d.getSignal() : Promise.resolve(null),
           d.getTraffic ? d.getTraffic().catch(() => null) : Promise.resolve(null),
@@ -472,9 +474,9 @@ export default function RouterDashboard() {
         // نواقل 5G (عشان «5G ×2») — بس لما يكون فيه 5G، ما نزيد طلبات على غيره
         const on5g = !!s1 && (s1.nrRsrp !== undefined || !!s1.nrBand);
         const c1 = on5g && d.getCarriers ? await d.getCarriers().catch(() => null) : on5g ? null : [];
-        return [s1, t1, c1] as const;
+        return [s1, t1, c1, d.idleCarriers?.() ?? []] as const;
       });
-      if (car) { setNrCc(car.filter(c => c.tech === 'NR').length); setCarriers(car); }
+      if (car) { setNrCc(car.filter(c => c.tech === 'NR').length); setCarriers(car); setIdleCa(car.length ? idl.map(c => (c.tech === 'NR' ? 'n' : 'B') + c.band) : []); }
       applySignal(sig);
       setTraffic(trf);
       setError('');
@@ -808,7 +810,7 @@ export default function RouterDashboard() {
       nrBand: lastCa.bands.filter(x => /^n/i.test(x)).join('+'),
     })
     : [];
-  const heroChips = useWoke ? wokeChips : lastChips.length > liveChips.length ? lastChips : liveChips;
+  const heroChips = useWoke ? wokeChips : lastChips.length > liveChips.length ? lastChips : withIdle(liveChips, idleCa);
   const chipsNote = useWoke ? 'الدمج وقت التحميل' : lastChips.length > liveChips.length ? 'آخر دمج (وقت التحميل)' : '';
   // ناقل واحد والراوتر مثبّت على أكثر (أو دمج قبل) ← نقرأ الدمج بتحميل قصير بالخلفية
   const wantWake = !!info && !!signal && liveChips.length <= 1 && !useWoke

@@ -1,0 +1,35 @@
+/**
+ * وش نعرض في «الأساسي والثانوي» (١٩ ديسمبر — حسن: «الدمج مايظهر حتى في 5G»). صافي — tests/caView.test.ts.
+ * في NSA الدرايفرات ترجّع أساسي الـ5G كـ SCC: وجوده لحاله مو دمج، وما يمنع عرض الدمج اللي قريناه وقت التحميل.
+ */
+import type { Carrier } from '../drivers/types';
+
+/** الثانويات الفعلية: بدون أساسي الـ5G (أول NR) لو الأساسي 4G */
+export function realScc(list: Carrier[]): Carrier[] {
+  const scc = list.filter(c => c.role === 'SCC');
+  const pcc = list.find(c => c.role === 'PCC');
+  if (pcc?.tech !== 'LTE') return scc;
+  const main = scc.find(c => c.tech === 'NR');
+  return scc.filter(c => c !== main);
+}
+
+/** نعرض قراءة التحميل بدل الحالية؟ لو الحالية بدون ثانوي فعلي، وقراءة التحميل فيها، على نفس الأساسي (4G و5G) */
+export function preferWoke(live: Carrier[], woke: Carrier[] | null | undefined): boolean {
+  if (!woke || realScc(live).length || !realScc(woke).length) return false;
+  const a = live.find(c => c.role === 'PCC'), b = woke.find(c => c.role === 'PCC');
+  if (a && (!b || a.tech !== b.tech || a.band !== b.band)) return false;
+  const nr = a?.tech === 'LTE' ? live.find(c => c.tech === 'NR') : undefined;
+  return !nr || woke.some(c => c.tech === 'NR' && c.band === nr.band);
+}
+
+/** أسماء الثانويات النايمة: من الراوتر نفسه أول، وإلا آخر دمج شفناه — بدون اللي معروض شغّال */
+export function sleepingBands(shown: Carrier[], idle: string[], last: string[]): string[] {
+  const on = new Set(shown.map(c => `${c.tech === 'NR' ? 'n' : 'b'}${c.band}`));
+  const out: string[] = [];
+  for (const b of idle.length ? idle : last) {
+    const k = b.toLowerCase();
+    if (on.has(k)) continue;
+    on.add(k); out.push(b);
+  }
+  return out;
+}

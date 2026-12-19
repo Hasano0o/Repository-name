@@ -483,6 +483,8 @@ export interface RouterDriver {
   getDns?(): Promise<DnsConfig>;
   setDns?(cfg: DnsConfig): Promise<void>;
   getCarriers?(): Promise<Carrier[]>;
+  /** ثانويات جهّزها البرج بس مطفية الحين (تصحى وقت التحميل) — من آخر getCarriers، بدون طلب. للعرض بس */
+  idleCarriers?(): Carrier[];
   /**
    * قراءة كل منفذ أنتنا (MIMO: RX0…RX3) — حسن ٢٨ نوفمبر. تطلع بطاقة «منافذ الأنتنا» في صفحة الراوتر
    * بس لو فيه منفذين أو أكثر. لا تنضاف لدرايفر إلا من أوامر صفحته الحقيقية (ملفات الأعضاء).

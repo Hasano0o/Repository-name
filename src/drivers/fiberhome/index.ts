@@ -15,7 +15,7 @@
  * لسا ما انجرّب على راوتر حقيقي — أي رد غريب يطلع برسالة فيها اسم الأمر عشان يوصلنا في التقرير.
  */
 import { RouterDriver, Capability, Signal, NetworkInfo, SignalSnapshot, CellTower, BandConfig, ActiveLock, CellLockTarget, CellLockState, DeviceDetails, RouterExtras, WifiRadio, Carrier, ConnectedDevice, Usage, SmsMessage, ApnProfile, DnsConfig, AntennaInfo } from '../types';
-import { carriersFromCA, devicesFrom, blockedFrom, smsFrom, smsRef, smsSchema, apnsFrom, dnsFrom, DNS_OPERATORS, antennaFrom, antennaValues, FhCellRaw, FhHost } from './v2extra';
+import { carriersFromCA, idleFromCA, devicesFrom, blockedFrom, smsFrom, smsRef, smsSchema, apnsFrom, dnsFrom, DNS_OPERATORS, antennaFrom, antennaValues, FhCellRaw, FhHost } from './v2extra';
 import { LockSnapshot, restoreMismatch } from '../lockSnapshot';
 import { diag } from '../../services/diag';
 
@@ -73,6 +73,7 @@ export class FiberhomeDriver implements RouterDriver {
   capabilities: Capability[] = ['signal', 'cells', 'reboot', 'bandLock'];
 
   private lastSccSig = '';
+  private idleScc: Carrier[] = [];
   private host = '';
   private user = 'admin';
   private password = '';
@@ -817,8 +818,12 @@ export class FiberhomeDriver implements RouterDriver {
     if (n.x_SCCInfo_Nums) { try { const v = Number((await this.readMany({ k: n.x_SCCInfo_obj + n.x_SCCInfo_Nums })).k); if (Number.isFinite(v)) nums = v; } catch {} }
     const sig = `${nums ?? '?'}|` + scc.map(c => `${str0(c.Type)}/${str0(c.State)}/${str0(c.Band)}`).join(',');
     if (sig !== this.lastSccSig) { this.lastSccSig = sig; diag(`[fiberhome] SCC خام: nums=${sig}`); }
-    return carriersFromCA(pcc, pcc2, scc, nums);
+    const out = carriersFromCA(pcc, pcc2, scc, nums);
+    this.idleScc = idleFromCA(out, scc, nums);
+    return out;
   }
+  /** الثانويات النايمة من آخر getCarriers — بدون طلب زيادة */
+  idleCarriers(): Carrier[] { return this.idleScc; }
 
   // ─── الأجهزة (device.js) ───
   private async hosts(): Promise<{ n: Record<string, string>; rows: (FhHost & { child_node_idx: string })[] }> {

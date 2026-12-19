@@ -53,12 +53,33 @@ export function carriersFromCA(pcc: FhCellRaw | null, pcc2: FhCellRaw | null, sc
   const seen = new Set(out.map(c => `${c.tech}${c.band}${c.arfcn ?? ''}`));
   let n = 0;
   for (const c of list) {
-    if (n >= cap) break;
+    // «actived» صريحة من الراوتر ← ما يقصّها العدد (إلا صفر)؛ العدد سقف للي بدون State بس
+    if (n >= cap && (!on.length || cap === 0)) break;
     const x = carrierOf(c, out.length ? 'SCC' : 'PCC');
     if (!x) continue;
     const k = `${x.tech}${x.band}${x.arfcn ?? ''}`;
     if (seen.has(k)) continue;
     seen.add(k); out.push(x); n++;
+  }
+  return out;
+}
+
+/** ١٩ ديسمبر (حسن: «الدمج مايظهر حتى في 5G» — المنافس يعرض B20 + B1 + n41): الثانويات اللي جهّزها البرج بس «deactivated»
+ * الحين (تصحى وقت التحميل). صفحة الراوتر تعرضها (أول x_SCCInfo_Nums)؛ حنا نرجّعها لحالها عشان تنعرض «نايمة» وما تنحسب دمج شغّال.
+ * nums=0 ← الصفوف بقايا قديمة (تقرير ١٩ ديسمبر: نفس الصفوف والعدد يروح ٠/١/٣) ← ولا شي. */
+export function idleFromCA(active: Carrier[], scc: FhCellRaw[], nums?: number): Carrier[] {
+  const known = nums !== undefined && Number.isFinite(nums) && nums >= 0;
+  const on = scc.filter(c => /^\s*activ/i.test(str(c.State))).length;
+  let left = known ? Math.max(0, nums! - on) : Infinity;
+  const out: Carrier[] = [];
+  for (const c of scc) {
+    if (left <= 0) break;
+    if (!/^\s*deactiv/i.test(str(c.State))) continue;
+    const x = carrierOf(c, 'SCC');
+    if (!x) continue;
+    left--;
+    const same = [...active, ...out].some(a => a.tech === x.tech && a.band === x.band && (!a.arfcn || !x.arfcn || a.arfcn === x.arfcn));
+    if (!same) out.push(x);
   }
   return out;
 }

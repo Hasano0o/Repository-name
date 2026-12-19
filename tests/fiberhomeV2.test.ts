@@ -518,3 +518,18 @@ test('FiberHome v2: الثانويات = الشغّالة (actived) مو أول 
   const r4 = [{ Type: 'LTE SCC', State: '', Band: 'B20' }, { Type: 'LTE SCC', State: '', Band: 'B3' }];
   assert.equal(X.carriersFromCA(pcc, pcc2, r4, 1).length, 3);
 });
+
+test('FiberHome v2: الثانويات النايمة (deactivated) لحالها — صفوف تقارير ١٩ ديسمبر', () => {
+  const X = require('../src/drivers/fiberhome/v2extra');
+  const pcc = { Type: 'LTE PCC', Band: '20' }, pcc2 = { Type: 'NR PCC', Band: '41' };
+  const rows = [{ Type: 'LTE SCC 1', State: 'deactivated', Band: '1' }, { Type: 'LTE SCC 2', State: 'deactivated', Band: '3' }, { Type: 'NR SCC 8"', State: 'deactivated', Band: '78' }, { Type: '-', State: '-', Band: '-' }];
+  const act = X.carriersFromCA(pcc, pcc2, rows, 3);
+  assert.equal(act.length, 2, 'ما تنحسب شغّالة');
+  const b = (n?: number, r: any = rows) => X.idleFromCA(act, r, n).map((c: any) => `${c.tech}${c.band}`);
+  assert.deepEqual(b(3), ['LTE1', 'LTE3', 'NR78']);
+  assert.deepEqual(b(1), ['LTE1']);
+  assert.deepEqual(b(0), [], 'صفر = بقايا قديمة');
+  assert.deepEqual(b(1, [rows[0], { Type: 'LTE SCC 2', State: 'actived', Band: '3' }]), []);
+  const on = ['20', '1'].map(x => ({ Type: 'LTE SCC', State: 'actived', Band: x })).concat([{ Type: 'NR SCC', State: 'actived', Band: '41' }]);
+  assert.equal(X.carriersFromCA({ Type: 'LTE PCC', Band: '3' }, { Type: 'NR PCC', Band: '78' }, on, 2).length, 5, 'الشغّال صراحة ما ينقص بالعدد');
+});

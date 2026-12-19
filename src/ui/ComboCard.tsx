@@ -12,6 +12,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { bandLabel, friendlyBand } from '../utils/bands';
 import { Icon } from './Icon';
 import { C, R, tBd, tBg, isDark } from './theme';
+import { preferWoke, sleepingBands } from '../utils/caView';
 import { carrierRows, hasPerCarrier, weakNote, CqLevel } from '../utils/carrierQuality';
 import { LEVEL_COLOR } from '../utils/signal';
 
@@ -50,12 +51,17 @@ const TOTAL_FG = isDark ? '#4bf08a' : '#12a150';
 
 export function ComboCard({ r }: { r: SavedRouter }) {
   const [list, setList] = useState<Carrier[] | null>(null);
+  /** ثانويات جهّزها البرج بس نايمة الحين (الراوتر نفسه يقولها) */
+  const [idle, setIdle] = useState<Carrier[]>([]);
   const alive = useRef(true);
 
   const reload = useCallback(() => {
-    withSession(r, async d => (d.getCarriers ? d.getCarriers() : []))
-      .catch(() => [] as Carrier[])
-      .then(l => { if (alive.current) setList(l); });
+    withSession(r, async d => {
+      const l = d.getCarriers ? await d.getCarriers() : [];
+      return { l, idle: d.idleCarriers?.() ?? [] };
+    })
+      .catch(() => ({ l: [] as Carrier[], idle: [] as Carrier[] }))
+      .then(x => { if (alive.current) { setList(x.l); setIdle(x.idle); } });
   }, [r]);
   useFocusEffect(useCallback(() => {
     alive.current = true;
@@ -79,15 +85,13 @@ export function ComboCard({ r }: { r: SavedRouter }) {
     AsyncStorage.getItem(`bandly.lastCa.${r.id}`).then(v => setLastCa(v ? JSON.parse(v) : null)).catch(() => {});
   }, [r.id, list]);
   const live = list ?? [];
-  const livePcc = live.find(c => c.role === 'PCC');
-  const wPcc = woke?.carriers.find(c => c.role === 'PCC');
-  const fromWoke = !!list && !!woke && !live.some(c => c.role === 'SCC') && woke.carriers.some(c => c.role === 'SCC')
-    && (!livePcc || (!!wPcc && wPcc.tech === livePcc.tech && wPcc.band === livePcc.band));
+  const fromWoke = !!list && preferWoke(live, woke?.carriers);
   const shown = fromWoke ? woke!.carriers : list;
   const pcc = shown?.find(c => c.role === 'PCC');
   const pccLbl = pcc ? bandLabel(pcc.tech, pcc.band) : '';
-  const sleepSecs = lastCa && pcc && Date.now() - lastCa.at < 2 * 3600_000 && lastCa.bands.some(b => b.toLowerCase() === pccLbl.toLowerCase())
-    ? lastCa.bands.filter(b => b.toLowerCase() !== pccLbl.toLowerCase()) : [];
+  const lastBands = lastCa && pcc && Date.now() - lastCa.at < 2 * 3600_000 && lastCa.bands.some(b => b.toLowerCase() === pccLbl.toLowerCase())
+    ? lastCa.bands : [];
+  const sleepSecs = sleepingBands(shown ?? [], fromWoke ? [] : idle.map(c => bandLabel(c.tech, c.band)), lastBands);
   const scc = (shown ?? []).filter(c => c.role === 'SCC');
   const total = [pcc, ...scc].reduce((a, c) => a + ((c && mhzOf(c)) || 0), 0);
   // NSA (حسن ٢٣ نوفمبر): الأساسي 4G وفيه 5G ← مجموعتين: 4G (أساسي + ثانوي 4G) و 5G (رئيسي 5G مربوط على الأساسي + ثانوي 5G)
@@ -324,7 +328,7 @@ export function ComboCard({ r }: { r: SavedRouter }) {
       {/* «نشّط الدمج» — دايماً (حسن ٢٢ نوفمبر)؛ والدمج شغال ← يأكّده «الدمج شغال» */}
       {!!pcc && (
         <View style={{ gap: 6 }}>
-          <Pressable onPress={() => activate(scc.length > 0)} disabled={!!act} accessibilityRole="button" accessibilityLabel="نشّط الدمج"
+          <Pressable onPress={() => activate((nsa ? nsaSecs : scc).length > 0)} disabled={!!act} accessibilityRole="button" accessibilityLabel="نشّط الدمج"
             style={({ pressed }) => [s.wake, pressed && { opacity: 0.8 }]}>
             {act ? <ActivityIndicator size="small" color={SEC_ORANGE} /> : <Icon name="spark" size={16} color={SEC_ORANGE} />}
             <Text style={s.wakeTxt}>{actLabel}</Text>
