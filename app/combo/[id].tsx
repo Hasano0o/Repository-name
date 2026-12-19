@@ -18,6 +18,8 @@ import { GlassCard } from '../../src/ui/GlassCard';
 
 import { sheet } from '../../src/i18n';
 import { SEC_ORANGE } from '../../src/ui/ComboCard';
+import { modeWaitMs } from '../../src/utils/netMode';
+import { saFailText } from '../../src/utils/saTrial';
 import { comboPlan } from '../../src/utils/comboPlan';
 const LTE_ONLY = '03';
 /** 'any' = البرج يختار · 'none' = 4G فقط · قائمة = نسمح بهالترددات بس (وحدة أو أكثر) */
@@ -367,7 +369,7 @@ export default function ComboScreen() {
     const target = toSa ? '08' : (orig.modes.some(m => m.value === '0803') ? '0803' : '00');
     const label = toSa ? '5G فقط (SA)' : '4G + 5G (NSA)';
     Alert.alert(label, toSa
-      ? 'بنحوّل الراوتر لـ 5G لحاله — الـ 5G يصير هو الأساسي.\n\nإذا برجك أو شريحتك ما تدعم SA بينقطع النت، ونرجّعك لحالك على 4G + 5G خلال دقيقة تقريباً.'
+      ? 'بنحوّل الراوتر لـ 5G لحاله — الـ 5G يصير هو الأساسي.\n\nإذا برجك أو شريحتك ما تدعم SA بينقطع النت، ونرجّعك لحالك على إعدادك خلال دقيقتين تقريباً.'
       : 'بنرجّع الراوتر لـ 4G + 5G.', [
       { text: 'إلغاء', style: 'cancel' },
       {
@@ -381,15 +383,14 @@ export default function ComboScreen() {
               key: `mode:${target}`,
               label,
               withNr: true,
+              onlineMs: Math.min(modeWaitMs(info.driverId), 120_000),
               onStatus: t => mounted.current && setStatus(t),
               apply: d => d.setNetworkMode!(target),
               revert: d => d.setNetworkMode!(orig.mode),
             });
             if (!res.kept) {
-              const m = trialMessage(res, label);
-              Alert.alert(toSa ? 'SA ما اشتغل عندك' : m.title, toSa
-                ? 'رجّعناك على 4G + 5G. غالباً برجك أو شريحتك ما تدعم 5G SA للحين.'
-                : m.body);
+              const m = toSa ? saFailText(res) : trialMessage(res, label);
+              Alert.alert(m.title, m.body);
               return;
             }
             const list = await readCa(info);

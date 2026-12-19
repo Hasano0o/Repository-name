@@ -19,6 +19,7 @@ import { startWatch } from '../store/lockWatch';
 import { noteWin } from '../store/rateAsk';
 import { setBestPending } from '../store/bestLocks';
 import { excellentWhy } from './bestLocksCore';
+import { netWatch } from './saTrial';
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 /** يرجّع undefined لو الخطوة طوّلت أكثر من المسموح (بدل ما يعلق المستخدم ٤٠ دقيقة) */
@@ -139,7 +140,7 @@ export const LAN_GRACE_MS = 150_000;
  * دقيقة قبل ما تبث) — فالجوال يبقى بدون وصول للراوتر أكثر من ٤٥ث ونحسبها «ما اتصل» ونرجّع إعداد كان شغال.
  * الحين: الوقت اللي الجوال فيه ما يوصل صفحة الراوتر أصلاً ما ينحسب من المهلة (لين LAN_GRACE_MS زيادة).
  */
-export async function waitOnline(r: SavedRouter, timeoutMs: number, isCancelled: () => boolean, onLanLost?: () => void) {
+export async function waitOnline(r: SavedRouter, timeoutMs: number, isCancelled: () => boolean, onLanLost?: () => void, onNet?: (network?: string) => void) {
   let deadline = Date.now() + timeoutMs;
   const hardEnd = deadline + LAN_GRACE_MS;
   let lostSince = 0;
@@ -151,6 +152,7 @@ export async function waitOnline(r: SavedRouter, timeoutMs: number, isCancelled:
       const ok = await withSession(r, async d => {
         // الإشارة نفسها هي الحكم: لو فيه قراءة برج والمودم ما يقول «خدمة محدودة» = رجعت
         const s = d.getSignal ? await d.getSignal().catch(e => { if (LAN_LOST.test(String(e?.message ?? e))) throw e; return null; }) : null;
+        if (s) onNet?.(s.network);
         if (s && (s.rsrp !== undefined || s.nrRsrp !== undefined)) return !isNoService(s);
         if (s && isNoService(s)) return false;
         return d.isConnected ? await d.isConnected() : !d.getSignal;
@@ -546,6 +548,8 @@ export interface TrialResult {
   restoreNote?: string;
   /** noconn: offline = الراوتر ما اتصل أبد، nosignal = اتصل بس ما طلعت قراءة إشارة على الإعداد الجديد */
   reason?: 'offline' | 'nosignal';
+  /** الراوتر لقى البرج بس الشبكة ما سمحت له يسجّل (LIMITED_SERVICE) */
+  refused?: boolean;
 }
 
 export interface Trial {
@@ -581,6 +585,8 @@ export interface SafeApplyOpts {
    * التجارب التلقائية (الضبط الشامل) تحط false: تثبيت ما فرق = نرجّع، ما تتراكم التثبيتات على الراوتر.
    */
   keepSame?: boolean;
+  /** مهلة الاتصال بعد التغيير (الافتراضي ٤٥ث) — وضع الشبكة ياخذ أطول (modeWaitMs) */
+  onlineMs?: number;
 }
 
 /** بوابة Bandly Pro — تنحط من app/_layout (setLockGate) عشان هالملف يبقى بدون react-native للاختبارات */
@@ -793,13 +799,16 @@ async function safeApplyInner(o: SafeApplyOpts, track: Tracker = progress.none):
   }
 
   say('ننتظر الراوتر يتصل...');
-  const online = await waitOnline(o.r, 45000, cancelled,
-    () => { track.extend(Math.round(LAN_GRACE_MS / 1000)); say('جوالك انفصل عن واي فاي الراوتر (يصير كثير على 5GHz) — ننتظره يرجع، لا تطلع من التطبيق...'); });
+  const net = netWatch();
+  if (o.onlineMs) track.extend(Math.max(0, Math.round(o.onlineMs / 1000) - 45));
+  const online = await waitOnline(o.r, o.onlineMs ?? 45000, () => cancelled() || net.giveUp(),
+    () => { track.extend(Math.round(LAN_GRACE_MS / 1000)); say('جوالك انفصل عن واي فاي الراوتر (يصير كثير على 5GHz) — ننتظره يرجع، لا تطلع من التطبيق...'); }, net.see);
   if (!online) {
+    if (net.refused()) diag(`[${o.key}] الشبكة رفضت التسجيل (LIMITED_SERVICE)`);
     say('ما اتصل — نرجّع إعدادك السابق...');
     const rs = await restorePrev();
     if (rs.online) await clearPending(o.r.id);
-    const res: TrialResult = { verdict: 'noconn', kept: false, before, after: null, reason: 'offline', ...restoreFields(rs) };
+    const res: TrialResult = { verdict: 'noconn', kept: false, before, after: null, reason: 'offline', refused: net.refused(), ...restoreFields(rs) };
     await record(o.r.id, o.key, o.label, res);
     return res;
   }

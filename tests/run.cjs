@@ -191,6 +191,7 @@ const files = [
   'src/drivers/fg360/index.ts',
   'src/utils/arfcn.ts',
   // القفل الآمن (الجلسات والواجهة بدائل داخل الاختبار)
+  'src/utils/saTrial.ts',
   'src/utils/safeLock.ts',
   'src/utils/applyGuard.ts',
   'src/store/lockSnap.ts',

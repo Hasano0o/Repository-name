@@ -208,9 +208,14 @@ export class SrtDriver implements RouterDriver {
   async getSignal(): Promise<Signal> {
     const d = await this.read();
     const rf = await this.call('/action/get_mgdb_params', JSON.stringify({ keys: SRT_RF_KEYS }), false).catch(() => null);
-    if (!(rf?.retcode === 0 && rf?.data)) return { network: srtNetwork(d.mnet_sysmode) };
+    if (!(rf?.retcode === 0 && rf?.data)) return { network: this.net(d) };
     if (!this.rfLogged) { this.rfLogged = true; diag(`[srt] rf: ${SRT_RF_KEYS.map(k => `${k}=${String(rf.data[k] ?? '').slice(0, 12)}`).join(' · ')}`); }
-    return srtSignal(rf.data, d.mnet_sysmode);
+    return { ...srtSignal(rf.data, d.mnet_sysmode), network: this.net(d) };
+  }
+  /** «no service» على بيانات الجوال = بلا شبكة (كانت فاضية ← تجربة «5G فقط» تحسبها اتصال). الكيبل/WAN ما ينلمس */
+  private net(d: Record<string, any>): string | undefined {
+    if (/no.?service|limited/i.test(String(d.mnet_sysmode ?? '')) && String(d.rt_internet_mode ?? '') === 'mobile_data') return 'NO_SERVICE';
+    return srtNetwork(d.mnet_sysmode);
   }
   private rfLogged = false;
 
