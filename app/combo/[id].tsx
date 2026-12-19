@@ -550,6 +550,11 @@ export default function ComboScreen() {
               {cfg?.nrLockable === false && (
                 <Text style={s.hint}>⚡ راوترك ما يقبل تثبيت تردد 5G معيّن — يا تخليه «أي 5G» (البرج يختار) يا «بدون 5G».</Text>
               )}
+              {cfg?.nrLockable === false && info?.driverId === 'huawei-lte' && (
+                <Pressable onPress={() => router.push(`/devmode/${id}` as Href)} hitSlop={8} accessibilityRole="button">
+                  <Text style={[s.moreTxt, { textAlign: 'right', paddingVertical: 6 }]}>افتح تثبيت 5G من خيارات المطوّر ‹</Text>
+                </Pressable>
+              )}
             </GlassCard>
 
             {!!op && (hiddenCount > 0 || allBands) && (

@@ -798,6 +798,7 @@ export default function BandsScreen() {
               onTry={confirmMix}
               onAuto={confirmAuto}
               none={scanNone}
+              onDevMode={info?.driverId === 'huawei-lte' ? () => nav.push(`/devmode/${id}` as Href) : undefined}
               onScan={confirmScanUnknown}
               scanning={scanning}
               scanNote={scanNote}

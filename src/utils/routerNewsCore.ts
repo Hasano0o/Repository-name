@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-19', drivers: ['huawei-lte'], text: 'خيارات المطوّر: إصلاح اختفاء تثبيت 5G، وفحص صفحة المطوّر' },
   { at: '2026-12-19', drivers: ['ztlua'], text: 'ZTE H288A: إصلاح حالة الخط والأجهزة، وقناة الواي فاي' },
   { at: '2026-12-19', drivers: ['huawei-lte'], text: 'إصلاح 5G CPE Pro 2: الموافقة على بيان الخصوصية بعد ضبط المصنع' },
   { at: '2026-12-19', drivers: ['zte'], text: 'MU5001: العائلة ← أوقف النت عن جهاز معيّن بمدة' },

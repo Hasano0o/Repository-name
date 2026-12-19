@@ -39,7 +39,7 @@ const PW = 'Pass1234';
 const rnd = () => Math.random().toString(36).slice(2, 12);
 
 /** devFail: الراوتر يرفض دخول المطوّر (loginflag=2) ← نرجع للجلسة العادية */
-function router(opts: { devFail?: boolean } = {}) {
+function router(opts: { devFail?: boolean; emptySwitch?: number; noSwitch?: boolean; rejectWrites?: number } = {}) {
   // logged: false = ما دخلت · 'out' = طلعت (logout) ← قراءاتها 125002 مثل التقارير · 'full' = عادية · 'dev' = مطوّر
   type Sess = { tok: string[]; logged: false | 'out' | 'full' | 'dev'; scram?: { first: string; server: string; dev: boolean } };
   const sessions = new Map<string, Sess>();
@@ -72,7 +72,10 @@ function router(opts: { devFail?: boolean } = {}) {
     if (method === 'GET') {
       if (s.logged === 'out') return res(err('125002'));
       if (!s.logged) return res(err('100003'));
-      if (p === 'developer/developermode-featureswitch') return res(xml('<lockband_enable>1</lockband_enable>'));
+      if (p === 'developer/developermode-featureswitch') {
+        if (opts.emptySwitch) { opts.emptySwitch--; return res(''); }
+        return res(xml(`<lockband_enable>${opts.noSwitch ? 0 : 1}</lockband_enable>`));
+      }
       if (p === 'net/lock-freq') return s.logged === 'dev' ? res(xml('<NetworkMode>03</NetworkMode>')) : res(err('100003'));
       if (p === 'device/signal') return res(xml('<pci>134</pci><rsrp>-95dBm</rsrp><rsrq>-10dB</rsrq><sinr>12dB</sinr><band>3</band>'));
       if (p === 'monitoring/status') return res(xml('<CurrentNetworkTypeEx>101</CurrentNetworkTypeEx>'));
@@ -108,6 +111,11 @@ function router(opts: { devFail?: boolean } = {}) {
       sessions.get(id)!.logged = sc.dev ? 'dev' : 'full';
       sessions.get(id)!.tok = s.tok;
       setSid(id);
+      return res(xml('OK'));
+    }
+    if (p === 'net/lock-freq') {
+      if (s.logged !== 'dev') return res(err('100003'));
+      if (opts.rejectWrites) { opts.rejectWrites--; return res(err('100003')); }
       return res(xml('OK'));
     }
     if (p === 'user/logout') { s.logged = 'out'; return res(xml('OK')); }
@@ -192,4 +200,62 @@ test('هواوي: كلمة المطوّر المرفوضة ما تنعاد بع�
   d2.setDevPassword('other');
   await assert.rejects((d2 as any).get('net/lock-freq'));
   assert.equal(dev(), 2, 'كلمة جديدة = محاولة وحدة');
+});
+
+test('هواوي: مفاتيح المطوّر ردت فاضية مرة (تقارير ١٩ ديسمبر) ← ما نحكم «غير مدعوم»، والمحاولة الجاية تفتح', async () => {
+  OS = 'ios';
+  router({ emptySwitch: 1 });
+  const d = await driver();
+  await d.login('192.168.8.1', 'admin', PW);
+  await assert.rejects((d as any).get('net/lock-freq'), /100003/);
+  assert.equal(await (d as any).lockFreqUnsupported((await (d as any).get('net/lock-freq').then(() => null, (e: any) => e)) ?? new Error('x')), false);
+  await (d as any).get('net/lock-freq');
+  assert.deepEqual(await d.developerMode(), { state: 'open' });
+});
+
+test('هواوي: حكم «غير مدعوم» ما يبقى بعد دخول جديد بنفس الدرايفر', async () => {
+  OS = 'android';
+  const o: any = { noSwitch: true };
+  router(o);
+  const d = await driver();
+  await d.login('192.168.8.1', 'admin', PW);
+  assert.deepEqual(await d.developerMode(), { state: 'off' });
+  await assert.rejects((d as any).get('net/lock-freq'));
+  o.noSwitch = false;
+  d.markStale?.();
+  await d.login('192.168.8.1', 'admin', PW, { fresh: true });
+  await (d as any).get('net/lock-freq'); // بدون شاشة المطوّر
+  assert.deepEqual(await d.developerMode(), { state: 'open' });
+});
+
+test('هواوي: حفظ lock-freq انرفض 100003 والقراءة شغالة ← دخول مطوّر جديد وإعادة الحفظ مرة', async () => {
+  OS = 'android';
+  const o: any = { rejectWrites: 1 };
+  const r = router(o);
+  const d = await driver();
+  await d.login('192.168.8.1', 'admin', PW);
+  await (d as any).get('net/lock-freq');
+  const n = r.count('POST user/logout');
+  await (d as any).post('net/lock-freq', '<nr_info></nr_info>');
+  assert.equal(r.count('POST user/logout'), n + 1);
+  assert.deepEqual(r.log.filter(l => l.startsWith('POST net/lock-freq')), ['POST net/lock-freq → 100003', 'POST net/lock-freq → ok']);
+});
+
+test('هواوي: الحفظ مرفوض دايماً ← ما نحوّل لوضع الشبكة (4G فقط) بدون علم العضو', async () => {
+  OS = 'android';
+  const r = router({ rejectWrites: 99 });
+  const d = await driver();
+  await d.login('192.168.8.1', 'admin', PW);
+  (d as any).lockFreq = true;
+  await assert.rejects(d.setBand([3], [78]), (e: any) => { assert.match(e.message, /رفض حفظ/); return true; });
+  assert.equal(r.count('POST net/net-mode'), 0);
+  assert.equal(r.count('POST net/lock-freq'), 2, 'محاولة + إعادة وحدة');
+});
+
+test('هواوي: كلمة المطوّر مرفوضة ← الشاشة تطلب الكلمة الثانية', async () => {
+  OS = 'android';
+  router({ devFail: true });
+  const d = await driver();
+  await d.login('192.168.8.1', 'admin', PW);
+  assert.deepEqual(await d.developerMode(), { state: 'password' });
 });

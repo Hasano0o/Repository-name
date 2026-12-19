@@ -103,9 +103,11 @@ export interface BandPickerProps {
   scanNote?: string;
   /** شبكة الشريحة وتردداتها — نعرضها أول بدل كل اللي يدعمها الراوتر */
   op?: { name: string; bands: { lte: number[]; nr: number[] } } | null;
+  /** هواوي: يفتح «خيارات المطوّر» لما تثبيت 5G مقفول */
+  onDevMode?: () => void;
 }
 
-export function BandPicker({ cfg, seen, staleSeen = {}, staleDays = 0, carriers, activeLte, activeNr, busy, onTry, onAuto, none = [], onScan, scanning, scanNote, op }: BandPickerProps) {
+export function BandPicker({ cfg, seen, staleSeen = {}, staleDays = 0, carriers, activeLte, activeNr, busy, onTry, onAuto, none = [], onScan, scanning, scanNote, op, onDevMode }: BandPickerProps) {
   const [tab, setTab] = useState<Tech>('LTE');
   const [showAll, setShowAll] = useState(false);
   // ٣٠ نوفمبر (لقطة ٣٤٠): المفتاح يركب على رقم التردد، وشرائح البطاقة تنقص — في الجوال الضيق نخفي شارة «1.8G» (نفس الرقم)
@@ -292,6 +294,11 @@ export function BandPicker({ cfg, seen, staleSeen = {}, staleDays = 0, carriers,
         <Text style={{ color: C.muted, fontSize: 12, lineHeight: 18, textAlign: 'right', paddingHorizontal: 4 }}>
           ⚡ راوترك يخلي 5G تلقائي — ما يقبل تثبيت تردد 5G معيّن، فتختار هنا ترددات 4G بس.
         </Text>
+      )}
+      {cfg.nrLockable === false && !!onDevMode && (
+        <Pressable onPress={onDevMode} hitSlop={8} accessibilityRole="button">
+          <Text style={{ color: C.blue, fontSize: 13, fontWeight: '800', textAlign: 'right', paddingHorizontal: 4, paddingVertical: 6 }}>افتح تثبيت 5G من خيارات المطوّر ‹</Text>
+        </Pressable>
       )}
 
       {!!cfg.lockKinds && (

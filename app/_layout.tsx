@@ -90,6 +90,7 @@ const SCREENS: [string, string][] = [
   ['wifich/[id]', 'قناة الواي فاي'],
   ['control/[id]', 'مركز التحكم'],
   ['family/[id]', 'العائلة'],
+  ['devmode/[id]', 'خيارات المطوّر'],
   ['techhub', 'قسم الفنيين'],
   ['techs', 'الفنيون والتقييمات'],
   ['technician', 'ملف الفني'],

@@ -337,6 +337,7 @@ export interface SignalSnapshot {
   source: SignalSnapshotSource;
 }
 
+export type DevModeState = 'open' | 'password' | 'locked' | 'off' | 'blocked';
 export interface RouterDriver {
   /** انطردنا ← إعادة الدخول الجاية لازم تكون حقيقية (بدون الوثوق بحالة «داخل»، ورموز/كوكي جديدة) */
   markStale?(): void;
@@ -369,6 +370,8 @@ export interface RouterDriver {
   login(host: string, username: string, password: string, opts?: { lastTry?: boolean; fresh?: boolean }): Promise<void>;
   /** كلمة صفحة المطوّر لو تختلف عن كلمة الراوتر (هواوي) — تنحط قبل login */
   setDevPassword?(password: string): void;
+  /** هواوي: يدخل صفحة المطوّر ويقول هل تثبيت الترددات مفتوح — شاشة «خيارات المطوّر» */
+  developerMode?(): Promise<{ state: DevModeState }>;
   logout(): Promise<void>;
   getSignal?(): Promise<Signal>;
   getSnapshot?(): Promise<SignalSnapshot>;
