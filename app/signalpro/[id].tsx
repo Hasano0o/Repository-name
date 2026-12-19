@@ -62,7 +62,7 @@ function Metric({ label, v, unit, level, lo, hi, calc }: { label: string; v?: nu
         {v !== undefined && <Text style={s.mUnit}>{unit}</Text>}
       </RNView>
       {/* المحسوب من RSRP وRSRQ ما نقيّمه — الراوتر ما عطاه */}
-      <StatusPill level={calc ? 'unknown' : lv} text={calc ? 'محسوب' : undefined} />
+      <StatusPill level={calc ? 'unknown' : lv} text={calc ? 'تقديري' : undefined} bg={calc ? '#3b4fc4' : undefined} icon={calc ? 'sliders' : undefined} />
     </View>
   );
 }

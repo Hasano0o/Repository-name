@@ -154,12 +154,13 @@ export function SegGauge({ pct, color, width = 74 }: { pct: number | null; color
   );
 }
 
-export function StatusPill({ level, text }: { level: Level; text?: string }) {
+export function StatusPill({ level, text, bg, icon }: { level: Level; text?: string; bg?: string; icon?: IconName }) {
   const l = LVL[level];
   return (
-    <View style={[s.pill, { backgroundColor: l.pill }]}>
+    <View style={[s.pill, { backgroundColor: bg ?? l.pill }]}>
       <Text style={s.pillTxt} numberOfLines={1} adjustsFontSizeToFit>{text ?? l.t}</Text>
-      {level !== 'unknown' && <Icon name={level === 'excellent' || level === 'good' ? 'check' : 'aim'} size={10} color="#fff" stroke={3} />}
+      {!!icon && <Icon name={icon} size={11} color="#fff" stroke={2.6} />}
+      {!icon && level !== 'unknown' && <Icon name={level === 'excellent' || level === 'good' ? 'check' : 'aim'} size={10} color="#fff" stroke={3} />}
     </View>
   );
 }

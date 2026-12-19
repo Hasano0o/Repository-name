@@ -3499,6 +3499,7 @@ export const EN: Record<string, string> = {
   "مقارنة": "Compare",
   "تقرير": "Report",
   "محسوب": "Estimated",
+  "تقديري": "Estimated",
   "شبكة الجيل الخامس": "5G network",
   "شبكة الجيل الرابع": "4G network",
   "الراوتر مو متصل بـ 5G الحين": "The router isn't on 5G right now",
