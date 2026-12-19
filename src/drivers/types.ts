@@ -272,7 +272,11 @@ export interface AntennaSetInfo {
 }
 
 /** إعداد DNS للشبكة المحلية */
-export interface DnsConfig { manual: boolean; primary?: string; secondary?: string; }
+export interface DnsConfig {
+  manual: boolean; primary?: string; secondary?: string;
+  /** التغيير يقطع النت شوي (ZTE: الـ DNS داخل ملف الاتصال) */
+  cutsNet?: boolean;
+}
 
 /* ============================================================
  * SignalSnapshot — واجهة موحّدة للإشارة عبر كل الدرايفرات

@@ -5,7 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
 import { SavedRouter, getRouter } from '../../src/store/routers';
-import { withSession } from '../../src/store/sessions';
+import { withSession, routerWrite } from '../../src/store/sessions';
 import { ApnProfile, DnsConfig } from '../../src/drivers/types';
 import { C, R, S, T } from '../../src/ui/theme';
 import { MetricCard, Section } from '../../src/ui/Cards';
@@ -152,17 +152,18 @@ export default function NetworkSettings() {
     Alert.alert(
       manual ? 'تغيير DNS' : 'رجوع للتلقائي',
       manual
-        ? `بنخلي أجهزتك تستخدم ${a}${b.trim() ? ' و' + b.trim() : ''}.\n\nيصير مفعولها لما يعيد كل جهاز الاتصال بالواي فاي.`
-        : 'بنرجّع الراوتر يوزّع DNS الخاص بالمشغّل.',
+        ? dns?.cutsNet ? `بنخلي الراوتر يستخدم ${a}${b.trim() ? ' و' + b.trim() : ''}.\n\nالنت ينقطع حوالي دقيقة. لو ما رجع نرجّع إعدادك لحاله.`
+        : `بنخلي أجهزتك تستخدم ${a}${b.trim() ? ' و' + b.trim() : ''}.\n\nيصير مفعولها لما يعيد كل جهاز الاتصال بالواي فاي.`
+        : dns?.cutsNet ? 'بنرجّع DNS الخاص بالمشغّل. النت ينقطع حوالي دقيقة.' : 'بنرجّع الراوتر يوزّع DNS الخاص بالمشغّل.',
       [
         { text: 'إلغاء', style: 'cancel' },
         {
           text: manual ? 'تطبيق' : 'رجوع', onPress: async () => {
             setBusy('dns'); setError('');
             try {
-              await withSession(info, d => d.setDns!({
+              await routerWrite(info, d => d.setDns!({
                 manual, primary: a.trim(), secondary: b.trim() || undefined,
-              }), false);
+              }), { label: 'تغيير DNS' });
               await load(info);
               if (alive.current) Alert.alert('تم', manual ? 'انحفظ DNS الجديد' : 'رجعنا للتلقائي');
             } catch (e: any) {

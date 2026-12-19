@@ -194,6 +194,7 @@ export default function RootLayout() {
         }).catch(() => {});
     };
     // «حارس الدمج»: مهمة الخلفية لازم تكون مسجّلة حتى لو تنبيهات المراقبة طافية
+    import('../src/utils/devLab').then(m => m?.loadDevLab()).catch(() => {});
     import('../src/services/caGuard').then(m => m?.ensureCaGuardTask()).catch(() => {});
     const t = setTimeout(go, 6000);
     const sub = AppState.addEventListener('change', st => { if (st === 'active') setTimeout(go, 3000); });

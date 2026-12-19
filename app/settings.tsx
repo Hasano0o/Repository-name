@@ -6,7 +6,7 @@
  * - المظهر واللغة يعيدون تشغيل التطبيق ← نقولها قبل الضغط
  */
 import { ReactNode, useCallback, useState } from 'react';
-import { Platform, Switch } from 'react-native';
+import { Alert, Platform, Switch } from 'react-native';
 import { ScrollView, View, Text, Pressable } from '../src/i18n/rn';
 import { router, useFocusEffect, type Href } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -28,6 +28,7 @@ import { DiagRow, VersionRow, WAYS, openWay, REVIEW_URL } from '../src/ui/HomeFo
 import { desktop } from '../src/desktop/bridge';
 import { usePro } from '../src/ui/proGate';
 import { nativeOk } from '../src/services/pro';
+import { toggleZteDns } from '../src/utils/devLab';
 
 // ═══ قطع التصميم ═══
 function Section({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
@@ -246,7 +247,7 @@ export default function Settings() {
 
       {(desktop || Platform.OS !== 'web') && (
         <Section title="عن التطبيق">
-          <View style={s.embed}><VersionRow /></View>
+          <Pressable style={s.embed} delayLongPress={3000} onLongPress={() => { toggleZteDns().then(on => Alert.alert('وضع التجربة', on ? 'تفعّل: DNS لراوتر ZTE MU5001 في هالجهاز بس. اقفل التطبيق وافتحه، ثم كل المزايا ← الشبكة.' : 'انطفى وضع التجربة.')); }}><VersionRow /></Pressable>
         </Section>
       )}
 

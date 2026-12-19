@@ -1,7 +1,7 @@
 import { plmnOf } from '../../utils/roaming';
 import { sha256 } from '@noble/hashes/sha2';
 import { ZteLabs } from './labs';
-import type { LabItem } from '../types';
+import type { LabItem, DnsConfig } from '../types';
 import { sccSigRows } from './caSig';
 import { u30Enc, u30NewKey } from './u30crypto';
 /** عشوائي آمن — نحمّل expo-crypto وقت الحاجة بس (تشفير U30) */
@@ -23,6 +23,8 @@ import {
 import { buildSnapshot } from '../../utils/snapshot';
 import { noChange, markNoChange } from '../noChange';
 import { diag } from '../../services/diag';
+import { APN_FIELDS, DNS_PROFILE, MAX_APN, ZteApn, ZteApnState, readApnState, dnsOf, saveBody, defaultBody, deleteBody } from './apnDns';
+import { devLab } from '../../utils/devLab';
 import { classifyZteWrite, WRITE_ALLOWED_WHEN_UNVERIFIED } from './writeResult';
 import { zteSimState } from './simState';
 
@@ -713,6 +715,9 @@ export class ZteDriver implements RouterDriver {
     if (this.loginP) { await this.loginP.catch(() => {}); }
     // الموديل (بدون دخول، مرة وحدة) — cellLockRisk يعتمد عليه
     if (!this.profile && this.host) await this.identify().catch(() => null);
+    // DNS: MU5001 وعلى جوال المطوّر بس (devLab) — غيره ما تظهر الشاشة أصلاً
+    if (devLab.zteDns && this.profile?.id === 'mu5001') { this.getDns = () => this.zteGetDns(); this.setDns = c => this.zteSetDns(c); }
+    else { this.getDns = undefined; this.setDns = undefined; }
     if (await this.verifyLogin()) return;
     if (this.password) await this.login(this.host, '', this.password);
   }
@@ -1682,6 +1687,95 @@ export class ZteDriver implements RouterDriver {
     await sleep((opts?.holdSecs ?? 10) * 1000);
     const on = await this.act({ goformId: 'CONNECT_NETWORK' }, { noAdCycle: true });
     if (!/success/i.test(on)) throw this.rejected('إرجاع الاتصال', on);
+  }
+
+  // ───── DNS داخل ملف الـ APN (./apnDns) ─────
+  getDns?: () => Promise<DnsConfig>;
+  setDns?: (c: DnsConfig) => Promise<void>;
+  private async apnState(): Promise<ZteApnState> { return readApnState(await this.get(APN_FIELDS)); }
+  private async zteGetDns(): Promise<DnsConfig> {
+    await this.ensure();
+    const st = await this.apnState();
+    return { ...dnsOf(st.mode === 'manual' ? st.list.find(a => a.name === st.current) : null), cutsNet: true };
+  }
+  private async dataOff(): Promise<void> {
+    const out = await this.act({ goformId: 'DISCONNECT_NETWORK' }, { noAdCycle: true });
+    if (!/success/i.test(out)) throw new Error('الراوتر ما قبل قطع الاتصال');
+    for (let i = 0; i < 8; i++) {
+      await sleep(1500);
+      const r = await this.get(['ppp_status']).catch(() => ({} as Record<string, string>));
+      if (/disconnected/i.test(r.ppp_status || '')) return;
+    }
+    throw new Error('الراوتر ما قطع الاتصال');
+  }
+  /** يرجّع النت ويتأكد إنه اتصل (لين ٤٥ ثانية) */
+  private async dataOn(): Promise<boolean> {
+    for (let i = 0; i < 2; i++) {
+      const out = await this.act({ goformId: 'CONNECT_NETWORK' }, { noAdCycle: true }).catch(() => '');
+      if (/success/i.test(out)) break;
+      await sleep(2000);
+    }
+    for (let i = 0; i < 15; i++) {
+      await sleep(3000);
+      const r = await this.get(['ppp_status']).catch(() => ({} as Record<string, string>));
+      if (/connected/i.test(r.ppp_status || '') && !/disconnected/i.test(r.ppp_status || '')) return true;
+    }
+    return false;
+  }
+  private async zteSetDns(cfg: DnsConfig): Promise<void> {
+    await this.ensure();
+    const want = { manual: cfg.manual, primary: cfg.primary?.trim(), secondary: cfg.secondary?.trim() };
+    const st = await this.apnState().catch(e => { throw markNoChange(e); });
+    const cur = st.mode === 'manual' ? st.list.find(a => a.name === st.current) : undefined;
+    const v6Of = (a: ZteApn) => st.v6.find(x => x.name === a.name);
+    const save = async (a: ZteApn, i: number, d: DnsConfig) => {
+      const out = await this.act(saveBody(a, i, d, v6Of(a)));
+      if (!/success/i.test(out)) throw this.rejected('حفظ DNS', out);
+      const now = dnsOf((await this.apnState()).list.find(x => x.name === a.name)) as DnsConfig;
+      return now.manual === d.manual && (!d.manual || now.primary === d.primary);
+    };
+    if (st.mode === 'manual') {
+      if (!cur?.apn) throw noChange('ما قدرنا نقرأ ملف الاتصال (APN) من راوترك — ما غيّرنا شي');
+      // ملفنا احنا ← «تلقائي» = نرجّع الراوتر على APN التلقائي ونحذف ملفنا
+      if (!want.manual && cur.name === DNS_PROFILE) {
+        await this.dataOff().catch(e => { throw markNoChange(e); });
+        const out = await this.act(defaultBody('auto')).catch(() => '');
+        const up = await this.dataOn();
+        if (!/success/i.test(out)) throw this.rejected('الرجوع للتلقائي', out);
+        const i = (await this.apnState()).list.findIndex(a => a.name === DNS_PROFILE);
+        if (i >= 0) await this.act(deleteBody(i)).catch(() => '');
+        if (!up) throw new Error('رجعنا للتلقائي، بس النت للحين ما رجع — انتظر دقيقة أو أعد تشغيل الراوتر');
+        return;
+      }
+      if (cur.pdp === 'IPv6') throw noChange('اتصالك IPv6 بس — ما نقدر نغيّر DNS عليه');
+      const i = st.list.indexOf(cur), old = dnsOf(cur) as DnsConfig;
+      if (!(await save(cur, i, want))) throw noChange('راوترك ما يحفظ DNS يدوي — ما تغيّر شي');
+      try { await this.dataOff(); } catch (e) { await save(cur, i, old).catch(() => false); await this.dataOn(); throw e; }
+      if (await this.dataOn()) return;
+      await save(cur, i, old).catch(() => false);
+      await this.dataOff().catch(() => {});
+      await this.dataOn();
+      throw new Error('النت ما رجع مع DNS الجديد، فرجّعنا الإعداد السابق');
+    }
+    if (!want.manual) return; // أصلاً تلقائي
+    const base = st.auto[0];
+    if (!base?.apn) throw noChange('الراوتر على APN تلقائي وما عطانا اسمه — ما غيّرنا شي');
+    if (base.pdp === 'IPv6') throw noChange('اتصالك IPv6 بس — ما نقدر نغيّر DNS عليه');
+    const had = st.list.findIndex(a => a.name === DNS_PROFILE);
+    const i = had >= 0 ? had : st.list.length;
+    if (i >= MAX_APN) throw noChange('ملفات APN في راوترك ممتلئة — احذف واحد من صفحة الراوتر');
+    const prof: ZteApn = { ...base, name: DNS_PROFILE };
+    const drop = async () => { const k = (await this.apnState()).list.findIndex(a => a.name === DNS_PROFILE); if (k >= 0) await this.act(deleteBody(k)); };
+    if (!(await save(prof, i, want))) { await drop().catch(() => {}); throw noChange('راوترك ما يحفظ DNS يدوي — ما تغيّر شي'); }
+    try { await this.dataOff(); } catch (e) { await this.dataOn(); await drop().catch(() => {}); throw e; }
+    const out = await this.act(defaultBody('manual', i, prof.pdp)).catch(() => '');
+    if (/success/i.test(out) && await this.dataOn()) return;
+    // ما اتصل ← نرجّع التلقائي
+    await this.dataOff().catch(() => {});
+    await this.act(defaultBody('auto')).catch(() => '');
+    const back = await this.dataOn();
+    await drop().catch(() => {});
+    throw new Error(back ? 'النت ما اتصل مع DNS الجديد، فرجّعنا الإعداد السابق' : 'النت ما رجع للحين — أعد تشغيل الراوتر (الإعداد رجع تلقائي)');
   }
 
   // ───── قنوات الواي فاي ─────
