@@ -63,6 +63,7 @@ export function buildFeatureGroups(info: SavedRouter, f: FeatFlags | undefined, 
     {
       key: 'devices', title: 'الأجهزة والباقة', short: 'الأجهزة', chipIcon: 'router', color: '#8b5cf6', band: ['#ede4ff', '#f7f3ff'], icon: 'wifi', items: pick([
         { key: 'devices', title: 'الأجهزة', icon: 'phone', color: GREEN, onPress: go(`/device/${rid}`) },
+        cell && notDevice && { key: 'fup', title: 'تقييد السرعة', icon: 'speed', color: AMBER, onPress: go(`/fup/${rid}`) },
         { key: 'heavy', title: 'ضغط الشبكة', icon: 'down', color: PURPLE, onPress: go(`/heavy/${rid}`) },
         cell && (!!f?.ussd || !!f?.sms) && { key: 'recharge', title: 'اشحن رصيدك', icon: 'star', color: ORANGE, onPress: go(`/recharge/${rid}`) },
         notDevice && { key: 'wifi', title: 'شارك الواي فاي', icon: 'wifi', color: BLUE, onPress: go(`/wifi/${rid}`) },

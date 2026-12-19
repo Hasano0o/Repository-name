@@ -51,3 +51,12 @@ export function wantStreams(cur: number, mbps: number, kind: 'down' | 'up'): num
   if (cur >= max) return cur;
   return mbps / cur > per ? Math.min(max, cur + 2) : cur;
 }
+
+/** سرعة كل ثانية (بدون تداخل) بعد الإحماء — آخر ثانية ناقصة تنحذف */
+export function windowRates(chunks: Chunk[], start: number, warmupMs: number): number[] {
+  if (!chunks.length) return [];
+  const end = Math.max(...chunks.map(c => c.t1));
+  const out: number[] = [];
+  for (let t = start + warmupMs; t + 1000 <= end; t += 1000) out.push(windowMbps(chunks, t, t + 1000));
+  return out;
+}

@@ -40,7 +40,7 @@ export interface SpeedProgress {
   isp?: string;
 }
 
-import { Chunk, finalMbps, wantStreams, windowMbps } from './speedCore';
+import { Chunk, finalMbps, windowRates, wantStreams, windowMbps } from './speedCore';
 
 const BASE = 'https://speed.cloudflare.com';
 const STREAMS = 4;
@@ -121,7 +121,9 @@ async function transfer(
   durMs: number = DUR_MS,
   /** أكبر قطعة تنزيل — كل قطعة تنحمّل كاملة في الذاكرة قبل ما نحسبها */
   maxDown: number = MAX_DOWN,
-): Promise<{ mbps: number; bytes: number }> {
+  /** سقف الاستهلاك، وأصغر قطعة (للخط البطيء جداً) */
+  opt: { capBytes?: number; first?: number; min?: number } = {},
+): Promise<{ mbps: number; bytes: number; rates: number[] }> {
   const start = Date.now();
   const end = start + durMs;
   const chunks: Chunk[] = [];
@@ -136,8 +138,9 @@ async function transfer(
   };
 
   const worker = async () => {
-    let size = kind === 'down' ? 1_000_000 : 250_000;
-    while (Date.now() < end && !isCancelled()) {
+    let size = opt.first ?? (kind === 'down' ? 1_000_000 : 250_000);
+    const lo = opt.min ?? 250_000;
+    while (Date.now() < end && !isCancelled() && total < (opt.capBytes ?? Infinity)) {
       const t0 = Date.now();
       try {
         let got: number;
@@ -157,11 +160,11 @@ async function transfer(
         const took = Math.max(1, Date.now() - t0);
         // القطعة الجاية تاخذ ~٧٠٠ms (بين ٢٥٠ ألف و٥٠ ميقا تنزيل / ١٠ ميقا رفع)
         const max = kind === 'down' ? maxDown : 10_000_000;
-        size = Math.round(Math.min(max, Math.max(250_000, (size * 700) / took)));
+        size = Math.round(Math.min(max, Math.max(lo, (size * 700) / took)));
       } catch {
         if (Date.now() >= end || isCancelled()) break;
         if (++failures > 6) break;
-        size = Math.max(250_000, Math.round(size / 2));
+        size = Math.max(lo, Math.round(size / 2));
       }
     }
   };
@@ -194,7 +197,7 @@ async function transfer(
   }
   if (isCancelled()) throw new Error('cancelled');
   if (!chunks.length) throw new Error(kind === 'down' ? 'ما قدرنا نحمّل من خادم القياس' : 'ما قدرنا نرفع لخادم القياس');
-  return { mbps: finalMbps(chunks, start, { warmupMs: WARMUP_MS }), bytes: total };
+  return { mbps: finalMbps(chunks, start, { warmupMs: WARMUP_MS }), bytes: total, rates: windowRates(chunks, start, 2000) };
 }
 
 /** تنزيل قصير بس (بدون بنق ولا رفع) — لـ«قِس الزحمة الحين» */
@@ -205,6 +208,11 @@ export async function quickDownload(
 ): Promise<{ mbps: number; bytes: number }> {
   // القياس القصير يكفيه قطع أصغر — أخف على الذاكرة (٨ اتصالات × ٨ ميقا بالكثير)
   return transfer('down', onTick, isCancelled, durMs, 8_000_000);
+}
+
+/** تنزيل لـ«كاشف تقييد السرعة»: ٩ ثواني أو ٦٠ ميقا، ومعه سرعة كل ثانية (عشان نشوف هل هي خط مستقيم) */
+export async function steadyDownload(onTick: (mbps: number, frac: number) => void = () => {}, isCancelled: () => boolean = () => false) {
+  return transfer('down', onTick, isCancelled, 9000, 8_000_000, { capBytes: 60_000_000, first: 150_000, min: 60_000 });
 }
 
 export async function runSpeedTest(

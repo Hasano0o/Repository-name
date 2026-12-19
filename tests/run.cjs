@@ -48,6 +48,7 @@ const files = [
   'src/utils/bestLocksCore.ts',
   'src/utils/caGuardCore.ts',
   'src/utils/caView.ts',
+  'src/utils/fupCore.ts',
   'src/store/lockWatch.ts',
   'src/store/bestLocks.ts',
   'src/utils/fiberAdvice.ts',

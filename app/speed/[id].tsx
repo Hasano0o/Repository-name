@@ -9,6 +9,7 @@ import { View, Text, Pressable } from '../../src/i18n/rn';
 import { useLocalSearchParams } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Svg, { Path, Circle, Line, Defs, LinearGradient as SvgGrad, Stop, Text as SvgText } from 'react-native-svg';
+import { noteSpeed } from '../../src/store/speedPast';
 import { runSpeedTest, SpeedResult, SpeedProgress, SpeedPhase, ratingsFor } from '../../src/utils/speedtest';
 import { getRouter } from '../../src/store/routers';
 import { withSession } from '../../src/store/sessions';
@@ -182,6 +183,7 @@ export default function SpeedScreen() {
       const r = await runSpeedTest(p => { if (alive.current) setProg(p); }, () => cancel.current || !alive.current);
       if (alive.current) setRes(r);
       // آخر نتيجة لكل راوتر (صفحة الفايبر تعرضها — الراوتر ما يعطي السرعة لحظياً)
+      if (id) noteSpeed(id, r.downloadMbps).catch(() => {});
       if (id) AsyncStorage.setItem(`bandly.lastSpeed.${id}`, JSON.stringify({ down: r.downloadMbps, up: r.uploadMbps, ping: Math.round(r.pingMs), at: Date.now() })).catch(() => {});
       contribute(r);
     } catch (e: any) {

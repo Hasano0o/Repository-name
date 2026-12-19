@@ -97,6 +97,7 @@ const SCREENS: [string, string][] = [
   ['device/[id]', 'الجهاز'],
   ['speed/[id]', 'اختبار السرعة'],
   ['planspeed/[id]', 'سرعتك مقابل باقتك'],
+  ['fup/[id]', 'كاشف تقييد السرعة'],
   ['rooms/[id]', 'الواي فاي بالغرف'],
   ['fiberkit', 'بدون دخول الراوتر'],
   ['wifiboost/[id]', 'سرّع واي فايك'],
