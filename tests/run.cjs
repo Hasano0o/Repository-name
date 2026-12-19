@@ -106,6 +106,7 @@ const files = [
   'src/services/amdRefs.ts',
   'src/drivers/zte/writeResult.ts',
   'src/drivers/zte/u30.ts',
+  'src/drivers/zte/u30net.ts',
   'src/drivers/zte/u30crypto.ts',
   // درايفر ZTE كامل (للاختبار بالمحاكاة — AsyncStorage يتبدّل ببديل داخل الاختبار)
   'src/drivers/zte/index.ts',

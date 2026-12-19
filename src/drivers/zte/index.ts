@@ -11,7 +11,7 @@ import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
 import {
   RouterDriver, Capability, Signal, NetworkInfo, Traffic, ConnectedDevice,
   Usage, DeviceDetails, CellTower, BandConfig, ActiveLock, Carrier,
-  SignalSnapshot, CellLockState, CellLockTarget, WifiRadio, DeviceTemp, SmsMessage, DeviceUsageReport,
+  SignalSnapshot, CellLockState, CellLockTarget, WifiRadio, DeviceTemp, SmsMessage, BatteryInfo, DeviceUsageReport,
 } from '../types';
 import { http } from '../http';
 import { zteLoginHint, orderByHint, ZteHint } from './loginHint';
@@ -30,6 +30,7 @@ import { LockSnapshot, restoreMismatch } from '../lockSnapshot';
 import { ZteNgDriver } from '../zteng';
 import { identifyZte, ModelProfile } from '../models';
 import { zteUssd } from './ussd';
+import { U30_NET_FIELDS, u30Signal, u30Carriers, u30NetBrief, u30Battery } from './u30net';
 import { u30SetBands, u30ReadLock, u30Supported, u30Locked, u30CellLocks, u30UnlockAll, u30Neighbors, u30Summary, u30Diff, U30Lock } from './u30';
 import { ZTE_LOCK_KEYS, ZteLockData, checkComplete, zteDiff, zteSummary, ZTE_PART_LABEL, lteBands, nrBands, lteCell, nrCell } from './lockState';
 const sha256Upper = (s: string) => bytesToHex(sha256(utf8ToBytes(s))).toUpperCase();
@@ -722,8 +723,27 @@ export class ZteDriver implements RouterDriver {
     return await this.get(fields);
   }
 
+  /** U30: رد صفحة «معلومات الشبكة» الخام — أول مرة (وكل ما تغيّر نوع الشبكة) ينكتب في التقرير */
+  private u30NetSeen = '';
+  private async u30Net(): Promise<Record<string, string> | null> {
+    if (!(await this.isU30())) return null;
+    const r = await this.get(U30_NET_FIELDS);
+    const k = (r.network_type || '') + (u30Signal(r) ? '+' : '-');
+    if (k !== this.u30NetSeen) { this.u30NetSeen = k; diag(`[zte] u30 network_information: ${u30NetBrief(r) || 'فاضي'}`); }
+    return r;
+  }
+
+  async getBattery(): Promise<BatteryInfo | null> {
+    await this.ensure();
+    if (!(await this.isU30())) return null;
+    return u30Battery(await this.get(['battery_vol_percent', 'battery_charging']));
+  }
+
   async getSignal(): Promise<Signal> {
     await this.ensure();
+    const un = await this.u30Net();
+    const us = un && u30Signal(un);
+    if (us) return us;
     const r = await this.get([
       'network_type', 'lte_band', 'wan_active_band', 'lte_pci', 'cell_id',
       'lte_rsrp', 'rsrp', 'lte_rsrq', 'rsrq', 'lte_snr', 'rssi', 'lte_rssi',
@@ -1352,6 +1372,9 @@ export class ZteDriver implements RouterDriver {
   /** النواقل: الأساسي 4G + 5G المرتبط (NSA) — الدمج الإضافي لو الراوتر يعطيه */
   async getCarriers(): Promise<Carrier[]> {
     await this.ensure();
+    const un = await this.u30Net();
+    const uc = un ? u30Carriers(un) : [];
+    if (uc.length) return uc;
     const r = await this.get([
       'lte_band', 'wan_active_channel', 'lte_pci', 'lte_rsrp', 'lte_rsrq', 'lte_snr',
       'lte_ca_pcell_bandwidth', 'wan_lte_ca', 'lte_multi_ca_scell_info', 'lte_multi_ca_scell_sig_info',

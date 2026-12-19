@@ -164,3 +164,28 @@ test('MU5001: ما يمر على أوامر U30 — نفس BAND_SELECT القد�
   assert.ok(r.posts.includes('BAND_SELECT'), r.posts.join(','));
   assert.ok(!r.posts.includes('LTE_BAND_LOCK'));
 });
+
+test('U30: الدرايفر يقرأ الإشارة من network_information — و MU5001 ما يطلبها', async () => {
+  const r = router();
+  Object.assign(r.st, { network_information: '', Lte_bands: '20' });
+  const orig = (globalThis as any).fetch;
+  const asked: string[] = [];
+  (globalThis as any).fetch = async (url: string, init?: any) => {
+    const cmd = new URL(url).searchParams.get('cmd') ?? '';
+    asked.push(cmd);
+    if (!cmd.startsWith('network_information')) return orig(url, init);
+    const o = { network_type: 'LTE', Lte_ca_status: '', Lte_bands: '20', Lte_fcn: '6300', Lte_pci: '33', Lte_bands_widths: '10000', lte_rsrp: '-88', lte_rsrq: '-9', Lte_snr: '14' };
+    return { ok: true, status: 200, url, headers: { get: () => null }, text: async () => JSON.stringify(o) } as any;
+  };
+  const d = driver();
+  const s = await d.getSignal();
+  assert.deepEqual([s.band, s.rsrp, s.sinr, s.pci], ['10MHz@6300(B20)', -88, 14, '33']);
+  assert.equal((await d.getCarriers())[0].band, 20);
+  assert.equal((await d.getCells())[0].band, 20);
+  router('mu5001');
+  const g = (globalThis as any).fetch;
+  const seen: string[] = [];
+  (globalThis as any).fetch = async (u: string, i?: any) => { seen.push(new URL(u).searchParams.get('cmd') ?? ''); return g(u, i); };
+  await driver().getSignal();
+  assert.ok(!seen.some(c => c.startsWith('network_information')));
+});
