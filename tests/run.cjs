@@ -191,6 +191,7 @@ const files = [
   'src/drivers/tpmr/index.ts',
   'src/drivers/fg360/parse.ts',
   'src/utils/password.ts',
+  'src/utils/knownHuawei.ts',
   'src/utils/recharge.ts',
   'src/utils/manualPlan.ts',
   'src/drivers/fg360/index.ts',

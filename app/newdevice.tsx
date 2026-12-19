@@ -14,6 +14,7 @@ import { ActivityIndicator, Alert, KeyboardAvoidingView, Linking, Platform, Scro
 import { View, Text, TextInput, Pressable } from '../src/i18n/rn';
 import { router, Href, useLocalSearchParams } from 'expo-router';
 import { isLanHost } from '../src/utils/host';
+import { knownHuawei } from '../src/utils/knownHuawei';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { runProbe, reportText, fingerprint, fingerprintText } from '../src/utils/probe';
 import { readMeta } from '../src/utils/speedtest';
@@ -88,6 +89,8 @@ export default function NewDeviceScreen() {
   const [feat, setFeat] = useState<{ id: string; found: string[]; missing: string[]; writes: string[]; note: string } | null>(null);
   const [tStep, setTStep] = useState('');
 
+  /** موديل مدعوم أصلاً ← نوجّهه لإضافة الراوتر (والإرسال يبقى مفتوح) */
+  const known = knownHuawei(model);
   const canSend = !!model.trim() && agree && !busy;
   /** «سجّل صفحة راوترك» بس في البناء اللي فيه react-native-webview (1.1.5+) — النسخ القديمة ما يطلع لها الزر */
   const canRecord = Platform.OS !== 'web' && (() => { try { return TurboModuleRegistry.get('RNCWebViewModule') != null; } catch { return false; } })();
@@ -331,6 +334,17 @@ ${r.failed.slice(0, 20).map(f => `  ✗ ${f}`).join('\n')}`, { driverName: model
         <View style={s.card}>
           <Text style={s.lbl}>نوع الراوتر أو الموديل</Text>
           <TextInput style={s.input} value={model} onChangeText={setModel} placeholder="مكتوب على الملصق، مثل: TP-Link MR600" placeholderTextColor={C.muted} />
+          {!!known && (
+            <View style={s.labelBox}>
+              <Text style={s.lbl}>✅ راوترك مدعوم</Text>
+              <Text style={s.rowSub}>أضفه بدون انتظار: اختر هواوي، واكتب كلمة «Password» من الملصق كاملة، الحروف الكبيرة والصغيرة مثل ما هي.</Text>
+              <Text style={s.rowSub}>لو الراوتر جديد أو انضبط مصنع، افتح صفحته من المتصفح وكمّل الإعداد أول.</Text>
+              <Pressable onPress={() => router.push('/add-router' as Href)} style={s.scanBtn} accessibilityRole="button">
+                <Icon name="plus" size={16} color={tFg('#ea580c')} />
+                <Text style={s.scanTxt}>إضافة راوتر</Text>
+              </Pressable>
+            </View>
+          )}
           {canOcr ? (
             <Pressable onPress={() => ensureScanner() && setScanning(true)} style={s.scanBtn} accessibilityRole="button">
               <Icon name="camera" size={16} color={tFg('#ea580c')} />
