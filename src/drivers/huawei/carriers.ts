@@ -27,6 +27,24 @@ export function parseBandField(band?: string): { tech: 'LTE' | 'NR'; band: numbe
   return out;
 }
 
+/** تردد قناة 5G بالـ MHz (3GPP 38.104) */
+const nrMhz = (a?: string): number | undefined => {
+  const n = Number(dl(a));
+  if (!Number.isFinite(n) || n <= 0) return undefined;
+  return n < 600000 ? n * 0.005 : 3000 + (n - 600000) * 0.015;
+};
+const nrGap = (a?: string, b?: string): number | undefined => {
+  const [x, y] = [nrMhz(a), nrMhz(b)];
+  return x === undefined || y === undefined ? undefined : Math.abs(x - y);
+};
+/** نفس الناقل بقناتين؟ نفس الباند، PCI ما يتعارض، والفرق أقل من نص العرض (ناقلين فعليين بينهم عرض كامل) */
+export function sameNrCarrier(a: Carrier, b: Carrier): boolean {
+  if (a.band !== b.band || (a.pci && b.pci && a.pci !== b.pci)) return false;
+  const gap = nrGap(a.arfcn, b.arfcn);
+  const w = Math.min(a.bandwidth ?? Infinity, b.bandwidth ?? Infinity);
+  return gap !== undefined && (gap === 0 || (Number.isFinite(w) && gap < w / 2));
+}
+
 /** بدون حقل band المفصّل: أرقام الترددات من "B3" أو "B1+B3" */
 function lteBandsLoose(band?: string): number[] {
   // H138-380 (فيرموير 11.0.5.51، جهاز حسن ٢٨ نوفمبر): band = "20" رقم بس — صفحة الراوتر تعرض «النطاق 20».
@@ -87,6 +105,20 @@ export function carriersFrom(sigXml: string, sig: Signal, secXml = ''): Carrier[
       bandwidth: bw(sig.nrDlBandwidth) ?? fromBand.find(x => x.tech === 'NR')?.bandwidth,
       rsrp: sig.nrRsrp, rsrq: sig.nrRsrq, sinr: sig.nrSinr,
     });
+  }
+  // ١٩ ديسمبر (عضو n77): الإشارة تعطي مركز الناقل (DL:663334) والقائمة تعطي قناة المزامنة (660768) لنفس الناقل
+  // ← كان ينعد مرتين («4 نواقل · 320MHz» والمودم يعرض 3 · 220MHz، و«5G ×2» وهو ناقل واحد)
+  const main = out.find(x => x.tech === 'NR');
+  if (main) {
+    main.arfcn = dl(main.arfcn) ?? main.arfcn;
+    const twin = nrSec.filter(r => sameNrCarrier(main, r))
+      .sort((a, b) => nrGap(main.arfcn, a.arfcn)! - nrGap(main.arfcn, b.arfcn)!)[0];
+    if (twin) {
+      main.arfcn = twin.arfcn;
+      main.pci = main.pci || twin.pci;
+      main.bandwidth = main.bandwidth ?? twin.bandwidth;
+      main.rsrp = main.rsrp ?? twin.rsrp; main.rsrq = main.rsrq ?? twin.rsrq; main.sinr = main.sinr ?? twin.sinr;
+    }
   }
   for (const r of nrSec) {
     if (!r.band || out.some(x => x.tech === 'NR' && x.arfcn === r.arfcn)) continue;
