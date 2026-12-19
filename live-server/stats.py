@@ -360,6 +360,16 @@ def _fmt(s: dict) -> str:
     )
 
 
+def _with_pro(text: str, day: str | None) -> str:
+    """يضيف سطور الاشتراكات (prosubs) — أي خطأ فيها ما يوقف التقرير"""
+    try:
+        from prosubs import summary
+        x = summary(day)
+        return f"{text}\n\n{x}" if x else text
+    except Exception:
+        return text
+
+
 @router.get("/report")
 async def report(req: Request, day: str | None = None):
     """التقرير جاهز كنص — يطلبه البوت بأمر /stats أي وقت."""
@@ -369,7 +379,7 @@ async def report(req: Request, day: str | None = None):
         raise HTTPException(403)
     if day and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
         raise HTTPException(400)
-    return {"text": _fmt(build_summary(day))}
+    return {"text": _with_pro(_fmt(build_summary(day)), day)}
 
 
 def _send_owner(text: str) -> None:
@@ -403,7 +413,7 @@ async def daily_loop() -> None:
         if now.hour == 23 and now.minute >= 50 and sent != day:
             sent = day
             try:
-                text = _fmt(build_summary(day))
+                text = _with_pro(_fmt(build_summary(day)), day)
                 await asyncio.to_thread(_send_owner, text)
                 await asyncio.to_thread(_prune)
             except Exception:

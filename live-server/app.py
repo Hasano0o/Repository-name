@@ -309,6 +309,8 @@ from towerloc import router as towerloc_router  # noqa: E402 — المسافة 
 app.include_router(towerloc_router)
 from towerdb import router as towerdb_router  # noqa: E402 — قاعدة أبراج Bandly من قراءات الأعضاء (٢٩ نوفمبر)
 app.include_router(towerdb_router)
+from prosubs import router as prosubs_router  # noqa: E402 — تنبيهات اشتراكات Bandly Pro (١٩ ديسمبر)
+app.include_router(prosubs_router)
 import sys as _sys  # noqa: E402
 import techprofile  # noqa: E402 — ملف الفني: الصور والأعمال والتعليقات (١٩ ديسمبر)
 techprofile.init(_sys.modules[__name__])
