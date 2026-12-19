@@ -41,6 +41,10 @@ export interface ModelProfile {
   pinned?: { ad: string; lteMask: 'short' | 'padded'; nrCmd: 'classic' | 'sansa' };
   /** ZTE: خيارات وضع الشبكة اللي يعرضها الجهاز نفسه (شاشته/صفحته) — بدلها نعرض القائمة العامة (فيها 5G SA) */
   netModes?: { value: string; label: string }[];
+  /** ZTE: الترددات اللي تعرضها صفحة الجهاز نفسها (FREQUENCY_TYPE_*) — للعرض ولـ«فك التثبيت» لو ما نعرف الأصلية */
+  pageBands?: { lte: number[]; nr: number[] };
+  /** ZTE: الدخول باسم مستخدم + كلمة (goformId LOGIN_MULTI_USER) — الأمر LOGIN العادي مو موجود ويرد failure */
+  multiUser?: boolean;
 }
 
 import { U30_WRITES } from './zte/u30';
@@ -85,6 +89,20 @@ export const MODELS = {
     writeAllow: U30_WRITES, cmdSet: 'u30',
     note: 'الترددات ووضع الشبكة وإعادة التشغيل — من كود صفحة الراوتر (لسا ما انجرّبت ميداني)' }),
   u10sPro: P({ id: 'u10s-pro', label: 'ZTE U10S Pro', brand: 'zte', tech: '4G', write: 'goform', nrLock: false, note: 'راوتر جيب 4G — ما فيه 5G' }),
+  // G5C نسخة Ooredoo (BD_ORDTNG5CV1.0.0B07، تونس/الجزائر، 192.168.1.1) — ملف عضو ١٩ ديسمبر + ٣ ملفات قبله:
+  // صفحة MC888x بس الدخول LOGIN_MULTI_USER (user + password). الترددات والأوضاع من config/cpe/MC888x/config.js حقه.
+  // الكتابة goform من service.js: BAND_SELECT · WAN_PERFORM_NR5G_BAND_LOCK · SET_BEARER_PREFERENCE، وما فيه ubus ولا URL_FILTER.
+  // G5C السعودي (SAG5C / ATEEBSAG5C) دخوله LOGIN العادي وشغال — ما يمر من هنا.
+  g5cOoredoo: P({ id: 'zte-g5c-ooredoo', label: 'ZTE G5C', brand: 'zte', tech: '5G', write: 'goform', nrLock: true,
+    noUrlFilter: true, noWifiSleep: true, multiUser: true,
+    pageBands: { lte: [1, 3, 7, 8, 20, 40, 41, 42], nr: [1, 3, 8, 20, 28, 40, 41, 78] },
+    netModes: [
+      { value: '00', label: 'تلقائي (5G/4G/3G)' },
+      { value: '0803', label: '5G NSA (4G + 5G)' },
+      { value: '08', label: '5G فقط (SA)' },
+      { value: 'WCDMA_AND_LTE', label: '4G/3G' },
+      { value: '03', label: '4G فقط' },
+    ] }),
   zteG5: P({ id: 'zte-g5', label: 'ZTE (G5)', brand: 'zte', tech: '5G', write: 'ubus', nrLock: true }),
   // VORTEX-3 موديل M49 (Shenzhen WeWins، جيب 4G على 192.168.8.1) — ملف عضو ٢١ نوفمبر (dumps/mwqpc8524zk9yg):
   // صفحة ZTE goform (config.js: MODEL MF295N · DEVICE cpe/MF283U · نسخة النظام V3.Mobile.R…) — الدخول LD + WEB_ATTR_IF_SUPPORT_SHA256 مثل باقي ZTE.
@@ -126,6 +144,8 @@ export function identifyZte(wa?: string, web?: string, hw?: string): ModelProfil
   if (/VORTEX|MF295N|V3\.Mobile/i.test(s)) return MODELS.vortexM49;
   if (/MF253V/i.test(s)) return MODELS.mf253v;
   if (/MC801A\s*Pro/i.test(s)) return MODELS.mc801aPro;
+  // قبل فحص G5 العام (web_version يطلع بعد الدخول وفيه G5 ← كان ينحسب ubus)
+  if (/_ORD[A-Z]*G5C/i.test(s)) return MODELS.g5cOoredoo;
   // صفحة G5 (WEB_…G5…) = عائلة جديدة: تقرا goform وتكتب ubus
   if (/(^|_)WEB_\w*G5/i.test(web ?? '') || /G5[A-Z]?V\d/i.test(web ?? '')) {
     const m = s.match(/(MC\d{3}[A-Z]?(?:\s*Pro)?)/i);

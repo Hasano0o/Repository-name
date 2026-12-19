@@ -20,6 +20,13 @@ export function zteLoginHint(configJs: string): ZteHint {
   return null;
 }
 
+/**
+ * service.js: الدخول باسم مستخدم؟ (G5C نسخة Ooredoo، ١٩ ديسمبر):
+ *   goformId:"LOGIN_MULTI_USER", user, password — بدل goformId:"LOGIN". الأمر القديم يرد {"result":"failure"} وما ينقص العدّاد.
+ */
+export const zteMultiUserPage = (serviceJs: string): boolean =>
+  /goformId\s*[:=]\s*["']LOGIN_MULTI_USER["']/.test(serviceJs) && !/goformId\s*[:=]\s*["']LOGIN["']/.test(serviceJs);
+
 /** يقدّم الصيغ اللي تقولها الصفحة (بنفس ترتيبها) ويخلي الباقي وراها */
 export function orderByHint<T extends { name: string }>(list: T[], hint: ZteHint): T[] {
   if (!hint) return list;

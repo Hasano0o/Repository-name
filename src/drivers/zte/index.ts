@@ -14,7 +14,7 @@ import {
   SignalSnapshot, CellLockState, CellLockTarget, WifiRadio, DeviceTemp, SmsMessage, BatteryInfo, DeviceUsageReport,
 } from '../types';
 import { http } from '../http';
-import { zteLoginHint, orderByHint, ZteHint } from './loginHint';
+import { zteLoginHint, orderByHint, zteMultiUserPage, ZteHint } from './loginHint';
 import { loadFormula, saveFormula, isBadPassword, markBadPassword, loadAdFormula, saveAdFormula } from './formulaStore';
 import { ZteIo, zteExtras, zteSetUpnp, zteSetDmz, zteSetLedNight, zteSetBandOn, zteSetGuest, zteSetUrlBlocks, zteRadios, zteSetChannel, zteSetAutoRecover, zteSetWifiSleep, zteSetWifiNames, zteFactoryReset } from './extras';
 import {
@@ -471,9 +471,69 @@ export class ZteDriver implements RouterDriver {
     return h;
   }
 
-  private async loginOnce(host: string, _username: string, password: string, lastTry = false, fresh = false): Promise<void> {
+  /** اسم المستخدم — للصفحات اللي تطلبه بس (LOGIN_MULTI_USER). إعادة الدخول الداخلية ترسله فاضي ← نستخدم المحفوظ */
+  private username = '';
+  /** راوترات صفحتها تدخل بـ LOGIN_MULTI_USER — نفحص service.js مرة وحدة، وبس لو LOGIN رد failure (مو رقم) */
+  private multiCache = new Map<string, boolean>();
+  private async pageMultiUser(): Promise<boolean> {
+    const c = this.multiCache.get(this.host);
+    if (c !== undefined) return c;
+    try {
+      const r = await http(`${this.base()}/js/service.js`, { headers: this.headers() }, 10000);
+      if (!r.ok) return false;
+      const yes = zteMultiUserPage(await r.text());
+      this.multiCache.set(this.host, yes);
+      return yes;
+    } catch { return false; }
+  }
+
+  /**
+   * دخول باسم مستخدم — نفس دالة الدخول في صفحة الراوتر: LOGIN_MULTI_USER {user, password: صيغة config.js} + توقيع AD
+   * (الصفحة تستثني LOGIN وSET_WEB_LANGUAGE بس من AD). محاولة وحدة بصيغة الصفحة: الرفض بعدها = الاسم أو الكلمة.
+   */
+  private async loginMulti(host: string, password: string, lastTry: boolean): Promise<void> {
+    const user = this.username || 'admin';
+    // البصمة فيها الاسم: لو صحّح الاسم بنفس الكلمة ما نعتبرها «مرفوضة قبل»
+    const fp = sha256Hex('bandly:' + user + '\n' + password);
+    const left = await this.attemptsLeft();
+    if (!lastTry && (await isBadPassword(host, fp) || (left !== undefined && left < 2))) {
+      const err = new Error('اسم المستخدم أو كلمة المرور رفضها الراوتر قبل — ما جرّبنا مرة ثانية عشان ما نقفل الدخول. تأكد من الاثنين من ملصق الراوتر.');
+      (err as any).code = 'LAST_TRY';
+      (err as any).left = left;
+      throw err;
+    }
+    const hint = await this.pageHint();
+    const name = hint?.names[0] ?? 'sha2(sha2(pw)+LD)';
+    const v = await this.get(['LD']).catch(() => null);
+    if (!v || (/LD/.test(name) && !v.LD)) {
+      throw new Error('تعذر الاتصال بالراوتر وقت الدخول (ما رد على طلب الرمز) — ما جرّبنا كلمة المرور عشان ما تنحرق محاولات. تأكد إنك على شبكته وجرّب بعد شوي.');
+    }
+    const c = this.loginCandidates(password, v.LD || '', '').find(x => x.name === name)!;
+    const out = await this.post({ goformId: 'LOGIN_MULTI_USER', user, password: c.val });
+    const res = out.match(/"result"\s*:\s*"?([\w-]+)"?/)?.[1] ?? '';
+    diag(`[zte] LOGIN_MULTI_USER → ${res || 'رد غير مفهوم'}`);
+    if (res === '0' || res === '4' || /^success$/i.test(res)) {
+      GOOD_FORMULA.set(host, name);
+      await saveFormula(host, name);
+      await markBadPassword(host, null);
+      await new Promise(r => setTimeout(r, 400));
+      return;
+    }
+    if (res === '2' || res === '5') throw new Error('الراوتر فيه مستخدم ثاني داخل حالياً. اقفل صفحته من أي متصفح وانتظر دقيقة.');
+    const lock = await this.lockState();
+    if (lock) throw new Error(lock);
+    // 1/3 = الاسم أو الكلمة. «failure» = الأمر نفسه ما انقبل ← ما نحكم على الكلمة
+    if (res === '1' || res === '3') {
+      await markBadPassword(host, fp);
+      throw new Error('اسم المستخدم أو كلمة المرور غلط. راوترك يطلب الاثنين — اكتبهم زي ما هم في الملصق بالضبط (الحرف الكبير يفرق).');
+    }
+    throw new Error('الراوتر ما قبل طلب الدخول — جرّب بعد شوي، ولو تكرر اضغط «أرسل الخطأ للمطوّر».');
+  }
+
+  private async loginOnce(host: string, username: string, password: string, lastTry = false, fresh = false): Promise<void> {
     this.host = host;
     this.password = password;
+    if (username.trim()) this.username = username.trim();
 
     // ═══ لو جلستنا شغالة أصلاً ما نصرف أي محاولة ═══
     // إلا لو المستخدم كتب الكلمة بنفسه (fresh): وقتها «داخل» ما تثبت إن الكلمة صح — لازم نجرّبها
@@ -516,6 +576,7 @@ export class ZteDriver implements RouterDriver {
         if (i === 0) await new Promise(r => setTimeout(r, 1500));
       }
     }
+    if (this.multiCache.get(host) || (await this.identify())?.multiUser) return this.loginMulti(host, password, lastTry);
     this.log('login: LD=' + (ld ? ld.slice(0, 12) + '..' : ldFailed ? '✗ ما رد' : '∅'),
              'RD=' + (rd ? rd.slice(0, 12) + '..' : '∅'));
     const knownFormula = GOOD_FORMULA.get(host) ?? await loadFormula(host);
@@ -584,6 +645,8 @@ export class ZteDriver implements RouterDriver {
         await new Promise(r => setTimeout(r, 400));
         return;
       }
+      // رد «failure» بدل رقم = الراوتر ما يعرف أمر LOGIN (ما نقص العدّاد) ← نشوف صفحته: دخول باسم مستخدم؟
+      if (/"result"\s*:\s*"failure"/i.test(out) && await this.pageMultiUser()) return this.loginMulti(host, password, lastTry);
       // 2 = duplicateUser (مستخدم آخر داخل) — نتذكره ونكمل
       if (/"result"\s*:\s*"?2"?/.test(out)) { sawBusy = true; continue; }
       blindFails++;
@@ -1148,8 +1211,10 @@ export class ZteDriver implements RouterDriver {
     await step('lte-cell', () => this.clearLteCell());
     await step('nr-cell', () => this.clearNrCell());
     // ٢. ترددات 4G: الأصلية لو نعرفها، وإلا قائمة واسعة، وإلا الافتراضية
+    const pageBands = (await this.identify())?.pageBands;
     const lteTries = [
       this.baseLte(),
+      pageBands?.lte,
       [...new Set([...DEFAULT_LTE, ...WIDE_LTE])].sort((a, b) => a - b),
       DEFAULT_LTE,
     ].filter((x): x is number[] => !!x && x.length > 0);
@@ -1162,7 +1227,7 @@ export class ZteDriver implements RouterDriver {
       if (ok.length > before) break;
     }
     // ٣. ترددات 5G
-    for (const nr of [this.baseNr(), SAFE_NR].filter((x): x is number[] => !!x && x.length > 0)) {
+    for (const nr of [this.baseNr(), pageBands?.nr, SAFE_NR].filter((x): x is number[] => !!x && x.length > 0)) {
       const before = ok.length;
       await step('nr-bands', () => this.act({ goformId: 'WAN_PERFORM_NR5G_BAND_LOCK', nr5g_band_mask: nr.join(',') }));
       if (ok.length > before) break;
@@ -1194,8 +1259,9 @@ export class ZteDriver implements RouterDriver {
     const { lte, nr } = await this.readLocks();
     const bl = this.baseLte();
     const bn = this.baseNr();
-    const supported = [...new Set([...DEFAULT_LTE, ...lte, ...(bl ?? [])])].sort((a, b) => a - b);
-    const nrSupported = [...new Set([...DEFAULT_NR, ...nr, ...(bn ?? [])])].sort((a, b) => a - b);
+    const page = (await this.identify())?.pageBands;
+    const supported = [...new Set([...(page?.lte ?? DEFAULT_LTE), ...lte, ...(bl ?? [])])].sort((a, b) => a - b);
+    const nrSupported = [...new Set([...(page?.nr ?? DEFAULT_NR), ...nr, ...(bn ?? [])])].sort((a, b) => a - b);
     // لو نعرف الأصلي: مو مقفول طالما كل الترددات الأصلية مفتوحة
     const locked = lte.length === 0 || (bl ? bl.every(b => lte.includes(b)) : supported.every(b => lte.includes(b))) ? [] : lte;
     // نفس القاعدة القديمة: لو فيها n40+n41+n78 كلها نعتبرها غير مثبّتة (قائمة الراوتر الأصلية تختلف من جهاز لجهاز)
@@ -1218,7 +1284,7 @@ export class ZteDriver implements RouterDriver {
       }
     } catch {}
     // اللي نجرّبه تلقائياً: إعداد الراوتر الأصلي (أو المصنع) + المكتوب حالياً — مو DEFAULT_NR (أغلبها يرفضها الفيرموير)
-    const nrPreferred = [...new Set([...(bn ?? SAFE_NR), ...nr])].sort((a, b) => a - b);
+    const nrPreferred = [...new Set([...(bn ?? page?.nr ?? SAFE_NR), ...nr])].sort((a, b) => a - b);
     // موديل 4G بس (مثل U10S Pro) أو ما يقبل تثبيت 5G ← ما نعرض خيارات 5G
     const prof = await this.identify();
     if (prof?.nrLock === false) return { supported, locked, nrSupported: [], nrLocked: [], nrPreferred: [], nrLockable: false, mode, modes };
@@ -1250,7 +1316,7 @@ export class ZteDriver implements RouterDriver {
   }
   private async setLteBands(bands: number[]): Promise<void> {
     // «فك التثبيت» = الترددات الأصلية للراوتر لو نعرفها (مو قائمة تخمينية — كانت تشيل ترددات زي B38 ويطيح الراوتر بدون خدمة)
-    const all = this.baseLte() ?? [...new Set([...DEFAULT_LTE, ...(await this.readLocks()).lte])];
+    const all = this.baseLte() ?? [...new Set([...((await this.identify())?.pageBands?.lte ?? DEFAULT_LTE), ...(await this.readLocks()).lte])];
     const lte = bands.length ? bands : all;
     { const ng = await this.ubusFirst(); if (ng) { try { await ng.setBand(lte, undefined); return; } catch (e) { this.log('ubus write failed → goform', (e as any)?.message); } } }
     // بعض الفيرموير (MC888/MC889…) يبي القناع ١٢ خانة بالضبط: 0x000000000005 بدل 0x5
@@ -1324,7 +1390,7 @@ export class ZteDriver implements RouterDriver {
     if (!nrBands.length && !cur.length) return;
     // الراوتر رفض كل أوامر 5G قبل (كل الصيغ + المطوّر + ubus) — ما نعيد ١٤ أمر كل ضغطة
     if (this.nrDead) throw this.rejected('تثبيت ترددات 5G', 'failure');
-    const nr = nrBands.length ? nrBands : (this.baseNr() ?? SAFE_NR);
+    const nr = nrBands.length ? nrBands : (this.baseNr() ?? (await this.identify())?.pageBands?.nr ?? SAFE_NR);
     const same = cur.length === nr.length && nr.every(b => cur.includes(b));
     if (same) return;
     { const ng = await this.ubusFirst(); if (ng) { try { await ng.setNrBandsTyped(nr, (await this.nrType()) === '1'); return; } catch (e) { this.log('ubus write failed → goform', (e as any)?.message); } } }
