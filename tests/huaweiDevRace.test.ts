@@ -39,7 +39,7 @@ const PW = 'Pass1234';
 const rnd = () => Math.random().toString(36).slice(2, 12);
 
 /** devFail: الراوتر يرفض دخول المطوّر (loginflag=2) ← نرجع للجلسة العادية */
-function router(opts: { devFail?: boolean; emptySwitch?: number; noSwitch?: boolean; rejectWrites?: number } = {}) {
+function router(opts: { devFail?: boolean; emptySwitch?: number; expiredSwitch?: number; noSwitch?: boolean; rejectWrites?: number } = {}) {
   // logged: false = ما دخلت · 'out' = طلعت (logout) ← قراءاتها 125002 مثل التقارير · 'full' = عادية · 'dev' = مطوّر
   type Sess = { tok: string[]; logged: false | 'out' | 'full' | 'dev'; scram?: { first: string; server: string; dev: boolean } };
   const sessions = new Map<string, Sess>();
@@ -73,6 +73,7 @@ function router(opts: { devFail?: boolean; emptySwitch?: number; noSwitch?: bool
       if (s.logged === 'out') return res(err('125002'));
       if (!s.logged) return res(err('100003'));
       if (p === 'developer/developermode-featureswitch') {
+        if (opts.expiredSwitch) { opts.expiredSwitch--; return res(err('125002')); }
         if (opts.emptySwitch) { opts.emptySwitch--; return res(''); }
         return res(xml(`<lockband_enable>${opts.noSwitch ? 0 : 1}</lockband_enable>`));
       }
@@ -202,13 +203,24 @@ test('هواوي: كلمة المطوّر المرفوضة ما تنعاد بع�
   assert.equal(dev(), 2, 'كلمة جديدة = محاولة وحدة');
 });
 
-test('هواوي: مفاتيح المطوّر ردت فاضية مرة (تقارير ١٩ ديسمبر) ← ما نحكم «غير مدعوم»، والمحاولة الجاية تفتح', async () => {
+test('هواوي: مفاتيح المطوّر ترد فاضية (H112-370 / B535 — ما فيهم الصفحة) ← «مو موجود»، مو طرد ولا دخول زيادة', async () => {
   OS = 'ios';
-  router({ emptySwitch: 1 });
+  const r = router({ emptySwitch: 99 });
   const d = await driver();
   await d.login('192.168.8.1', 'admin', PW);
-  await assert.rejects((d as any).get('net/lock-freq'), /100003/);
-  assert.equal(await (d as any).lockFreqUnsupported((await (d as any).get('net/lock-freq').then(() => null, (e: any) => e)) ?? new Error('x')), false);
+  const e = await (d as any).get('net/lock-freq').then(() => null, (x: any) => x);
+  assert.equal(await (d as any).lockFreqUnsupported(e), true, 'غير مدعوم ← ما تنرمي 100003 وتنحسب طرد');
+  assert.equal(r.count('POST user/logout'), 0);
+  assert.deepEqual(await d.developerMode(), { state: 'off' });
+});
+
+test('هواوي: مفاتيح المطوّر انرفضت لأن الجلسة انتهت (125002) ← ما نحكم، والمحاولة الجاية تفتح', async () => {
+  OS = 'ios';
+  router({ expiredSwitch: 1 });
+  const d = await driver();
+  await d.login('192.168.8.1', 'admin', PW);
+  const e = await (d as any).get('net/lock-freq').then(() => null, (x: any) => x);
+  assert.equal(await (d as any).lockFreqUnsupported(e), false);
   await (d as any).get('net/lock-freq');
   assert.deepEqual(await d.developerMode(), { state: 'open' });
 });

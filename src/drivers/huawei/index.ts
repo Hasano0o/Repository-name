@@ -319,8 +319,9 @@ export class HuaweiDriver implements RouterDriver {
   private creds: { u: string; p: string } | null = null;
   private async devLockbandOn(): Promise<boolean> {
     if (this.devLockband !== null) return this.devLockband;
-    // رد فاضي أو جلسة/رمز انتهى أو انقطاع = ما نعرف ← ما نحفظه «غير مدعوم» (تقارير ١٩ ديسمبر ٢:٢٦ و٢:٤٧ م: رد 0 بايت وقت
-    // تبديل الجلسة، ونفس نسخة الدرايفر تنعاد بعد كل دخول ← تثبيت 5G يختفي لين ينقفل التطبيق). ٣ مرات ورا بعض = خلاص.
+    // جلسة/رمز انتهى أو انقطاع = ما نعرف ← ما نحفظه «غير مدعوم» (٣ مرات ورا بعض = خلاص لين الدخول الجاي).
+    // رد فاضي (0 بايت) = الموديل ما فيه الصفحة: H112-370 و B535-932 وعائلة jQuery القديمة يردون كذا دايماً
+    // (add-error 1207-0129 و1202-2111) — لو انحسب «ما نعرف» تطلع 100003 وتنحسب طرد وندخل من جديد على الفاضي.
     const unknown = (why: string) => {
       const giveUp = ++this.devUnknown >= 3;
       diag(`[huawei] مفاتيح المطوّر: ${why} (${this.devUnknown})${giveUp ? ' — نعتبرها غير موجودة لين الدخول الجاي' : ' — ما نحكم'}`);
@@ -333,7 +334,6 @@ export class HuaweiDriver implements RouterDriver {
       this.devLockband = false;
       return false;
     }
-    if (!/<response/i.test(x)) return unknown('رد فاضي');
     this.devUnknown = 0;
     this.devLockband = tag(x, 'lockband_enable') === '1';
     return this.devLockband;
