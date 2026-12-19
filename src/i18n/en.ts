@@ -2502,7 +2502,6 @@ export const EN: Record<string, string> = {
   'البرج يختار': 'The tower chooses',
   'أساسي': 'Primary',
   'أساسي 5G': '5G primary',
-  "راوترك مثبّت على خلية {0} وترددها B{1}، والترددات اللي اخترتها ما فيها B{2} — لو طبّقناها تروح الإشارة. ما غيّرنا أي شي. أضف B{3} لاختيارك، أو فك تثبيت الخلية من شاشة الأبراج وجرّب مرة ثانية.": "Your router is locked to cell {0} on B{1}, and the bands you picked don't include B{2} — applying them would drop the signal. We changed nothing. Add B{3} to your selection, or unlock the cell from the Towers screen and try again.",
   'تثبيت الترددات: تنبيه لو الراوتر مثبّت على خلية بتردد ثاني': 'Band lock: a warning if the router is locked to a cell on another band',
   'إصلاح الدخول بعد القفل المؤقت: ما نطلب الكلمة من جديد': "Login fix after a temporary lockout: you won't be asked for the password again",
   'ثانوي 5G': '5G secondary',
@@ -3883,6 +3882,7 @@ export const EN: Record<string, string> = {
 };
 
 export const EN_PATTERNS: Record<string, string> = {
+  "راوترك مثبّت على خلية {0} وترددها B{1}، والترددات اللي اخترتها ما فيها B{2} — لو طبّقناها تروح الإشارة. ما غيّرنا أي شي. أضف B{3} لاختيارك، أو فك تثبيت الخلية من شاشة الأبراج وجرّب مرة ثانية.": "Your router is locked to cell {0} on B{1}, and the bands you picked don't include B{2} — applying them would drop the signal. We changed nothing. Add B{3} to your selection, or unlock the cell from the Towers screen and try again.",
   'الحين {0} أجهزة مختارة من صفحة الراوتر — لو اخترت هنا يصير جهاز واحد بس.': '{0} devices are selected on the router page — choosing here leaves only one.',
   'المعتاد عندك {0} Mbps': 'Your usual speed: {0} Mbps',
   '{0}: الراوتر رفض ({1})': '{0}: the router refused ({1})',
