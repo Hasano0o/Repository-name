@@ -52,11 +52,24 @@ export function wantStreams(cur: number, mbps: number, kind: 'down' | 'up'): num
   return mbps / cur > per ? Math.min(max, cur + 2) : cur;
 }
 
-/** سرعة كل ثانية (بدون تداخل) بعد الإحماء — آخر ثانية ناقصة تنحذف */
-export function windowRates(chunks: Chunk[], start: number, warmupMs: number): number[] {
+/**
+ * سرعة كل ثانية (بدون تداخل) بعد الإحماء — آخر ثانية ناقصة تنحذف.
+ * until = أول اتصال وقف: بعدها الاتصالات تخلص وحدة ورا وحدة فالسرعة تنزل من القياس مو من الخط
+ * (لقطة حسن ١٩ ديسمبر: آخر عمودين نازلين ← «تطلع وتنزل» ← «زحمة» بالغلط).
+ */
+export function windowRates(chunks: Chunk[], start: number, warmupMs: number, until = Infinity): number[] {
   if (!chunks.length) return [];
-  const end = Math.max(...chunks.map(c => c.t1));
+  const end = Math.min(until, Math.max(...chunks.map(c => c.t1)));
   const out: number[] = [];
   for (let t = start + warmupMs; t + 1000 <= end; t += 1000) out.push(windowMbps(chunks, t, t + 1000));
   return out;
+}
+
+/** أعلى ثانية في الفحص كله (نافذة ١ ث تتحرك كل ربع ثانية) */
+export function peakMbps(chunks: Chunk[], start: number, until = Infinity): number {
+  if (!chunks.length) return 0;
+  const end = Math.min(until, Math.max(...chunks.map(c => c.t1)));
+  let top = 0;
+  for (let t = start + 1000; t <= end; t += 250) top = Math.max(top, windowMbps(chunks, t - 1000, t));
+  return top;
 }

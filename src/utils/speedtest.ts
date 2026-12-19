@@ -40,7 +40,7 @@ export interface SpeedProgress {
   isp?: string;
 }
 
-import { Chunk, finalMbps, windowRates, wantStreams, windowMbps } from './speedCore';
+import { Chunk, finalMbps, peakMbps, windowRates, wantStreams, windowMbps } from './speedCore';
 
 const BASE = 'https://speed.cloudflare.com';
 const STREAMS = 4;
@@ -123,12 +123,14 @@ async function transfer(
   maxDown: number = MAX_DOWN,
   /** سقف الاستهلاك، وأصغر قطعة (للخط البطيء جداً) */
   opt: { capBytes?: number; first?: number; min?: number } = {},
-): Promise<{ mbps: number; bytes: number; rates: number[] }> {
+): Promise<{ mbps: number; bytes: number; rates: number[]; avg: number; peak: number }> {
   const start = Date.now();
   const end = start + durMs;
   const chunks: Chunk[] = [];
   let total = 0;
   let failures = 0;
+  /** أول اتصال وقف لأن الوقت أو السقف خلص */
+  let firstStop = Infinity;
   const ctrl = new AbortController();
   const upCache = new Map<number, string>();
   const payload = (n: number) => {
@@ -167,6 +169,7 @@ async function transfer(
         size = Math.max(lo, Math.round(size / 2));
       }
     }
+    if (Date.now() >= end || total >= (opt.capBytes ?? Infinity)) firstStop = Math.min(firstStop, Date.now());
   };
 
   // العدّاد: كل ٢٥٠ms السرعة من آخر ٢ ثانية (بعد الإحماء) · وكل ثانية نشيك نزيد اتصالات؟
@@ -197,7 +200,10 @@ async function transfer(
   }
   if (isCancelled()) throw new Error('cancelled');
   if (!chunks.length) throw new Error(kind === 'down' ? 'ما قدرنا نحمّل من خادم القياس' : 'ما قدرنا نرفع لخادم القياس');
-  return { mbps: finalMbps(chunks, start, { warmupMs: WARMUP_MS }), bytes: total, rates: windowRates(chunks, start, 2000) };
+  const mbps = finalMbps(chunks, start, { warmupMs: WARMUP_MS });
+  const rates = windowRates(chunks, start, 2000, firstStop);
+  const avg = rates.length ? rates.reduce((a, b) => a + b, 0) / rates.length : mbps;
+  return { mbps, bytes: total, rates, avg, peak: Math.max(avg, peakMbps(chunks, start, firstStop)) };
 }
 
 /** تنزيل قصير بس (بدون بنق ولا رفع) — لـ«قِس الزحمة الحين» */

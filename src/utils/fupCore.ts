@@ -5,11 +5,16 @@
  *   ٢) ثابتة كأنها خط مستقيم — الزحمة تطلع وتنزل، والتقييد سقف ثابت
  *   ٣) نفس الرقم بالضبط في وقت ثاني (بعد ٣ ساعات+) — الزحمة تتغيّر بالوقت، والسقف لا
  * «غالباً مقيّدة» ما نقولها إلا بالثلاثة.
+ * «زحمة البرج» ما نقولها إلا لو نعرف المعتاد (٣ قياسات): المتوقع من الإشارة رقم نظري عالي (حسن ١٩ ديسمبر: 49 ← «زحمة» بالغلط).
  */
-export interface FupLog { at: number; down: number; cv: number; flat: boolean; verdict: FupVerdict }
-export type FupVerdict = 'clear' | 'likely' | 'maybe' | 'busy' | 'signal' | 'home' | 'unsure';
+export interface FupLog { at: number; /** المتوسط والقمة — للعرض */ avg?: number; peak?: number; down: number; cv: number; flat: boolean; verdict: FupVerdict }
+export type FupVerdict = 'clear' | 'likely' | 'maybe' | 'busy' | 'signal' | 'home' | 'unsure' | 'swing';
 export interface FupInput {
-  down: number; rates: number[]; now: number; log: FupLog[];
+  /** السرعة اللي يثبت عليها الخط (مثل شاشة السرعة) — نقارنها بالمعتاد */
+  down: number;
+  /** متوسط الفحص وأعلى ثانية */
+  avg?: number; peak?: number;
+  rates: number[]; now: number; log: FupLog[];
   /** سرعات قديمة لنفس الراوتر (ميقابت) */
   past: number[];
   /** المتوقع من الإشارة (loadProbe.expectedMbps) */
@@ -22,6 +27,10 @@ export interface FupResult { verdict: FupVerdict; title: string; why: string; st
 export const FLAT_CV = 0.12;
 const REPEAT_GAP = 3 * 3600_000;
 const REPEAT_TOL = 0.15;
+/** القمة ÷ المتوسط: فوقها ما فيه سقف ثابت */
+export const SWING = 1.8;
+/** آخر ٤ ثواني ثابتة ← الخط استقر على رقم، حتى لو البداية أسرع */
+const SETTLED_CV = 0.18;
 
 /** التذبذب النسبي (الانحراف ÷ المتوسط) */
 export function cvOf(rates: number[]): number {
@@ -44,12 +53,24 @@ export function judgeFup(i: FupInput): FupResult {
   if ((i.othersMbps ?? 0) > Math.max(2, i.down * 0.5)) {
     return r('home', 'فيه جهاز ثاني يحمّل الحين', 'السرعة مقسومة بينك وبين أجهزة ثانية في البيت، فالنتيجة ما تنفع.', ['وقّف التحميل في الأجهزة الثانية وأعد الفحص']);
   }
+  const fewRates = i.rates.length < 4;
+  const avg = i.avg ?? i.down;
+  // ما نقولها لو السرعة ثابتة بعد البداية: بعض الشركات تعطي دفعة سريعة أول ثواني ثم تقفل السقف
+  const tail = i.rates.slice(-4), settled = !fewRates && cvOf(tail) <= SETTLED_CV;
+  const burst = settled && !flat && (i.peak ?? 0) >= SWING * (tail.reduce((a, b) => a + b, 0) / tail.length);
+  const swings = !settled && !fewRates && !flat && i.peak !== undefined && avg > 0 && i.peak >= avg * SWING;
+  const swing = () => r('swing', 'ما فيه علامة تقييد، والسرعة متذبذبة', 'وصلت لسرعة أعلى بكثير من المتوسط، فما فيه سقف ثابت على خطك. التذبذب غالباً من الإشارة أو الضغط على البرج.',
+    ['قرّب جوالك من الراوتر وأعد الفحص', 'جرّب وقت ثاني وقارن المتوسط']);
+  const burstR = () => r('unsure', 'بدت سريعة ثم نزلت وثبتت', 'ممكن يكون سقف من الشركة، وممكن ضغط على البرج. فحص واحد ما يفرّق بينهم.',
+    ['أعد الفحص بعد ٣ ساعات أو أكثر. لو ثبتت على نفس الرقم فالتقييد أقرب']);
   // المرجع: المعتاد عندك أولى من حساب الإشارة
   const ref = usual ?? (i.expected !== undefined ? i.expected * 0.4 : undefined);
   if (i.expected !== undefined && i.expected < 8 && i.down < 10) {
     return r('signal', 'البطء من الإشارة', 'إشارتك الحين ما تسمح بسرعة أعلى، وهذا مو تقييد من الشركة.', ['حسّن مكان الراوتر أو وجّه الأنتنا، ثم أعد الفحص']);
   }
   if (ref === undefined) {
+    if (i.down < 25 && swings) return swing();
+    if (i.down < 25 && burst) return burstR();
     return i.down >= 25
       ? r('clear', 'ما فيه علامة تقييد', 'السرعة جيدة.')
       : r('unsure', 'نحتاج قياسات أكثر', 'ما عندنا سرعتك المعتادة عشان نقارن.', ['أعد الفحص في أوقات مختلفة، وبعد ٣ قياسات نعرف المعتاد عندك']);
@@ -64,6 +85,13 @@ export function judgeFup(i: FupInput): FupResult {
     }
     return r('maybe', 'احتمال تقييد', 'السرعة نازلة كثير وثابتة كأن لها سقف. نحتاج قياس ثاني في وقت مختلف عشان نتأكد.', ['أعد الفحص بعد ٣ ساعات أو أكثر. لو طلع نفس الرقم فهو غالباً تقييد']);
   }
-  if (ratio < 0.25) return r('busy', 'أقرب لزحمة البرج', 'السرعة نازلة بس تطلع وتنزل، وهذا شكل الزحمة مو التقييد.', ['جرّب وقت ثاني مثل الفجر، أو برج ثاني من شاشة الأبراج']);
+  // نعرف المعتاد وحتى القمة بعيدة عنه ← زحمة أوضح من «متذبذبة»
+  const farPeak = usual !== undefined && ratio < 0.25 && (i.peak ?? 0) < usual * 0.5;
+  if (swings && !farPeak) return swing();
+  if (burst) return burstR();
+  if (usual === undefined) {
+    return r('unsure', 'نحتاج قياسات أكثر', 'السرعة أقل من اللي تسمح فيه إشارتك على الورق، وهذا وحده ما يكفي. ما عندنا سرعتك المعتادة عشان نقارن.', ['أعد الفحص في أوقات مختلفة، وبعد ٣ قياسات نعرف المعتاد عندك']);
+  }
+  if (ratio < 0.25 && !fewRates) return r('busy', 'أقرب لزحمة البرج', 'السرعة نازلة بس تطلع وتنزل، وهذا شكل الزحمة مو التقييد.', ['جرّب وقت ثاني مثل الفجر، أو برج ثاني من شاشة الأبراج']);
   return r('unsure', 'أبطأ من المعتاد شوي', 'الفرق ما يكفي عشان نقول إنه تقييد.', ['أعد الفحص في وقت ثاني']);
 }
