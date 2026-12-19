@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-19', drivers: ['zte'], text: 'MU5001: العائلة ← أوقف النت عن جهاز معيّن بمدة' },
   { at: '2026-12-19', drivers: '*', title: 'كاشف تقييد السرعة', icon: '🚦', go: 'router', text: 'كل المزايا ← تقييد السرعة: هل الشركة خفّضت سرعتك؟' },
   { at: '2026-12-19', drivers: '*', title: 'الدمج بالخلفية مع 5G', icon: '⚡', go: 'settings', text: 'حارس الدمج صار يصحّي الثانوي حتى لو 5G شغال' },
   { at: '2026-12-19', drivers: ['zte'], text: 'إصلاح رقم الخلية (PCI) في «قراءة كل تردد»' },

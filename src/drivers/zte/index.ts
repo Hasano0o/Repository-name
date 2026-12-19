@@ -718,6 +718,9 @@ export class ZteDriver implements RouterDriver {
     // DNS: MU5001 وعلى جوال المطوّر بس (devLab) — غيره ما تظهر الشاشة أصلاً
     if (devLab.zteDns && this.profile?.id === 'mu5001') { this.getDns = () => this.zteGetDns(); this.setDns = c => this.zteSetDns(c); }
     else { this.getDns = undefined; this.setDns = undefined; }
+    // إيقاف جهاز (قائمة الواي فاي السوداء): MU5001 بس — من كود صفحته (wifi/mac_filter.js)
+    if (this.profile?.id === 'mu5001') { this.blockDevice = (m, b, n) => this.zteBlock(m, b, n); this.getBlockedDevices = () => this.zteBlocked(); }
+    else { this.blockDevice = undefined; this.getBlockedDevices = undefined; }
     if (await this.verifyLogin()) return;
     if (this.password) await this.login(this.host, '', this.password);
   }
@@ -1690,6 +1693,47 @@ export class ZteDriver implements RouterDriver {
   }
 
   // ───── DNS داخل ملف الـ APN (./apnDns) ─────
+  blockDevice?: (mac: string, block: boolean, name?: string) => Promise<void>;
+  getBlockedDevices?: () => Promise<ConnectedDevice[]>;
+  /**
+   * قائمة الواي فاي السوداء — MU5001 (١٩ ديسمبر، من كود صفحته wifi/mac_filter.js + service.js):
+   *   قراءة cmd=ACL_mode,wifi_mac_black_list,wifi_hostname_black_list,user_ip_addr (multi_data)
+   *   كتابة goformId=WIFI_MAC_FILTER · ACL_mode=macFilteringMode="2" (الحظر) · القوائم بـ «;» · الحد ٣٢
+   * الصفحة نفسها ترفض حظر جهازك (user_ip_addr). الحظر للواي فاي بس — جهاز بالكيبل ما يتأثر.
+   * لو صارت القائمة فاضية نخلي الوضع "2" بقائمة فاضية (ما نخمّن قيمة «طافي»).
+   */
+  private async zteMacFilter() {
+    const r = await this.get(['ACL_mode', 'wifi_mac_black_list', 'wifi_hostname_black_list', 'user_ip_addr']);
+    const macs = (r.wifi_mac_black_list ?? '').split(';').map(x => x.trim().toUpperCase()).filter(Boolean);
+    const names = (r.wifi_hostname_black_list ?? '').split(';');
+    return { mode: r.ACL_mode ?? '', me: r.user_ip_addr ?? '', list: macs.map((mac, i) => ({ mac, name: names[i] ?? '' })) };
+  }
+  private async zteBlocked(): Promise<ConnectedDevice[]> {
+    await this.ensure();
+    const f = await this.zteMacFilter();
+    return f.mode === '2' ? f.list.map(x => ({ mac: x.mac, name: x.name || undefined, blocked: true })) : [];
+  }
+  private async zteBlock(mac: string, block: boolean, name = ''): Promise<void> {
+    await this.ensure();
+    const f = await this.zteMacFilter();
+    if (f.mode === '1') throw noChange('فلتر الواي فاي في راوترك على «المسموح بس» — غيّره من صفحة الراوتر أول. ما غيّرنا شي.');
+    const target = mac.toUpperCase();
+    let list = (f.mode === '2' ? f.list : []).filter(x => x.mac !== target);
+    if (block) {
+      const me = f.me && (await this.getDevices().catch(() => [] as ConnectedDevice[])).find(d => d.ip === f.me);
+      if (me && me.mac.toUpperCase() === target) throw noChange('هذا جوالك — ما نقدر نوقفه وأنت متصل منه.');
+      if (list.length >= 32) throw noChange('وصلت الحد: ٣٢ جهاز موقوف في الراوتر.');
+      list = [...list, { mac: target, name: (name || target).replace(/[;,]/g, ' ').slice(0, 32) }];
+    }
+    await this.act({
+      goformId: 'WIFI_MAC_FILTER', ACL_mode: '2', macFilteringMode: '2',
+      wifi_hostname_black_list: list.map(x => x.name || x.mac).join(';'),
+      wifi_mac_black_list: list.map(x => x.mac).join(';'),
+    });
+    const after = await this.zteMacFilter();
+    const has = after.mode === '2' && after.list.some(x => x.mac === target);
+    if (has !== block) throw new Error(block ? 'الراوتر ما حفظ إيقاف الجهاز' : 'الراوتر ما رجّع النت للجهاز');
+  }
   getDns?: () => Promise<DnsConfig>;
   setDns?: (c: DnsConfig) => Promise<void>;
   private async apnState(): Promise<ZteApnState> { return readApnState(await this.get(APN_FIELDS)); }

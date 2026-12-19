@@ -142,6 +142,9 @@ export default function ControlCenter() {
   const [ledCustom, setLedCustom] = useState<{ start: string; end: string } | null>(null);
   const [ruleSheet, setRuleSheet] = useState<{ devs: ConnectedDevice[]; mac: string; days: string; start: string; end: string } | null>(null);
   const [urlInput, setUrlInput] = useState('');
+  /** أجهزة الشبكة + اللي يتطبق عليها الحجب (فاضي = كل الأجهزة) — للراوترات اللي تدعم التخصيص */
+  const [devList, setDevList] = useState<ConnectedDevice[]>([]);
+  const [urlMacs, setUrlMacs] = useState<string[]>([]);
   const mounted = useRef(true);
 
   const read = useCallback(async (r: SavedRouter) => {
@@ -162,6 +165,7 @@ export default function ControlCenter() {
         if (mounted.current) { setWifiCh(caps.wifi); setCanReset(caps.reset); setCanRename(caps.rename); }
         await read(r);
         const devs = await withSession(r, d => (d.getDevices ? d.getDevices() : Promise.resolve([] as ConnectedDevice[])), false).catch(() => []);
+        if (mounted.current) setDevList(devs.filter(x => !!x.mac));
         if (mounted.current) setDevNames(Object.fromEntries(devs.flatMap(x => [[x.mac.toUpperCase(), x.name || x.mac], ...(x.ip ? [[x.ip, x.name || x.mac]] : [])])));
       } catch (e: any) {
         if (mounted.current) setError(e?.message ?? String(e));
@@ -238,7 +242,7 @@ export default function ControlCenter() {
     const cur = ex?.urlBlocks ?? [];
     if (cur.some(x => x.url === u)) { setUrlInput(''); return; }
     setUrlInput('');
-    apply('url', d => d.setUrlBlocks([...cur, { url: u, macs: [] }]), x => !!x.urlBlocks?.some(y => y.url === u));
+    apply('url', d => d.setUrlBlocks([...cur, { url: u, macs: ex?.urlBlockPerDevice ? urlMacs : [] }]), x => !!x.urlBlocks?.some(y => y.url === u));
   };
   const removeUrl = (u: string) => apply('url', d => d.setUrlBlocks((ex?.urlBlocks ?? []).filter(x => x.url !== u)), x => !x.urlBlocks?.some(y => y.url === u));
 
@@ -479,16 +483,31 @@ export default function ControlCenter() {
                       <Text style={s.addTxt}>افتح حجب التطبيقات</Text>
                     </Pressable>
                   </Row>
-                  <Row title="حجب المواقع" last sub="المواقع اللي تضيفها ما تفتح على أي جهاز في البيت."
+                  <Row title="حجب المواقع" last sub={ex.urlBlockPerDevice ? 'اختر الأجهزة اللي ينحجب عليها الموقع، أو خلّها فاضية لكل الأجهزة.' : 'المواقع اللي تضيفها ما تفتح على أي جهاز في البيت.'}
                     right={busy === 'url' ? <ActivityIndicator color="#be123c" /> : undefined}>
                     {ex.urlBlocks.length > 0 && (
                       <View style={s.chips}>
                         {ex.urlBlocks.map(u => (
                           <Pressable key={u.url} onPress={() => removeUrl(u.url)} disabled={!!busy} style={s.urlChip}>
-                            <Text style={s.urlTxt}>{u.url}</Text>
+                            <Text style={s.urlTxt}>{u.url}{ex.urlBlockPerDevice ? ` · ${u.macs.length ? u.macs.map(m => devNames[m.toUpperCase()] || m).join('، ') : 'كل الأجهزة'}` : ''}</Text>
                             <Text style={s.urlX}>✕</Text>
                           </Pressable>
                         ))}
+                      </View>
+                    )}
+                    {ex.urlBlockPerDevice && (
+                      <View style={s.chips}>
+                        <Pressable onPress={() => setUrlMacs([])} style={[s.chip, !urlMacs.length && s.chipRose]}>
+                          <Text style={[s.chipTxt, !urlMacs.length && s.chipTxtOn]}>كل الأجهزة</Text>
+                        </Pressable>
+                        {devList.map(d => {
+                          const m = d.mac.toUpperCase(); const on = urlMacs.includes(m);
+                          return (
+                            <Pressable key={m} onPress={() => setUrlMacs(p => (p.includes(m) ? p.filter(x => x !== m) : [...p, m]))} style={[s.chip, on && s.chipRose]}>
+                              <Text style={[s.chipTxt, on && s.chipTxtOn]} numberOfLines={1}>{d.name || d.ip || d.mac}</Text>
+                            </Pressable>
+                          );
+                        })}
                       </View>
                     )}
                     <View style={s.urlRow}>
