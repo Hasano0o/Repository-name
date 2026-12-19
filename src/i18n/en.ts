@@ -3601,6 +3601,8 @@ export const EN: Record<string, string> = {
   "التقييم ينفتح بعد ساعتين من تواصلك مع الفني": "Rating opens two hours after you contact the technician",
   "انتهى وقت تقييم هالطلب": "The time to rate this request has passed",
   "وصلت حد التقييمات — جرّب بعدين": "You've reached the rating limit. Try later.",
+  "تقييم خدمة الفني": "Rate your technician",
+  "بعد طلبك من التطبيق قيّم الفني من «طلباتي»، وقسم الفنيين صار واحد": "After a request in the app, rate the technician in My requests. Technicians are now one section",
 };
 
 export const EN_PATTERNS: Record<string, string> = {

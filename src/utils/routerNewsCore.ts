@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-19', drivers: '*', title: 'تقييم خدمة الفني', icon: '⭐', go: 'router', text: 'بعد طلبك من التطبيق قيّم الفني من «طلباتي»، وقسم الفنيين صار واحد' },
   { at: '2026-12-19', drivers: ['huawei-lte', 'zte'], title: 'حجب التطبيقات للعائلة', icon: '👨‍👩‍👧', go: 'router', text: 'العائلة: احجب التطبيقات عن أجهزة عيالك (هواوي وبعض ZTE)' },
   { at: '2026-12-19', drivers: ['huawei-lte', 'srt', 'oppo', 'greenpacket', 'dlink', 'netgear', 'zte-reqproc'], title: 'العائلة لراوترات أكثر', icon: '👨‍👩‍👧', go: 'router', text: 'العائلة: حجب التطبيقات صار لراوترات أكثر، وإصلاح هواوي القديم' },
   { at: '2026-12-19', drivers: '*', title: 'قسم الفنيين الجديد', icon: '🛠️', go: 'router', text: 'قسم الفنيين: التقييمات ووزن الإشارة وتقرير PDF للعميل' },
