@@ -831,6 +831,8 @@ export default function RouterDashboard() {
   useEffect(() => {
     if (info && signal && info.driverId !== 'demo') pushWidget(signal, { id: info.id, name: info.name, carrier: details?.operator, carriers, connected: !noService });
   }, [signal, info, details?.operator, carriers, noService]);
+  // الراوتر متصل بس ما عطانا أي قراءة إشارة ← نقولها بدل «0 من 100 · غير معروف · تردد واحد»
+  const noReading = !!signal && !noService && !disconnected && !liveChips.length && signal.rsrp === undefined && signal.nrRsrp === undefined && signal.sinr === undefined && signal.rssi === undefined;
   const showCards = !noService && techRows(signal).some(r => r.rsrp !== undefined);
   // التنبيه يطلع بس لراوتر يدعم 5G ومقفول على 4G — راوتر 4G فقط ما نزعجه
   const fourGOnly = mode === '03' && has5g !== false;
@@ -1045,7 +1047,7 @@ export default function RouterDashboard() {
                   </View>
                 )}
               </>
-              : <ArcGauge score={signalScore(primary)} label={LEVEL_LABEL[level]} color={LEVEL_COLOR[level]} size={172} />}
+              : noReading ? null : <ArcGauge score={signalScore(primary)} label={LEVEL_LABEL[level]} color={LEVEL_COLOR[level]} size={172} />}
             {showCards && !noNet ? (
               // «اتصالك جيد» + السرعة الحالية (تصميم حسن ٢٢ نوفمبر)
               <>
@@ -1078,7 +1080,7 @@ export default function RouterDashboard() {
                 <Bars color={LEVEL_COLOR[level]} size={20} on={level === 'excellent' ? 4 : level === 'good' ? 3 : level === 'fair' ? 2 : 1} />
                 <View style={s.heroLineRule} />
               </View>
-            ) : <Text style={s.heroLine}>{disconnected ? 'الراوتر غير متصل' : noService ? 'الراوتر بلا شبكة' : noNet ? `إشارتك ${LEVEL_LABEL[level]} · بدون إنترنت` : `اتصالك ${LEVEL_LABEL[level]}`}</Text>}
+            ) : <Text style={s.heroLine}>{disconnected ? 'الراوتر غير متصل' : noService ? 'الراوتر بلا شبكة' : noReading ? 'الراوتر متصل، بس ما عطانا قراءة الإشارة' : noNet ? `إشارتك ${LEVEL_LABEL[level]} · بدون إنترنت` : `اتصالك ${LEVEL_LABEL[level]}`}</Text>}
             {noService ? (
               <Text style={s.heroSub}>{sim ? 'المشكلة في الشريحة — شوف التفاصيل تحت' : 'الأبراج طايحة — اضغط «رجّع الإشارة» تحت'}</Text>
             ) : (
@@ -1094,7 +1096,7 @@ export default function RouterDashboard() {
                   <View style={s.heroCell}>
                     <Text style={s.heroCellLbl}>الدمج</Text>
                     <Text style={[s.heroCellVal, { color: caCount > 1 || nrCc >= 2 ? C.green : C.sub }]} numberOfLines={1}>
-                      {nrCc >= 2 ? '⚡ 5G ×2' : caCount > 1 ? '🔗 مدموج' : caIdle ? '💤 جاهز' : '◻️ تردد واحد'}
+                      {noReading ? '—' : nrCc >= 2 ? '⚡ 5G ×2' : caCount > 1 ? '🔗 مدموج' : caIdle ? '💤 جاهز' : '◻️ تردد واحد'}
                     </Text>
                     {nrCc >= 2 && <Text style={s.heroCellSub}>دمج 5G مزدوج</Text>}
                     {nrCc < 2 && caCount > 1 && !caShrunk && <Text style={s.heroCellSub}>{caCount} نواقل{caBw ? ` · ${caBw}MHz` : ''}</Text>}

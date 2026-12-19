@@ -53,7 +53,7 @@ export function OpPill() {
       <View style={[s.pill, { backgroundColor: tone.bg }]}>
         <Pressable onPress={open} style={s.main} accessibilityRole="button" accessibilityLabel={text}>
           {p.kind === 'running' && <ActivityIndicator size="small" color={tone.fg} />}
-          <Text style={[s.txt, { color: tone.fg }]} numberOfLines={2}>{text}</Text>
+          <Text style={[s.txt, { color: tone.fg }]} numberOfLines={p.kind === 'failed' ? 5 : 2}>{text}</Text>
         </Pressable>
         {p.kind !== 'running' && (
           <Pressable onPress={() => activeOps.markSeen()} style={s.x} accessibilityRole="button" accessibilityLabel="إخفاء">
