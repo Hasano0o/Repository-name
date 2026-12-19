@@ -484,7 +484,9 @@ export default function ComboScreen() {
               </View>
             </GlassCard>
 
-            <GlassCard title="٢. دمج 4G إضافي (اختياري)" icon="➕" tint={C.goldSoft} defaultOpen={extra.length > 0}>
+            {/* ١٩ ديسمبر (عضو SRT858M: «ما أقدر أختار 1 و3 و20 مع بعض»): كان مقفول واسمه «دمج 4G إضافي» وما ينشاف */}
+            <GlassCard title="٢. الثانوي (4G)" icon="➕" tint={C.goldSoft} collapsible={false}>
+              <Text style={s.hint}>تقدر تختار أكثر من تردد، مثل B1 + B3 + B20</Text>
               <Text style={s.hint}>
                 {cfg?.bandRoles
                   ? 'ترددات 4G ثانية يُسمح للبرج يدمجها مع الأساسي — تنضاف «ثانوي بس»، فالراوتر ما يختار واحد منها أساسي بدل اللي اخترته'
