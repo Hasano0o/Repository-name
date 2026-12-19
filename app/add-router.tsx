@@ -622,7 +622,7 @@ export default function AddRouterScreen() {
           const lenTip = /غلط|108006|incorrect|password/i.test(msg) ? `\n\nالكلمة اللي كتبتها: ${password.length} حرف — قارنها بالملصق أو باللي تدخل فيه من المتصفح.` : '';
           // اسم المستخدم مو دايماً admin: Soyealink / Orange (هواوي HiLink) على الملصق «User Name: user» (عضو ٨ نوفمبر —
           // 108006 بالكلمة الصحيحة لأن الخانة بقت admin). نذكّره بالخانة لو تركها على الافتراضي.
-          const userTip = /غلط|108006|incorrect|password/i.test(msg) && u === 'admin' && (e as any)?.code !== 'PASS_ONLY'
+          const userTip = /غلط|108006|incorrect|password/i.test(msg) && u === 'admin' && (e as any)?.code !== 'PASS_ONLY' && !(e as any)?.nameOk
             ? `\n\nاسم المستخدم مكتوب «admin» — تأكد منه بالملصق (عند بعض الراوترات مثل Soyealink يكون «user»). الخانة فوق كلمة المرور.`
             : '';
           // راوتر هواوي على معالج الإعداد الأولي (الكلمة صحيحة): نعرض «كمّل الإعداد» — نفس «تخطي» في صفحة الراوتر

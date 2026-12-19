@@ -21,6 +21,7 @@ import { getWifiRadios, setWifiChannel, wifiDebug } from './wifi';
 import * as extras from './extras';
 import * as more from './more';
 import { identifyHuawei, ModelProfile } from '../models';
+import { wrongPassHint } from './loginHint';
 import { isH168, h168LoginUser } from './h168';
 import { isBadPassword, markBadPassword } from '../zte/formulaStore';
 import { parseTxPower, parseDlMcs, parseUlMcs } from '../../utils/linkHealth';
@@ -159,6 +160,8 @@ const ERRORS: Record<string, string> = {
 };
 
 export class HuaweiError extends Error {
+  /** الراوتر عرف اسم المستخدم (التحدي نجح) والكلمة هي المرفوضة ← ما ننصح بتغيير الاسم */
+  nameOk?: boolean;
   constructor(public code: string, msg?: string) {
     super(msg ?? (ERRORS[code] ? `${ERRORS[code]} (${code})` : `خطأ من الراوتر (${code})`));
   }
@@ -1050,7 +1053,13 @@ export class HuaweiDriver implements RouterDriver {
         this.stale = true;
         return this.loginOnce(host, username, password, opts, true);
       }
-      if (switched && e instanceof HuaweiError && e.code === '108003') {
+      const hint = e instanceof HuaweiError && e.code === '108006' && this.challengeOk !== null && !samePwd
+        ? wrongPassHint({ username, challengeOk: this.challengeOk, firstlogin: tag(state, 'firstlogin') }) : null;
+      if (hint) {
+        diag(`[huawei] 108006: ${hint.nameOk ? 'الاسم مقبول والكلمة مرفوضة' : 'الاسم نفسه مرفوض'} · accounts=${tag(state, 'accounts_number') ?? '؟'} firstlogin=${tag(state, 'firstlogin') ?? '؟'}`);
+        (e as HuaweiError).message = hint.msg;
+        (e as HuaweiError).nameOk = true; // الرسالة ذكرت الاسم — ما نكرر تنبيه «admin»
+      } else if (switched && e instanceof HuaweiError && e.code === '108003') {
         diag('[huawei] بعد تبديل طريقة الكوكي: 108003 — الجلسة الأولى لسا ماسكة الراوتر');
         e.message = 'الراوتر لسا ماسك دخول التطبيق الأول (108003) — انتظر ٥ دقايق وافتح الصفحة مرة ثانية، وسكّر صفحة الراوتر أو تطبيق HUAWEI AI Life لو مفتوحة بجهاز ثاني';
       } else if (samePwd && e instanceof HuaweiError && /^10800[126]$/.test(e.code)) {
@@ -1168,13 +1177,22 @@ export class HuaweiDriver implements RouterDriver {
       `<Username>${esc(username)}</Username><Password>${hashed}</Password><password_type>4</password_type>`,
       token);
   }
+  /** آخر دخول SCRAM: الراوتر قبل اسم المستخدم (التحدي رجع) */
+  private challengeOk: boolean | null = null;
   private async loginScram(username: string, password: string, dev = false) {
+    this.challengeOk = null;
     const firstNonce = bytesToHex(Crypto.getRandomBytes(32));
     // dev: نفس صفحة المطوّر (main.js: route developermode ← loginflag "2" في الطلبين)
     const flag = dev ? '<loginflag>2</loginflag>' : '';
     const ck0 = this.cookie;
-    let ch = await this.post('user/challenge_login',
-      `<username>${esc(username)}</username><firstnonce>${firstNonce}</firstnonce><mode>1</mode>${flag}`);
+    let ch: string;
+    try {
+      ch = await this.post('user/challenge_login',
+        `<username>${esc(username)}</username><firstnonce>${firstNonce}</firstnonce><mode>1</mode>${flag}`);
+    } catch (e) {
+      if (e instanceof HuaweiError && e.code === '108006') this.challengeOk = false;
+      throw e;
+    }
     // servernonce فيه رموز مرمّزة (&amp; …) ← نطلب تحدي جديد بدل ما نحسب عليه (لين ٣ مرات، والتحدي بدون تحقق ما يُحسب محاولة).
     // تقرير ١٤ نوفمبر ١٩:٥٠ (H165-383 «5G CPE 6»): الكلمة الصحيحة (دخل فيها من المتصفح) + «رموز مرمّزة 2» ← 108006.
     for (let i = 0; i < 3 && /&[#a-z0-9]+;/i.test(tag(ch, 'servernonce') ?? ''); i++) {
@@ -1190,6 +1208,7 @@ export class HuaweiDriver implements RouterDriver {
     const iterations = parseInt(tag(ch, 'iterations') ?? '0', 10);
     diag(`[huawei] challenge: ${challengeShape(ch, firstNonce)}`);
     if (!salt || !serverNonce || !iterations) throw new Error('الراوتر ما رجّع بيانات تسجيل الدخول');
+    this.challengeOk = true;
     const msg = `${firstNonce},${serverNonce},${serverNonce}`;
     const salted = pbkdf2(sha256, utf8ToBytes(password), hexToBytes(salt), { c: iterations, dkLen: 32 });
     const clientKey = hmac(sha256, utf8ToBytes('Client Key'), salted);

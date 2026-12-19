@@ -3193,6 +3193,8 @@ export const EN: Record<string, string> = {
   'أعد الفحص بعد ٣ ساعات أو أكثر. لو ثبتت على نفس الرقم فالتقييد أقرب': "Check again after 3 hours or more. If it settles on the same number, throttling is more likely",
   'تقييد السرعة: تقرير ينشارك': "Throttling: a report you can share",
   'المتوسط وأعلى سرعة جنب بعض، وحكم أدق': "Average and top speed side by side, and a more accurate verdict",
+  'الراوتر ما يعرف اسم المستخدم اللي كتبته (108006). رجّعه «admin» واكتب الكلمة اللي تدخل فيها صفحة الراوتر. جرّب مرة وحدة بس': "The router does not recognise that username (108006). Set it back to \"admin\", enter the password you use for the router page. Try only once",
+  'كلمة المرور غلط (108006)، واسم المستخدم admin صحيح. راوترك مكتمل إعداده من قبل، فغالباً كلمة الدخول انغيّرت وقتها وكلمة الملصق ما عاد تشتغل. اكتب الكلمة اللي انحطت وقت الإعداد (أنت أو الفني). جرّب مرة وحدة بس': "Wrong password (108006); the username admin is correct. Your router was already set up, so the login password was probably changed then and the label password no longer works. Enter the password chosen during setup (by you or the technician). Try only once",
   'هل الشركة خفّضت سرعتك؟': 'Did your carrier slow you down?',
   'بعض الباقات تبطّئ السرعة بعد حد الاستخدام العادل. نحمّل ٩ ثواني ونشوف هل السرعة لها سقف ثابت.': 'Some plans slow down after the fair-use limit. We download for 9 seconds and check whether the speed has a fixed ceiling.',
   'السرعة كل ثانية': 'Speed each second',
