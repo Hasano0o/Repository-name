@@ -777,6 +777,7 @@ export const EN: Record<string, string> = {
   'جدولة إعادة التشغيل': "the restart schedule",
   'اختيار غير معروف — ما غيّرنا شي.': "Unknown choice. Nothing was changed.",
   'أوقات الجهاز': "the device times",
+  'إصلاح إضافة الراوتر لو كتبت عنوانه my.5g.device': 'Fixed adding the router when you enter my.5g.device as its address',
   'ZTE G5C (Ooredoo): إصلاح الدخول باسم المستخدم وكلمة المرور': "ZTE G5C (Ooredoo): fixed sign-in with username and password",
   'اسم المستخدم أو كلمة المرور رفضها الراوتر قبل — ما جرّبنا مرة ثانية عشان ما نقفل الدخول. تأكد من الاثنين من ملصق الراوتر.': "The router already rejected this username or password, so we didn't try again to avoid locking sign-in. Check both on the router's sticker.",
   'اسم المستخدم أو كلمة المرور غلط. راوترك يطلب الاثنين — اكتبهم زي ما هم في الملصق بالضبط (الحرف الكبير يفرق).': "Wrong username or password. Your router needs both. Type them exactly as on the sticker (capital letters matter).",

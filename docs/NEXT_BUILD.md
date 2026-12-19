@@ -26,6 +26,9 @@
 - **المتاجر (بنفس المعرّفات):** مجموعة «Bandly Pro» · `bandly_pro_monthly` 9.99 ريال · `bandly_pro_yearly` 79.99 ريال · أسبوع مجاني · RevenueCat: entitlement `pro` + offering `default` (Monthly/Annual).
 - **قبل --on:** جرّب الشراء Sandbox (آبل) + License testers (قوقل)، وتأكد إن الهدية تطلع للقدامى.
 
+## للبناء الجاي — اسم `my.5g.device` (STC Aurora، ١٩ ديسمبر)
+- انضاف في app.json (ATS) و`LanTls.kt` و`BandlyLanTrust.m`. بالتحديث العادي نستخدم 192.168.8.1 بداله.
+
 ## للبناء الجاي — عنوان الراوتر الحقيقي من الجوال (١٢ ديسمبر، حسن: «أي راوتر أو جهاز يتعرّف على الآيبي»)
 - الحين (تحديث عن بعد، `src/services/routerScan.ts`): نسأل العناوين الشائعة (`ROUTER_HOSTS` — ٢٤ عنوان). راوتر على عنوان مو في القائمة (مثل 192.168.12.1) ما ينلقى.
 - البناء الجاي: دالة أصلية في `modules/bandly-cell` ترجّع **بوابة الواي فاي الحالية** — أندرويد `ConnectivityManager.getLinkProperties(activeNetwork).routes` (البوابة الافتراضية) واحتياط `WifiManager.dhcpInfo.gateway` · آيفون `getifaddrs` (عنوان en0 + القناع) + جدول التوجيه `sysctl(NET_RT_FLAGS, RTF_GATEWAY)`. بعدها `scanRouters` يجرّب البوابة أول (prefer) قبل القائمة — في «سجّل صفحة راوترك» و«إضافة راوتر» و`findGateway`.

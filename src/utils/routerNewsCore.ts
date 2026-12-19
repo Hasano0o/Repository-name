@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-19', drivers: ['aurora'], text: 'إصلاح إضافة الراوتر لو كتبت عنوانه my.5g.device' },
   { at: '2026-12-19', drivers: ['zte'], text: 'ZTE G5C (Ooredoo): إصلاح الدخول باسم المستخدم وكلمة المرور' },
   { at: '2026-12-19', drivers: ['zte'], text: 'ZTE G5C (Ooredoo): إيقاف جهاز، لمبات الليل، إعادة تشغيل مجدولة' },
   { at: '2026-12-19', drivers: ['srt', 'zte', 'zyxel'], text: 'الأساسي والثانوي: ثانوي 4G صار ظاهر، اختر أكثر من تردد' },

@@ -47,7 +47,8 @@ export function cleanHostInput(raw: string): string {
   s = s.replace(/^[^@/?#]*@/, '');
   if (s.startsWith('[')) { const m = s.match(/^\[[^\]]+\](:\d+)?/); return m ? m[0] : s; }
   s = s.split(/[/?#\s]/)[0];
-  return s.replace(/\.$/, '').toLowerCase();
+  const h = s.replace(/\.$/, '').toLowerCase();
+  return NAME_TO_IP[h.replace(/:(80|443)$/, '')] ?? h;
 }
 
 export function hostOnly(raw: string): string {
@@ -65,7 +66,13 @@ export function hostOnly(raw: string): string {
  * H112-370 (Three، ٣١ أكتوبر): http://192.168.8.1 ← https://hirouter.net — كنا نرفضه «redirect خارجي».
  * أسماء بالضبط (مو نطاق .net كامل).
  */
-export const ROUTER_NAMES = ['hirouter.net', 'homerouter.cpe', 'mediarouter.home', 'routerlogin.net', 'routerlogin.com', 'tplinkwifi.net', 'tplinklogin.net', 'tplinkmodem.net', 'tplinkrepeater.net', 'mwlogin.net', 'miwifi.com', 'router.asus.com', 'dlinkrouter.local'];
+export const ROUTER_NAMES = ['hirouter.net', 'homerouter.cpe', 'mediarouter.home', 'routerlogin.net', 'routerlogin.com', 'tplinkwifi.net', 'tplinklogin.net', 'tplinkmodem.net', 'tplinkrepeater.net', 'mwlogin.net', 'miwifi.com', 'router.asus.com', 'dlinkrouter.local', 'my.5g.device'];
+
+/**
+ * أسماء نبدّلها بعنوانها: STC Aurora C082 Pro (الملصق 192.168.8.1) صفحته تفتح في المتصفح باسم my.5g.device.
+ * كنا نرفض الاسم «عنوان غير صالح» بدون أي طلب ولا تقرير (١٩ ديسمبر). الآيفون يمنع http على الاسم لين بناء جديد، والعنوان يشتغل بالجهازين.
+ */
+const NAME_TO_IP: Record<string, string> = { 'my.5g.device': '192.168.8.1' };
 
 export function isLanHost(raw: string): boolean {
   const h = hostOnly(raw).toLowerCase();

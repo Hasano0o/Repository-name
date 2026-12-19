@@ -43,6 +43,12 @@ export function isAuroraPage(html: string): boolean {
   return /js\/base\/ajax_calls\.js/.test(h) && /js\/base\/xml_helper\.js/.test(h) && /G_IS_OUTDOOR_CPE|cmCelluarInfo/.test(h);
 }
 
+/** login.html حق Aurora: ما فيها xml_helper.js — نستخدمها لو «/» ما انفتحت أو حوّلتنا */
+export function isAuroraLogin(html: string): boolean {
+  const h = String(html ?? '');
+  return /js\/base\/ajax_calls\.js/.test(h) && /G_IS_OUTDOOR_CPE/.test(h) && /get_retrytimes_and_time/.test(h) && !/[?&]_=asr\d/.test(h);
+}
+
 /**
  * نفس إطار ASR (api.cgi + ajax_calls.js + xml_helper.js) بس جيب 4G — «SAM 4G» (192.168.8.1، ملف «مو مدعوم؟» ٧ ديسمبر):
  * ملفات الصفحة بعلامة «?_=asr00N» وبدون علامات Aurora. الدخول في login.html: hex_md5(rand + الكلمة.toLowerCase())

@@ -24,7 +24,7 @@ import { isLanHost } from '../../utils/host';
 import { isBadPassword, markBadPassword } from '../zte/formulaStore';
 import type { ModelProfile } from '../models';
 import {
-  isAuroraPage, isAsrMifiPage, asrNetwork, auroraUrl, auroraBody, asrBody, asrMergeCookies, ASR_INIT, isSessionErr, auroraPass, auroraUserId, loginResultMsg, auroraSignal, auroraNetwork,
+  isAuroraPage, isAuroraLogin, isAsrMifiPage, asrNetwork, auroraUrl, auroraBody, asrBody, asrMergeCookies, ASR_INIT, isSessionErr, auroraPass, auroraUserId, loginResultMsg, auroraSignal, auroraNetwork,
   auroraCarriers, auroraClients, auroraBands, AuroraBands, lockedOf, union, auroraBandBody, sameSet, auroraWifiRadios, auroraWifiBody,
   auroraSmsList, uniDecode, uniEncode, isGsm7, smsTime, smsDate, auroraWan, auroraSim, auroraMask, num,
 } from './parse';
@@ -62,7 +62,10 @@ export class AuroraDriver implements RouterDriver {
   private reloginAt = 0;
   private model = '';
 
-  private base(host = this.host) { return 'http://' + host.replace(/^https?:\/\//, '').replace(/\/+$/, ''); }
+  /** الراوتر حوّل أوامر القراءة لاسمه (my.5g.device) ← نرسل الباقي له على طول: POST عبر تحويل 301/302 يوصل GET فاضي */
+  private origin = '';
+  private base(host = this.host) { return this.origin || 'http://' + host.replace(/^https?:\/\//, '').replace(/\/+$/, ''); }
+  private setHost(host: string) { if (host !== this.host) this.origin = ''; this.host = host; }
 
   /** ajaxHandler: GET بدون بيانات · POST JSON مع _ts/_token. يحفظ _token وكوكي CGISID */
   private async raw(path: string, method: string, data?: Record<string, any> | null, opts?: { asText?: boolean; timeout?: number }): Promise<any> {
@@ -80,6 +83,7 @@ export class AuroraDriver implements RouterDriver {
     const init: RequestInit = data ? { method: 'POST', headers, body: asr ? asrBody(data, opts?.asText !== false) : auroraBody(data, this.token, ts, opts?.asText !== false) } : { method: 'GET', headers };
     const r = await http(url, init, timeout + 2000);
     this.keepCookie(r);
+    if (!asr && !data) this.followOrigin(url, r.url);
     const text = await r.text();
     let o: any;
     try { o = text ? JSON.parse(text) : {}; } catch { return { __raw: text.slice(0, 120), __status: r.status, result: -1 }; }
@@ -89,6 +93,16 @@ export class AuroraDriver implements RouterDriver {
       o.result = parseInt(String(o.result), 10);
     }
     return o ?? {};
+  }
+
+  private followOrigin(asked: string, got?: string) {
+    try {
+      if (!got) return;
+      const a = new URL(asked), b = new URL(got);
+      if (a.origin === b.origin || b.pathname !== a.pathname || !isLanHost(b.host)) return;
+      this.origin = b.origin;
+      diag(`[aurora] الراوتر حوّلنا لـ ${b.origin} — نكمل عليه`);
+    } catch {}
   }
 
   /** كوكيز الرد: Aurora = CGISID بس (مثل قبل)؛ جيب ASR = كل الكوكيز (ما ندري اسم كوكي جلسة صفحة الدخول) */
@@ -144,11 +158,19 @@ export class AuroraDriver implements RouterDriver {
 
   async detect(host: string): Promise<boolean> {
     if (!isLanHost(host)) return false;
-    this.host = host;
+    this.setHost(host);
+    const page = async (p: string): Promise<string | null> => {
+      try { return await (await http(this.base() + p, { method: 'GET' }, 4000)).text(); } catch { return null; }
+    };
+    const home = await page('/');
+    if (this.variant === 'asr') return isAsrMifiPage(home ?? '');
+    if (home !== null) return isAuroraPage(home) || isAuroraLogin(home);
+    // «/» ما انفتحت (تحويل لـ my.5g.device يمنعه الجوال، أو https): صفحة الدخول، وبعدها أول أمر قراءة تسأله صفحة الدخول نفسها
+    const login = await page('/login.html');
+    if (login !== null) return isAuroraLogin(login);
     try {
-      const r = await http(this.base() + '/', { method: 'GET' }, 4000);
-      const t = await r.text();
-      return this.variant === 'asr' ? isAsrMifiPage(t) : isAuroraPage(t);
+      const f = await this.raw('router', 'get_feature_list', null, { timeout: 4000 });
+      return !!f?.features && typeof f.features === 'object';
     } catch { return false; }
   }
 
@@ -165,7 +187,7 @@ export class AuroraDriver implements RouterDriver {
 
   async login(host: string, username: string, password: string, opts?: { lastTry?: boolean; fresh?: boolean }): Promise<void> {
     if (!isLanHost(host)) throw new Error('العنوان لازم يكون محلي (192.168 / 10 / 172)');
-    this.host = host;
+    this.setHost(host);
     const fp = bytesToHex(sha256(utf8ToBytes(`aurora:${username}:${password}`)));
     const key = 'aurora:' + host;
     if (!opts?.fresh && !opts?.lastTry && await isBadPassword(key, fp)) {
@@ -175,7 +197,7 @@ export class AuroraDriver implements RouterDriver {
 
     // الصفحة: بدون اسم مستخدم لو features.username = 0
     let withUser = true;
-    try { const f = await this.raw('router', 'get_feature_list'); if (f?.features && Number(f.features.username) === 0) withUser = false; } catch {}
+    try { const f = await this.raw('router', 'get_feature_list'); if (f?.features?.username === 0) withUser = false; diag(`[aurora] features.username = ${JSON.stringify(f?.features?.username) ?? '—'}${f?.system_err ? ` · ${f.system_err}` : ''}`); } catch {}
     const user = withUser ? ((username || '').trim() || 'admin') : '';
 
     if (this.variant === 'asr') await this.asrPrime();

@@ -227,3 +227,36 @@ test('جيب ASR (SAM 4G): التعرّف بعلامة asr، الدخول بال
   assert.equal(logins.length, 1);
   assert.equal((await d.getSignal()).network, '4G');
 });
+
+test('Aurora: «/» تحوّل لـ my.5g.device (أندرويد) أو الجوال يمنعها (آيفون) ← نتعرّف وندخل', async () => {
+  const LOGIN = '<script src="js/base/ajax_calls.js?_=5G240401"></script><script>if (typeof G_IS_OUTDOOR_CPE == "undefined") {} ajaxHandler(p, "get_retrytimes_and_time")</script>';
+  assert.ok(P.isAuroraLogin(LOGIN));
+  assert.equal(P.isAuroraLogin(LOGIN.replace('5G240401', 'asr001')), false);
+  // أندرويد: كل طلب GET يتحوّل للاسم، وPOST على العنوان يضيع جسمه مثل تحويل 302 الحقيقي
+  aurora('pw');
+  const real = (globalThis as any).fetch;
+  const posts: string[] = [];
+  (globalThis as any).fetch = async (url: string, init?: any) => {
+    const u = new URL(url);
+    if (init?.method === 'POST') { posts.push(u.host); if (u.host !== 'my.5g.device') return real(url, { ...init, method: 'GET', body: undefined }); }
+    const r = await real(url, init);
+    if (u.host !== 'my.5g.device') r.url = url.replace(u.host, 'my.5g.device');
+    return r;
+  };
+  const a = new AuroraDriver();
+  assert.ok(await a.detect('192.168.8.1'));
+  await a.login('192.168.8.1', 'admin', 'pw', { fresh: true });
+  assert.equal((await a.getSignal()).nrRsrp, -85);
+  assert.ok(posts.length && posts.every(h => h === 'my.5g.device'));
+  // آيفون: الصفحات ممنوعة، والأوامر على العنوان شغالة
+  aurora('pw');
+  const api = (globalThis as any).fetch;
+  (globalThis as any).fetch = async (url: string, init?: any) => { if (!new URL(url).pathname.startsWith('/api.cgi')) throw new Error('App Transport Security'); return api(url, init); };
+  const b = new AuroraDriver();
+  assert.ok(await b.detect('192.168.8.1'));
+  await b.login('192.168.8.1', 'admin', 'pw', { fresh: true });
+  assert.equal((await b.getSignal()).rsrp, -90);
+  // شي ثاني ما يرد على الأوامر = مو Aurora
+  (globalThis as any).fetch = async () => { throw new Error('refused'); };
+  assert.equal(await new AuroraDriver().detect('192.168.8.1'), false);
+});
