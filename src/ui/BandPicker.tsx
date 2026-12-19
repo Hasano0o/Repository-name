@@ -11,6 +11,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BandConfig, BandRoles, Carrier } from '../drivers/types';
 import { BandKind, BAND_KIND_LABEL, bandMhz, bandKindOf } from '../utils/bands';
+import { BandRoleKind, liveRoles } from '../utils/bandRole';
 import { C, isDark, tBg, tBd, tFg } from './theme';
 import { Icon } from './Icon';
 import Svg, { Path, Circle, Rect, Text as SvgText } from 'react-native-svg';
@@ -183,12 +184,10 @@ export function BandPicker({ cfg, seen, staleSeen = {}, staleDays = 0, carriers,
   };
 
   const pcc = carriers.find(c => c.role === 'PCC' && c.tech === 'LTE') ?? carriers.find(c => c.role === 'PCC');
-  // ٣٠ نوفمبر: عمود «أساسي» في تبويب 5G كان فاضي دايماً (الأساسي 4G) — في NSA نعلّم تردد 5G الرئيسي
-  const nrMain = carriers.find(c => c.tech === 'NR' && c.role === 'PCC') ?? carriers.find(c => c.tech === 'NR')
-    ?? (activeNr.length ? { tech: 'NR' as Tech, band: activeNr[0] } : undefined);
-  const isPrim = (t: Tech, b: number) => t === 'LTE' || pcc?.tech === 'NR'
-    ? !!pcc && pcc.tech === t && pcc.band === b
-    : !!nrMain && nrMain.band === b;
+  // دور كل تردد شغال الحين (أساسي/ثانوي، 4G و5G) — src/utils/bandRole.ts
+  const nowRoles = liveRoles(carriers, activeLte, activeNr);
+  const roleOf = (t: Tech, b: number): BandRoleKind | undefined => nowRoles[t + ':' + b];
+  const isPrim = (t: Tech, b: number) => roleOf(t, b) === 'lteMain' || roleOf(t, b) === 'nrMain';
   const bwOf = (t: Tech, b: number) => carriers.find(c => c.tech === t && c.band === b)?.bandwidth;
 
   // التركيبة المتوقعة: أقوى ٣ ترددات 4G مسموحة وفيها برج + أقوى 5G
@@ -370,7 +369,7 @@ export function BandPicker({ cfg, seen, staleSeen = {}, staleDays = 0, carriers,
             </Text>
           </Pressable>
         ))}
-        {tab === 'NR' && !scanning && activeNr.length === 0 && (
+        {tab === 'NR' && !scanning && activeNr.length === 0 && !Object.keys(nowRoles).some(k => k.startsWith('NR:')) && (
           // ما فيه 5G حي: نقول السبب بدل ما تبان الترددات كلها «غير مفحوص» بدون تفسير
           <View style={[s.scanBox, { borderColor: tBd('#f0b02066'), backgroundColor: tBg('#fff6dc') }]}>
             <Icon name="bulb" size={16} color={tFg('#9a6a00')} stroke={2.2} />
@@ -395,8 +394,8 @@ export function BandPicker({ cfg, seen, staleSeen = {}, staleDays = 0, carriers,
                 const old = oldOf(tab, b);
                 const sv = seen[tab + ':' + b] ?? old;
                 const lvl = levelOf(sv);
-                const live = (tab === 'LTE' ? activeLte : activeNr).includes(b);
-                const prim = isPrim(tab, b);
+                const role = roleOf(tab, b);
+                const live = !!role || (tab === 'LTE' ? activeLte : activeNr).includes(b);
                 const on = isOn(tab, b);
                 const barColor = lvl >= 3 ? C.green : lvl === 2 ? '#e0a100' : '#e94079';
                 return (
@@ -421,7 +420,6 @@ export function BandPicker({ cfg, seen, staleSeen = {}, staleDays = 0, carriers,
                       <View style={{ flex: 1, minWidth: 0, alignItems: 'flex-end' }}>
                         <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 4, maxWidth: '100%' }}>
                           <Text style={[s.titleBig, { flexShrink: 1 }, narrow && { fontSize: 18 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{mhz || b}</Text>
-                          {prim && <Text style={{ color: '#f0b020', fontSize: 13 }}>★</Text>}
                         </View>
                         <Text style={s.code}>ميقا</Text>
                       </View>
@@ -429,15 +427,17 @@ export function BandPicker({ cfg, seen, staleSeen = {}, staleDays = 0, carriers,
                         <View style={[s.knob, !on && { borderWidth: 1, borderColor: SW_OFF.borderColor }]} />
                       </View>
                     </View>
-                    <View style={s.subRow}>
+                    <View style={[s.subRow, narrow && { gap: 4 }]}>
                       <View style={[s.bars, !!old && !live && { opacity: 0.45 }]}>
                         {[1, 2, 3, 4].map(n => (
                           <View key={n} style={[s.bar, { height: 3 + n * 2.25, backgroundColor: n <= lvl ? barColor : C.lineSoft }]} />
                         ))}
                       </View>
+                      {role ? <NowRole kind={role} short={narrow} /> : (
                       <Text style={[s.sub, live && { color: C.green, fontWeight: '800' }]} numberOfLines={1}>
                         {live ? 'متصل عليه ✓' : old ? `${sigText(tab, b, lvl)} · ${ago}` : sigText(tab, b, lvl)}
                       </Text>
+                      )}
                       <View style={{ flex: 1 }} />
                       <View style={[s.codeChip, { backgroundColor: k.bg }]}>
                         <Text style={[s.codeChipText, { color: k.fg }]}>{(tab === 'NR' ? 'n' : 'B') + b}</Text>
@@ -477,7 +477,8 @@ export function BandPicker({ cfg, seen, staleSeen = {}, staleDays = 0, carriers,
           const old = oldOf(tab, b);
           const sv = seen[tab + ':' + b] ?? old;
           const lvl = levelOf(sv);
-          const live = (tab === 'LTE' ? activeLte : activeNr).includes(b);
+          const role = roleOf(tab, b);
+          const live = !!role || (tab === 'LTE' ? activeLte : activeNr).includes(b);
           const prim = isPrim(tab, b);
           const on = isOn(tab, b);
           const barColor = lvl >= 3 ? C.green : lvl === 2 ? '#e0a100' : '#e94079';
@@ -512,9 +513,11 @@ export function BandPicker({ cfg, seen, staleSeen = {}, staleDays = 0, carriers,
                     ))}
                   </View>
                   {(live || lvl > 0) && <View style={[o.dot, { backgroundColor: live ? C.green : barColor }]} />}
+                  {role ? <NowRole kind={role} short={narrow} /> : (
                   <Text style={[o.sub, live && { color: C.green }]} numberOfLines={1}>
                     {live ? 'متصل عليه الحين' : old ? `${sigText(tab, b, lvl)} · ${ago}` : sigText(tab, b, lvl)}
                   </Text>
+                  )}
                   <Text style={o.code}>{(tab === 'NR' ? 'n' : 'B') + b}</Text>
                 </View>
                 {roles && on && sel(tab).length > 0 && (
@@ -745,6 +748,23 @@ const o = sheet({
   ghost: { borderWidth: 1, borderColor: C.blue, borderRadius: 16, paddingVertical: 12, alignItems: 'center' },
   ghostText: { color: C.blue, fontSize: 14, fontWeight: '700' },
 });
+
+/** علامة التردد الشغال الحين — نفس ألوان «الأساسي والثانوي»: أزرق أساسي · برتقالي ثانوي 4G · بنفسجي 5G */
+const NOW_ROLE: Record<BandRoleKind, { text: string; short?: string; bg: string }> = {
+  lteMain: { text: 'أساسي', bg: '#1f5eff' },
+  lteSec: { text: 'ثانوي', bg: '#c2410c' },
+  nrMain: { text: 'أساسي 5G', short: 'أساسي', bg: '#6d28d9' },
+  nrSec: { text: 'ثانوي 5G', short: 'ثانوي', bg: '#8b5cf6' },
+};
+/** short: الجوال الضيق — «5G» مكتوبة في التبويب فوق، فنكتفي بالدور */
+function NowRole({ kind, short }: { kind: BandRoleKind; short?: boolean }) {
+  const r = NOW_ROLE[kind];
+  return (
+    <View style={{ borderRadius: 7, paddingHorizontal: short ? 5 : 7, paddingVertical: 2, backgroundColor: r.bg, flexShrink: 1 }}>
+      <Text style={{ color: '#fff', fontSize: 11, fontWeight: '800' }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{short ? r.short ?? r.text : r.text}</Text>
+    </View>
+  );
+}
 
 /** شارة دور التردد: «أساسي + ثانوي» أو «ثانوي بس» — تنضغط لحالها (ما تطفي التردد) */
 function RoleChip({ sc, tone, onPress }: { sc: boolean; tone: string; onPress: () => void }) {
