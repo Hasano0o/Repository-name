@@ -163,6 +163,14 @@ export function RateLine({ rating, n, light, big }: { rating: number | null; n: 
 }
 
 /** اتصال · واتساب · طلب خدمة */
+/** زر التقييم الذهبي */
+export function RateBtn({ text, onPress }: { text: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={text} style={({ pressed }) => pressed && { opacity: 0.8 }}>
+      <LinearGradient colors={['#fbe08c', '#eebc48']} style={s.act}><TI n="star" size={19} c="#5b3a00" /><Text style={[s.actT, { color: '#2b1c02', fontSize: 14.5 }]}>{text}</Text></LinearGradient>
+    </Pressable>
+  );
+}
 export function ActBtn({ kind, onPress, big }: { kind: 'call' | 'wa' | 'req'; onPress: () => void; big?: boolean }) {
   const t = kind === 'call' ? 'اتصال' : kind === 'wa' ? 'واتساب' : 'طلب خدمة';
   const fg = kind === 'req' ? D.violet : '#ffffff';
@@ -212,14 +220,17 @@ const BAR: { id: BarTab; t: string; i: TIcon }[] = [
   { id: 'home', t: 'الرئيسية', i: 'home' }, { id: 'services', t: 'الخدمات', i: 'gear' }, { id: 'techs', t: 'الفنيون', i: 'tools' },
   { id: 'orders', t: 'طلباتي', i: 'orders' }, { id: 'more', t: 'المزيد', i: 'grid' },
 ];
-export function BottomBar({ on, pad, onTab }: { on: BarTab; pad: number; onTab: (t: BarTab) => void }) {
+export function BottomBar({ on, pad, onTab, badge = 0 }: { on: BarTab; pad: number; onTab: (t: BarTab) => void; badge?: number }) {
   return (
     <View style={[s.bar, { paddingBottom: Math.max(pad, 8) }]}>
       {BAR.map(b => {
         const sel = b.id === on;
         return (
           <Pressable key={b.id} onPress={() => onTab(b.id)} accessibilityRole="tab" accessibilityState={{ selected: sel }} accessibilityLabel={b.t} style={[s.barB, sel && s.barOn]}>
-            <TI n={b.i} size={24} c={sel ? D.violet : D.sub} />
+            <View>
+              <TI n={b.i} size={24} c={sel ? D.violet : D.sub} />
+              {b.id === 'orders' && badge > 0 && <View style={s.badge}><Text style={s.badgeT}>{badge}</Text></View>}
+            </View>
             <Text style={[s.barT, sel && { color: D.violet }]} numberOfLines={1} adjustsFontSizeToFit>{b.t}</Text>
           </Pressable>
         );
@@ -250,6 +261,8 @@ const s = sheet({
   svcT: { color: D.text, fontSize: EN_MODE ? 11 : SMALL ? 10.5 : 12.5, fontWeight: '800', textAlign: 'center' },
   bar: { flexDirection: 'row-reverse', alignItems: 'center', gap: 2, backgroundColor: D.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 8, paddingHorizontal: 8, borderTopWidth: 1, borderColor: D.line, ...SHADOW },
   barB: { flex: 1, minWidth: 0, minHeight: 54, alignItems: 'center', justifyContent: 'center', gap: 3, borderRadius: 16 },
+  badge: { position: 'absolute', top: -6, right: -9, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: '#dc2626', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  badgeT: { color: '#ffffff', fontSize: 10.5, fontWeight: '800' },
   barOn: { backgroundColor: D.soft },
   barT: { color: D.sub, fontSize: 11.5, fontWeight: '700' },
 });

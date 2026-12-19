@@ -1,5 +1,5 @@
 /**
- * قسم الفنيين (١٩ ديسمبر ٢٠٢٦ — تصميم حسن): قسمين — «الفنيون والتقييمات» و«وزن الإشارة المتقدم».
+ * قسم الفنيين (١٩ ديسمبر ٢٠٢٦ — تصميم حسن): كل شي للفنيين من أيقونة وحدة: الدليل، وزن الإشارة، طلباتي والتقييم، التسجيل كفني، وضع الفني.
  * rid = الراوتر المفتوح (من صفحة الراوتر)؛ بدونه أول راوتر فيه إشارة جوال، ولو أكثر من واحد نسأله.
  */
 import { useEffect, useState } from 'react';
@@ -26,6 +26,16 @@ function Section({ icon, title, sub, onPress }: { icon: IconName; title: string;
           <Forward />
         </View>
       </LinearGradient>
+    </Pressable>
+  );
+}
+
+function Small({ icon, title, sub, onPress }: { icon: IconName; title: string; sub: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={title} style={({ pressed }) => [s.small, pressed && { opacity: 0.8 }]}>
+      <Icon name={icon} size={24} color="#ffffff" stroke={2.2} />
+      <Text style={s.smallT} numberOfLines={1} adjustsFontSizeToFit>{title}</Text>
+      <Text style={s.smallS} numberOfLines={2}>{sub}</Text>
     </Pressable>
   );
 }
@@ -76,6 +86,10 @@ export default function TechHub() {
               ))}
             </View>
           )}
+          <View style={s.two}>
+            <Small icon="star" title="طلباتي والتقييم" sub="تابع طلبك وقيّم الخدمة" onPress={() => router.push('/techs?tab=orders' as Href)} />
+            <Small icon="user" title="أنت فني؟" sub="سجّل معنا أو عدّل بياناتك" onPress={() => router.push('/techs?me=1' as Href)} />
+          </View>
           <Pressable onPress={() => (desktop?.openTech ? desktop.openTech() : router.push('/tech' as Href))} accessibilityRole="button"
             style={({ pressed }) => [s.remote, pressed && { opacity: 0.8 }]}>
             <Icon name="video" size={20} color="#ffffff" stroke={2.2} />
@@ -102,6 +116,10 @@ const s = sheet({
   secRow: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between', alignSelf: 'stretch', gap: 10, paddingRight: 46 },
   secSub: { color: '#dfe3ff', fontSize: 13, lineHeight: 21, textAlign: 'center', flex: 1 },
   remote: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12, borderRadius: 18, borderWidth: 1.2, borderColor: 'rgba(255,255,255,0.45)', backgroundColor: 'rgba(16,28,98,0.72)', paddingVertical: 12, paddingHorizontal: 16 },
+  two: { flexDirection: 'row-reverse', gap: 12 },
+  small: { flex: 1, minWidth: 0, alignItems: 'center', gap: 5, borderRadius: 18, borderWidth: 1.2, borderColor: 'rgba(255,255,255,0.45)', backgroundColor: 'rgba(16,28,98,0.72)', paddingVertical: 14, paddingHorizontal: 8 },
+  smallT: { color: '#ffffff', fontSize: 15, fontWeight: '800', textAlign: 'center' },
+  smallS: { color: '#d9e0ff', fontSize: 11.5, textAlign: 'center' },
   pick: { gap: 8, borderRadius: 18, backgroundColor: 'rgba(16,28,98,0.72)', padding: 14 },
   pickRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10, minHeight: 44, borderRadius: 12, paddingHorizontal: 12, backgroundColor: 'rgba(255,255,255,0.14)' },
   remoteT: { color: '#ffffff', fontSize: 15, fontWeight: '800', textAlign: 'right' },

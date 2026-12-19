@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cityKm, cityPos, sortTechs, bestInRegion, mostRated, serviceTags, searchTechs, sameCity, servicesOf, satisfaction, starRows, yearsNum, mapXY, cityPos as pos } from '../src/utils/techRank';
+import { cityKm, cityPos, sortTechs, bestInRegion, mostRated, serviceTags, searchTechs, sameCity, servicesOf, satisfaction, starRows, yearsNum, rateState, orderToRate, RATE_WAIT, mapXY, cityPos as pos } from '../src/utils/techRank';
 
 const T = (name: string, city: string, rating: number | null, rating_n: number, note = '') => ({ name, city, phone: '', rating, rating_n, note });
 
@@ -56,4 +56,12 @@ test('الخريطة: المدن داخل الصندوق وشرورة جنوب �
   const a = pos('شرورة')!, b = pos('الرياض')!;
   const p = mapXY(a.lon, a.lat), q = mapXY(b.lon, b.lat);
   assert.ok(p.y > q.y && p.x > 0 && p.x < 100 && p.y < 84);
+});
+test('تقييم الخدمة: ينفتح بعد ساعتين، ومرة وحدة، والطلب العام ما يتقيّم', () => {
+  const at = 1e12, tech = { phone: '05', id: 'x' }, o = { at, token: 't', tech };
+  const st = (x: object, ms: number) => rateState({ ...o, ...x }, at + ms);
+  assert.equal(st({}, 1000), 'wait'); assert.equal(st({}, RATE_WAIT + 61_000), 'open'); assert.equal(st({ stars: 4 }, 1e9), 'done');
+  assert.equal(st({ token: undefined }, 1e8), 'none'); assert.equal(st({ tech: undefined }, 1e8), 'none'); assert.equal(st({}, 91 * 864e5), 'none');
+  const now = at + RATE_WAIT * 2;
+  assert.equal(orderToRate([{ ...o, at: now }, o], '05', now), o); assert.equal(orderToRate([o], '06', now), undefined);
 });

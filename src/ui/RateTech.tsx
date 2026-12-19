@@ -1,14 +1,16 @@
 /** تقييم الفني بعد ما يخلص العميل الجلسة — النجوم تطلع في دليل الفنيين */
 import { useState } from 'react';
-import { Modal, ActivityIndicator } from 'react-native';
+import { Alert, Modal, ActivityIndicator } from 'react-native';
 import { View, Text, Pressable, TextInput } from '../i18n/rn';
 import { Icon } from './Icon';
 import { P } from './Pro';
 import { rateSession } from '../services/live';
+import { rateOrder } from '../services/techContact';
+import type { TechOrder } from '../store/techOrders';
 
 import { tBg, tFg } from './theme';
 import { sheet } from '../i18n';
-export interface RateTarget { code: string; token: string; names: string[] }
+export type RateTarget = { code: string; token: string; names: string[] } | { order: TechOrder; names: string[] };
 const WORDS = ['', 'سيئ', 'مقبول', 'جيد', 'ممتاز', 'رهيب 🔥'];
 
 export function RateTech({ target, onClose }: { target: RateTarget | null; onClose: () => void }) {
@@ -20,7 +22,10 @@ export function RateTech({ target, onClose }: { target: RateTarget | null; onClo
   const send = async () => {
     if (!target || !stars || busy) return;
     setBusy(true);
-    await rateSession(target.code, target.token, stars, note.trim());
+    if ('order' in target) {
+      try { await rateOrder(target.order, stars, note.trim()); }
+      catch (e: any) { setBusy(false); Alert.alert('ما انرسل التقييم', e?.message ?? 'جرّب بعد شوي'); return; }
+    } else await rateSession(target.code, target.token, stars, note.trim());
     setBusy(false);
     setDone(true);
     setTimeout(close, 1400);

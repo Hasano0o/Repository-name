@@ -5,7 +5,7 @@
  * ويلغي تسجيله لو لسا عند المراجعة — كل تغيير يوصل المالك خبر (live-server: /live-api/app/tech/*).
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Linking, RefreshControl, Modal, Alert, Image, KeyboardAvoidingView, Platform, Share, View as RNView } from 'react-native';
+import { ActivityIndicator, AppState, Linking, RefreshControl, Modal, Alert, Image, KeyboardAvoidingView, Platform, Share, View as RNView } from 'react-native';
 import { ScrollView, View, Text, Pressable, TextInput } from '../src/i18n/rn';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -19,9 +19,11 @@ import { router as nav, Href, useFocusEffect, useLocalSearchParams } from 'expo-
 import { P } from '../src/ui/Pro';
 import { Icon, IconName } from '../src/ui/Icon';
 import { FONT } from '../src/ui/fonts';
+import { RateTech, RateTarget } from '../src/ui/RateTech';
+import { contactTech, healOrders } from '../src/services/techContact';
 import { TechRequest, ReqInit } from '../src/ui/TechRequest';
-import { ActBtn, Avatar, BackArrow, BarTab, BottomBar, Crown, D, GoldTag, GreenTag, HeaderBack, RateLine, SHADOW, SMALL, SvcTile, TI, TIcon, Trophy, Verified } from '../src/ui/TechDir';
-import { bestInRegion, cityKm, mostRated, sameCity, searchTechs, serviceTags, servicesOf, sortTechs, SortBy, SVC_IDS, SVC_LABEL, SvcId } from '../src/utils/techRank';
+import { ActBtn, Avatar, BackArrow, BarTab, BottomBar, Crown, D, GoldTag, GreenTag, HeaderBack, RateBtn, RateLine, SHADOW, SMALL, Stars5, SvcTile, TI, TIcon, Trophy, Verified } from '../src/ui/TechDir';
+import { bestInRegion, cityKm, mostRated, rateState, sameCity, searchTechs, serviceTags, servicesOf, sortTechs, SortBy, SVC_IDS, SVC_LABEL, SvcId } from '../src/utils/techRank';
 import { C, tBd, tBg, tFg } from '../src/ui/theme';
 import { desktop } from '../src/desktop/bridge';
 import { sheet, LOCALE } from '../src/i18n';
@@ -38,7 +40,7 @@ type SignupForm = { name: string; phone: string; city: string; areas: string; se
   /** موجود = تعديل بيانات فني مقبول (بمفتاحه) بدل تسجيل جديد */
   editKey?: string; listed?: boolean };
 
-function PersonCard({ t, km, top, onOpen, onRequest }: { t: Tech; km: number | null; top?: boolean; onOpen: () => void; onRequest: () => void }) {
+function PersonCard({ t, km, top, onOpen, onRequest, onContact }: { t: Tech; km: number | null; top?: boolean; onOpen: () => void; onRequest: () => void; onContact: (url: string) => void }) {
   const wa = waNumber(t.phone);
   const tags = [...servicesOf(t).map(x => SVC_LABEL[x]), ...serviceTags(t.note)];
   const msg = encodeURIComponent(kindsOf(t).includes('antenna')
@@ -69,15 +71,15 @@ function PersonCard({ t, km, top, onOpen, onRequest }: { t: Tech; km: number | n
       {top && <View style={s.hotTag} pointerEvents="none"><GoldTag text="الأكثر تقييماً" icon={<Text style={{ fontSize: 13 }}>🔥</Text>} /></View>}
       <View style={s.actions}>
         {wa && <ActBtn kind="req" onPress={onRequest} />}
-        {wa && <ActBtn kind="wa" onPress={() => { Linking.openURL(`https://wa.me/${wa}?text=${msg}`).catch(() => {}); }} />}
-        {!!t.phone && <ActBtn kind="call" onPress={() => { Linking.openURL(`tel:${t.phone.replace(/\s/g, '')}`).catch(() => {}); }} />}
+        {wa && <ActBtn kind="wa" onPress={() => onContact(`https://wa.me/${wa}?text=${msg}`)} />}
+        {!!t.phone && <ActBtn kind="call" onPress={() => onContact(`tel:${t.phone.replace(/\s/g, '')}`)} />}
       </View>
     </View>
   );
 }
 
 export default function Techs() {
-  const { join: joinParam, me } = useLocalSearchParams<{ join?: string; me?: string }>();
+  const { join: joinParam, me, tab: tabParam } = useLocalSearchParams<{ join?: string; me?: string; tab?: string }>();
   const insets = useSafeAreaInsets();
   const [list, setList] = useState<Tech[] | null>(null);
   const [city, setCityState] = useState('');
@@ -85,8 +87,9 @@ export default function Techs() {
   const [err, setErr] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [req, setReq] = useState<ReqInit | null>(null);
-  const [bar, setBar] = useState<BarTab>(me === '1' ? 'more' : 'techs');
+  const [bar, setBar] = useState<BarTab>(tabParam === 'orders' ? 'orders' : me === '1' ? 'more' : 'techs');
   const [orders, setOrders] = useState<TechOrder[]>([]);
+  const [rate, setRate] = useState<RateTarget | null>(null);
   const [favs, setFavs] = useState<string[]>([]);
   const [favOnly, setFavOnly] = useState(false);
   const [svcF, setSvcF] = useState<SvcId | null>(null);
@@ -242,7 +245,9 @@ export default function Techs() {
   const best = useMemo(() => bestInRegion(list ?? [], here), [list, here]);
   const topOne = useMemo(() => mostRated(list ?? []), [list]);
   const open = (t: Tech) => nav.push({ pathname: '/technician', params: { k: techKey(t) } } as unknown as Href);
-  useFocusEffect(useCallback(() => { loadFavs().then(setFavs); loadOrders().then(setOrders); }, []));
+  // يرجع من الواتساب بدون ما تتغيّر الشاشة ← نكمّل الرمز وقتها
+  useEffect(() => { const a = AppState.addEventListener('change', v => { if (v === 'active') healOrders().then(setOrders).catch(() => {}); }); return () => a.remove(); }, []);
+  useFocusEffect(useCallback(() => { loadFavs().then(setFavs); loadOrders().then(setOrders); healOrders().then(setOrders).catch(() => {}); }, []));
   const any = tab !== 'all' || !!svcF || !!filter || favOnly || !!q;
   const reset = () => { setTab('all'); setSvcF(null); setFilter(''); setFavOnly(false); setQ(''); };
   const onBar = (b: BarTab) => {
@@ -378,6 +383,12 @@ export default function Techs() {
                   <Text style={s.city}>{new Date(o.at).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' })}</Text>
                 </View>
                 <Text style={[s.city, { textAlign: 'right' }]}>{[o.city, o.what].filter(Boolean).join(' · ') || '—'}</Text>
+                {(() => {
+                  const st = rateState(o, Date.now());
+                  return st === 'open' ? <RateBtn text="قيّم الخدمة" onPress={() => setRate({ order: o, names: [o.tech!.name] })} />
+                    : st === 'done' ? <View style={s.rated}><Text style={s.city}>تقييمك</Text><Stars5 v={o.stars!} size={18} /></View>
+                      : st === 'wait' ? <Text style={[s.city, { textAlign: 'right' }]}>⭐ التقييم ينفتح بعد ساعتين من تواصلك مع الفني.</Text> : null;
+                })()}
                 <View style={s.actions}>
                   {!!o.tech && <ActBtn kind="wa" onPress={() => { Linking.openURL(`https://wa.me/${waNumber(o.tech!.phone)}`).catch(() => {}); }} />}
                   {!!o.tech && <ActBtn kind="call" onPress={() => { Linking.openURL(`tel:${o.tech!.phone.replace(/\s/g, '')}`).catch(() => {}); }} />}
@@ -426,12 +437,13 @@ export default function Techs() {
                 {any && <Pressable onPress={reset} accessibilityRole="button" style={s.linkBtn}><Text style={s.linkTxt}>اعرض كل الفنيين</Text></Pressable>}
               </View>
             ) : shown.map(t => (
-              <PersonCard key={techKey(t)} t={t} km={city ? cityKm(city, t.city) : null} top={topOne === t} onOpen={() => open(t)} onRequest={() => setReq({ city, to: t })} />
+              <PersonCard key={techKey(t)} t={t} km={city ? cityKm(city, t.city) : null} top={topOne === t} onOpen={() => open(t)} onRequest={() => setReq({ city, to: t })}
+                onContact={url => contactTech(t, url, city, setOrders)} />
             ))}
           </View>
         )}
       </ScrollView>
-      <BottomBar on={bar} pad={insets.bottom} onTab={onBar} />
+      <BottomBar badge={orders.filter(o => rateState(o, Date.now()) === 'open').length} on={bar} pad={insets.bottom} onTab={onBar} />
 
       <Modal visible={!!menu} transparent animationType="slide" onRequestClose={() => setMenu(null)}>
         <Pressable style={s.backdrop} onPress={() => setMenu(null)} />
@@ -446,6 +458,7 @@ export default function Techs() {
         </ScrollView>
       </Modal>
 
+      <RateTech target={rate} onClose={() => { setRate(null); loadOrders().then(setOrders); load(); }} />
       <TechRequest init={req} onClose={() => setReq(null)} onOrder={setOrders} />
 
       <Modal visible={!!join} transparent animationType="slide" onRequestClose={() => setJoin(null)}>
@@ -605,6 +618,7 @@ const s = sheet({
   tags: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 5 },
   tag: { color: D.text, backgroundColor: D.soft, fontSize: SMALL ? 10.5 : 11.5, fontWeight: '700', borderRadius: 999, overflow: 'hidden', paddingVertical: 3, paddingHorizontal: 9 },
   actions: { flexDirection: 'row-reverse', gap: 8, alignItems: 'center' },
+  rated: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8 },
   trash: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginRight: 'auto' },
   repairHint: { color: D.text, backgroundColor: D.card, fontSize: 12.5, lineHeight: 20, textAlign: 'right', borderRadius: 14, overflow: 'hidden', padding: 12 },
   empty: { backgroundColor: D.card, borderRadius: 20, padding: 22, alignItems: 'center', gap: 6 },

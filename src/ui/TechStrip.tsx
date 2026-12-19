@@ -1,9 +1,11 @@
 /**
- * شريط تحت البنر: «قسم الفنيين» (app/techhub) + «أنت فني؟ سجّل معنا»
+ * كرت تحت البنر: «قسم الفنيين» (app/techhub) — كل شي للفنيين والعملاء من مكان واحد (طلب حسن ١٩ ديسمبر)
  */
-import type { ReactNode } from 'react';
+import { useCallback, useState } from 'react';
 import { Pressable, Text, View } from '../i18n/rn';
-import { router, Href } from 'expo-router';
+import { router, Href, useFocusEffect } from 'expo-router';
+import { loadOrders } from '../store/techOrders';
+import { rateState } from '../utils/techRank';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { FONT } from './fonts';
@@ -22,20 +24,6 @@ function NearIcon() {
   );
 }
 
-/** مفتاح ربط وعليه علامة + */
-function JoinIcon() {
-  return (
-    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-      <Path
-        d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.4-3.4a6 6 0 0 1-7.9 7.9l-6.3 6.3a2.1 2.1 0 0 1-3-3l6.3-6.3a6 6 0 0 1 7.9-7.9z"
-        stroke="#ffffff" strokeWidth={2} strokeLinejoin="round" fill="rgba(255,255,255,0.18)"
-      />
-      <Circle cx={18.5} cy={18.5} r={4.6} fill="#ffffff" />
-      <Path d="M18.5 16.4v4.2M16.4 18.5h4.2" stroke="#ea580c" strokeWidth={2} strokeLinecap="round" />
-    </Svg>
-  );
-}
-
 function Chevron({ color }: { color: string }) {
   return (
     <Svg width={13} height={13} viewBox="0 0 24 24" fill="none">
@@ -44,43 +32,35 @@ function Chevron({ color }: { color: string }) {
   );
 }
 
-/** بطاقة مدمجة: أيقونة يمين · عنوان وسطر · سهم صغير يسار */
-function Tile({ title, sub, colors, tint, border, icon, onPress }: {
-  title: string; sub: string; colors: [string, string]; tint: string; border: string; icon: ReactNode; onPress: () => void;
-}) {
+/** كرت واحد يفتح كل القسم. لو عند العميل خدمة ما قيّمها، الكرت يذكّره ويفتح «طلباتي» */
+export function TechStrip({ rid }: { rid?: string }) {
+  const [due, setDue] = useState('');
+  useFocusEffect(useCallback(() => {
+    loadOrders().then(l => setDue(l.find(o => rateState(o, Date.now()) === 'open')?.tech?.name ?? '')).catch(() => {});
+  }, []));
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [s.tile, { borderColor: border }, pressed && s.pressed]}>
-      <LinearGradient colors={colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.icon}>{icon}</LinearGradient>
+    <Pressable accessibilityRole="button" accessibilityLabel="قسم الفنيين"
+      onPress={() => router.push((due ? '/techs?tab=orders' : rid ? `/techhub?rid=${rid}` : '/techhub') as Href)}
+      style={({ pressed }) => [s.tile, { borderColor: tBd('#c7d7fe') }, pressed && s.pressed]}>
+      <LinearGradient colors={['#3b82f6', '#1d4ed8']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.icon}><NearIcon /></LinearGradient>
       <View style={s.txt}>
-        <Text style={s.title} numberOfLines={1}>{title}</Text>
-        <Text style={s.sub} numberOfLines={1}>{sub}</Text>
+        <Text style={s.title} numberOfLines={1}>قسم الفنيين</Text>
+        <Text style={s.sub} numberOfLines={2}>{due ? `⭐ كيف كانت خدمة ${due}؟ قيّمها` : 'اطلب فني · قيّم الخدمة · وزن الإشارة · سجّل كفني'}</Text>
       </View>
-      <View style={[s.chev, { backgroundColor: tint }]}><Chevron color={colors[1]} /></View>
+      <View style={[s.chev, { backgroundColor: tBg('#e8efff') }]}><Chevron color="#1d4ed8" /></View>
     </Pressable>
   );
 }
 
-export function TechStrip({ rid }: { rid?: string }) {
-  return (
-    <View style={s.row}>
-      <Tile title="قسم الفنيين" sub="فنيين · وزن الإشارة" colors={['#3b82f6', '#1d4ed8']}
-        tint={tBg('#e8efff')} border={tBd('#c7d7fe')} icon={<NearIcon />} onPress={() => router.push((rid ? `/techhub?rid=${rid}` : '/techhub') as Href)} />
-      <Tile title="أنت فني؟" sub="سجّل معنا" colors={['#fb923c', '#ea580c']}
-        tint={tBg('#fff1e6')} border={tBd('#fed7aa')} icon={<JoinIcon />} onPress={() => router.push({ pathname: '/techs', params: { join: '1' } } as unknown as Href)} />
-    </View>
-  );
-}
-
 const s = sheet({
-  row: { flexDirection: 'row-reverse', gap: 10, marginTop: 6 },
   tile: {
-    flex: 1, flexDirection: 'row-reverse', alignItems: 'center', gap: 9, paddingVertical: 10, paddingHorizontal: 10,
+    flexDirection: 'row-reverse', alignItems: 'center', gap: 12, marginTop: 6, paddingVertical: 13, paddingHorizontal: 13,
     borderRadius: 18, backgroundColor: C.card, borderWidth: 1.5,
   },
   pressed: { opacity: 0.85, transform: [{ scale: 0.985 }] },
-  icon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  icon: { width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   txt: { flex: 1, gap: 1 },
-  title: { fontFamily: FONT.bold, color: C.text, fontSize: 14.5, textAlign: 'right' },
-  sub: { fontFamily: FONT.medium, color: '#6b7796', fontSize: 11, textAlign: 'right' },
+  title: { fontFamily: FONT.bold, color: C.text, fontSize: 16.5, textAlign: 'right' },
+  sub: { fontFamily: FONT.medium, color: C.sub, fontSize: 12.5, lineHeight: 19, textAlign: 'right' },
   chev: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
 });

@@ -3,7 +3,7 @@
  * كل رقم هنا من تقييمات وبيانات حقيقية؛ اللي ما عندنا بياناته يطلع «—» أو «جديد».
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Image, Linking, Modal, Share, View as RNView, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Alert, Image, Linking, Modal, Share, View as RNView, useWindowDimensions } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,10 +16,12 @@ import { FONT } from '../src/ui/fonts';
 import { getCity } from '../src/services/stats';
 import { fetchReviews, fetchTechs, kindsOf, Review, Tech, techByKey, techKey, waNumber } from '../src/services/techs';
 import { listRouters } from '../src/store/routers';
-import { loadFavs, toggleFav } from '../src/store/techOrders';
-import { ActBtn, Avatar, BackArrow, D, GoldTag, HeaderBack, RateLine, SHADOW, SMALL, SmallCrown, Stars5, SvcTile, TI, TIcon, Verified } from '../src/ui/TechDir';
+import { loadFavs, loadOrders, TechOrder, toggleFav } from '../src/store/techOrders';
+import { ActBtn, Avatar, BackArrow, D, GoldTag, HeaderBack, RateBtn, RateLine, SHADOW, SMALL, SmallCrown, Stars5, SvcTile, TI, TIcon, Verified } from '../src/ui/TechDir';
+import { RateTech, RateTarget } from '../src/ui/RateTech';
+import { contactTech, healOrders } from '../src/services/techContact';
 import { TechRequest, ReqInit } from '../src/ui/TechRequest';
-import { cityKm, cityPos, ksaPath, mapXY, mostRated, satisfaction, servicesOf, starRows, SVC_LABEL, yearsNum } from '../src/utils/techRank';
+import { cityKm, cityPos, ksaPath, mapXY, mostRated, orderToRate, rateState, satisfaction, servicesOf, starRows, SVC_LABEL, yearsNum } from '../src/utils/techRank';
 
 const ago = (at: number): string => {
   const d = Math.floor((Date.now() - (at < 1e12 ? at * 1000 : at)) / 86400000);
@@ -35,6 +37,8 @@ export default function TechnicianScreen() {
   const [top, setTop] = useState(false);
   const [revs, setRevs] = useState<Review[]>([]);
   const [city, setCity] = useState('');
+  const [orders, setOrders] = useState<TechOrder[]>([]);
+  const [rate, setRate] = useState<RateTarget | null>(null);
   const [favs, setFavs] = useState<string[]>([]);
   const [req, setReq] = useState<ReqInit | null>(null);
   const [view, setView] = useState<string | null>(null);
@@ -54,7 +58,7 @@ export default function TechnicianScreen() {
   }, [k]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { listRouters().then(rs => setRid((rs.find(r => r.driverId !== 'demo') ?? rs[0])?.id ?? null)).catch(() => {}); }, []);
-  useFocusEffect(useCallback(() => { getCity().then(c => setCity(c && c !== '-' ? c : '')); loadFavs().then(setFavs); }, []));
+  useFocusEffect(useCallback(() => { getCity().then(c => setCity(c && c !== '-' ? c : '')); loadFavs().then(setFavs); loadOrders().then(setOrders); healOrders().then(setOrders).catch(() => {}); }, []));
   const rows = useMemo(() => starRows(t?.dist), [t]);
 
   const back = () => (nav.canGoBack() ? nav.back() : nav.replace('/techs'));
@@ -73,6 +77,14 @@ export default function TechnicianScreen() {
     );
   }
 
+  const askRate = () => {
+    const o = orderToRate(orders, t.phone, Date.now());
+    if (o && rateState(o, Date.now()) === 'open') { setRate({ order: o, names: [t.name] }); return; }
+    const rated = orders.some(x => x.tech?.phone === t.phone && x.stars);
+    Alert.alert(o ? 'التقييم ينفتح قريب' : rated ? 'قيّمت هالفني' : 'التقييم بعد الخدمة',
+      o ? 'تقدر تقيّم بعد ساعتين من تواصلك مع الفني.' : rated ? 'لو طلبت منه خدمة ثانية تقدر تقيّمه من جديد.'
+        : 'تواصل مع الفني من الأزرار تحت (طلب خدمة أو واتساب أو اتصال)، وبعد ساعتين ينفتح لك التقييم هنا وفي «طلباتي».');
+  };
   const wa = waNumber(t.phone);
   const fav = favs.includes(techKey(t));
   const km = city ? cityKm(city, t.city) : null;
@@ -165,7 +177,7 @@ export default function TechnicianScreen() {
 
           <View style={[s.card, SHADOW]}>
             <Text style={s.h}>{t.rating_n ? `تقييمات العملاء (${t.rating_n})` : 'تقييمات العملاء'}</Text>
-            {!t.rating_n || t.rating == null ? <Text style={s.body}>ما فيه تقييمات للحين — التقييم يطلع بعد جلسة «وضع الفني».</Text> : (
+            {!t.rating_n || t.rating == null ? <Text style={s.body}>ما فيه تقييمات للحين — كن أول من يقيّم بعد الخدمة.</Text> : (
               <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 14 }}>
                 <View style={s.avg}>
                   <Text style={s.avgN}>{t.rating.toFixed(1)}</Text>
@@ -187,6 +199,8 @@ export default function TechnicianScreen() {
               </View>
             )}
           </View>
+
+          {!!t.id && <RateBtn text="قيّم خدمة الفني" onPress={askRate} />}
 
           {(allR ? revs : revs.slice(0, 3)).map((r, i) => (
             <View key={i} style={[s.card, SHADOW, { gap: 6 }]}>
@@ -214,11 +228,12 @@ export default function TechnicianScreen() {
 
       <View style={[s.foot, SHADOW, { paddingBottom: Math.max(insets.bottom, 10) }]}>
         {!!wa && <ActBtn big kind="req" onPress={() => setReq({ city, to: t })} />}
-        {!!wa && <ActBtn big kind="wa" onPress={() => { Linking.openURL(`https://wa.me/${wa}?text=${hello}`).catch(() => {}); }} />}
-        {!!t.phone && <ActBtn big kind="call" onPress={() => { Linking.openURL(`tel:${t.phone.replace(/\s/g, '')}`).catch(() => {}); }} />}
+        {!!wa && <ActBtn big kind="wa" onPress={() => contactTech(t, `https://wa.me/${wa}?text=${hello}`, city, setOrders)} />}
+        {!!t.phone && <ActBtn big kind="call" onPress={() => contactTech(t, `tel:${t.phone.replace(/\s/g, '')}`, city, setOrders)} />}
       </View>
 
-      <TechRequest init={req} onClose={() => setReq(null)} />
+      <TechRequest init={req} onClose={() => setReq(null)} onOrder={setOrders} />
+      <RateTech target={rate} onClose={() => { setRate(null); loadOrders().then(setOrders); fetchTechs().catch(() => {}).then(load); }} />
       <Modal visible={!!view} transparent animationType="fade" onRequestClose={() => setView(null)}>
         <Pressable onPress={() => setView(null)} accessibilityRole="button" accessibilityLabel="إغلاق" style={s.viewer}>
           {!!view && <Image source={{ uri: view }} style={{ width: '100%', height: '80%' }} resizeMode="contain" />}

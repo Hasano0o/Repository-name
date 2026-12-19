@@ -3579,6 +3579,28 @@ export const EN: Record<string, string> = {
   "تشغيل فلتر المواقع": "Turn on website filter",
   "العائلة لراوترات أكثر": "Family on more routers",
   "العائلة: حجب التطبيقات صار لراوترات أكثر، وإصلاح هواوي القديم": "Family: app blocking on more routers, and a fix for older Huawei",
+  // تقييم خدمة الفني (١٩ ديسمبر)
+  "قيّم الخدمة": "Rate the service",
+  "تقييمك": "Your rating",
+  "⭐ التقييم ينفتح بعد ساعتين من تواصلك مع الفني.": "⭐ Rating opens two hours after you contact the technician.",
+  "التقييم ينفتح قريب": "Rating opens soon",
+  "قيّمت هالفني": "You rated this technician",
+  "التقييم بعد الخدمة": "Rate after the service",
+  "تقدر تقيّم بعد ساعتين من تواصلك مع الفني.": "You can rate two hours after contacting the technician.",
+  "لو طلبت منه خدمة ثانية تقدر تقيّمه من جديد.": "If you request another service, you can rate again.",
+  "تواصل مع الفني من الأزرار تحت (طلب خدمة أو واتساب أو اتصال)، وبعد ساعتين ينفتح لك التقييم هنا وفي «طلباتي».": "Contact the technician with the buttons below (Request, WhatsApp or Call). Two hours later, rating opens here and in My requests.",
+  "ما فيه تقييمات للحين — كن أول من يقيّم بعد الخدمة.": "No ratings yet. Be the first to rate after a service.",
+  "قيّم خدمة الفني": "Rate this technician",
+  "طلباتي والتقييم": "My requests & ratings",
+  "تابع طلبك وقيّم الخدمة": "Track your request and rate the service",
+  "سجّل معنا أو عدّل بياناتك": "Sign up or edit your details",
+  "اطلب فني · قيّم الخدمة · وزن الإشارة · سجّل كفني": "Request · Rate the service · Signal tuning · Join as a technician",
+  "ما انرسل التقييم": "Rating not sent",
+  "تأكد من النت وجرّب مرة ثانية.": "Check your internet and try again.",
+  "ما انحفظ التقييم. جرّب بعد شوي.": "Rating not saved. Try again shortly.",
+  "التقييم ينفتح بعد ساعتين من تواصلك مع الفني": "Rating opens two hours after you contact the technician",
+  "انتهى وقت تقييم هالطلب": "The time to rate this request has passed",
+  "وصلت حد التقييمات — جرّب بعدين": "You've reached the rating limit. Try later.",
 };
 
 export const EN_PATTERNS: Record<string, string> = {
@@ -4398,4 +4420,6 @@ export const EN_PATTERNS: Record<string, string> = {
   "كيف كانت خدمة {0}؟": "How was {0}'s service?",
   // العائلة لباقي الراوترات (١٩ ديسمبر)
   "راوترك ما يقبل الشرطة في اسم الموقع ({0}) — ما غيّرنا شي.": "Your router doesn't accept a hyphen in the site name ({0}). Nothing was changed.",
+  // تقييم خدمة الفني (١٩ ديسمبر)
+  "⭐ كيف كانت خدمة {0}؟ قيّمها": "⭐ How was {0}'s service? Rate it",
 };

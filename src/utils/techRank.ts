@@ -132,3 +132,19 @@ const KSA: [number, number][] = [[34.96,29.36],[36.07,29.2],[36.5,29.5],[37.5,30
 /** صندوق الرسم ٠–١٠٠ عرض × ٠–٨٤ ارتفاع */
 export const mapXY = (lon: number, lat: number): { x: number; y: number } => ({ x: 4 + (lon - 34.6) * 4.35, y: 4 + (32.2 - lat) * 4.75 });
 export const ksaPath = () => KSA.map(([a, b], i) => { const p = mapXY(a, b); return `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`; }).join('') + 'Z';
+
+// ═══ تقييم الخدمة (بعد التواصل من التطبيق) ═══
+export const RATE_WAIT = 2 * 3600_000;
+const RATE_MAX = 90 * 86400_000;
+interface Rateable { at: number; token?: string; stars?: number; tech?: { phone: string; id?: string } }
+/** none = ما يتقيّم (طلب عام / قديم) · wait = لسا ما مرت ساعتين · open · done */
+export function rateState(o: Rateable, now: number): 'none' | 'wait' | 'open' | 'done' {
+  if (o.stars) return 'done';
+  if (!o.tech?.id || !o.token || now - o.at > RATE_MAX) return 'none';
+  return now - o.at < RATE_WAIT + 60_000 ? 'wait' : 'open';
+}
+/** آخر طلب لهالفني يتقيّم (المفتوح أول) */
+export function orderToRate<T extends Rateable>(list: T[], phone: string, now: number): T | undefined {
+  const mine = list.filter(o => o.tech?.phone === phone);
+  return mine.find(o => rateState(o, now) === 'open') ?? mine.find(o => rateState(o, now) === 'wait');
+}

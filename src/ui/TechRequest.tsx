@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScrollView, View, Text, Pressable, TextInput } from '../i18n/rn';
 import { sheet } from '../i18n';
 import { requestTech, Tech, waNumber } from '../services/techs';
+import { noteContact } from '../services/techContact';
 import { addOrder, TechOrder } from '../store/techOrders';
 import { D } from './TechDir';
 
@@ -33,8 +34,8 @@ export function TechRequest({ init, onClose, onOrder }: { init: ReqInit | null; 
         name.trim() ? `الاسم: ${name.trim()}` : '', note.trim() ? `ملاحظة: ${note.trim()}` : ''].filter(Boolean).join('\n');
       try { await Linking.openURL(`https://wa.me/${waNumber(to.phone)}?text=${encodeURIComponent(lines)}`); }
       catch { Alert.alert('ما انفتح الواتساب', `تقدر تتصل عليه: ${to.phone}`); return; }
-      onOrder?.(await addOrder({ city: city.trim(), what, tech: { name: to.name, phone: to.phone } }));
       onClose();
+      noteContact(to, city.trim(), what).then(l => onOrder?.(l)).catch(() => {});
       return;
     }
     const p = digits(phone);
