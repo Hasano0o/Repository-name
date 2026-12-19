@@ -30,7 +30,7 @@ test('ينحفظ لو الإشارة جيدة أو ممتازة (نفس حدود
   assert.equal(gradeOf({ rsrp: -91 }), null);
 });
 
-test('المرشّح: ينتظر ٣٠ دقيقة وبعدها ينحفظ لو ثبت', () => {
+test('المرشّح: ينتظر ١٠ دقايق وبعدها ينحفظ لو ثبت', () => {
   const p = pend();
   assert.equal(pendingStep(p, { rsrp: -87, sinr: 16 }, true, '4G: B3', HOLD_MS - 1000).do, 'wait');
   const s = pendingStep(p, { rsrp: -87, sinr: 16 }, true, '4G: B3', HOLD_MS + 1000);

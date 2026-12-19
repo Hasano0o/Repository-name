@@ -852,7 +852,7 @@ async function safeApplyInner(o: SafeApplyOpts, track: Tracker = progress.none):
     // «حارس التثبيت»: نحفظ القراءة وقت التثبيت + إعدادك قبله — لو صار أسوأ بعد ساعات نرجّعك (services/lockWatch)
     if (after) await startWatch(o.r.id, o.label, { rsrp: after.rsrp, sinr: after.sinr, pci: after.pci }, snap).catch(() => {});
     if (verdict === 'better' && !userKeptAnyway) noteWin().catch(() => {});
-    // «إعداداتي الممتازة»: إشارة جيدة/ممتازة وما خرّب ← مرشّح بلقطة الإعداد الجديد؛ ينحفظ لو ثبت ٣٠ دقيقة (services/bestLocks)
+    // «إعداداتي الممتازة»: إشارة جيدة/ممتازة وما خرّب ← مرشّح بلقطة الإعداد الجديد؛ ينحفظ لو ثبت ١٠ دقايق (services/bestLocks)
     if ((verdict === 'better' || verdict === 'same') && !userKeptAnyway && o.key !== 'best-restore' && canSnap && after && excellentWhy(before, after)) {
       const st = await withTimeout(withSession(o.r, d => d.readLockState!(), false), 30_000).catch(() => STEP_TIMEOUT);
       if (st && typeof st === 'object' && !isAutoSummary(st.summary)) {

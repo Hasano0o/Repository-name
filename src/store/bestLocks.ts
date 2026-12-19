@@ -1,6 +1,7 @@
 /** «إعداداتي الممتازة» — التخزين على الجوال لكل راوتر. المنطق في utils/bestLocksCore. */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { BestLock, BestPending } from '../utils/bestLocksCore';
+import type { Seen } from '../utils/bestFindCore';
 
 const LIST = (id: string) => `bandly.bestLocks.${id}`;
 const SKIP = (id: string) => `bandly.bestLocks.skip.${id}`;
@@ -28,4 +29,15 @@ export async function getBestSkip(id: string): Promise<string[]> {
 }
 export async function addBestSkip(id: string, summary: string): Promise<void> {
   try { const l = await getBestSkip(id); await AsyncStorage.setItem(SKIP(id), JSON.stringify([summary, ...l.filter(x => x !== summary)].slice(0, 20))); } catch {}
+}
+
+/** «لقينا لك تردد ممتاز»: التركيبات اللي شفناها + التنبيه الحالي + مفتاح «ثبّت الأفضل لحاله» (طافي لين يشغّله العضو) */
+export interface BestFound { key: string; lte: number[]; nr: number[]; at: number; grade: 'excellent' | 'good'; rsrp?: number; sinr?: number; of: number; locked: boolean }
+export interface FindState { seen: Seen[]; cool: Record<string, number>; auto: boolean; found?: BestFound }
+const FIND = (id: string) => `bandly.bestLocks.find.${id}`;
+export async function getFind(id: string): Promise<FindState> {
+  try { const s = await AsyncStorage.getItem(FIND(id)); return { seen: [], cool: {}, auto: false, ...(s ? JSON.parse(s) : {}) }; } catch { return { seen: [], cool: {}, auto: false }; }
+}
+export async function saveFind(id: string, f: FindState): Promise<void> {
+  try { await AsyncStorage.setItem(FIND(id), JSON.stringify(f)); } catch {}
 }

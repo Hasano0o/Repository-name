@@ -3,7 +3,7 @@
  * ويقدر يرجعها، بشرط ما ينحفظ إلا الممتاز اللي بيستفيد منه فعلاً»). منطق صافي بدون react-native — عليه اختبارات.
  *
  * المسار: تثبيت ينقبل (safeApply — أفضل أو نفس الشي) وإشارته جيدة أو ممتازة ← مرشّح (pending) فيه لقطة الإعداد الجديد (readLockState) + القراءة قبل وبعد.
- * الفحوص (الخلفية · فتح التطبيق · صفحة الراوتر وهي مفتوحة) ← بعد ٣٠ دقيقة لو الإعداد نفسه باقي والإشارة جيدة ← ينحفظ.
+ * الفحوص (الخلفية · فتح التطبيق · صفحة الراوتر وهي مفتوحة) ← بعد ١٠ دقايق لو الإعداد نفسه باقي والإشارة جيدة ← ينحفظ.
  * ضعفت أو طاح النت فحصين بينهم ١٠ دقايق / العضو غيّر الإعداد / الحارس رجّعه ← المرشّح ينشال.
  *
  * ١٩ ديسمبر (حسن: «ما اشتغلت أصلاً») — من تقارير الأعضاء: (١) getActiveLock = null كان ينحسب «الإعداد تغيّر» وهو كذا دايماً
@@ -21,6 +21,8 @@ export interface BestPending {
   after: BestSig;
   /** أول فحص سيء (ينمسح لو رجعت الإشارة) */
   badAt?: number;
+  /** مكان الراوتر وقتها — يحدده العضو */
+  place?: string;
 }
 
 export interface BestLock {
@@ -36,12 +38,15 @@ export interface BestLock {
   score: number;
   tags: BestTag[];
   uses?: number;
+  place?: string;
 }
+
+export const PLACES = ['الصالة', 'المجلس', 'غرفة النوم', 'الحوش', 'السطح', 'الدوام'];
 
 export type BestTag = 'game' | 'speed' | 'strong';
 
 /** مدة الثبات قبل الحفظ */
-export const HOLD_MS = 30 * 60_000;
+export const HOLD_MS = 10 * 60_000;
 /** مرشّح أقدم من كذا بدون تأكيد ← ينشال */
 export const PENDING_MAX_MS = 14 * 24 * 3600_000;
 /** ما نشيل المرشّح من قراءة وحدة — لازم تبقى سيئة بعد كذا */
@@ -122,16 +127,17 @@ export function tagsOf(s: BestSig, all: BestSig[] = []): BestTag[] {
 
 export const TAG_TEXT: Record<BestTag, string> = { game: 'ممتاز للألعاب', speed: 'أعلى سرعة', strong: 'إشارة ممتازة' };
 
-/** يضيف المحفوظ الجديد: نفس الإعداد (summary) ينستبدل، الترتيب بالدرجة، والحد ٥ */
+/** يضيف المحفوظ الجديد: نفس الإعداد (summary) ينستبدل، الترتيب بالدرجة، والحد ٥ — واللي له مكان ما ينحذف (إشارة الدوام أضعف من البيت وهو يحتاجه) */
 export function addBest(list: BestLock[], p: BestPending, held: BestSig, now: number, max = MAX_SAVED): BestLock[] {
   const old = list.find(b => b.state.summary === p.state.summary && b.state.driver === p.state.driver);
   const item: BestLock = {
     id: old?.id ?? now.toString(36) + Math.random().toString(36).slice(2, 6),
     at: now, label: p.label, state: p.state, before: p.before, after: p.after, held,
-    score: scoreOf(held), tags: [], uses: old?.uses,
+    score: scoreOf(held), tags: [], uses: old?.uses, place: p.place ?? old?.place,
   };
   const rest = list.filter(b => b !== old);
-  const all = [item, ...rest].sort((a, b) => b.score - a.score).slice(0, max);
+  let free = 0;
+  const all = [item, ...rest].sort((a, b) => b.score - a.score).filter(b => !!b.place || ++free <= max);
   const sigs = all.map(b => b.held);
   return all.map(b => ({ ...b, tags: tagsOf(b.held, sigs) }));
 }

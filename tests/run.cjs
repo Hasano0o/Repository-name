@@ -46,6 +46,7 @@ const files = [
   'src/utils/labFixCore.ts',
   'src/utils/lockWatchCore.ts',
   'src/utils/bestLocksCore.ts',
+  'src/utils/bestFindCore.ts',
   'src/utils/caGuardCore.ts',
   'src/utils/caView.ts',
   'src/utils/fupCore.ts',

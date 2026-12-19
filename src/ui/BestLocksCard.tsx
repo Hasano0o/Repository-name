@@ -1,16 +1,17 @@
 /**
- * «إعداداتي الممتازة» في صفحة الراوتر (١٢ ديسمبر — طلب حسن): الترددات والأبراج اللي ثبتت ممتازة ٣٠ دقيقة
+ * «إعداداتي الممتازة» في صفحة الراوتر (١٢ ديسمبر — طلب حسن): الترددات والأبراج اللي ثبتت ممتازة ١٠ دقايق
  * تنحفظ لحالها (services/bestLocks)، والعضو يرجّعها بضغطة «رجّعه» — نكتبها ونقرأ الراوتر بعدها ونتأكد.
  * قبل أول حفظ تطلع سطر تعريف صغير (١٣ ديسمبر).
  */
-import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert } from 'react-native';
-import { View, Text, Pressable } from '../i18n/rn';
+import { useCallback, useState, type ReactNode } from 'react';
+import { ActivityIndicator, Alert, AppState, Switch } from 'react-native';
+import { View, Text, Pressable, TextInput } from '../i18n/rn';
 import { useFocusEffect } from 'expo-router';
 import type { SavedRouter } from '../store/routers';
-import { getBestLocks, getBestPending } from '../store/bestLocks';
-import { restoreBest, deleteBest, checkBest, canSaveBest } from '../services/bestLocks';
-import { TAG_TEXT, HOLD_MS, type BestLock, type BestPending } from '../utils/bestLocksCore';
+import { getBestLocks, getBestPending, getFind, type BestFound } from '../store/bestLocks';
+import { restoreBest, deleteBest, checkBest, canSaveBest, setBestPlace } from '../services/bestLocks';
+import { findBest, lockFound, dismissFound, setAutoBest } from '../services/bestFind';
+import { PLACES, TAG_TEXT, HOLD_MS, type BestLock, type BestPending } from '../utils/bestLocksCore';
 import { C, tBg, tBd, tFg } from './theme';
 import { sheet } from '../i18n';
 
@@ -22,37 +23,138 @@ const ago = (t: number) => {
   return `قبل ${Math.round(h / 24)} يوم`;
 };
 
+/** 📍 المكان: سطر صغير، وبالضغط تطلع الأماكن الجاهزة أو يكتب مكانه */
+function PlacePick({ place, onPick }: { place?: string; onPick: (p?: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [txt, setTxt] = useState('');
+  const pick = (p?: string) => { setOpen(false); setTxt(''); onPick(p); };
+  return (
+    <View style={s.place}>
+      <Pressable onPress={() => setOpen(o => !o)} accessibilityRole="button" hitSlop={6} style={[s.placeBtn, { backgroundColor: tBg('#e8efff') }]}>
+        <Text style={[s.placeTxt, { color: tFg('#1d4fd8') }]} numberOfLines={1}>{place ? `📍 ${place}` : '📍 حدد المكان'}</Text>
+      </Pressable>
+      {open && (
+        <View style={s.places}>
+          {PLACES.map(p => (
+            <Pressable key={p} onPress={() => pick(p)} accessibilityRole="button" style={[s.placeChip, { borderColor: tBd('#f3d27a') }, p === place ? { backgroundColor: tBg('#ffefc7') } : null]}>
+              <Text style={s.placeTxt}>{p}</Text>
+            </Pressable>
+          ))}
+          <TextInput value={txt} onChangeText={setTxt} onSubmitEditing={() => { if (txt.trim()) pick(txt.trim()); }} maxLength={20} returnKeyType="done"
+            placeholder="مكان ثاني" placeholderTextColor={C.sub} style={[s.placeIn, { borderColor: tBd('#f3d27a') }]} />
+          {!!txt.trim() && <Pressable onPress={() => pick(txt.trim())} accessibilityRole="button" style={s.placeSave}><Text style={s.goTxt}>حفظ</Text></Pressable>}
+          {!!place && <Pressable onPress={() => pick(undefined)} accessibilityRole="button" style={s.placeChip}><Text style={s.placeTxt}>شيل المكان</Text></Pressable>}
+        </View>
+      )}
+    </View>
+  );
+}
+
 export function BestLocksCard({ r, onApplied }: { r: SavedRouter; onApplied?: () => void }) {
   const [list, setList] = useState<BestLock[]>([]);
   const [pend, setPend] = useState<BestPending | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [status, setStatus] = useState('');
+  const [found, setFound] = useState<BestFound | null>(null);
+  const [auto, setAuto] = useState(false);
 
   const load = useCallback(async () => {
-    const [l, p] = await Promise.all([getBestLocks(r.id), getBestPending(r.id)]);
+    const [l, p, f] = await Promise.all([getBestLocks(r.id), getBestPending(r.id), getFind(r.id)]);
     setList(l.filter(b => b.state.driver === r.driverId));
     setPend(p && p.state.driver === r.driverId ? p : null);
+    setAuto(f.auto);
+    // الاقتراح يوم واحد، و«ثبّتناه» يوم — بعدها معلومة قديمة
+    setFound(f.found && Date.now() - f.found.at < 24 * 3600_000 ? f.found : null);
   }, [r]);
-  // الصفحة مفتوحة ← نفحص كل ٥ دقايق (كان ينتظر مهمة الخلفية، وهي طافية عند أغلب الأعضاء)
+  // الصفحة مفتوحة ← نفحص كل دقيقتين (كان ينتظر مهمة الخلفية، وهي طافية عند أغلب الأعضاء)
   useFocusEffect(useCallback(() => {
     load().catch(() => {});
-    const go = () => { checkBest(r).then(ch => (ch ? load() : undefined)).catch(() => {}); };
+    let here = true;
+    const go = async () => {
+      if (AppState.currentState !== 'active') return;
+      const a = await checkBest(r).catch(() => false);
+      const b = await findBest(r, () => here && AppState.currentState === 'active').catch(() => false);
+      if ((a || b) && here) { await load(); if (b) onApplied?.(); }
+    };
     const first = setTimeout(go, 15_000);
-    const iv = setInterval(go, 5 * 60_000);
-    return () => { clearTimeout(first); clearInterval(iv); };
+    const iv = setInterval(go, 2 * 60_000);
+    return () => { here = false; clearTimeout(first); clearInterval(iv); };
   }, [load, r]));
 
   // ١٣ ديسمبر (حسن: «وين ألقاها؟»): تبان دايماً — قبل أول حفظ سطر صغير يعرّف العضو مكانها
   if (!canSaveBest(r)) return null;
+
+  const lockNow = async (b: BestFound) => {
+    setBusy('find');
+    try {
+      const res = await lockFound(r, b);
+      Alert.alert(res.ok ? 'تم ✓' : 'ما ثبت', res.msg);
+      onApplied?.();
+    } catch (e: any) {
+      Alert.alert('ما ثبت', String(e?.message ?? e));
+    } finally { setBusy(null); load().catch(() => {}); }
+  };
+  const toggleAuto = (v: boolean) => {
+    const set = () => { setAuto(v); setAutoBest(r, v).catch(() => {}); };
+    if (!v) { set(); return; }
+    Alert.alert('ثبّت الأفضل لحاله', 'لما نلقى أقوى تردد وصفحة الراوتر مفتوحة نثبّته لحاله. النت يقطع ثواني وقت التثبيت، ولو طلع أضعف نرجّع إعدادك.', [
+      { text: 'إلغاء', style: 'cancel' },
+      { text: 'شغّله', onPress: set },
+    ]);
+  };
+
+  const wrap = (card: ReactNode) => (
+    <>
+      {found && (
+        <View style={[s.found, { backgroundColor: tBg('#e3f7ee'), borderColor: tBd('#7fd6ae') }]}>
+          <View style={s.info}>
+            <Text style={s.title}>{found.locked
+              ? (found.grade === 'excellent' ? 'لقينا لك تردد ممتاز وثبّتناه ✓' : 'لقينا لك تردد جيد وثبّتناه ✓')
+              : (found.grade === 'excellent' ? 'لقينا لك تردد ممتاز' : 'لقينا لك تردد جيد')}</Text>
+            <Text style={s.label}>{found.key}</Text>
+            <Text style={s.hint}>{found.of > 1 ? `الأقوى من ${found.of} تركيبات شفناها على راوترك` : 'إشارته ثابتة على راوترك من ١٠ دقايق وأكثر'}</Text>
+            <View style={s.chips}>
+              {found.sinr !== undefined && <Text style={[s.chip, { color: tFg('#0a7d4f'), backgroundColor: C.card }]}>SINR {Math.round(found.sinr)}</Text>}
+              {found.rsrp !== undefined && <Text style={[s.chip, { color: tFg('#1d4fd8'), backgroundColor: C.card }]}>RSRP {Math.round(found.rsrp)}</Text>}
+            </View>
+          </View>
+          <View style={s.btns}>
+            {!found.locked && (
+              <Pressable onPress={() => lockNow(found)} disabled={!!busy} accessibilityRole="button" style={[s.go, { backgroundColor: '#0a7d4f' }]}>
+                {busy === 'find' ? <ActivityIndicator size="small" color="#fff" /> : <Text style={s.goTxt}>ثبّته</Text>}
+              </Pressable>
+            )}
+            <Pressable onPress={() => { dismissFound(r).then(load).catch(() => {}); }} disabled={!!busy} accessibilityRole="button" accessibilityLabel="إخفاء" hitSlop={8} style={s.del}>
+              <Text style={s.delTxt}>✕</Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
+      {card}
+    </>
+  );
+  const autoRow = (
+    <View style={[s.auto, { borderColor: tBd('#f0e2b8') }]}>
+      <View style={s.info}>
+        <Text style={s.label}>ثبّت الأفضل لحاله</Text>
+        <Text style={s.hint}>نراقب ترددات راوترك ونثبّت الأقوى لما نلقاه</Text>
+      </View>
+      <Switch value={auto} onValueChange={toggleAuto} trackColor={{ true: '#e39a00', false: C.cardBorder }} accessibilityLabel="ثبّت الأفضل لحاله" />
+    </View>
+  );
+
   if (!list.length && !pend) {
-    return (
-      <View style={[s.card, s.empty, { backgroundColor: tBg('#fff8e6'), borderColor: tBd('#f3d27a') }]}>
+    return wrap(
+      <View style={[s.card, { backgroundColor: tBg('#fff8e6'), borderColor: tBd('#f3d27a') }]}>
+       <View style={s.empty}>
         <Text style={s.emptyIcon}>⭐</Text>
         <View style={{ flex: 1, alignItems: 'flex-end' }}>
           <Text style={s.title}>إعداداتي الممتازة</Text>
-          <Text style={s.hint}>ثبّت تردد أو برج، ولو بقت إشارته جيدة ٣٠ دقيقة ينحفظ هنا لحاله وترجّعه بضغطة</Text>
+          <Text style={s.hint}>ثبّت تردد أو برج، ولو بقت إشارته جيدة ١٠ دقايق ينحفظ هنا لحاله وترجّعه بضغطة</Text>
         </View>
-      </View>
+       </View>
+       {autoRow}
+      </View>,
     );
   }
 
@@ -84,7 +186,7 @@ export function BestLocksCard({ r, onApplied }: { r: SavedRouter; onApplied?: ()
 
   const left = pend ? Math.max(1, Math.ceil((pend.at + HOLD_MS - Date.now()) / 60_000)) : 0;
 
-  return (
+  return wrap(
     <View style={[s.card, { backgroundColor: tBg('#fff8e6'), borderColor: tBd('#f3d27a') }]}>
       <View style={s.head}>
         <Text style={s.title}>⭐ إعداداتي الممتازة</Text>
@@ -98,6 +200,7 @@ export function BestLocksCard({ r, onApplied }: { r: SavedRouter; onApplied?: ()
               ? `نراقب «${pend.label}» — لو ثبتت إشارته جيدة ينحفظ بعد ${left} دقيقة`
               : `نراقب «${pend.label}» — ينحفظ مع الفحص الجاي لو بقت إشارته جيدة`}
           </Text>
+          <PlacePick place={pend.place} onPick={p => { setBestPlace(r, null, p).then(load).catch(() => {}); }} />
         </View>
       )}
 
@@ -113,6 +216,7 @@ export function BestLocksCard({ r, onApplied }: { r: SavedRouter; onApplied?: ()
               {b.tags.map(t => <Text key={t} style={[s.chip, { color: tFg('#9a5b00'), backgroundColor: tBg('#ffefc7') }]}>{TAG_TEXT[t]}</Text>)}
             </View>
             <Text style={s.when}>{ago(b.at)}{b.uses ? ` · رجّعته ${b.uses} مرة` : ''}</Text>
+            <PlacePick place={b.place} onPick={p => { setBestPlace(r, b.id, p).then(load).catch(() => {}); }} />
           </View>
           <View style={s.btns}>
             <Pressable onPress={() => restore(b)} disabled={!!busy} accessibilityRole="button" style={[s.go, busy && busy !== b.id ? { opacity: 0.5 } : null]}>
@@ -125,7 +229,8 @@ export function BestLocksCard({ r, onApplied }: { r: SavedRouter; onApplied?: ()
         </View>
       ))}
       {!!status && <Text style={s.status} numberOfLines={2}>{status}</Text>}
-    </View>
+      {autoRow}
+    </View>,
   );
 }
 
@@ -149,6 +254,15 @@ const s = sheet({
   del: { width: 36, height: 28, alignItems: 'center', justifyContent: 'center' },
   delTxt: { fontSize: 13, color: C.sub },
   status: { fontSize: 11, color: C.sub, textAlign: 'right', marginTop: 6 },
-  empty: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10, paddingVertical: 10 },
+  empty: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10 },
+  found: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8, borderRadius: 16, borderWidth: 1, padding: 12, marginBottom: 8 },
+  auto: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8, borderTopWidth: 1, paddingTop: 8, marginTop: 10 },
+  place: { alignItems: 'flex-end', marginTop: 6, alignSelf: 'stretch' },
+  placeBtn: { borderRadius: 10, paddingHorizontal: 10, paddingVertical: 5 },
+  placeTxt: { fontSize: 12, fontWeight: '700', color: C.text },
+  places: { flexDirection: 'row-reverse', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 6 },
+  placeChip: { borderWidth: 1, borderColor: C.cardBorder, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 },
+  placeIn: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 4, minWidth: 92, fontSize: 12, color: C.text, textAlign: 'right' },
+  placeSave: { backgroundColor: '#e39a00', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6 },
   emptyIcon: { fontSize: 22 },
 });
