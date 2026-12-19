@@ -3087,6 +3087,7 @@ export const EN: Record<string, string> = {
   '💡 شبكة 2.4G حدها ١٢ جهاز من الراوتر نفسه وما يزيد. رقم «٦٤ جهاز» في المواصفات = الشبكتين مع السلك. الحل: ارفع حد الـ5G وانقل الجوالات واللابتوبات والشاشات عليه، وخلّ الـ2.4 للأجهزة القديمة والكاميرات.': '💡 The 2.4G network is capped at 12 devices by the router itself. The "64 devices" in the specs means both networks plus wired. Fix: raise the 5G limit and move phones, laptops and TVs to it; keep 2.4G for older devices and cameras.',
   '💡 شبكة 2.4G حدها ١٢ جهاز من الراوتر نفسه وما يزيد — الأجهزة الثابتة وصّلها بسلك LAN.': '💡 The 2.4G network is capped at 12 devices by the router itself — connect fixed devices with a LAN cable.',
   'إصلاح الدمج: الثانوي ينعرض مع 5G، والنايم يطلع باسمه': 'Aggregation fix: secondary bands now show alongside 5G, and sleeping ones are named',
+  'إصلاح رقم الخلية (PCI) في «قراءة كل تردد»': 'Fixed the cell number (PCI) in per-band readings',
   'نايم — يصحى وقت التحميل': 'Asleep — wakes up when downloading',
   '⏰ وقت مخصص': '⏰ Custom time',
   'تنطفي من': 'Off from',

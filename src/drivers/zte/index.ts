@@ -1393,7 +1393,7 @@ export class ZteDriver implements RouterDriver {
     const band = bandNum(r.lte_band) ?? lteBandOf(earfcn);
     if (band) {
       out.push({
-        tech: 'LTE', role: 'PCC', band, arfcn: r.wan_active_channel || undefined, pci: pciDec(r.lte_pci),
+        tech: 'LTE', role: 'PCC', band, arfcn: r.wan_active_channel || undefined, pci: hexPci(r.lte_pci), // hex دايماً مثل getSignal (١٩ ديسمبر: «107» = 263)
         bandwidth: num(r.lte_ca_pcell_bandwidth), rsrp: num(r.lte_rsrp), rsrq: num(r.lte_rsrq), sinr: num(r.lte_snr),
       });
     }
@@ -1421,7 +1421,7 @@ export class ZteDriver implements RouterDriver {
       out.push({
         tech: 'NR', role: out.length ? 'SCC' : 'PCC', band: nb,
         arfcn: pick(r, 'Z5g_dlEarfcn', 'nr5g_action_channel', 'nr5g_dlEarfcn', 'nr5g_sa_arfcn') || undefined,
-        pci: pciDec(pick(r, 'nr5g_pci', 'nr5g_sa_pci')),
+        pci: hexPci(pick(r, 'nr5g_pci', 'nr5g_sa_pci')),
         bandwidth: num(pick(r, 'nr5g_bandwidth', 'nr5g_dlbandwidth', 'nr5g_nsa_bandwidth', 'nr5g_sa_bandwidth', 'nr5g_dl_bandwidth', 'nr_ca_pcell_bandwidth', 'nr5g_ca_pcell_bandwidth')),
         rsrp: num(nrRsrpV),
         rsrq: num(pick(r, 'Z5g_rsrq', 'nr5g_rsrq')),

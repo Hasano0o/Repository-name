@@ -24,4 +24,5 @@ test('caView: n78 الشغّال ما يطلع «نايم»، والراوتر �
   assert.deepEqual(sleepingBands(live, [], ['B3', 'n78']), []);
   assert.deepEqual(sleepingBands(live, ['B20', 'B1', 'n41'], ['B3', 'B28']), ['B20', 'B1', 'n41']);
   assert.deepEqual(sleepingBands(live, [], ['B3', 'n78', 'B20']), ['B20']);
+  assert.deepEqual(sleepingBands(live, ['B3'], []), ['B3'], 'B3 ثاني بقناة ثانية');
 });

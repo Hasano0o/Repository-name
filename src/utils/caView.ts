@@ -24,9 +24,11 @@ export function preferWoke(live: Carrier[], woke: Carrier[] | null | undefined):
 
 /** أسماء الثانويات النايمة: من الراوتر نفسه أول، وإلا آخر دمج شفناه — بدون اللي معروض شغّال */
 export function sleepingBands(shown: Carrier[], idle: string[], last: string[]): string[] {
+  // النايمة من الراوتر نفسه انشال مكررها بالقناة (idleFromCA) — B3 ثاني بقناة ثانية (B3+B3) ناقل حقيقي ما ينشال
+  if (idle.length) return idle;
   const on = new Set(shown.map(c => `${c.tech === 'NR' ? 'n' : 'b'}${c.band}`));
   const out: string[] = [];
-  for (const b of idle.length ? idle : last) {
+  for (const b of last) {
     const k = b.toLowerCase();
     if (on.has(k)) continue;
     on.add(k); out.push(b);

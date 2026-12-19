@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-19', drivers: ['zte'], text: 'إصلاح رقم الخلية (PCI) في «قراءة كل تردد»' },
   { at: '2026-12-19', drivers: ['fiberhome'], text: 'إصلاح الدمج: الثانوي ينعرض مع 5G، والنايم يطلع باسمه' },
   { at: '2026-12-19', drivers: ['huawei-lte', 'zte-ufi', 'netgear', 'zyxel', 'dlink', 'oppo', 'greenpacket', 'aurora', 'm2a'], title: 'وقت النت للعائلة', icon: '🕌', go: 'router', text: 'العائلة: أوقف النت عن أجهزة عيالك بمدة، مع تذكير لأوقات الصلوات والنوم' },
   { at: '2026-12-19', drivers: ['huawei-lte'], text: 'مزايا تجريبية: تسريع الألعاب لجهازك (للراوترات اللي تدعمه)' },

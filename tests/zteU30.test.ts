@@ -189,3 +189,15 @@ test('U30: الدرايفر يقرأ الإشارة من network_information —
   await driver().getSignal();
   assert.ok(!seen.some(c => c.startsWith('network_information')));
 });
+
+test('MU5001: PCI النواقل hex مثل getSignal — «107» = 263 و«175» = 373 (مقطع حسن ١٩ ديسمبر)', async () => {
+  const r = router('mu5001');
+  Object.assign(r.st, {
+    network_type: 'ENDC', lte_band: '3', wan_active_channel: '1450', lte_pci: '107', lte_rsrp: '-81', lte_ca_pcell_bandwidth: '20.0',
+    wan_lte_ca: 'ca_activated', lte_multi_ca_scell_info: '1,263,2,3,1279,15.0;',
+    nr5g_action_band: 'n78', nr5g_action_channel: '640776', nr5g_pci: '175', Z5g_rsrp: '-85',
+  });
+  const ca = await driver().getCarriers();
+  assert.deepEqual(ca.map((c: any) => [c.tech, c.band, c.pci, c.arfcn]),
+    [['LTE', 3, '263', '1450'], ['LTE', 3, '263', '1279'], ['NR', 78, '373', '640776']]);
+});
