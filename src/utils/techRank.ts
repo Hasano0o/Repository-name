@@ -87,3 +87,48 @@ export function searchTechs<T extends RankTech>(list: T[], q: string): T[] {
     return words.every(w => hay.includes(w));
   });
 }
+
+// ═══ خدمات الفني (شبكة الأيقونات في الدليل والملف) ═══
+export type SvcId = 'antenna' | 'weigh' | 'router' | 'perf' | 'repair';
+export const SVC_LABEL: Record<SvcId, string> = {
+  repair: 'تركيب وصيانة', perf: 'تحسين الأداء', antenna: 'تركيب هوائي', router: 'ضبط الراوتر', weigh: 'وزن الإشارة',
+};
+export const SVC_IDS = Object.keys(SVC_LABEL) as SvcId[];
+
+/** اللي اختارها الفني بنفسه، وإلا من تخصصه وكلامه (الفنيين المسجلين قبل ١٩ ديسمبر) */
+export function servicesOf(t: { svc?: string[]; kinds?: string[]; note?: string }): SvcId[] {
+  const own = SVC_IDS.filter(x => t.svc?.includes(x));
+  if (own.length) return own;
+  const n = normCity(t.note ?? '');
+  const kinds = t.kinds?.length ? t.kinds : ['antenna'];
+  const hit: Record<SvcId, boolean> = {
+    antenna: kinds.includes('antenna'),
+    weigh: /وزن|توجيه|اشاره|ابراج|برج/.test(n),
+    router: /ضبط|اعداد|برمج/.test(n),
+    perf: /تحسين|سرع|اداء|العاب|بنق/.test(n),
+    repair: kinds.includes('repair') || /صيان|اصلاح/.test(n),
+  };
+  return SVC_IDS.filter(x => hit[x]);
+}
+
+/** رضا العملاء = نسبة ٤ و٥ نجوم. أقل من ٣ تقييمات ما نحسبها */
+export function satisfaction(dist?: number[]): number | null {
+  const n = (dist ?? []).reduce((a, b) => a + b, 0);
+  return n >= MIN_RATINGS && dist ? Math.round(((dist[3] + dist[4]) / n) * 100) : null;
+}
+/** نسب النجوم من ٥ لـ ١ */
+export function starRows(dist?: number[]): { star: number; pct: number }[] {
+  const n = (dist ?? []).reduce((a, b) => a + b, 0);
+  return [5, 4, 3, 2, 1].map(star => ({ star, pct: n ? Math.round(((dist![star - 1] ?? 0) / n) * 100) : 0 }));
+}
+/** «٥ سنوات» / «3» / «+10 سنين» ← الرقم */
+export function yearsNum(y?: string): number | null {
+  const m = (y ?? '').replace(/[٠-٩]/g, c => String('٠١٢٣٤٥٦٧٨٩'.indexOf(c))).match(/\d{1,2}/);
+  return m && +m[0] > 0 ? +m[0] : null;
+}
+
+// ═══ خريطة السعودية المبسطة (نطاق الخدمة) — [طول، عرض] ═══
+const KSA: [number, number][] = [[34.96,29.36],[36.07,29.2],[36.5,29.5],[37.5,30],[37.67,30.34],[38,30.51],[37,31.51],[39,32.01],[39.2,32.16],[40.4,31.89],[41.89,31.19],[44.71,29.18],[46.57,29.1],[47.46,29],[47.71,28.53],[48.42,28.55],[48.81,27.69],[49.3,27.46],[49.47,27.11],[50.15,26.69],[50.21,26.28],[50.11,25.94],[50.24,25.61],[50.53,25.33],[50.66,25],[50.81,24.75],[51.11,24.56],[51.39,24.63],[51.58,24.25],[51.62,24.01],[52,23],[55.01,22.5],[55.21,22.71],[55.67,22],[55,20],[52,19],[49.12,18.62],[48.18,18.17],[47.47,17.12],[47,16.95],[46.75,17.28],[46.37,17.23],[45.4,17.33],[45.22,17.43],[44.06,17.41],[43.79,17.32],[43.38,17.58],[43.12,17.09],[43.22,16.67],[42.78,16.35],[42.65,16.77],[42.35,17.08],[42.27,17.47],[41.75,17.83],[41.22,18.67],[40.94,19.49],[40.25,20.17],[39.8,20.34],[39.14,21.29],[39.02,21.99],[39.07,22.58],[38.49,23.69],[38.02,24.08],[37.48,24.29],[37.15,24.86],[37.21,25.08],[36.93,25.6],[36.64,25.83],[36.25,26.57],[35.64,27.38],[35.13,28.06],[34.63,28.06],[34.79,28.61],[34.83,28.96]];
+/** صندوق الرسم ٠–١٠٠ عرض × ٠–٨٤ ارتفاع */
+export const mapXY = (lon: number, lat: number): { x: number; y: number } => ({ x: 4 + (lon - 34.6) * 4.35, y: 4 + (32.2 - lat) * 4.75 });
+export const ksaPath = () => KSA.map(([a, b], i) => { const p = mapXY(a, b); return `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`; }).join('') + 'Z';

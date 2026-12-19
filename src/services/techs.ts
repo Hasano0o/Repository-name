@@ -1,20 +1,44 @@
 /** دليل الفنيين المعتمدين — نفس اللي يطلع في البوت (live-server: /live-api/techs) */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LIVE_BASE } from './live';
+import type { SvcId } from '../utils/techRank';
 
 /** التخصصات — الفنيين القدامى (من البوت) = فني أنتنا */
 export type TechKind = 'antenna' | 'repair';
 export const KIND_LABEL: Record<TechKind, string> = { antenna: 'فني أنتنا', repair: 'صيانة أجهزة' };
 export const KIND_ICON: Record<TechKind, string> = { antenna: '📡', repair: '🔧' };
 
+export interface Review { stars: number; at: number; note: string }
 export interface Tech {
   name: string; city: string; phone: string; note?: string; areas?: string; years?: string;
   rating: number | null; rating_n: number; kinds?: TechKind[];
+  /** من السيرفر الجديد (techprofile.py) — السيرفر القديم ما يرسلها */
+  id?: string; photo?: string | null; works?: string[]; svc?: SvcId[]; sessions?: number;
+  /** عدد التقييمات من نجمة لخمس نجوم */
+  dist?: number[];
 }
 
 export const kindsOf = (t: Tech): TechKind[] => (t.kinds && t.kinds.length ? t.kinds : ['antenna']);
 
 export const BOT_TECH_SIGNUP = 'https://t.me/NetGuide1_bot?start=tech';
+
+let last: Tech[] | null = null;
+export const techKey = (t: { name: string; phone: string }) => `${t.name}|${t.phone}`;
+/** ملف الفني: من آخر قائمة انحملت، وإلا نحملها */
+export async function techByKey(k: string): Promise<Tech | null> {
+  return (last ?? await fetchTechs()).find(t => techKey(t) === k) ?? null;
+}
+export async function fetchReviews(id: string): Promise<Review[]> {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 10000);
+  try {
+    const r = await fetch(`${LIVE_BASE}/live-api/techs/${encodeURIComponent(id)}/reviews`, { signal: ctrl.signal });
+    const j = r.ok ? await r.json() : null;
+    return Array.isArray(j?.reviews) ? j.reviews : [];
+  } finally { clearTimeout(t); }
+}
+/** صفحة رفع الصور — المفتاح بعد # ما ينرسل للسيرفر في الرابط */
+export const photosUrl = (key: string) => `${LIVE_BASE}/live-api/tech/photos#${encodeURIComponent(key)}`;
 
 export async function fetchTechs(): Promise<Tech[]> {
   const ctrl = new AbortController();
@@ -22,7 +46,9 @@ export async function fetchTechs(): Promise<Tech[]> {
   try {
     const r = await fetch(`${LIVE_BASE}/live-api/techs`, { signal: ctrl.signal });
     const j = await r.json();
-    return Array.isArray(j?.techs) ? j.techs : [];
+    const list: Tech[] = Array.isArray(j?.techs) ? j.techs : [];
+    last = list;
+    return list;
   } finally {
     clearTimeout(t);
   }
@@ -67,7 +93,7 @@ async function saveSignup(v: TechSignup | null) {
 }
 export const clearSignup = () => saveSignup(null);
 
-export async function signupTech(f: { name: string; phone: string; city: string; areas: string; services: string; years: string; kinds: TechKind[] }): Promise<TechSignup> {
+export async function signupTech(f: { name: string; phone: string; city: string; areas: string; services: string; years: string; kinds: TechKind[]; svc?: SvcId[] }): Promise<TechSignup> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 15000);
   try {
@@ -104,7 +130,7 @@ export async function refreshSignup(v: TechSignup): Promise<TechSignup> {
 // ═══ الفني يدير بياناته بمفتاحه (٦ ديسمبر — «الفنيين ما يقدرون يعدلون ولا يحذفون بياناتهم») ═══
 export interface TechProfile {
   key: string; name: string; phone: string; city: string; areas: string; services: string; years: string;
-  kinds: TechKind[]; listed: boolean; active: boolean; expires?: number;
+  kinds: TechKind[]; svc?: SvcId[]; listed: boolean; active: boolean; expires?: number;
 }
 
 async function post(path: string, body: unknown): Promise<any> {

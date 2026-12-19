@@ -46,7 +46,7 @@ export function RateTech({ target, onClose }: { target: RateTarget | null; onClo
                 ))}
               </View>
               <Text style={r.word}>{WORDS[stars]}</Text>
-              <TextInput value={note} onChangeText={setNote} placeholder="كلمة للفني (اختياري)" placeholderTextColor={P.faint}
+              <TextInput value={note} onChangeText={setNote} placeholder="تعليقك يطلع في ملف الفني (اختياري)" placeholderTextColor={P.faint}
                 style={r.in} maxLength={200} />
               <Pressable onPress={send} disabled={!stars || busy} style={[r.ok, (!stars || busy) && { opacity: 0.45 }]}>
                 {busy ? <ActivityIndicator color={tFg('#fff')} /> : <Text style={r.okTxt}>أرسل التقييم</Text>}

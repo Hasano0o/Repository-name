@@ -91,6 +91,7 @@ const SCREENS: [string, string][] = [
   ['family/[id]', 'العائلة'],
   ['techhub', 'قسم الفنيين'],
   ['techs', 'الفنيون والتقييمات'],
+  ['technician', 'ملف الفني'],
   ['signalpro/[id]', 'وزن الإشارة المتقدم'],
   ['device/[id]', 'الجهاز'],
   ['speed/[id]', 'اختبار السرعة'],
@@ -123,7 +124,7 @@ const SCREEN_NAME: Record<string, string> = { details: 'التفاصيل', ...Ob
 // شاشات فيها عنوان كبير داخل الصفحة — ما نكرره في الشريط العلوي
 const OWN_TITLE = new Set(['aim/[id]', 'antenna/[id]']);
 // شاشات لها ترويسة كاملة خاصة (فيها زر الرجوع) — نخفي الشريط العلوي
-const NO_HEADER = new Set(['hunt/[id]', 'features/[id]', 'router/[id]', 'techhub', 'techs', 'signalpro/[id]', 'family/[id]']);
+const NO_HEADER = new Set(['hunt/[id]', 'features/[id]', 'router/[id]', 'techhub', 'techs', 'technician', 'signalpro/[id]', 'family/[id]']);
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({

@@ -79,7 +79,8 @@ export function reportText(r: LiveReport, tech?: string) {
 export async function rateSession(code: string, token: string, stars: number, note = ''): Promise<boolean> {
   try {
     const r = await fetch(`${LIVE_BASE}/live-api/rate/${code}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, stars, note }),
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, // pub: خانة الكلام تقول له إنها تطلع في ملف الفني
+      body: JSON.stringify({ token, stars, note, pub: true }),
     });
     return r.ok;
   } catch { return false; }
