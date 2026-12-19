@@ -464,6 +464,9 @@ export class HuaweiDriver implements RouterDriver {
     this.lockFreqDead = false;
     this.lockFreq = null;
     try { await this.get('net/lock-freq'); return { state: 'open' }; } catch (e) {
+      // 100002 = الفيرموير أصلاً ما فيه قفل 5G (المودم ما يكشف NRBandList — مثل H155-383 STC).
+      // قفل باند 4G والخلية باقين شغّالين عبر net-mode، فنقولها للعضو بوضوح بدل خطأ خام.
+      if (e instanceof HuaweiError && e.code === '100002') return { state: 'lteonly' };
       if (!(e instanceof HuaweiError) || e.code !== '100003') throw e;
     }
     if (devDeadHosts.has(this.host)) return { state: bad() };

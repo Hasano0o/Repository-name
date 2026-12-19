@@ -337,7 +337,7 @@ export interface SignalSnapshot {
   source: SignalSnapshotSource;
 }
 
-export type DevModeState = 'open' | 'password' | 'locked' | 'off' | 'blocked';
+export type DevModeState = 'open' | 'password' | 'locked' | 'off' | 'blocked' | 'lteonly';
 export interface RouterDriver {
   /** انطردنا ← إعادة الدخول الجاية لازم تكون حقيقية (بدون الوثوق بحالة «داخل»، ورموز/كوكي جديدة) */
   markStale?(): void;

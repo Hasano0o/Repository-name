@@ -20,6 +20,7 @@ const INFO: Record<DevModeState, { color: string; title: string; why: string }> 
   locked: { color: '#f79009', title: 'الدخول مقفول مؤقتاً', why: 'الراوتر قفل الدخول بعد محاولات غلط. انتظر ٥ دقايق واضغط «افحص».' },
   off: { color: '#70799b', title: 'تحديد النطاق مو موجود', why: 'الراوتر يقول إن تحديد النطاق مطفي في نسخته. تقدر تستخدم «وضع الشبكة»، و5G يبقى تلقائي.' },
   blocked: { color: '#f79009', title: 'دخلنا والراوتر يمنع القفل', why: 'الكلمة صحيحة، والراوتر يمنع قراءة القفل. أعد تشغيل الراوتر وافحص مرة ثانية، ولو تكررت أرسل تشخيص.' },
+  lteonly: { color: '#3b82f6', title: 'قفل 5G غير متاح بفرمويرك', why: 'راوترك يقفل باند 4G والخلية بس — قفل ترددات 5G مو موجود في فيرموير راوترك، والقيد من المودم نفسه. ثبّت باند 4G أو ثبّت على خلية.' },
 };
 
 export default function DevMode() {
@@ -72,10 +73,10 @@ export default function DevMode() {
         <Text style={[s.title, !!v && { color: tFg(v.color) }]}>{busy ? 'جاري فحص صفحة المطوّر…' : v ? v.title : 'صفحة المطوّر في راوترك'}</Text>
         <Text style={s.txt}>{v && !busy ? v.why : 'تثبيت ترددات 5G في راوترات هواوي الجديدة داخل صفحة مخفية اسمها Developer options.'}</Text>
         {!!err && !busy && <Text style={[s.txt, { color: tFg('#e5484d') }]}>{err}</Text>}
-        {state === 'open' && !busy ? (
+        {(state === 'open' || state === 'lteonly') && !busy ? (
           <>
             <Pressable onPress={() => router.push(`/bands/${id}` as Href)} accessibilityRole="button" style={s.btn}>
-              <Text style={s.btnTxt}>ثبّت الترددات</Text>
+              <Text style={s.btnTxt}>{state === 'lteonly' ? 'ثبّت باند 4G' : 'ثبّت الترددات'}</Text>
             </Pressable>
             <Pressable onPress={() => router.push(`/towers/${id}` as Href)} accessibilityRole="button" style={s.ghost}>
               <Text style={s.ghostTxt}>ثبّت على خلية</Text>
