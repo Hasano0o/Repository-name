@@ -45,6 +45,12 @@ def _secret(name: str) -> str:
     return p.read_text().strip() if p.exists() else ""
 
 
+def _norm(h: str) -> str:
+    """النسخ من شاشة الجوال يكسر السطر أو يطيّح كلمة Bearer ← نقارن السر نفسه بس"""
+    h = "".join(h.split())
+    return h[6:] if h[:6].lower() == "bearer" else h
+
+
 def _db() -> sqlite3.Connection:
     DATA.mkdir(exist_ok=True)
     c = sqlite3.connect(DATA / "prosubs.sqlite", timeout=10)
@@ -188,9 +194,10 @@ async def hook(req: Request):
     sec = _secret("rc_hook_secret")
     if not sec:
         raise HTTPException(503)
-    got = req.headers.get("authorization", "")
-    if not hmac.compare_digest(got.encode(), sec.encode()):
-        raise HTTPException(403)
+    got, want = _norm(req.headers.get("authorization", "")), _norm(sec)
+    if not want or not hmac.compare_digest(got.encode(), want.encode()):
+        # الطول بس (بدون أي حرف من السر) — عشان نعرف من صفحة RevenueCat لو النسخ ناقص
+        raise HTTPException(403, f"auth mismatch: got {len(got)} chars, expected {len(want)}")
     raw = await req.body()
     if len(raw) > MAX_BODY:
         raise HTTPException(413)

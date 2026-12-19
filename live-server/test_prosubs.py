@@ -25,6 +25,10 @@ assert post(ev("TEST")) == 503                                   # بدون سر
 assert post(ev("TEST"), {}) == 403 and post(ev("TEST"), {"Authorization": "Bearer x"}) == 403
 assert c.post("/live-api/pro/hook", content=b"{}", headers=H).status_code == 400
 assert post(ev("TEST")) == 200 and "شغال" in sent[-1]
+for h in ("s3cret", "bearer  s3cret ", "Bearer s3 cret"):                # نسخ الجوال
+    assert post(ev("TEST"), {"Authorization": h}) == 200, h
+for h in ("", "Bearer", "Bearer s3cre", "Bearer S3cret"):
+    r = c.post("/live-api/pro/hook", json={"event": ev("TEST")}, headers={"Authorization": h}); assert r.status_code == 403 and "s3cret" not in r.text
 assert P.summary() == ""
 
 # آبل + قوقل
@@ -61,4 +65,4 @@ k = len(sent); assert post(ev("TRANSFER")) == 200 and post(ev("NEW_THING")) == 2
 assert post(ev("INITIAL_PURCHASE", "Y", product_id="<b>x", country_code=None, currency=None, price=None, store=None, expiration_at_ms=None)) == 200
 assert "&lt;b&gt;" in sent[-1]
 P.summary_ok = S._with_pro("تقرير", day); assert P.summary_ok.startswith("تقرير\n\n⭐")
-print("ok prosubs"); print(sent[1]); print(); print(P.summary(day, T0 + D))
+print("ok prosubs"); print(next(x for x in sent if "تجربة مجانية" in x)); print(); print(P.summary(day, T0 + D))
