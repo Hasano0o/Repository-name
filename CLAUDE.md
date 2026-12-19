@@ -97,7 +97,7 @@ grep -aiE "BUILD (SUCCESSFUL|FAILED)|Build (successful|failed)|✅ جاهز" /ro
 - مشروع البناء: `/root/router-manager/mobile`
 - خدمة وضع الفني والمجتمع: `/root/bandly-live` (systemd: `bandly-live`)، تحديثها:
   ```
-  cd /root/router-manager/mobile && git pull -q --ff-only origin main && cp live-server/app.py live-server/community.py live-server/stats.py live-server/esim_report.py live-server/labfix.py live-server/towerloc.py live-server/towerdb.py live-server/reportstore.py /root/bandly-live/ && systemctl restart bandly-live
+  cd /root/router-manager/mobile && git pull -q --ff-only origin main && cp live-server/app.py live-server/community.py live-server/stats.py live-server/esim_report.py live-server/labfix.py live-server/towerloc.py live-server/towerdb.py live-server/reportstore.py live-server/techprofile.py /root/bandly-live/ && systemctl restart bandly-live
   ```
 - بوت التطبيق: `@NetGuide1_bot` — ملفاته في `/root/netguide/`.
 - **حفظ التقارير** (`live-server/reportstore.py`، ٢٩ نوفمبر): `page-*` (كود صفحات هواوي) اسمها بصمة المحتوى ← نفس الكود من عضو ثاني ما ينكتب (العدّاد `data/reports/.pagecount.json`)، حدها ٤٠٠ ملف ومعدلها ٤٠/ساعة لكل IP؛ باقي التقارير ٣٠٠ ملف و٥/ساعة — قبل كانت الصفحات (٢٥٠ بساعتين) تمسح تقارير الدخول. اختبار `python3 live-server/test_reportstore.py`.

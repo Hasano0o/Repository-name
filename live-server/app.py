@@ -309,6 +309,10 @@ from towerloc import router as towerloc_router  # noqa: E402 — المسافة 
 app.include_router(towerloc_router)
 from towerdb import router as towerdb_router  # noqa: E402 — قاعدة أبراج Bandly من قراءات الأعضاء (٢٩ نوفمبر)
 app.include_router(towerdb_router)
+import sys as _sys  # noqa: E402
+import techprofile  # noqa: E402 — ملف الفني: الصور والأعمال والتعليقات (١٩ ديسمبر)
+techprofile.init(_sys.modules[__name__])
+app.include_router(techprofile.router)
 
 
 @app.on_event("startup")
@@ -385,7 +389,8 @@ async def list_techs(city: str | None = None):
             continue
         avg, n = rating_of(key)
         out.append({**{k: t.get(k) for k in ("name", "city", "phone", "note", "areas", "years")},
-                    "kinds": tech_kinds(t), "rating": avg, "rating_n": n})
+                    "kinds": tech_kinds(t), "rating": avg, "rating_n": n,
+                    **techprofile.public(key, t, ratings().get(key) or [], len(load_json(_log_path(key), [])))})
     out.sort(key=lambda x: (-(x["rating"] or 0) * min(x["rating_n"], 5), x["name"] or ""))
     return {"techs": out}
 
@@ -418,9 +423,19 @@ async def rate(code: str, req: Request):
     s.rated = True
     s.stars = stars
     note = str(body.get("note") or "")[:300]
+    # pub = العميل شاف إن كلامه يطلع في ملف الفني (النسخ القديمة قالت له «كلمة للفني» ← تبقى خاصة)
+    pub = body.get("pub") is True
+    if pub:
+        note = techprofile.clean_note(note)
     r = ratings()
+    all_t = techs()
     for key in s.tech_keys:
-        r.setdefault(key, []).append({"stars": stars, "at": int(time.time()), "code": code, "note": note})
+        entry = {"stars": stars, "at": int(time.time()), "code": code, "note": note, **({"pub": True} if pub else {})}
+        try:
+            techprofile.review_added(key, all_t.get(key) or {}, entry)
+        except Exception:
+            pass
+        r.setdefault(key, []).append(entry)
         r[key] = r[key][-500:]
         p = _log_path(key)
         lst = load_json(p, [])
@@ -847,7 +862,7 @@ FIELD_AR = {
     "services": "الخدمات", "shop": "اسم المحل", "activity": "النشاط", "whatsapp": "واتساب", "location": "الموقع",
     "plan": "المدة", "kind": "النوع", "text": "التفاصيل", "brand": "الشركة", "model": "الموديل", "carrier": "شركة الاتصال",
     "address": "عنوان الراوتر", "firmware": "نسخة البرنامج", "tester": "مستعد يجرب", "contact": "التواصل", "notes": "ملاحظات",
-    "kinds": "التخصص",
+    "kinds": "التخصص", "svc": "قائمة الخدمات",
 }
 # تخصصات الفنيين — اللي ما عنده تخصص (القدامى من البوت) = فني أنتنا
 TECH_KINDS = {"antenna": "فني أنتنا", "repair": "صيانة أجهزة"}
@@ -1057,7 +1072,9 @@ async def hub_decide(rid: str, req: Request):
     uid = rec["user"].get("id")
     from_app = rec.get("source") == "app"
     out = {"ok": True, "rec": rec}
-    if action == "no":
+    if rec["type"] in ("techphoto", "techreview"):
+        out["msg"] = techprofile.decide(rec, action)
+    elif action == "no":
         rec["status"] = "no"
         if uid:
             _tg("sendMessage", {"chat_id": uid, "text": "نعتذر، ما قدرنا نقبل طلبك الحين. تقدر تتواصل مع المبرمج للتفاصيل: @hasa_n20"})
@@ -1077,6 +1094,7 @@ async def hub_decide(rid: str, req: Request):
         t[key] = {"name": f.get("name") or rec["user"].get("name") or "", "phone": f.get("phone", ""), "city": f.get("city", ""),
                   "note": f.get("services", ""), "areas": f.get("areas", ""), "years": f.get("years", ""), "kinds": kinds,
                   "expires": int(time.time() + days * 86400),
+                  "svc": rec.get("svc") or [],
                   "active": True, "listed": True, "created": int(time.time()), "tg": uid, "source": rec.get("source", "bot")}
         TECHS_FILE.write_text(json.dumps(t, ensure_ascii=False, indent=1), "utf-8")
         rec["status"] = "ok"; rec["tech_key"] = key
@@ -1369,7 +1387,7 @@ async def app_tech_signup(req: Request):
     fields = {k: v for k, v in (("name", name), ("phone", phone), ("city", city), ("areas", areas),
                                  ("services", services), ("years", years), ("kinds", ",".join(kinds))) if v}
     rec = {"id": rid, "type": "tech", "at": int(time.time()), "status": "new", "fields": fields, "images": [],
-           "source": "app", "token": token, "user": {"id": None, "name": name, "username": None}}
+           "svc": techprofile.clean_svc(b.get("svc")), "source": "app", "token": token, "user": {"id": None, "name": name, "username": None}}
     (HUB / f"{rid}.json").write_text(json.dumps(rec, ensure_ascii=False, indent=1), "utf-8")
     lines = ["<b>🛠️ طلب تسجيل فني — 📱 من التطبيق</b>", "",
              f"• <b>التخصص:</b> {'، '.join(TECH_KINDS[k] for k in kinds)}"]
@@ -1418,7 +1436,7 @@ def _tech_by_key(req: Request, key: str) -> tuple[dict, dict]:
 def _tech_public(t: dict) -> dict:
     return {"key": t["key"], "name": t.get("name", ""), "phone": t.get("phone", ""), "city": t.get("city", ""),
             "areas": t.get("areas", ""), "services": t.get("note", ""), "years": t.get("years", ""),
-            "kinds": tech_kinds(t), "listed": bool(t.get("listed", True)), "active": bool(t.get("active", True)),
+            "kinds": tech_kinds(t), "svc": techprofile.clean_svc(t.get("svc")), "listed": bool(t.get("listed", True)), "active": bool(t.get("active", True)),
             "expires": t.get("expires")}
 
 
@@ -1444,9 +1462,11 @@ async def app_tech_update(req: Request):
     new = {"name": name, "phone": phone, "city": city, "areas": _cl(b.get("areas"), 200),
            "note": _cl(b.get("services"), 400), "years": _cl(b.get("years"), 20), "kinds": kinds,
            "listed": bool(b.get("listed", True))}
+    if "svc" in b:  # النسخ القديمة ما ترسلها ← ما نمسحها
+        new["svc"] = techprofile.clean_svc(b.get("svc"))
     old = all_t[key]
     changed = [FIELD_AR.get("services" if k == "note" else k, "التخصص" if k == "kinds" else "الظهور في الدليل" if k == "listed" else k)
-               for k, v in new.items() if old.get(k, True if k == "listed" else "") != v]
+               for k, v in new.items() if old.get(k, True if k == "listed" else [] if k == "svc" else "") != v]
     if not changed:
         return {"ok": True, "tech": _tech_public({"key": key, **old})}
     old.update(new)
@@ -1466,6 +1486,7 @@ async def app_tech_delete(req: Request):
     all_t, t = _tech_by_key(req, b.get("key"))
     key = t["key"]
     gone = all_t.pop(key)
+    techprofile.forget(key, gone)
     TECHS_FILE.write_text(json.dumps(all_t, ensure_ascii=False, indent=1), "utf-8")
     with (DATA / "techs_deleted.jsonl").open("a", encoding="utf-8") as f:  # سجل بسيط (الاسم والمدينة بس) لو احتجنا نعرف
         f.write(json.dumps({"at": int(time.time()), "key": key, "name": gone.get("name"), "city": gone.get("city")}, ensure_ascii=False) + "\n")
