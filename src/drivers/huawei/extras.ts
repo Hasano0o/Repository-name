@@ -8,6 +8,7 @@
  * أي مسار يرجع خطأ = الراوتر ما يدعم الميزة، فما نعرضها.
  */
 import { RouterExtras, TimeRule } from '../types';
+import { noChange } from '../noChange';
 import { ensureSession, type Io } from './apn-dns';
 
 const tag = (xml: string, t: string) => xml.match(new RegExp(`<${t}>([^<]*)</${t}>`))?.[1];
@@ -106,11 +107,23 @@ export async function getExtras(io: Io): Promise<RouterExtras> {
     out.urlBlocks = [...uf.matchAll(/<urlfilter>([\s\S]*?)<\/urlfilter>/g)].map(m => ({
       url: unesc(tag(m[1], 'value') ?? ''),
       macs: [...m[1].matchAll(/<devicemac>([^<]*)<\/devicemac>/g)].map(x => x[1].toUpperCase()),
-    })).filter(x => x.url);
-    out.urlBlockPerDevice = true;
+      on: tag(m[1], 'status') !== '0',
+    })).filter(x => x.url && x.on).map(({ url, macs }) => ({ url, macs }));
+    // من كود صفحته (urlfilter.js): التخصيص لجهاز بس لو url_devmac_enable = 1 — الموديلات القديمة تتجاهل devicemacs
+    // وتحجب على الكل (تقرير عضو ١٩ ديسمبر: «ما طبّق الحجب على الأجهزة المختارة»)
+    const fs = await ok(io, 'security/feature-switch');
+    if ((fs && tag(fs, 'url_devmac_enable') === '1') || out.urlBlocks.some(x => x.macs.length)) out.urlBlockPerDevice = true;
+    // «المسموح بس» شغّال ← إرسال url-filter يقلب الوضع، فما نعرض القائمة
+    if (fs && tag(fs, 'url_whitelist_display') === '1') {
+      const w = await ok(io, 'security/white-url-filter');
+      if (w && tag(w, 'currentmode') === '1') { delete out.urlBlocks; out.urlFilterWhite = true; }
+    }
+    // حد الصفحة: config/webuicfg/config.xml ‏<urlfilter><number> وإلا ١٦
+    const cfg = io.page ? await io.page('config/webuicfg/config.xml').catch(() => '') : '';
+    if (/<config>/.test(cfg)) out.urlBlockMax = Number(cfg.match(/<urlfilter>[\s\S]*?<number>(\d+)</)?.[1]) || 16;
     // نفس شرط صفحته (getFirewareModel في common.js): المفتاح الرئيسي أو مفتاح فلتر المواقع = 0 ← الحجب ما يشتغل
     const fw = await ok(io, 'security/firewall-switch');
-    if (fw && (tag(fw, 'FirewallMainSwitch') === '0' || tag(fw, 'firewallurlfilterswitch') === '0')) out.urlFilterOff = true;
+    if (fw && (tag(fw, 'FirewallMainSwitch') === '0' || tag(fw, 'firewallurlfilterswitch') === '0')) { out.urlFilterOff = true; out.urlFilterCanOn = true; }
   }
   // ── مدة التشغيل ──
   const bt = await ok(io, 'device/boot_time');
@@ -175,7 +188,20 @@ export async function setUrlBlocks(io: Io, list: { url: string; macs: string[] }
   const items = list.map(x => `<urlfilter><value>${esc(x.url)}</value><status>1</status>`
     + (x.macs.length ? `<devicemacs>${x.macs.map(m => `<devicemac>${esc(m)}</devicemac>`).join('')}</devicemacs>` : '')
     + '</urlfilter>').join('');
-  await io.post('security/url-filter', `<urlfilters>${items}</urlfilters>`);
+  // الموقع اللي طفّاه العضو من صفحة الراوتر (status 0) يبقى مثل ما هو
+  const cur = await ok(io, 'security/url-filter');
+  const want = new Set(list.map(x => x.url.toLowerCase()));
+  const idle = [...(cur ?? '').matchAll(/<urlfilter>([\s\S]*?)<\/urlfilter>/g)]
+    .filter(m => tag(m[1], 'status') === '0' && !want.has(unesc(tag(m[1], 'value') ?? '').toLowerCase())).map(m => m[0]).join('');
+  await io.post('security/url-filter', `<urlfilters>${items}${idle}</urlfilters>`);
+}
+/** من صفحة جدار الحماية (firewallswitch.js submitProcess): ترسل كل الحقول بدون حقلين العرض */
+export async function enableUrlFilter(io: Io) {
+  const f = Object.fromEntries(fieldsOf(inner(await io.get('security/firewall-switch'))));
+  if (f.firewallurlfilterswitch === undefined) throw noChange('ما قدرنا نقرأ إعدادات جدار الحماية من راوترك — ما غيّرنا شي.');
+  delete f.firewallwanpingswitchdisplayenable; delete f.firewallmainswitchdisplayenable;
+  f.FirewallMainSwitch = '1'; f.firewallurlfilterswitch = '1';
+  await io.post('security/firewall-switch', xml(f));
 }
 
 export async function setNat(io: Io, t: 'cone' | 'symmetric') {

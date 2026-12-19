@@ -15,7 +15,7 @@ const scan = require(require('path').join(ROOT, 'tests/i18nScan.cjs'));
  */
 const DONE = [
   'app/technician.tsx', 'src/ui/TechDir.tsx', 'src/ui/TechRequest.tsx', 'src/utils/techRank.ts', 'src/ui/RateTech.tsx',
-  'app/family/[id].tsx', 'src/utils/appBlockCore.ts',
+  'app/family/[id].tsx', 'src/utils/appBlockCore.ts', 'src/drivers/urlFilter.ts',
   'app/techhub.tsx', 'app/signalpro/[id].tsx', 'src/ui/TechKit.tsx', 'src/ui/TechStrip.tsx', 'src/utils/measureCore.ts',
   'app/pro.tsx', 'app/index.tsx', 'app/_layout.tsx', 'app/setup.tsx', 'app/add-router.tsx', 'app/router/[id].tsx', 'app/recharge/[id].tsx', 'app/labs/[id].tsx',
   'src/ui/StoreUpdate.tsx', 'src/ui/HomeFooter.tsx', 'src/ui/HomeHeader.tsx', 'src/ui/BlockerAsk.tsx', 'src/ui/CityAsk.tsx', 'src/ui/States.tsx',

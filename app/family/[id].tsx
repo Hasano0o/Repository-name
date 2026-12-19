@@ -14,7 +14,7 @@ import { getRouter, SavedRouter } from '../../src/store/routers';
 import { withSession } from '../../src/store/sessions';
 import { useDevNicks } from '../../src/store/devNames';
 import { shownName } from '../../src/utils/devNames';
-import { saveAppBlocks } from '../../src/services/appBlock';
+import { saveAppBlocks, turnOnFilter } from '../../src/services/appBlock';
 import { reportError } from '../../src/services/errors';
 import { APPS, appState, applyApps, blockedApps, blockedMacs, clearScope, Scope, UrlBlock } from '../../src/utils/appBlockCore';
 import { haptic } from '../../src/utils/haptic';
@@ -90,13 +90,25 @@ export default function Family() {
 
   const save = () => {
     if (scope === null) { Alert.alert('اختر الجهاز', 'اختر الجهاز اللي تبي تحجب عليه التطبيقات.'); return; }
-    const go = () => run((cur, e) => applyApps(cur, draft, scope, e.urlBlockMax),
+    const go = () => run((cur, e) => applyApps(cur, draft, scope, e.urlBlockMax, e.urlBlockNoDash),
       'انحفظ في الراوتر. لو التطبيق لسا يفتح: افصل الجهاز عن الواي فاي ورجّعه.');
     if (!scope && Object.values(draft).some(Boolean)) {
       Alert.alert('حجب على كل الأجهزة؟', 'التطبيقات المختارة تنحجب على كل جهاز على واي فاي الراوتر، وجوالك معهم.', [
         { text: 'إلغاء', style: 'cancel' }, { text: 'احجب على الكل', style: 'destructive', onPress: go }]);
     } else go();
   };
+  const turnOn = () => Alert.alert('تشغيل فلتر المواقع؟', 'يشتغل الفلتر وجدار الحماية في راوترك، وأي موقع محفوظ في قائمته ينحجب معه.', [
+    { text: 'إلغاء', style: 'cancel' },
+    { text: 'شغّل', onPress: async () => {
+      if (!info || busy) return;
+      setBusy('save');
+      try { await turnOnFilter(info); haptic.success(); } catch (e: any) {
+        reportError('family', e, info);
+        Alert.alert('ما اشتغل الفلتر', e?.message ?? String(e));
+      }
+      if (alive.current) await load();
+    } },
+  ]);
   const remove = (sc: Scope) => Alert.alert('إزالة الحجب؟', sc ? nameOf(sc) : 'كل الأجهزة', [
     { text: 'إلغاء', style: 'cancel' },
     { text: 'أزل الحجب', onPress: () => run(cur => clearScope(cur, sc), 'انشال الحجب من الراوتر.') },
@@ -116,7 +128,7 @@ export default function Family() {
         {!!err && <View style={s.err}><Text style={s.errT}>{err}</Text></View>}
         {!ex && busy === 'load' ? <ActivityIndicator color="#ffffff" size="large" style={{ marginVertical: 80 }} /> : !list ? (
           <TechCard>
-            <Text style={s.none}>{err ? 'اتصل بواي فاي الراوتر وجرّب مرة ثانية.' : 'راوترك ما يسمح بحجب التطبيقات من التطبيق. تقدر توقف النت عن الجهاز كامل من صفحة الأجهزة.'}</Text>
+            <Text style={s.none}>{err ? 'اتصل بواي فاي الراوتر وجرّب مرة ثانية.' : ex?.urlFilterWhite ? 'فلتر المواقع في راوترك على «المسموح بس». غيّره إلى الحظر من صفحة الراوتر، وبعدها ارجع هنا.' : 'راوترك ما يسمح بحجب التطبيقات من التطبيق. تقدر توقف النت عن الجهاز كامل من صفحة الأجهزة.'}</Text>
             <TechBtn text={err ? 'جرّب مرة ثانية' : 'صفحة الأجهزة'} icon={err ? 'refresh' : 'phone'} flex={false} busy={busy === 'load'}
               onPress={() => (err ? load() : router.push(`/device/${id}` as Href))} />
           </TechCard>
@@ -125,7 +137,9 @@ export default function Family() {
             <TechCard>
               <CardTitle icon="lock" text="حجب التطبيقات" />
               <Text style={s.desc}>الراوتر يمنع عناوين التطبيق على الواي فاي. بيانات الجوال والـ VPN والـ DNS المشفّر تتخطى الحجب، والتطبيق المفتوح ممكن يكمّل لين يعيد الاتصال.</Text>
-              {ex?.urlFilterOff && <Text style={s.warn}>⚠️ فلتر المواقع أو جدار الحماية طافي في راوترك، فالحجب ما يشتغل. شغّله من صفحة الراوتر ← الأمان ← جدار الحماية.</Text>}
+              {ex?.urlFilterOff && <Text style={s.warn}>⚠️ فلتر المواقع أو جدار الحماية طافي في راوترك، فالحجب ما يشتغل.</Text>}
+              {ex?.urlFilterOff && !ex.urlFilterCanOn && <Text style={s.desc}>شغّله من صفحة الراوتر ← الأمان ← جدار الحماية.</Text>}
+              {ex?.urlFilterOff && ex.urlFilterCanOn && <TechBtn text="شغّل الفلتر" icon="lock" flex={false} busy={!!busy} onPress={turnOn} />}
 
               <Text style={s.lbl}>الجهاز المتصل</Text>
               <View style={s.devRow}>

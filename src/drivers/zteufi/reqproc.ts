@@ -8,8 +8,9 @@
  *   • الإشارة (من صفحة «معلومات الجهاز» في com.js): lte_rsrp nv_rsrq lte_sinr/nv_sinr nv_pci nv_arfcn cell_id lte_band rssi
  * المرحلة ١: تعرّف + دخول + إشارة + FULL. بدون أي أمر كتابة (صفحته ما فيها lockband/SET_BAND_LOCK).
  */
-import { RouterDriver, Capability, Signal, NetworkInfo, SignalSnapshot, CellTower, DeviceDetails } from '../types';
+import { RouterDriver, RouterExtras, Capability, Signal, NetworkInfo, SignalSnapshot, CellTower, DeviceDetails } from '../types';
 import { http } from '../http';
+import { zteSetUrlBlocks } from '../zte/extras';
 import { diag } from '../../services/diag';
 import { isLanHost } from '../../utils/host';
 import { buildSnapshot } from '../../utils/snapshot';
@@ -162,6 +163,16 @@ export class ZteReqprocDriver implements RouterDriver {
   async getDeviceDetails(): Promise<DeviceDetails> {
     const r = await this.get(['cr_version', 'hw_version', 'wan_ipaddr', 'network_provider']).catch(() => ({} as Record<string, string>));
     return { model: (await this.identify())?.label, software: `${str(r.cr_version) ?? 'reqproc'}|rp-pages-1`, hardware: str(r.hw_version), wanIp: str(r.wan_ipaddr), operator: str(r.network_provider) };
+  }
+
+  // ═══ حجب المواقع (قسم العائلة) — firewall_url_filter في js/net.js: نفس أوامر ZTE، والحد urlFilterMax=10 من js/set.js ═══
+  async getExtras(): Promise<RouterExtras> {
+    const r = await this.get(['websURLFilters']);
+    if (r.websURLFilters === undefined) return {};
+    return { urlBlocks: r.websURLFilters.split(';').map(x => x.trim()).filter(Boolean).map(url => ({ url, macs: [] })), urlBlockMax: 10 };
+  }
+  async setUrlBlocks(list: { url: string; macs: string[] }[]): Promise<void> {
+    await zteSetUrlBlocks({ get: f => this.get(f), getRaw: async () => null, act: async b => JSON.stringify(await this.post(b)) }, list);
   }
 
   /** FULL: ملف الإعدادات + صفحات القوالب + ردود القراءة (بدون أسرار) */

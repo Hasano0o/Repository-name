@@ -25,6 +25,7 @@ import { LockSnapshot, restoreMismatch } from '../lockSnapshot';
 import { http } from '../http';
 import { diag } from '../../services/diag';
 import { noChange } from '../noChange';
+import * as urlf from '../urlFilter';
 import { buildSnapshot } from '../../utils/snapshot';
 import { ModelProfile } from '../models';
 import { dlLoginHash, dlEncrypt, dlDecrypt } from './crypto';
@@ -554,7 +555,7 @@ export class DlinkDriver implements RouterDriver {
     await this.wifiPost('wlanBasicSetting', { ...w, wirelessDisable: !on, bandType: BANDS[band] });
   }
   async getExtras(): Promise<RouterExtras> {
-    const ex: RouterExtras = {};
+    const ex: RouterExtras = { ...(await urlf.dlUrlRead(this.urlIo()).catch(() => ({}))) };
     const nets: NonNullable<RouterExtras['wifiNets']> = [];
     const bands: NonNullable<RouterExtras['bands']> = [];
     for (const b of ['2.4', '5'] as const) {
@@ -569,6 +570,9 @@ export class DlinkDriver implements RouterDriver {
     if (nets.length) ex.wifiNets = nets;
     return ex;
   }
+  private urlIo(): urlf.DlIo { return { get: p => this.get(p), list: (p, b) => this.req('POST', p, b), post: (p, b) => this.post(p, b) }; }
+  async setUrlBlocks(list: { url: string; macs: string[] }[]): Promise<void> { await urlf.dlUrlSet(this.urlIo(), list); }
+  async enableUrlFilter(): Promise<void> { await urlf.dlUrlOn(this.urlIo()); }
   async setWifiNames(names: { index: string; name: string }[], password?: string): Promise<void> {
     for (const n of names) {
       const s = n.name.trim();

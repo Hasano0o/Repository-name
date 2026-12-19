@@ -2,6 +2,7 @@
  * «حجب التطبيقات» (قسم العائلة، ١٩ ديسمبر ٢٠٢٦) — منطق صافي (tests/appBlock.test.ts).
  * الحجب = نطاقات التطبيق في «فلتر المواقع» حق الراوتر نفسه (setUrlBlocks — هواوي security/url-filter · ZTE websURLFilters).
  * - هواوي: لكل جهاز (macs) أو الكل (macs فاضية — نص صفحته: «When disabled, domain filter applies to all devices»).
+ * - هواوي القديم (url_devmac_enable مو 1 في security/feature-switch) وباقي العوائل (drivers/urlFilter.ts): على البيت كله.
  * - ZTE: على البيت كله، و١٠ خانات بالكثير (urlFilterMax في config.js) ← ناخذ أهم نطاقين لكل تطبيق.
  * المواقع اللي أضافها العضو بيده (مركز التحكم) ما نلمسها.
  * ⚠️ ما نضيف نطاق قصير مثل x.com أو t.me: لو الراوتر يطابق جزء من الاسم ينحجب netflix.com وغيره.
@@ -30,7 +31,10 @@ const low = (u: string) => u.trim().toLowerCase();
 const find = (list: UrlBlock[], d: string) => list.find(x => low(x.url) === d);
 
 /** خانات قليلة ← أهم نطاقين بس */
-export const domainsFor = (a: BlockApp, max?: number) => (max !== undefined && max <= 10 ? a.domains.slice(0, 2) : a.domains);
+export const domainsFor = (a: BlockApp, max?: number, noDash?: boolean) => {
+  const l = noDash ? a.domains.filter(d => !d.includes('-')) : a.domains;
+  return max !== undefined && max <= 16 ? l.slice(0, 2) : l;
+};
 
 /** off · on (على هالجهاز، أو على الكل لو scope فاضي) · all = محجوب على كل الأجهزة والعضو مختار جهاز */
 export function appState(list: UrlBlock[], a: BlockApp, scope: Scope): 'off' | 'on' | 'all' {
@@ -41,13 +45,13 @@ export function appState(list: UrlBlock[], a: BlockApp, scope: Scope): 'off' | '
 }
 
 /** القائمة الجديدة بعد تغيير تطبيقات (id ← احجب؟) لنطاق واحد. اللي ما تغيّر يبقى حرف بحرف */
-export function applyApps(list: UrlBlock[], changes: Record<string, boolean>, scope: Scope, max?: number): UrlBlock[] {
+export function applyApps(list: UrlBlock[], changes: Record<string, boolean>, scope: Scope, max?: number, noDash?: boolean): UrlBlock[] {
   let out = list.map(x => ({ url: x.url, macs: [...x.macs] }));
   for (const a of APPS) {
     const want = changes[a.id];
     if (want === undefined) continue;
     if (want) {
-      for (const d of domainsFor(a, max)) {
+      for (const d of domainsFor(a, max, noDash)) {
         const e = find(out, d);
         if (!e) out.push({ url: d, macs: scope ? [up(scope)] : [] });
         else if (!scope) e.macs = [];
@@ -118,6 +122,8 @@ export async function saveBlocks<E extends { urlBlocks?: UrlBlock[]; urlBlockMax
     if (v === 'ok') return got;
     why = v === 'scope' ? 'راوترك ما طبّق الحجب على الأجهزة المختارة.' : 'الراوتر ما حفظ القائمة كاملة — ممكن وصلت الحد المسموح.';
   } catch (e: any) {
+    // الدرايفر متأكد إنه ما أرسل شي ← رسالته تكفي
+    if (e?.noChange && verify(before, (await d.getExtras().catch(() => null))?.urlBlocks ?? []) === 'ok') throw e;
     why = String(e?.message ?? e);
   }
   try {
@@ -128,4 +134,12 @@ export async function saveBlocks<E extends { urlBlocks?: UrlBlock[]; urlBlockMax
     if (e?.restored) throw e;
   }
   throw new Error(`${why}\nوما قدرنا نتأكد إن القائمة القديمة رجعت — شيّك على المحجوب تحت.`);
+}
+
+/** تشغيل فلتر المواقع، ونتأكد إنه اشتغل */
+export async function enableFilter<E extends { urlFilterOff?: boolean }>(d: { getExtras?: () => Promise<E>; enableUrlFilter?: () => Promise<void> }, settleMs = 1200): Promise<void> {
+  if (!d.getExtras || !d.enableUrlFilter) throw new Error('شغّل فلتر المواقع من صفحة الراوتر.');
+  await d.enableUrlFilter();
+  await wait(settleMs);
+  if ((await d.getExtras()).urlFilterOff) throw new Error('الراوتر استقبل الأمر بس الفلتر باقي طافي. شغّله من صفحة الراوتر.');
 }

@@ -6,8 +6,9 @@
  * (صفحاته فيها bandlock · celllock · rfparamters) بعد ما نشوف صفحاتها من FULL.
  * الدخول: admin + الكلمة اللي على الملصق (admin@5GCPE غالباً) — الراوتر يقفل بعد ٥ محاولات غلط.
  */
-import { RouterDriver, Capability, ConnectedDevice, DeviceDetails, NetworkInfo, Signal, WifiRadio, BandConfig, Carrier, ActiveLock, LabItem, LockSnapshot } from '../types';
+import { RouterDriver, RouterExtras, Capability, ConnectedDevice, DeviceDetails, NetworkInfo, Signal, WifiRadio, BandConfig, Carrier, ActiveLock, LabItem, LockSnapshot } from '../types';
 import { noChange } from '../noChange';
+import * as urlf from '../urlFilter';
 import { sha256 } from '@noble/hashes/sha2';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
 import { http } from '../http';
@@ -510,6 +511,22 @@ export class SrtDriver implements RouterDriver {
     return srtCarriers(rf?.data ?? {}, d.mnet_sysmode, ca?.data?.mnet_ca_list);
   }
   private caLogged = false;
+
+  // ═══ حجب المواقع (قسم العائلة) ═══
+  private urlIo(): urlf.SrtIo {
+    return {
+      mg: k => this.mg(k),
+      set: async b => {
+        const r = await this.write('/action/router_set_urlfilter_params', JSON.stringify(b));
+        diag(`[srt] urlfilter ${b.rt_obj_opt_type} → retcode ${r?.retcode ?? r?.__status ?? '؟'}`);
+        if (r?.retcode !== 0) throw new Error(`الراوتر رفض أمر حجب المواقع (${r?.retcode ?? r?.__status ?? 'رد غير متوقع'})${this.kickHint()}`);
+        await sleep(500);
+      },
+    };
+  }
+  async getExtras(): Promise<RouterExtras> { return urlf.srtUrlRead(this.urlIo()); }
+  async setUrlBlocks(list: { url: string; macs: string[] }[]): Promise<void> { await urlf.srtUrlSet(this.urlIo(), list); }
+  async enableUrlFilter(): Promise<void> { await urlf.srtUrlOn(this.urlIo()); }
 
   /** إعادة التشغيل — نفس dhcp.js/systemsettings: POST /action/reboot */
   async reboot(): Promise<void> {

@@ -18,6 +18,7 @@ import { sha256 } from '@noble/hashes/sha2';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
 import { http } from '../http';
 import { noChange } from '../noChange';
+import * as urlf from '../urlFilter';
 import { diag } from '../../services/diag';
 import { isLanHost } from '../../utils/host';
 import { buildSnapshot } from '../../utils/snapshot';
@@ -379,7 +380,7 @@ export class NetgearDriver implements RouterDriver {
   async getExtras(): Promise<RouterExtras> {
     const j = await this.ensure();
     const nets = wifiNetsFrom(j);
-    const x: RouterExtras = {};
+    const x: RouterExtras = { ...urlf.ngUrlRead(j) };
     if (nets.length) x.wifiNets = nets;
     const upnp = pick(j, 'router.UPNPenabled');
     if (upnp !== undefined && pick(j, 'router.UPNPsupported') !== false) x.upnp = upnp === true || upnp === 'true';
@@ -400,6 +401,9 @@ export class NetgearDriver implements RouterDriver {
     return x;
   }
 
+  private urlIo(): urlf.NgIo { return { model: () => this.ensure(true), write: (f, path) => this.write(f, { path }) }; }
+  async setUrlBlocks(list: { url: string; macs: string[] }[]): Promise<void> { await urlf.ngUrlSet(this.urlIo(), list); }
+  async enableUrlFilter(): Promise<void> { await urlf.ngUrlOn(this.urlIo()); }
   async setWifiNames(names: { index: string; name: string }[], password?: string): Promise<void> {
     if (password !== undefined && password !== '' && (password.length < 8 || password.length > 63)) throw noChange('كلمة الواي فاي لازم تكون من ٨ إلى ٦٣ حرف');
     const fields = wifiFields(names, password);

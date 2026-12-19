@@ -100,6 +100,12 @@ export interface RouterExtras {
   urlBlockMax?: number;
   /** فلتر المواقع أو جدار الحماية طافي في الراوتر ← الحجب ما يشتغل (قراءة بس) */
   urlFilterOff?: boolean;
+  /** نقدر نشغّله من التطبيق (enableUrlFilter) */
+  urlFilterCanOn?: boolean;
+  /** الفلتر على «المسموح بس» — ما نعرض القائمة ولا نكتب */
+  urlFilterWhite?: boolean;
+  /** صفحته ما تقبل «-» في اسم الموقع (D-Link) */
+  urlBlockNoDash?: boolean;
   /** يرجّع الاتصال لحاله لو طاحت الخدمة (No Service) */
   autoRecover?: boolean;
   /** الواي فاي ينام بعد كذا دقيقة بدون أجهزة — -1 = دايماً شغّال (راوترات البطارية) */
@@ -539,6 +545,8 @@ export interface RouterDriver {
   addTimeRule?(r: { mac: string; name: string; days: string; start: string; end: string }): Promise<void>;
   updateTimeRule?(r: TimeRule, action: 'update' | 'delete', on?: boolean): Promise<void>;
   setUrlBlocks?(list: { url: string; macs: string[] }[]): Promise<void>;
+  /** يشغّل فلتر المواقع (وجدار الحماية لو لازم) */
+  enableUrlFilter?(): Promise<void>;
   /** يغيّر اسم كل شبكة (حسب index) وكلمة المرور (لو انعطت) — الجوال بينفصل بعدها */
   setWifiNames?(names: { index: string; name: string }[], password?: string): Promise<void>;
   /** ضبط المصنع: كل الإعدادات والواي فاي وكلمة الدخول ترجع لللي على الملصق */

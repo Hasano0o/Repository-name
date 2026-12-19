@@ -14,6 +14,7 @@ export type NewsGo = 'router' | 'device' | 'labs' | 'settings';
 
 export const ROUTER_NEWS: RouterNews[] = [
   { at: '2026-12-19', drivers: ['huawei-lte', 'zte'], title: 'حجب التطبيقات للعائلة', icon: '👨‍👩‍👧', go: 'router', text: 'العائلة: احجب التطبيقات عن أجهزة عيالك (هواوي وبعض ZTE)' },
+  { at: '2026-12-19', drivers: ['huawei-lte', 'srt', 'oppo', 'greenpacket', 'dlink', 'netgear', 'zte-reqproc'], title: 'العائلة لراوترات أكثر', icon: '👨‍👩‍👧', go: 'router', text: 'العائلة: حجب التطبيقات صار لراوترات أكثر، وإصلاح هواوي القديم' },
   { at: '2026-12-19', drivers: '*', title: 'قسم الفنيين الجديد', icon: '🛠️', go: 'router', text: 'قسم الفنيين: التقييمات ووزن الإشارة وتقرير PDF للعميل' },
   { at: '2026-12-19', drivers: '*', title: 'دليل الفنيين وملف الفني', icon: '👷', go: 'router', text: 'الفنيين: دليل جديد وملف لكل فني بتقييماته وأعماله' },
   { at: '2026-12-13', drivers: '*', title: 'منافذ الألعاب الرسمية', icon: '🔌', go: 'router', text: 'في «تعزيز اللعب»: منافذ ألعابك من مواقعها الرسمية، انسخها لراوترك' },

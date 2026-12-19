@@ -16,6 +16,7 @@ import {
   DeviceDetails, Carrier, SmsMessage, RouterExtras, WifiRadio,
 } from '../types';
 import { noChange } from '../noChange';
+import * as urlf from '../urlFilter';
 import { http } from '../http';
 import { buildSnapshot } from '../../utils/snapshot';
 import { ModelProfile } from '../models';
@@ -321,6 +322,9 @@ export class OppoDriver implements RouterDriver {
     return { perf: ok(r.perf), iface: ok(r.iface), guest: ok(r.guest) };
   }
 
+  private urlIo(): urlf.OppoIo { return { api: (p, d) => this.api(p, d), must: (p, d) => this.must(p, d, 'حجب المواقع') }; }
+  async setUrlBlocks(list: { url: string; macs: string[] }[]): Promise<void> { await urlf.oppoUrlSet(this.urlIo(), list); }
+  async enableUrlFilter(): Promise<void> { await urlf.oppoUrlOn(this.urlIo()); }
   async getExtras(): Promise<RouterExtras> {
     const [r, w] = await Promise.all([
       this.batch([
@@ -332,7 +336,7 @@ export class OppoDriver implements RouterDriver {
       this.wifiRead().catch(() => ({ perf: null, iface: null, guest: null })),
     ]);
     const ok = (x: any) => x && Number(x.ErrorCode ?? 0) === 0;
-    const ex: RouterExtras = {};
+    const ex: RouterExtras = { ...(await urlf.oppoUrlRead(this.urlIo()).catch(() => ({}))) };
     if (ok(r.led) && r.led.Enable !== undefined) ex.led = Number(r.led.Enable) === 1;
     if (ok(r.upnp) && r.upnp.Enable !== undefined) ex.upnp = Number(r.upnp.Enable) === 1;
     if (ok(r.dmz) && r.dmz.Enable !== undefined) ex.dmz = { on: Number(r.dmz.Enable) === 1, ip: String(r.dmz.IpAddr ?? '') };

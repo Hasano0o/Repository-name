@@ -16,6 +16,7 @@ import {
 import { gpLabs, gpRunLab } from './labs';
 import { LockSnapshot, restoreMismatch } from '../lockSnapshot';
 import { noChange } from '../noChange';
+import * as urlf from '../urlFilter';
 import { http } from '../http';
 import { diag } from '../../services/diag';
 import { buildSnapshot } from '../../utils/snapshot';
@@ -425,7 +426,7 @@ export class GreenPacketDriver implements RouterDriver {
     const [dmz, upnp, ap, sec] = await Promise.all([
       safe('/setting/firewall/dmzsetting'), safe('/setting/firewall/upnpsetting'), safe('/setting/wifi/wlanapsetting'), safe('/setting/wifi/wlanapsecurity'),
     ]);
-    const ex: RouterExtras = {};
+    const ex: RouterExtras = { ...(await urlf.gpUrlRead(this.urlIo()).catch(() => ({}))) };
     const on = (v: unknown) => v === true || v === 1 || v === '1' || v === 'Enable' || v === 'true';
     if (dmz && dmz.DmzEnableStatus !== undefined) ex.dmz = { on: on(dmz.DmzEnableStatus), ip: String(dmz.DmzHostIpAddress ?? '') };
     if (upnp && upnp.UPnPServiceEnable !== undefined) ex.upnp = on(upnp.UPnPServiceEnable);
@@ -438,6 +439,9 @@ export class GreenPacketDriver implements RouterDriver {
     if (nets.length) ex.wifiNets = Number(sec?.IsSingleSsid) === 1 || sec?.IsSingleSsid === true ? nets.slice(0, 1) : nets;
     return ex;
   }
+  private urlIo(): urlf.GpIo { return { get: p => this.get(p), post: (p, b) => this.post(p, b), del: (p, b) => this.del(p, b) }; }
+  async setUrlBlocks(list: { url: string; macs: string[] }[]): Promise<void> { await urlf.gpUrlSet(this.urlIo(), list); }
+  async enableUrlFilter(): Promise<void> { await urlf.gpUrlOn(this.urlIo()); }
   async setDmz(on: boolean, ip: string): Promise<void> {
     const a = String(ip ?? '').trim();
     if (on && !isIPv4(a)) throw noChange('عنوان الجهاز غير صحيح — ما غيّرنا شي.');

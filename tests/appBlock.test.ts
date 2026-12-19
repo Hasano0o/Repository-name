@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { APPS, appState, applyApps, blockedApps, blockedMacs, clearScope, saveBlocks, verify, UrlBlock } from '../src/utils/appBlockCore';
-import { getExtras, setUrlBlocks } from '../src/drivers/huawei/extras';
+import { enableUrlFilter, getExtras, setUrlBlocks } from '../src/drivers/huawei/extras';
 import { zteSetUrlBlocks } from '../src/drivers/zte/extras';
 
 const KID = '3C:22:FB:7E:10:42', TV = '58:D5:6E:01:C9:77';
@@ -73,12 +73,15 @@ test('فوق حد الصفحة أو القائمة ما انقرت ← ولا ك
 
 test('هواوي: الكتابة تنقرأ نفسها، وجدار الحماية الطافي ينكشف', async () => {
   let body = '<urlfilters></urlfilters>';
-  let fw = '1';
+  let fw = '1', dev = '1', white = '0', sent = '';
   const io: any = {
     get: async (p: string) => p === 'security/url-filter' ? `<response>${body}</response>`
-      : p === 'security/firewall-switch' ? `<response><FirewallMainSwitch>1</FirewallMainSwitch><firewallurlfilterswitch>${fw}</firewallurlfilterswitch></response>`
+      : p === 'security/firewall-switch' ? `<response><FirewallMainSwitch>1</FirewallMainSwitch><firewallurlfilterswitch>${fw}</firewallurlfilterswitch><FirewallIPFilterSwitch>0</FirewallIPFilterSwitch><firewallmainswitchdisplayenable>1</firewallmainswitchdisplayenable></response>`
+      : p === 'security/feature-switch' ? `<response><url_devmac_enable>${dev}</url_devmac_enable><url_whitelist_display>1</url_whitelist_display></response>`
+      : p === 'security/white-url-filter' ? `<response><currentmode>${white}</currentmode></response>`
       : '<error><code>100002</code></error>',
-    post: async (p: string, b: string) => { assert.equal(p, 'security/url-filter'); body = b; return '<response>OK</response>'; },
+    page: async () => '<config><urlfilter><number>20</number></urlfilter></config>',
+    post: async (p: string, b: string) => { if (p === 'security/firewall-switch') { sent = b; return '<response>OK</response>'; } assert.equal(p, 'security/url-filter'); body = b; return '<response>OK</response>'; },
   };
   const want = applyApps([], { tiktok: true }, KID);
   await setUrlBlocks(io, want);
@@ -87,6 +90,19 @@ test('هواوي: الكتابة تنقرأ نفسها، وجدار الحماي
   assert.equal(ex.urlBlockPerDevice, true); assert.equal(ex.urlFilterOff, undefined);
   fw = '0';
   assert.equal((await getExtras(io)).urlFilterOff, true);
+  assert.equal(ex.urlBlockMax, 20);
+  await enableUrlFilter(io);
+  assert.equal(sent, '<FirewallMainSwitch>1</FirewallMainSwitch><firewallurlfilterswitch>1</firewallurlfilterswitch><FirewallIPFilterSwitch>0</FirewallIPFilterSwitch>');
+  // موديل قديم: ما يخصص جهاز ← كل الأجهزة. والموقع المطفي (status 0) يبقى وما ينحسب محجوب
+  dev = '0'; body = '<urlfilters><urlfilter><value>old.com</value><status>0</status></urlfilter></urlfilters>';
+  const o = await getExtras(io);
+  assert.equal(o.urlBlockPerDevice, undefined); assert.deepEqual(o.urlBlocks, []);
+  await setUrlBlocks(io, applyApps([], { whatsapp: true }, '', 16));
+  assert.match(body, /old\.com<\/value><status>0/); assert.equal((await getExtras(io)).urlBlocks!.length, 2);
+  // «المسموح بس»
+  white = '1';
+  const w = await getExtras(io);
+  assert.equal(w.urlBlocks, undefined); assert.equal(w.urlFilterWhite, true);
 });
 test('ZTE: الإضافة والحذف بأوامر صفحته', async () => {
   let cur = ['example.com'];

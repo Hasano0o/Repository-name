@@ -3560,6 +3560,25 @@ export const EN: Record<string, string> = {
   "تخطّي": "Skip",
   "دليل الفنيين وملف الفني": "Technicians directory",
   "الفنيين: دليل جديد وملف لكل فني بتقييماته وأعماله": "Technicians: new directory, and a profile with ratings and work",
+  // العائلة لباقي الراوترات (١٩ ديسمبر)
+  "تشغيل فلتر المواقع؟": "Turn on the website filter?",
+  "يشتغل الفلتر وجدار الحماية في راوترك، وأي موقع محفوظ في قائمته ينحجب معه.": "This turns on the filter and firewall on your router. Any site already saved in its list is blocked too.",
+  "ما اشتغل الفلتر": "The filter didn't turn on",
+  "فلتر المواقع في راوترك على «المسموح بس». غيّره إلى الحظر من صفحة الراوتر، وبعدها ارجع هنا.": "Your router's website filter is in “allow only” mode. Change it to block mode on the router page, then come back.",
+  "⚠️ فلتر المواقع أو جدار الحماية طافي في راوترك، فالحجب ما يشتغل.": "⚠️ The website filter or firewall is off on your router, so blocking won't work.",
+  "شغّله من صفحة الراوتر ← الأمان ← جدار الحماية.": "Turn it on from the router page → Security → Firewall.",
+  "شغّل الفلتر": "Turn on filter",
+  "شغّل فلتر المواقع من صفحة الراوتر.": "Turn on the website filter from the router page.",
+  "الراوتر استقبل الأمر بس الفلتر باقي طافي. شغّله من صفحة الراوتر.": "The router accepted the command but the filter is still off. Turn it on from the router page.",
+  "فلتر المواقع في راوترك على «المسموح بس» — غيّره من صفحة الراوتر أول. ما غيّرنا شي.": "Your router's website filter is in “allow only” mode. Change it on the router page first. Nothing was changed.",
+  "فلتر المواقع طافي في راوترك وفيه مواقع محفوظة من قبل. شغّل الفلتر أول من صفحة «العائلة»، وبعدها احجب. ما غيّرنا شي.": "The website filter is off and already has saved sites. Turn it on from the Family page first, then block. Nothing was changed.",
+  "صفحة راوترك ما فيها فلتر مواقع — ما غيّرنا شي.": "Your router has no website filter. Nothing was changed.",
+  "ما قدرنا نقرأ قائمة الحجب من الراوتر": "Couldn't read the block list from the router",
+  "قائمة الحجب في راوترك مليانة (٣٢ موقع).": "Your router's block list is full (32 sites).",
+  "ما قدرنا نقرأ قائمة الحجب من راوترك — ما غيّرنا شي.": "Couldn't read your router's block list. Nothing was changed.",
+  "تشغيل فلتر المواقع": "Turn on website filter",
+  "العائلة لراوترات أكثر": "Family on more routers",
+  "العائلة: حجب التطبيقات صار لراوترات أكثر، وإصلاح هواوي القديم": "Family: app blocking on more routers, and a fix for older Huawei",
 };
 
 export const EN_PATTERNS: Record<string, string> = {
@@ -4377,4 +4396,6 @@ export const EN_PATTERNS: Record<string, string> = {
   "تقييمات العملاء ({0})": "Customer reviews ({0})",
   "{0} تقييم": "{0} ratings",
   "كيف كانت خدمة {0}؟": "How was {0}'s service?",
+  // العائلة لباقي الراوترات (١٩ ديسمبر)
+  "راوترك ما يقبل الشرطة في اسم الموقع ({0}) — ما غيّرنا شي.": "Your router doesn't accept a hyphen in the site name ({0}). Nothing was changed.",
 };

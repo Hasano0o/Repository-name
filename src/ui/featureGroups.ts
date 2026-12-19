@@ -17,7 +17,7 @@ export interface FeatFlags { usage?: boolean; cellular?: boolean; optic?: boolea
 export const LAB_DRIVERS = ['huawei-lte', 'zte', 'greenpacket', 'zyxel', 'luci', 'srt', 'inseego', 'netgear'];
 
 /** راوترات صفحتها فيها فلتر مواقع (urlBlocks) — الشاشة نفسها تتأكد من الموديل */
-export const FAMILY_DRIVERS = ['huawei-lte', 'zte', 'demo'];
+export const FAMILY_DRIVERS = ['huawei-lte', 'zte', 'srt', 'oppo', 'greenpacket', 'dlink', 'netgear', 'zte-reqproc', 'demo'];
 
 export const CONTROL_DRIVERS = ['huawei-lte', 'zte', 'fiberhome', 'oppo', 'greenpacket', 'zyxel', 'demo'];
 

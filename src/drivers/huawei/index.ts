@@ -2201,6 +2201,7 @@ export class HuaweiDriver implements RouterDriver {
   addTimeRule(r: { mac: string; name: string; days: string; start: string; end: string }) { return extras.addTimeRule(this.io(), r); }
   updateTimeRule(r: TimeRule, action: 'update' | 'delete', on?: boolean) { return extras.updateTimeRule(this.io(), r, action, on); }
   setUrlBlocks(list: { url: string; macs: string[] }[]) { return extras.setUrlBlocks(this.io(), list); }
+  enableUrlFilter() { return extras.enableUrlFilter(this.io()); }
   setDns(cfg: DnsConfig) { return setDns(this.io(), cfg); }
   /**
    * eSIM (قراءة بس): نفس اللي تسويه صفحة هواوي (main.js في H155-381/382/383):
