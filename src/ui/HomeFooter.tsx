@@ -146,7 +146,7 @@ export function VersionRow() {
     taps.current = [];
     const on = !(await isUnlocked());
     await setUnlocked(on);
-    Alert.alert(on ? 'الأوامر السريعة ظهرت' : 'الأوامر السريعة اختفت', on ? 'تلقاه في صفحة الراوتر تحت «حسّن اتصالك».' : 'رجع مخفي. اضغط ٥ مرات مرة ثانية لو تبيه.', [
+    Alert.alert(on ? 'الأوامر السريعة ظهرت' : 'الأوامر السريعة اختفت', on ? 'تلقاها في «كل المزايا».' : 'رجع مخفي. اضغط ٥ مرات مرة ثانية لو تبيه.', [
       { text: 'مختبر الحركات', onPress: () => router.push('/moments' as any) },
       { text: 'تمام' },
     ]);

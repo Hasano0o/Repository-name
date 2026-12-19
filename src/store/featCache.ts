@@ -7,6 +7,8 @@ export interface RouterFeatures {
   network: boolean; antenna: boolean; cellular: boolean; optic: boolean;
   /** مركز التحكم لدرايفر مو في CONTROL_DRIVERS (ZTE TopFlow MU5252 بس) */
   control?: boolean;
+  /** العائلة: إيقاف النت عن جهاز أو حجب التطبيقات */
+  family?: boolean;
 }
 
 const cache = new Map<string, RouterFeatures>();

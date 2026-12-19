@@ -33,7 +33,7 @@ import { routerArtKind } from '../../src/ui/RouterArt';
 import { RadarPoint } from '../../src/ui/SignalRadar';
 import { MetricRings, RingSpec } from '../../src/ui/MetricRing';
 import { Icon, IconName } from '../../src/ui/Icon';
-import { buildFeatureGroups } from '../../src/ui/featureGroups';
+import { buildFeatureGroups, FAMILY_DRIVERS } from '../../src/ui/featureGroups';
 import { HeroCard, MetricCard, Section, TileGrid, ToolTile, GroupTitle } from '../../src/ui/Cards';
 import { buildAdvice } from '../../src/utils/advice';
 import { linkHealth } from '../../src/utils/linkHealth';
@@ -88,6 +88,8 @@ interface Features {
   optic: boolean;
   /** مركز التحكم لدرايفر مو في القائمة — ZTE TopFlow MU5252 بس */
   control?: boolean;
+  /** العائلة: إيقاف النت عن جهاز أو حجب التطبيقات */
+  family?: boolean;
 }
 const NO_FEATURES: Features = {
   bands: false, sms: false, ussd: false, block: false, reboot: false, devices: false, cells: false, details: false, plan: false, network: false, carriers: false, antenna: false, cellular: true, optic: false,
@@ -107,7 +109,7 @@ const featuresOf = (d: RouterDriver): Features => ({
   antenna: !!d.getAntenna,
   cellular: !!d.getSignal,
   optic: !!d.getOptic,
-  control: d.id === 'zte-ng' && !!d.getExtras,
+  control: d.id === 'zte-ng' && !!d.getExtras, family: (!!d.blockDevice && !!d.getDevices) || !!d.setUrlBlocks,
 });
 
 /** خلفية البطاقة الرئيسية حسب جودة الاتصال */
@@ -252,12 +254,12 @@ export default function RouterDashboard() {
   /** بطاقة «كل المزايا»: العدد الحقيقي + عيّنة من نفس أقسام الصفحة (featureGroups) */
   const allSummary = useMemo(() => {
     if (!info) return { sub: '', sample: [] as string[], rest: 0 };
-    const gs = buildFeatureGroups(info, { ...feat, usage: hasUsage }, () => () => {}, () => {});
+    const gs = buildFeatureGroups(info, { ...feat, usage: hasUsage, quick: assistantOn }, () => () => {}, () => {});
     const items = gs.flatMap(g => g.items);
     const sample = items.slice(0, 3).map(i => i.title);
     const sub = `${items.length} ميزة في ${gs.length} أقسام`;
     return { sub, sample, rest: Math.max(0, items.length - sample.length) };
-  }, [info, feat, hasUsage]);
+  }, [info, feat, hasUsage, assistantOn]);
   const [busy, setBusy] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState('');
@@ -407,7 +409,7 @@ export default function RouterDashboard() {
         setFeatCache(r.id, {
           bands: !!d.getBandConfig, sms: !!d.listSms, ussd: !!d.ussd, reboot: !!d.reboot, devices: !!d.getDevices,
           usage: !!d.getUsage, network: !!d.getApnProfiles || !!d.getDns, antenna: !!d.getAntenna,
-          cellular: !!d.getSignal, optic: !!d.getOptic, control: d.id === 'zte-ng' && !!d.getExtras,
+          cellular: !!d.getSignal, optic: !!d.getOptic, control: d.id === 'zte-ng' && !!d.getExtras, family: (!!d.blockDevice && !!d.getDevices) || !!d.setUrlBlocks,
         });
         rememberBands(r.id, !!d.getBandConfig);
         if (d.codePair) { const cp = d.codePair; cp.needed().then(n => setPair(n ? { title: cp.title, hint: cp.hint } : null)).catch(() => {}); } else setPair(null);
@@ -1213,7 +1215,11 @@ export default function RouterDashboard() {
                 <ToolTile wide icon="spark" color={tFg('#7c5cff')} title="الضبط الشامل" sub="تردد · برج · قناة"
                   onPress={() => router.push(`/autopilot/${info.id}` as Href)} />
               )}
-              {assistantOn && (
+              {/* مكان المساعد القديم (حسن ١٩ ديسمبر) — «الأوامر السريعة» انتقلت لكل المزايا */}
+              {feat.family || FAMILY_DRIVERS.includes(info.driverId) ? (
+                <ToolTile wide icon="clock" color={tFg('#db2777')} title="العائلة" sub="وقت النت والحجب"
+                  onPress={() => router.push(`/family/${info.id}` as Href)} />
+              ) : assistantOn && (
                 <ToolTile wide icon="mic" color={tFg('#0e7d93')} title="الأوامر السريعة" sub="بالصوت أو بالأزرار"
                   onPress={() => router.push(`/assistant/${info.id}` as Href)} />
               )}

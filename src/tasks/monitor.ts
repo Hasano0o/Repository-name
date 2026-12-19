@@ -21,6 +21,7 @@ import { runGuard } from './guard5g';
 import { runHealer } from './healer';
 import { runLockWatch } from '../services/lockWatch';
 import { runCaGuard, runCaGuardAll } from '../services/caGuard';
+import { recoverPauses } from '../services/netPause';
 import { checkGameLock } from '../services/gameLockGuard';
 import { ipHeld } from '../store/ipGuard';
 import { pushWidget, noteWidgetTemp } from '../services/widget';
@@ -36,6 +37,9 @@ const BAD: Level[] = ['fair', 'poor'];
  * يرجع true لو أرسل أي تنبيه (عشان يبلّغ نظام الخلفية إن فيه بيانات جديدة).
  */
 export async function runMonitorCheck(): Promise<boolean> {
+  // «إيقاف النت» خلص وقته ← يرجع النت حتى لو تنبيهات المراقبة طافية
+  const back = await recoverPauses().catch(() => null);
+  if (back) notify('✓ رجع النت', back);
   const settings = await getMonitorSettings();
   // «حارس الدمج» يشتغل حتى لو تنبيهات المراقبة طافية (services/caGuard)
   if (!settings.enabled) return runCaGuardAll().catch(() => false);

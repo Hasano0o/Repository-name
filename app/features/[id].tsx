@@ -18,6 +18,7 @@ import { C, S, isDark } from '../../src/ui/theme';
 import { FONT } from '../../src/ui/fonts';
 import { sheet, tr, EN_MODE } from '../../src/i18n';
 import { LabelCard } from '../../src/ui/LabelCard';
+import { useAssistantUnlocked } from '../../src/assistant/store';
 import { buildFeatureGroups, FeatGroup } from '../../src/ui/featureGroups';
 
 /** لون فاتح للأيقونة فوق الخلفية الداكنة */
@@ -34,6 +35,7 @@ export default function Features() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [info, setInfo] = useState<SavedRouter | null>(null);
   const [feat, setFeat] = useState<RouterFeatures | undefined>(id ? getFeatCache(id) : undefined);
+  const quick = useAssistantUnlocked();
   const [q, setQ] = useState('');
   const [active, setActive] = useState('all');
   const scroll = useRef<RNScrollView>(null);
@@ -51,7 +53,7 @@ export default function Features() {
         const f = await withSession(r, async d => ({
           bands: !!d.getBandConfig, sms: !!d.listSms, ussd: !!d.ussd, reboot: !!d.reboot, devices: !!d.getDevices,
           usage: !!d.getUsage, network: !!d.getApnProfiles || !!d.getDns, antenna: !!d.getAntenna,
-          cellular: !!d.getSignal, optic: !!d.getOptic, control: d.id === 'zte-ng' && !!d.getExtras,
+          cellular: !!d.getSignal, optic: !!d.getOptic, control: d.id === 'zte-ng' && !!d.getExtras, family: (!!d.blockDevice && !!d.getDevices) || !!d.setUrlBlocks,
         }));
         setFeatCache(id, f);
         if (alive) setFeat(f);
@@ -85,8 +87,8 @@ export default function Features() {
 
   const groups = useMemo<FeatGroup[]>(() => {
     if (!info) return [];
-    return buildFeatureGroups(info, feat, (p: string) => () => router.push(p as Href), onReboot);
-  }, [info, feat, onReboot]);
+    return buildFeatureGroups(info, { ...feat, quick }, (p: string) => () => router.push(p as Href), onReboot);
+  }, [info, feat, quick, onReboot]);
 
   const needle = q.trim().toLowerCase();
   const shown = groups

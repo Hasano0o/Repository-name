@@ -1,5 +1,6 @@
 import '../src/desktop/install'; // نسخة الويندوز: توجيه الطلبات عبر البرنامج (ما يأثر على الجوال)
 import '../src/desktop/scrollbar'; // نسخة الويندوز: شريط تمرير ظاهر تسحبه بالماوس
+import { recoverPauses } from '../src/services/netPause';
 import { patchAlert, tr } from '../src/i18n';
 import { useEffect } from 'react';
 import { Alert, AppState } from 'react-native';
@@ -169,6 +170,9 @@ export default function RootLayout() {
         // «وضع المباراة» خلص وقته ← نرجّع النت للأجهزة اللي وقّفناها
         .then(() => import('../src/services/gameBoost')).then(m => m?.recoverMatches())
         .then(msg => { if (msg) Alert.alert('✓ رجّعنا النت', msg); })
+        // «إيقاف النت» في العائلة خلص وقته ← يرجع النت
+        .then(() => recoverPauses())
+        .then(msg => { if (msg) Alert.alert('✓ رجع النت', msg); })
         // «ثبّت للعب» خلص وقته أو النت طاح عليه ← نرجّع إعداد العضو
         .then(() => import('../src/services/gameLockGuard')).then(m => m?.runGameLockRecovery())
         .then(msg => { if (msg) Alert.alert('🎮 رجّعنا إعدادك', msg); })

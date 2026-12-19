@@ -17,6 +17,7 @@ import { shownName } from '../../src/utils/devNames';
 import { saveAppBlocks, turnOnFilter } from '../../src/services/appBlock';
 import { reportError } from '../../src/services/errors';
 import { APPS, appState, applyApps, blockedApps, blockedMacs, clearScope, Scope, UrlBlock } from '../../src/utils/appBlockCore';
+import { NetPauseCard } from '../../src/ui/NetPauseCard';
 import { haptic } from '../../src/utils/haptic';
 import { Icon, IconName } from '../../src/ui/Icon';
 import { FONT } from '../../src/ui/fonts';
@@ -32,6 +33,8 @@ export default function Family() {
   const [info, setInfo] = useState<SavedRouter | null>(null);
   const [ex, setEx] = useState<RouterExtras | null>(null);
   const [list, setList] = useState<UrlBlock[] | null>(null);
+  /** الراوتر يحظر جهاز كامل ← بطاقة «إيقاف النت» */
+  const [canPause, setCanPause] = useState(false);
   const [devs, setDevs] = useState<ConnectedDevice[]>([]);
   /** null = ما اختار للحين */
   const [scope, setScope] = useState<Scope | null>(null);
@@ -47,13 +50,15 @@ export default function Family() {
     try {
       const r = await getRouter(id);
       if (!r) throw new Error('الراوتر غير موجود');
-      const [can, e, d] = await withSession(r, async drv => [
+      const [can, e, d, pause] = await withSession(r, async drv => [
         !!drv.setUrlBlocks,
-        drv.getExtras ? await drv.getExtras() : null,
+        // بدون حجب تطبيقات: فشل الإضافات ما يمنع «إيقاف النت»
+        drv.getExtras ? await drv.getExtras().catch(x => { if (drv.setUrlBlocks || !drv.blockDevice) throw x; return null; }) : null,
         drv.getDevices ? await drv.getDevices().catch(() => null) : null,
+        !!drv.blockDevice && !!drv.getDevices,
       ] as const);
       if (!alive.current) return;
-      setInfo(r); setEx(e);
+      setInfo(r); setEx(e); setCanPause(pause);
       setList(can ? e?.urlBlocks ?? null : null);
       if (d) setDevs(d);
       // راوتر ما يحجب لجهاز لحاله ← كل الأجهزة
@@ -63,6 +68,12 @@ export default function Family() {
     } finally { if (alive.current) setBusy(''); }
   }, [id]);
   useEffect(() => { load(); }, [load]);
+
+  const reloadDevs = useCallback(async () => {
+    const r = await getRouter(id);
+    const d = r ? await withSession(r, async drv => (drv.getDevices ? drv.getDevices() : null)).catch(() => null) : null;
+    if (d && alive.current) setDevs(d);
+  }, [id]);
 
   const perDev = !!ex?.urlBlockPerDevice;
   const nameOf = (mac: string) => {
@@ -123,10 +134,13 @@ export default function Family() {
 
   return (
     <TechPage>
-      <TechHeader title="العائلة" icon="lock" sub="حجب التطبيقات عن أجهزة البيت" />
+      <TechHeader title="العائلة" icon="lock" sub="وقت النت وحجب التطبيقات" />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 12, gap: 12, paddingBottom: insets.bottom + 32 }} showsVerticalScrollIndicator={false}>
         {!!err && <View style={s.err}><Text style={s.errT}>{err}</Text></View>}
-        {!ex && busy === 'load' ? <ActivityIndicator color="#ffffff" size="large" style={{ marginVertical: 80 }} /> : !list ? (
+        {info && canPause && <NetPauseCard info={info} devs={devs} nameOf={nameOf} onChange={reloadDevs} />}
+        {!info && busy === 'load' ? <ActivityIndicator color="#ffffff" size="large" style={{ marginVertical: 80 }} /> : !list && canPause && !err ? (
+          <Text style={s.only}>{ex?.urlFilterWhite ? 'فلتر المواقع في راوترك على «المسموح بس»، فما نقدر نحجب التطبيقات من هنا.' : 'راوترك ما يسمح بحجب تطبيقات معينة، بس تقدر توقف النت عن الجهاز كامل من فوق.'}</Text>
+        ) : !list ? (
           <TechCard>
             <Text style={s.none}>{err ? 'اتصل بواي فاي الراوتر وجرّب مرة ثانية.' : ex?.urlFilterWhite ? 'فلتر المواقع في راوترك على «المسموح بس». غيّره إلى الحظر من صفحة الراوتر، وبعدها ارجع هنا.' : 'راوترك ما يسمح بحجب التطبيقات من التطبيق. تقدر توقف النت عن الجهاز كامل من صفحة الأجهزة.'}</Text>
             <TechBtn text={err ? 'جرّب مرة ثانية' : 'صفحة الأجهزة'} icon={err ? 'refresh' : 'phone'} flex={false} busy={busy === 'load'}
@@ -233,6 +247,7 @@ const s = sheet({
   err: { backgroundColor: '#7f1d1d', borderRadius: 14, padding: 12 },
   errT: { color: '#ffffff', fontSize: 13, fontWeight: '700', textAlign: 'center' },
   none: { color: K.sub, fontSize: 13.5, lineHeight: 22, textAlign: 'center', paddingVertical: 10 },
+  only: { color: '#ffffff', fontSize: 13, lineHeight: 21, textAlign: 'center', paddingHorizontal: 14, paddingVertical: 6 },
   desc: { color: K.sub, fontSize: 12.5, lineHeight: 20, textAlign: 'right' },
   warn: { color: '#7c2d12', backgroundColor: '#ffedd5', borderRadius: 12, overflow: 'hidden', padding: 10, fontSize: 12.5, lineHeight: 20, fontWeight: '700', textAlign: 'right' },
   lbl: { color: K.text, fontSize: 13, fontWeight: '800', textAlign: 'right' },

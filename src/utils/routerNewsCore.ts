@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-19', drivers: ['huawei-lte', 'zte-ufi', 'netgear', 'zyxel', 'dlink', 'oppo', 'greenpacket', 'aurora', 'm2a'], title: 'وقت النت للعائلة', icon: '🕌', go: 'router', text: 'العائلة: أوقف النت عن أجهزة عيالك بمدة، مع تذكير لأوقات الصلوات والنوم' },
   { at: '2026-12-19', drivers: ['huawei-lte'], text: 'مزايا تجريبية: تسريع الألعاب لجهازك (للراوترات اللي تدعمه)' },
   { at: '2026-12-19', drivers: ['huawei-lte'], text: 'كلمة صفحة المطوّر لو تختلف عن كلمة الراوتر — من تعديل الراوتر' },
   { at: '2026-12-19', drivers: ['zte', 'srt', 'huawei-lte'], text: '5G فقط: ياخذ وقته يتصل، ويقول لك السبب لو ما نجح' },
