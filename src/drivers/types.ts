@@ -69,6 +69,13 @@ export interface WifiRadio {
   writable: boolean;
 }
 
+/** ضبط الواي فاي المتقدم لنطاق: القناة والعرض وقوة الإرسال (هواوي HG8145X6-10 — ٢٠ ديسمبر ٢٠٢٦) */
+export interface WifiTuning {
+  band: '2.4' | '5';
+  channel: string; auto: boolean; width: string; power: number;
+  channels: string[]; widths: { v: string; label: string }[]; powers: number[];
+}
+
 /** إعدادات «مركز التحكم» — كل حقل موجود بس لو الراوتر يدعمه */
 export interface RouterExtras {
   /** cone = مفتوح (أفضل للألعاب)، symmetric = مقيّد */
@@ -525,6 +532,10 @@ export interface RouterDriver {
   codePair?: { title: string; hint: string; needed(): Promise<boolean>; submit(code: string): Promise<void> };
   /** قنوات الواي فاي */
   getWifiRadios?(): Promise<WifiRadio[]>;
+  /** القناة + العرض + القوة لكل نطاق (اختياري — لحد الحين هواوي HG8145X6-10) */
+  getWifiTuning?(): Promise<WifiTuning[]>;
+  setWifiWidth?(band: '2.4' | '5', width: string): Promise<void>;
+  setWifiPower?(band: '2.4' | '5', percent: number): Promise<void>;
   /** الجهاز نفسه ما فيه واي فاي (أنتينا خارجية) — شاشة القناة تعرض هالجملة بدل «ما قدرنا نقرأ» */
   noWifi?: string;
   /** إعدادات الجهاز مدعومة كاملة — صفحة الراوتر ما تعرض كرت «ساعدنا نفتح لك تغيير الإعدادات» (WIS ٤ ديسمبر) */

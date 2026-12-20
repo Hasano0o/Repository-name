@@ -7,7 +7,7 @@
  * ⚠️ DG8245V يقفل بعد ٣ محاولات غلط (errloginlockNum='3'، LockTime 60) ← محاولة وحدة لكل دخول،
  *    والكلمة المرفوضة تنحفظ وما نعيدها لحالنا (نفس ZTE).
  */
-import { RouterDriver, Capability, DeviceDetails, NetworkInfo, ConnectedDevice, OpticReading } from '../types';
+import { RouterDriver, Capability, DeviceDetails, NetworkInfo, ConnectedDevice, OpticReading, RouterExtras, WifiRadio, WifiTuning } from '../types';
 import { sha256 } from '@noble/hashes/sha2';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
 import { http } from '../http';
@@ -15,13 +15,14 @@ import { diag } from '../../services/diag';
 import { isLanHost } from '../../utils/host';
 import { isBadPassword, markBadPassword } from '../zte/formulaStore';
 import type { ModelProfile } from '../models';
+import * as X from './x6';
 import { ontHttpsPort, isOntLoginPage, tokenFromPage, tokenFromReply, productName, loginLanguage, lockInfo, loginBody, pageSendsLanguage, cookieFrom, deviceInfo, userDevices, uplinkState, opticInfo, pageUsesSha256, parseRandInfo, sha256LoginPassword, ontFailLocked } from './parse';
 
 export class HuaweiOntDriver implements RouterDriver {
   // ⚠️ المعرّف بدون كلمة «huawei»: قاعدة كرت FULL تعامل أي «huawei» كراوتر شريحة (ما يطلع إلا لموديل مجهول)
   readonly id = 'hgont';
   name = 'هواوي فايبر';
-  readonly capabilities: Capability[] = ['devices'];
+  capabilities: Capability[] = ['devices'];
 
   private host = '';
   private model = '';
@@ -101,6 +102,7 @@ export class HuaweiOntDriver implements RouterDriver {
   private setModel(p: string) {
     this.model = p;
     this.name = /huawei/i.test(p) ? p : `هواوي فايبر ${p}`;
+    this.applyX6(X.isX6Model(p));
   }
 
   async identify(): Promise<ModelProfile | null> {
@@ -109,7 +111,9 @@ export class HuaweiOntDriver implements RouterDriver {
     return {
       id: 'hgont' + (key ? '-' + key : ''), label: this.name, brand: 'ont', tech: '4G',
       writeUnverified: true,
-      note: 'راوتر فايبر (ألياف) — ما فيه شريحة ولا ترددات. الدعم للحين: الدخول بس. أرسل ملفات راوترك عشان نضيف قوة الإشارة الضوئية والأجهزة.',
+      note: X.isX6Model(this.model)
+        ? 'راوتر فايبر (ألياف) — ما فيه شريحة ولا ترددات. التحكم: إعادة التشغيل، اسم الواي فاي وكلمته، القناة وعرضها وقوة الإرسال، تشغيل النطاقات، حظر الأجهزة، الأنوار.'
+        : 'راوتر فايبر (ألياف) — ما فيه شريحة ولا ترددات. الدعم للحين: الدخول بس. أرسل ملفات راوترك عشان نضيف قوة الإشارة الضوئية والأجهزة.',
     };
   }
 
@@ -275,4 +279,228 @@ export class HuaweiOntDriver implements RouterDriver {
     const r = await this.fetchAuthPage('/html/bbsp/common/GetLanUserDevInfo.asp');
     return userDevices(r.text).filter(d => d.online).map(d => ({ mac: d.mac, ip: d.ip, name: d.name }));
   }
+
+  // ───────────────────────── HG8145X6-10: أوامر التغيير (الدفعة الأولى — x6.ts) ─────────────────────────
+  // تنفتح لهالموديل بس (غيره من الفايبر يبقى دخول + قراءة). الأوامر من كود صفحة الراوتر نفسه، وكل كتابة تتأكد بالقراءة بعدها.
+  reboot?: () => Promise<void>;
+  getWifiRadios?: () => Promise<WifiRadio[]>;
+  setWifiChannel?: (band: '2.4' | '5', channel: string) => Promise<void>;
+  getWifiTuning?: () => Promise<WifiTuning[]>;
+  setWifiWidth?: (band: '2.4' | '5', width: string) => Promise<void>;
+  setWifiPower?: (band: '2.4' | '5', percent: number) => Promise<void>;
+  getExtras?: () => Promise<RouterExtras>;
+  setBandOn?: (band: '2.4' | '5', on: boolean) => Promise<void>;
+  setWifiNames?: (names: { index: string; name: string }[], password?: string) => Promise<void>;
+  setLed?: (on: boolean) => Promise<void>;
+  getBlockedDevices?: () => Promise<ConnectedDevice[]>;
+  blockDevice?: (mac: string, block: boolean, name?: string) => Promise<void>;
+
+  private applyX6(on: boolean) {
+    this.capabilities = on ? ['devices', 'reboot', 'block'] : ['devices'];
+    this.reboot = on ? () => this.x6Reboot() : undefined;
+    this.getWifiRadios = on ? () => this.x6Radios() : undefined;
+    this.setWifiChannel = on ? (b, c) => this.x6Channel(b, c) : undefined;
+    this.getWifiTuning = on ? () => this.x6Tuning() : undefined;
+    this.setWifiWidth = on ? (b, w) => this.x6Adv(b, { width: w }) : undefined;
+    this.setWifiPower = on ? (b, p) => this.x6Adv(b, { power: p }) : undefined;
+    this.getExtras = on ? () => this.x6Extras() : undefined;
+    this.setBandOn = on ? (b, v) => this.x6Band(b, v) : undefined;
+    this.setWifiNames = on ? (n, p) => this.x6Names(n, p) : undefined;
+    this.setLed = on ? v => this.x6Led(v) : undefined;
+    this.getBlockedDevices = on ? () => this.x6Blocked() : undefined;
+    this.blockDevice = on ? (m, b, n) => this.x6Block(m, b, n) : undefined;
+  }
+
+  private async x6Page(path: string): Promise<string> {
+    const r = await this.fetchAuthPage(path);
+    if (!r.ok) throw new Error(`صفحة الراوتر ما فتحت (${r.status}) — ${path.split('/').pop()}`);
+    return r.text;
+  }
+  /** يرسل أمر بنفس رمز الصفحة اللي أخذنا منها الحقول (وإلا GetRandToken) — الرد لازم يكون ٢xx */
+  private async x6Send(req: X.X6Req, page: string, html: string, timeout = 20000): Promise<{ status: number; text: string }> {
+    let token = X.pageToken(html);
+    if (!token) token = X.tokenFromRand((await this.get(X.PAGES.token)).text);
+    if (!token) throw new Error('الراوتر ما عطانا رمز الأمر — جرّب بعد ما تدخل من جديد');
+    const r = await this.req(req.path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Referer: this.base() + page },
+      body: X.encodeBody(req.fields, token),
+    }, timeout);
+    diag(`[ont] ${req.path.split('?')[0].replace('/', '')} ${req.path.match(/[?&]x=([^&]+)|[?&]y=([^&]+)/)?.slice(1).find(Boolean)?.split('.').slice(-2).join('.') ?? ''} → ${r.status}`);
+    if (r.status >= 400) throw new Error(`الراوتر رفض الأمر (${r.status})`);
+    if (isOntLoginPage(r.text) || /top\.location\.replace/.test(r.text) && r.text.length < 1500) throw new Error('انتهت جلسة الراوتر — ادخل من جديد وجرّب');
+    return r;
+  }
+  /** نقرأ لين يتحقق الشرط (الواي فاي يرجع بعد ثواني من إعادة التشغيل الداخلية) */
+  private async x6Until<T>(read: () => Promise<T>, ok: (v: T) => boolean, what: string, tries = 8, gapMs = 3000): Promise<T> {
+    let last: T | undefined; let err: unknown;
+    for (let i = 0; i < tries; i++) {
+      await new Promise(res => setTimeout(res, i === 0 ? 1500 : gapMs));
+      try { last = await read(); if (ok(last)) return last; } catch (e) { err = e; }
+    }
+    throw new Error(last === undefined
+      ? `نفّذنا الأمر بس ما قدرنا نقرأ الراوتر بعده (${String((err as any)?.message ?? err).slice(0, 50)}) — تأكد إن جوالك على واي فاي الراوتر وافتح الصفحة تشوف وضعها`
+      : `أرسلنا الأمر بس الراوتر ما طبّق ${what} — ما فيه شي تغيّر عندك`);
+  }
+  private async x6Basic() { return X.parseWlanBasic(await this.x6Page(X.PAGES.basic)); }
+  private async x6Adv_() { return X.parseAdvance(await this.x6Page(X.PAGES.adv)); }
+  private x6Main<T extends { inst: number; band: '2.4' | '5' }>(rows: T[], band: '2.4' | '5'): T {
+    const r = rows.find(x => x.band === band && (x.inst === 1 || x.inst === 5));
+    if (!r) throw new Error(band === '5' ? 'ما لقينا شبكة 5 جيجا في الراوتر' : 'ما لقينا شبكة 2.4 جيجا في الراوتر');
+    return r;
+  }
+
+  private async x6Reboot(): Promise<void> {
+    const html = await this.x6Page(X.PAGES.reset);
+    if (!/ResetBoard|btnReboot/.test(html)) throw new Error('صفحة إعادة التشغيل في راوترك مختلفة عن اللي نعرفه — ما أرسلنا شي');
+    try { await this.x6Send(X.rebootReq(), X.PAGES.reset, html, 12000); }
+    catch (e) {
+      // الراوتر يقطع الاتصال وهو يعيد التشغيل — هذا نجاح، مو فشل
+      if (!/رفض|رمز|جلسة/.test(String((e as any)?.message ?? e))) diag('[ont] reboot: انقطع الرد (متوقع)');
+      else throw e;
+    }
+    this.logged = false; this.cookie = '';
+  }
+
+  private async x6Radios(): Promise<WifiRadio[]> {
+    return (await this.x6Adv_()).filter(r => r.inst === 1 || r.inst === 5).map(r => ({
+      band: r.band, channel: r.channel, allowed: r.possible.length ? r.possible : X.DEFAULT_CHANNELS[r.band], writable: true,
+    }));
+  }
+  private async x6Tuning(): Promise<WifiTuning[]> {
+    return (await this.x6Adv_()).filter(r => r.inst === 1 || r.inst === 5).map(r => ({
+      band: r.band, channel: r.channel, auto: r.auto, width: r.width, power: r.power,
+      channels: r.possible.length ? r.possible : X.DEFAULT_CHANNELS[r.band],
+      widths: X.widthChoices(r.band, r.width).map(v => ({ v, label: X.WIDTH_LABEL[v] ?? `عرض ${v}` })),
+      powers: X.POWERS,
+    }));
+  }
+  private async x6Channel(band: '2.4' | '5', channel: string): Promise<void> {
+    const auto = /^(0|auto)$/i.test(String(channel).trim());
+    return this.x6Adv(band, auto ? { auto: true } : { channel: String(channel).trim() });
+  }
+  /** قناة / عرض / قوة — صفحة WlanAdvance؛ نتحقق من القيمة بالقراءة بعد الكتابة */
+  private async x6Adv(band: '2.4' | '5', ch: X.AdvChange): Promise<void> {
+    const html = await this.x6Page(X.PAGES.adv);
+    const row = this.x6Main(X.parseAdvance(html), band);
+    if (!row.enabled) throw new Error(band === '5' ? 'شبكة 5 جيجا مطفية — شغّلها أول' : 'شبكة 2.4 جيجا مطفية — شغّلها أول');
+    const allowed = row.possible.length ? row.possible : X.DEFAULT_CHANNELS[band];
+    if (ch.channel !== undefined && !allowed.includes(ch.channel)) throw new Error(`القناة ${ch.channel} مو من قنوات راوترك (${allowed.join('، ')})`);
+    if (ch.width !== undefined && !X.widthChoices(band, row.width).includes(ch.width)) throw new Error('هالعرض مو متاح لهالنطاق في راوترك');
+    if (ch.power !== undefined && !X.POWERS.includes(ch.power)) throw new Error('قوة الإرسال لازم وحدة من: ' + X.POWERS.join('، '));
+    // نفس القيمة الحالية ← ما نكتب شي
+    const same = (ch.auto ? row.auto : ch.channel === undefined || (!row.auto && row.channel === ch.channel))
+      && (ch.width === undefined || row.width === ch.width) && (ch.power === undefined || row.power === ch.power);
+    if (same) return;
+    // نرسل بس اللي تغيّر
+    const eff: X.AdvChange = {
+      ...(ch.auto && !row.auto ? { auto: true } : {}),
+      ...(ch.channel !== undefined && (row.auto || row.channel !== ch.channel) ? { channel: ch.channel } : {}),
+      ...(ch.width !== undefined && row.width !== ch.width ? { width: ch.width } : {}),
+      ...(ch.power !== undefined && row.power !== ch.power ? { power: ch.power } : {}),
+    };
+    // الرمز من صفحة WlanAdvance.asp نفسها (wlanadvance_api.asp بيانات بس)
+    let form = '';
+    try { form = await this.x6Page(X.PAGES.advForm); } catch {}
+    await this.x6Send(X.advReq(row, eff), X.PAGES.advForm, form);
+    await this.x6Until(() => this.x6Adv_(), rows => {
+      const r = rows.find(x => x.inst === row.inst);
+      return !!r && (eff.auto === undefined || r.auto) && (eff.channel === undefined || (!r.auto && r.channel === eff.channel))
+        && (eff.width === undefined || r.width === eff.width) && (eff.power === undefined || r.power === eff.power);
+    }, 'التغيير', 10);
+  }
+
+  private async x6Extras(): Promise<RouterExtras> {
+    const ex: RouterExtras = {};
+    try {
+      const rows = X.mainNets(await this.x6Basic());
+      ex.wifiNets = rows.map(r => ({ index: String(r.inst), band: r.band, name: r.ssid, secured: r.beacon !== 'Basic' }));
+      ex.bands = rows.map(r => ({ band: r.band, on: r.enabled }));
+    } catch {}
+    try { const s = X.ledState(await this.x6Page(X.PAGES.led)); if (s) ex.led = s !== 'off'; } catch {}
+    return ex;
+  }
+
+  private async x6Band(band: '2.4' | '5', on: boolean): Promise<void> {
+    const html = await this.x6Page(X.PAGES.basic);
+    const rows = X.mainNets(X.parseWlanBasic(html));
+    const row = this.x6Main(rows, band);
+    if (row.enabled === on) return;
+    // ما نطفي آخر نطاق شغّال — وقتها ما نقدر نوصل الراوتر من الواي فاي نرجّعه
+    if (!on && !rows.some(r => r.band !== band && r.enabled)) throw new Error('ما نقدر نطفي آخر نطاق واي فاي شغّال — بتقطع على نفسك التحكم من الجوال');
+    await this.x6Send(X.bandReq(row, on), X.PAGES.basic, html);
+    await this.x6Until(async () => X.mainNets(await this.x6Basic()), rs => rs.find(r => r.inst === row.inst)?.enabled === on, on ? 'التشغيل' : 'الإطفاء', 8);
+  }
+
+  private async x6Names(names: { index: string; name: string }[], password?: string): Promise<void> {
+    const html = await this.x6Page(X.PAGES.basic);
+    const rows = X.mainNets(X.parseWlanBasic(html));
+    if (!rows.length) throw new Error('ما قرينا شبكات الواي فاي من الراوتر');
+    const pw = password !== undefined && password !== '' ? X.checkPassword(password) : undefined;
+    const todo = (names.length ? names : rows.map(r => ({ index: String(r.inst), name: r.ssid }))).map(n => {
+      const row = rows.find(r => String(r.inst) === String(n.index));
+      if (!row) throw new Error('ما لقينا هالشبكة في الراوتر');
+      const ssid = X.checkSsid(n.name);
+      return { row, ssid: ssid !== row.ssid ? ssid : undefined, pw: pw !== undefined && pw !== row.psk ? pw : undefined, want: ssid };
+    }).filter(t => t.ssid !== undefined || t.pw !== undefined);
+    if (!todo.length) return;
+    let first = true;
+    for (const t of todo) {
+      // كل أمر بصفحة طازة ورمز طازج (بعد أول أمر الواي فاي يعيد نفسه)
+      const h = first ? html : await this.x6Page(X.PAGES.basic);
+      first = false;
+      const row = X.mainNets(X.parseWlanBasic(h)).find(r => r.inst === t.row.inst) ?? t.row;
+      await this.x6Send(X.wlanReq(row, { ssid: t.ssid, password: t.pw }), X.PAGES.basic, h);
+    }
+    await this.x6Until(async () => X.mainNets(await this.x6Basic()), rs => todo.every(t => {
+      const r = rs.find(x => x.inst === t.row.inst);
+      return !!r && (t.ssid === undefined || r.ssid === t.ssid) && (t.pw === undefined || r.psk === t.pw);
+    }), 'الاسم/الكلمة', 10);
+  }
+
+  private async x6Led(on: boolean): Promise<void> {
+    const html = await this.x6Page(X.PAGES.led);
+    const cur = X.ledState(html);
+    if (!cur) throw new Error('صفحة الأنوار في راوترك مختلفة عن اللي نعرفه — ما أرسلنا شي');
+    if ((cur !== 'off') === on && cur !== 'night') return;
+    await this.x6Send(X.ledReq(on), X.PAGES.led, html);
+    await this.x6Until(async () => X.ledState(await this.x6Page(X.PAGES.led)), s => (on ? s === 'on' : s === 'off'), on ? 'تشغيل الأنوار' : 'إطفاء الأنوار', 6, 2000);
+  }
+
+  private async x6Blocked(): Promise<ConnectedDevice[]> {
+    const st = X.parseMacFilter(await this.x6Page(X.PAGES.mac));
+    if (!st.enabled || !st.blacklist) return [];
+    const seen = new Map<string, ConnectedDevice>();
+    for (const r of st.rules) if (!seen.has(r.mac)) seen.set(r.mac, { mac: r.mac, name: r.name || undefined, blocked: true });
+    return [...seen.values()];
+  }
+  /** حظر = قاعدة في القائمة السوداء على كل شبكة أساسية (١ و٥)؛ فك الحظر = حذف قواعد الجهاز */
+  private async x6Block(mac: string, block: boolean, name?: string): Promise<void> {
+    if (!X.validMac(mac)) throw new Error('عنوان الجهاز (MAC) غير صحيح');
+    const m = X.normMac(mac);
+    let html = await this.x6Page(X.PAGES.mac);
+    let st = X.parseMacFilter(html);
+    if (!st.blacklist) throw new Error('فلتر الأجهزة في راوترك على «القائمة البيضاء» (يسمح لأجهزة محددة بس) — ما نغيّره من التطبيق');
+    const mine = st.rules.filter(r => r.mac === m);
+    if (!block) {
+      if (!mine.length) return;
+      await this.x6Send(X.macDelReq(mine.map(r => r.domain)), X.PAGES.mac, html);
+      await this.x6Until(async () => X.parseMacFilter(await this.x6Page(X.PAGES.mac)), s => !s.rules.some(r => r.mac === m), 'فك الحظر', 6, 2000);
+      return;
+    }
+    const ssids = (st.ssids.length ? st.ssids : ['SSID-1', 'SSID-5']).filter(s => /^SSID-[15]$/.test(s));
+    const missing = ssids.filter(s => !mine.some(r => r.ssid === s));
+    if (st.enabled && !missing.length) return;
+    if (!st.enabled) {
+      await this.x6Send(X.macEnableReq(true), X.PAGES.mac, html);
+      html = await this.x6Page(X.PAGES.mac);
+    }
+    for (const s of missing) {
+      await this.x6Send(X.macAddReq(s, m, (name ?? '').replace(/[^\w .\-]/g, '').slice(0, 31) || m), X.PAGES.mac, html);
+      html = await this.x6Page(X.PAGES.mac);
+    }
+    st = await this.x6Until(async () => X.parseMacFilter(await this.x6Page(X.PAGES.mac)),
+      s => s.enabled && ssids.every(x => s.rules.some(r => r.mac === m && r.ssid === x)), 'الحظر', 6, 2000);
+  }
+
 }
