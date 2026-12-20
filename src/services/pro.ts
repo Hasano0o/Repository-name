@@ -84,7 +84,8 @@ export async function proNow(): Promise<ProState> {
 export function initPro(): Promise<void> {
   if (!loaded) loaded = loadOnce();
   return loaded.then(async () => {
-    if (Date.now() - cfgAt > REFRESH_MS || !cfg) {
+    // الاشتراكات طافية بالمحفوظ ← نسأل الرسيفر كل فتحة (عشان الإطلاق يوصل على طول، مو بعد ٦ ساعات)
+    if (Date.now() - cfgAt > REFRESH_MS || !cfg || cfg.on !== true) {
       const got = await fetchCfg();
       if (got) {
         cfg = got; cfgAt = Date.now();
