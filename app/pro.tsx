@@ -112,7 +112,7 @@ export default function ProScreen() {
             </Text>
           ) : (
             <>
-              {[annual, monthly].filter(Boolean).map(p => {
+              {[monthly, annual].filter(Boolean).map(p => {
                 const on = p!.id === pick;
                 return (
                   <Pressable key={p!.id} onPress={() => setPick(p!.id)} accessibilityRole="radio" accessibilityState={{ selected: on }}
