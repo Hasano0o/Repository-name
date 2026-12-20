@@ -5,7 +5,7 @@ import { proState, rcKey, routeFeature, yearlySave, perMonth, toMs } from '../sr
 
 const L = Date.parse('2026-12-20T00:00:00+03:00');
 const DAY = 24 * 3600_000;
-const cfg = { on: true, launchAt: '2026-12-20T00:00:00+03:00', giftDays: 14 };
+const cfg = { on: true, launchAt: '2026-12-20T00:00:00+03:00', giftDays: 7 };
 
 test('proState: بدون إعداد / طافي / قبل الإطلاق ← كل شي مفتوح', () => {
   for (const c of [null, undefined, {}, { ...cfg, on: false }, { on: true }]) {
@@ -21,13 +21,13 @@ test('proState: المشترك Pro', () => {
   assert.deepEqual([s.pro, s.why, s.active], [true, 'sub', true]);
 });
 
-test('proState: هدية أسبوعين للأعضاء القدامى بس', () => {
+test('proState: هدية أسبوع للأعضاء القدامى بس', () => {
   const old = L - 30 * DAY;
   const a = proState(cfg, old, false, L + DAY);
-  assert.deepEqual([a.pro, a.why, a.giftLeft], [true, 'gift', 13]);
-  const end = proState(cfg, old, false, L + 14 * DAY);
+  assert.deepEqual([a.pro, a.why, a.giftLeft], [true, 'gift', 6]);
+  const end = proState(cfg, old, false, L + 7 * DAY);
   assert.deepEqual([end.pro, end.why], [false, 'free']);
-  assert.equal(end.giftEnd, L + 14 * DAY);
+  assert.equal(end.giftEnd, L + 7 * DAY);
   const fresh = proState(cfg, L + 1, false, L + DAY);
   assert.deepEqual([fresh.pro, fresh.why, fresh.giftEnd], [false, 'free', 0]);
   const unknown = proState(cfg, 0, false, L + DAY);

@@ -2,13 +2,13 @@
  * Bandly Pro — المنطق الصافي (١٣ ديسمبر ٢٠٢٦، قرارات حسن: claude/bandly-subscriptions-plan.md).
  *
  * الإعداد ملف ثابت في الرسيفر: https://has-host.com/dl/bandly-pro.json (يكتبه live-server/pro.sh):
- *   {"on":true,"launchAt":"2026-12-20T00:00:00+03:00","giftDays":14,
+ *   {"on":true,"launchAt":"2026-12-20T00:00:00+03:00","giftDays":7,
  *    "rc":{"ios":"appl_…","android":"goog_…"}}
  * on=false أو ما فيه ملف ← كل شي مجاني مثل قبل (هذا هو التراجع: pro.sh --off).
  *
  * - مجاني دايماً: القراءات · توجيه الأنتنا · الأبراج · الأجهزة المتصلة.
  * - Pro: الميزات في PRO_FEATURES.
- * - هدية الأعضاء الحاليين: جهاز شفناه قبل launchAt ← Pro مجاناً لين launchAt + giftDays (١٤ يوم).
+ * - هدية الأعضاء الحاليين: جهاز شفناه قبل launchAt ← Pro مجاناً لين launchAt + giftDays (٧ أيام).
  * - الأعضاء الجدد: أسبوع تجربة من المتجر نفسه (عرض تمهيدي في آبل/قوقل — مو هنا).
  */
 
@@ -45,7 +45,7 @@ export const PRO_ROUTES: Record<string, ProFeature> = {
 };
 
 export const DEFAULT_ENTITLEMENT = 'pro';
-export const DEFAULT_GIFT_DAYS = 14;
+export const DEFAULT_GIFT_DAYS = 7;
 const DAY = 24 * 3600_000;
 
 export function toMs(v: unknown): number {

@@ -22,7 +22,7 @@
 - **الإعداد من الرسيفر:** `https://has-host.com/dl/bandly-pro.json` يكتبه `bash live-server/pro.sh` (`--keys appl_… goog_…` · `--launch <ISO>` · `--gift 14` · `--on` / `--off` · `--show`). بدون ملف أو `--off` = كل شي مجاني (التراجع بدون تحديث).
 - **المنطق:** `src/utils/proCore.ts` (+ `tests/proCore.test.ts`) · الخدمة `src/services/pro.ts` (RevenueCat، `require` داخل try و`NativeModules.RNPurchases` — النسخ القديمة = ما نقفل عليها شي) · البوابة `src/ui/proGate.ts` · الشاشة `app/pro.tsx` (شهري/سنوي، تجربة أسبوع من المتجر، «استعادة المشتريات»، «عندي كود»، روابط الخصوصية وEULA آبل) · سطر «Bandly Pro» في الإعدادات.
 - **وين القفل:** `safeApply` (كل تثبيت — عبر `setLockGate` من `_layout`؛ الفك والإرجاع ما يمرون منه) · شاشات `ping`/`gameboost` (`PRO_ROUTES`) · `runCaGuard` · `runLockWatch` (حارس التثبيت + إعداداتي الممتازة) · `runAutomation` (الوضع الذكي + الصيانة الليلية = «آي بي جديد المجدول») · `pushWidget` · طلب كاميرا العميل في وضع الفني.
-- **الهدية:** أي جهاز شفناه قبل `launchAt` (`bandly.pro.firstSeen`) ← Pro مجاناً ١٤ يوم من الإطلاق. الجدد: أسبوع تجربة من المتجر (عرض تمهيدي).
+- **الهدية:** أي جهاز شفناه قبل `launchAt` (`bandly.pro.firstSeen`) ← Pro مجاناً ٧ أيام من الإطلاق (حسن ٢٠ ديسمبر: عدّلها من ١٤ إلى ٧). الجدد: أسبوع تجربة من المتجر (عرض تمهيدي).
 - **المتاجر (بنفس المعرّفات):** مجموعة «Bandly Pro» · `bandly_pro_monthly` 9.99 ريال · `bandly_pro_yearly` 79.99 ريال · أسبوع مجاني · RevenueCat: entitlement `pro` + offering `default` (Monthly/Annual).
 - **قبل --on:** جرّب الشراء Sandbox (آبل) + License testers (قوقل)، وتأكد إن الهدية تطلع للقدامى.
 

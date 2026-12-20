@@ -5,7 +5,7 @@
 #   bash pro.sh --show
 #   bash pro.sh --keys appl_XXXX goog_XXXX          ← مفاتيح RevenueCat العامة (Public SDK keys)
 #   bash pro.sh --launch "2026-12-20T00:00:00+03:00" ← بداية الاشتراكات (اللي ثبّت قبلها ياخذ الهدية)
-#   bash pro.sh --gift 14                            ← أيام هدية الأعضاء الحاليين
+#   bash pro.sh --gift 7                             ← أيام هدية الأعضاء الحاليين
 #   bash pro.sh --on   ·   bash pro.sh --off
 set -e
 F=/var/www/has-host.com/dl/bandly-pro.json
@@ -14,7 +14,7 @@ python3 - "$F" "$@" <<'PY'
 import json, sys, os, re
 f, args = sys.argv[1], sys.argv[2:]
 try: c = json.load(open(f))
-except Exception: c = {"on": False, "giftDays": 14}
+except Exception: c = {"on": False, "giftDays": 7}
 i = 0
 while i < len(args):
     a = args[i]
