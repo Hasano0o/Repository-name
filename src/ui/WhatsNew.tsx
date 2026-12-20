@@ -28,6 +28,7 @@ const COLORS: [string, string][] = [['#6366f1', '#3b2f8f'], ['#38bdf8', '#2563eb
 
 const route = (go: NewsGo | undefined, rid: string | null): string | null => {
   if (go === 'settings') return '/settings';
+  if (go === 'pro') return '/pro';
   if (!rid || !go) return null;
   return go === 'router' ? `/router/${rid}` : go === 'device' ? `/device/${rid}` : `/labs/${rid}`;
 };

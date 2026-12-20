@@ -51,6 +51,8 @@ export const EN: Record<string, string> = {
   // «إعداداتي الممتازة» (١٢ ديسمبر)
   "ثبّت تردد أو برج، ولو صارت إشارته جيدة أو ممتازة وثبتت ٣٠ دقيقة ينحفظ هنا لحاله وترجّعه بضغطة": "Lock a band or tower — if its signal is good or excellent and holds for 30 minutes it’s saved here automatically, restorable in one tap",
   "إعداداتي الممتازة": "My excellent settings",
+  "Bandly Pro وصل": "Bandly Pro is here",
+  "التثبيت والدمج بالخلفية وأدوات الألعاب — جرّبه أسبوع مجاناً": "Locks, background CA and game tools — try it free for a week",
   "إعداداتي الممتازة: جديد": "My excellent settings: new",
   "يلقى لك أقوى تردد وتثبّته بضغطة، وحدد مكانه: الصالة أو الدوام": "Finds your strongest band to lock in one tap, and lets you tag its place: living room or work",
   "ثبّته": "Lock it",

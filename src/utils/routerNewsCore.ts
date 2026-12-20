@@ -10,9 +10,10 @@ export interface RouterNews {
   title?: string; icon?: string; go?: NewsGo;
 }
 /** وين يودّي «جرّب» في نافذة «وش الجديد» (يحتاج راوتر محفوظ إلا settings) */
-export type NewsGo = 'router' | 'device' | 'labs' | 'settings';
+export type NewsGo = 'router' | 'device' | 'labs' | 'settings' | 'pro';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-20', drivers: '*', title: 'Bandly Pro وصل', icon: '👑', go: 'pro', text: 'التثبيت والدمج بالخلفية وأدوات الألعاب — جرّبه أسبوع مجاناً' },
   { at: '2026-12-20', drivers: ['hwwifi'], text: 'هواوي واي فاي: إصلاح «كلمة المرور رفضها الراوتر قبل» وهو متصل' },
   { at: '2026-12-20', drivers: ['hwwifi'], text: 'هواوي واي فاي: تقرير استهلاك كل جهاز — اليوم والأسبوع والشهر' },
   { at: '2026-12-20', drivers: ['hgont'], text: 'HG8145X6-10: تشغيل، واي فاي، قناة، حظر أجهزة، أنوار' },
