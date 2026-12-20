@@ -2546,6 +2546,7 @@ export const EN: Record<string, string> = {
   'صفحة الأنوار في راوترك مختلفة عن اللي نعرفه — ما أرسلنا شي': "Your router's LED page differs from what we know — nothing was sent",
   'صفحة إعادة التشغيل في راوترك مختلفة عن اللي نعرفه — ما أرسلنا شي': "Your router's reboot page differs from what we know — nothing was sent",
   'راوتر فايبر (ألياف) — ما فيه شريحة ولا ترددات. التحكم: إعادة التشغيل، اسم الواي فاي وكلمته، القناة وعرضها وقوة الإرسال، تشغيل النطاقات، حظر الأجهزة، الأنوار.': "Fiber (optical) router — no SIM or bands. Control: reboot, Wi-Fi name and password, channel, width and transmit power, band on/off, device blocking, LEDs.",
+  'هواوي واي فاي: إصلاح «كلمة المرور رفضها الراوتر قبل» وهو متصل': "Huawei WiFi: fix for 'saved password was rejected before' while connected",
   'إصلاح الدخول بعد القفل المؤقت: ما نطلب الكلمة من جديد': "Login fix after a temporary lockout: you won't be asked for the password again",
   'ثانوي 5G': '5G secondary',
   'شاشة الترددات: علامة الدور': 'Bands screen: role tags',

@@ -111,6 +111,29 @@ test('BE3: كلمة غلط ← رسالة بالمحاولات الباقية، 
   assert.equal(log.length, 0);
 });
 
+test('دخول ناجح يمسح علامة «مرفوضة» ← إعادة الاتصال بعدين تشتغل (WS8700 ٢٠ ديسمبر)', async () => {
+  mock(false);
+  await assert.rejects(new HuaweiWifiDriver().login('192.168.3.1', 'admin', 'Test@1234', { fresh: true }), /باقي/);
+  await assert.rejects(new HuaweiWifiDriver().login('192.168.3.1', 'admin', 'Test@1234'), /رفضها الراوتر قبل/);
+  mock(true);
+  await new HuaweiWifiDriver().login('192.168.3.1', 'admin', 'Test@1234', { fresh: true });
+  await new HuaweiWifiDriver().login('192.168.3.1', 'admin', 'Test@1234');
+});
+
+test('القفل المؤقت (waitTime) ما يحفظ الكلمة «مرفوضة»', async () => {
+  const PAGE_ = PAGE;
+  (globalThis as any).fetch = async (url: string) => {
+    const u = new URL(url);
+    const res = (text: string) => ({ ok: true, status: 200, url, headers: { get: () => null }, text: async () => text } as any);
+    if (u.pathname === '/html/index.html') return res(PAGE_);
+    if (u.pathname === '/api/system/user_login_nonce') return res(JSON.stringify({ err: 0, salt: SALT, iterations: 100, servernonce: SN }));
+    return res(JSON.stringify({ err: 1, waitTime: 120, count: 0 }));
+  };
+  await assert.rejects(new HuaweiWifiDriver().login('192.168.3.9', 'admin', 'Test@1234', { fresh: true }), /قافل/);
+  mock(true);
+  await new HuaweiWifiDriver().login('192.168.3.9', 'admin', 'Test@1234');
+});
+
 // ٤ ديسمبر — BE3 حسن وراه أنتينا WIS (Bridge): wandetect من AUTH ١٢٠٤-٢٢٣٧
 test('wandetect: الأنتينا = أول DNS محلي (البوابة 10.x من الشركة)', () => {
   const j = { ExternalIPAddress: '10.12.222.188', AccessType: 'Ethernet', Status: 'Connected', ConnectionStatus: 'Connected', DNSServers: '192.168.225.1,8.8.8.8', DefaultGateway: '10.12.222.189' };

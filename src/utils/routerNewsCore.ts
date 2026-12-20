@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-20', drivers: ['hwwifi'], text: 'هواوي واي فاي: إصلاح «كلمة المرور رفضها الراوتر قبل» وهو متصل' },
   { at: '2026-12-20', drivers: ['hwwifi'], text: 'هواوي واي فاي: تقرير استهلاك كل جهاز — اليوم والأسبوع والشهر' },
   { at: '2026-12-20', drivers: ['hgont'], text: 'HG8145X6-10: تشغيل، واي فاي، قناة، حظر أجهزة، أنوار' },
   { at: '2026-12-19', drivers: ['zte'], text: 'الضبط الشامل: مفتاح تجربة الأبراج والتوليفات، وزر يرجّع كل شي' },

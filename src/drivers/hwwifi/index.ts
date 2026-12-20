@@ -119,13 +119,16 @@ export class HuaweiWifiDriver implements RouterDriver {
     const ok = Number(pr?.err) === 0 && !pr?.errcode;
     diag(`[hwwifi] proof: err=${pr?.err ?? '-'} errcode=${pr?.errcode ?? '-'} cat=${pr?.errorCategory ?? '-'} count=${pr?.count ?? '-'} wait=${pr?.waitTime ?? '-'} sig=${pr?.serversignature ? (pr.serversignature === serverSignature ? 'مطابق' : 'مختلف') : '-'}`);
     if (!ok) {
-      await markBadPassword(key, fp).catch(() => {});
       const left = Number(pr?.count);
       const wait = Number(pr?.waitTime);
+      // القفل المؤقت مو دليل إن الكلمة غلط — ما نحفظها «مرفوضة» (كانت تعلّق العضو للأبد — WS8700 ٢٠ ديسمبر)
+      if (!(Number.isFinite(wait) && wait > 0)) await markBadPassword(key, fp).catch(() => {});
       if (Number.isFinite(wait) && wait > 0) throw new Error(`الراوتر قافل الدخول بعد محاولات غلط — انتظر ${Math.ceil(wait / 60)} دقيقة وجرّب.`);
       throw new Error(`الراوتر رفض كلمة المرور${Number.isFinite(left) && left >= 0 ? ` — باقي ${left} محاولة قبل ما ينقفل` : ''}. هي كلمة صفحة الراوتر اللي اخترتها أول ما ركّبته.`);
     }
     this.creds = { user, password };
+    // دخلنا ← نمسح علامة «الكلمة مرفوضة» (قبل كانت تبقى ويرفض إعادة الاتصال بعدين وهو متصل)
+    await markBadPassword(key, null).catch(() => {});
   }
 
   async logout(): Promise<void> {
