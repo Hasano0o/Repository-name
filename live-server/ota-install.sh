@@ -46,19 +46,32 @@ map $http_expo_runtime_version $bandly_ota_rt { "~^[0-9]+(\.[0-9]+){0,3}$" $http
 NG
 ok "$MAP"
 
+# النسخة القديمة من القاعدة (بدون etag off) ← نشيلها ونركّب الجديدة
+if grep -q "bandly-ota-begin" "$CONF" && ! grep -q "bandly-ota-begin v2" "$CONF"; then
+  python3 - "$CONF" <<'PY'
+import re, sys
+p = sys.argv[1]; s = open(p).read()
+open(p, "w").write(re.sub(r"\n?[ \t]*# bandly-ota-begin.*?# bandly-ota-end[ \t]*\n?", "\n", s, flags=re.S))
+PY
+  ok "شلت قاعدة /ota/ القديمة (304)"
+fi
 if ! grep -q "bandly-ota-begin" "$CONF"; then
   python3 - "$CONF" "$OUT" <<'PY'
 import sys
 p, out = sys.argv[1], sys.argv[2]
 s = open(p).read()
 block = f"""
-    # bandly-ota-begin — سيرفر التحديثات الخاص (ota-install.sh)
+    # bandly-ota-begin v2 — سيرفر التحديثات الخاص (ota-install.sh)
     location = /ota/manifest {{
         types {{ }}
         default_type application/expo+json;
         add_header expo-protocol-version 1 always;
         add_header expo-sfv-version 0 always;
-        add_header Cache-Control "private, max-age=0" always;
+        # ٢١ ديسمبر: بدون ETag/Last-Modified — رد 304 يكسر expo-updates بالأندرويد («Failed to check for update»)
+        etag off;
+        if_modified_since off;
+        add_header Last-Modified "" always;
+        add_header Cache-Control "no-cache, no-store, must-revalidate" always;
         alias {out}/$bandly_ota_rt/manifest-$bandly_ota_plat.json;
     }}
     location /ota/assets/ {{
