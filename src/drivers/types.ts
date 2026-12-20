@@ -130,7 +130,11 @@ export interface Usage {
 }
 export interface NetworkModeOption { value: string; label: string; }
 export interface DeviceUsage { mac: string; name?: string; ip?: string; down: number; up: number; total: number }
-export interface DeviceUsageReport { enabled: boolean; list: DeviceUsage[]; canEnable: boolean }
+export interface DeviceUsageReport {
+  enabled: boolean; list: DeviceUsage[]; canEnable: boolean;
+  /** الأرقام بايت مؤكدة وتراكمية ← نحسب منها اليوم/الأسبوع/الشهر */
+  exact?: boolean;
+}
 
 export interface ModemSignal {
   key: string; label: string;

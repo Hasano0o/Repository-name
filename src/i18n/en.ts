@@ -2502,6 +2502,13 @@ export const EN: Record<string, string> = {
   'البرج يختار': 'The tower chooses',
   'أساسي': 'Primary',
   'أساسي 5G': '5G primary',
+  'استهلاك كل جهاز': 'Usage per device',
+  'المجموع': 'Total',
+  'الراوتر ما حسب استهلاك لأي جهاز للحين.': "The router hasn't counted usage for any device yet.",
+  'بدأنا نحسب من الحين — افتح التطبيق بعد شوي وتطلع الأرقام. «الكل» يعرض عدّاد الراوتر من قبل.': "Counting starts now — open the app again in a while to see numbers. \"All\" shows the router's own counter so far.",
+  'عدّاد الراوتر نفسه، وممكن يبدأ من جديد بعد إعادة التشغيل.': "The router's own counter. It may start over after a restart.",
+  'افتح التطبيق مرة باليوم على واي فاي الراوتر، أو شغّل «المراقبة بالخلفية»، عشان الأرقام تكون دقيقة.': "Open the app once a day on the router's Wi-Fi, or turn on background monitoring, to keep the numbers accurate.",
+  'هواوي واي فاي: تقرير استهلاك كل جهاز — اليوم والأسبوع والشهر': 'Huawei Wi-Fi: usage report per device — day, week and month',
   'نفتح تجربة الأبراج؟': 'Turn on tower testing?',
   'افتحها': 'Turn on',
   'افتح تجربة الأبراج والتوليفات': 'Test towers and band combos',
@@ -3890,6 +3897,8 @@ export const EN: Record<string, string> = {
 };
 
 export const EN_PATTERNS: Record<string, string> = {
+  'كل الأجهزة ({0})': 'All devices ({0})',
+  'الحساب بدأ من {0}.': 'Counting started on {0}.',
   "راوترك مثبّت على خلية ترددها {0}، فنجرّب توليفاته مع {1} — ونثبّت بس لو فرق واضح (١٢٪ وأكثر).": "Your router is locked to a cell on {0}, so we test its combos with {1} — and only keep one if it's clearly better (12% or more).",
   "{0} {1} · راوترك ممكن يعيد التشغيل مع كل برج (لين ٣ دقائق)": "{0} {1} · your router may restart for each tower (up to 3 minutes)",
   "{0} أفضل — جاري تثبيته والتأكد…": "{0} is better — locking and checking…",

@@ -127,7 +127,7 @@ const files = [
   'src/drivers/http.ts',
   'src/services/diag.ts',
   'src/utils/snapshot.ts',
-  'src/utils/usageDays.ts',
+  'src/utils/usageDays.ts', 'src/utils/devUsage.ts', 'tests/devUsage.test.ts',
   'src/utils/nsaPick.ts',
   'src/utils/rushHours.ts',
   'src/utils/normalize.ts',

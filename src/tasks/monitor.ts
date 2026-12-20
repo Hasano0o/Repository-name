@@ -9,6 +9,7 @@ import { connLevel, LEVEL_LABEL, parseNrBands, Level } from '../utils/signal';
 import { notify } from '../utils/notify';
 import { Signal, NetworkInfo, Usage, DataPlan } from '../drivers/types';
 import { recordUsage } from '../store/usageLog';
+import { recordDevUsage } from '../store/devUsageLog';
 import { getManualPlan, setManualPlan } from '../store/manualPlan';
 import { planStatus, dueAlert } from '../utils/manualPlan';
 import { addGameLog, listGameLog } from '../store/gameLog';
@@ -73,6 +74,7 @@ export async function runMonitorCheck(): Promise<boolean> {
       if (sig && !widgetDone) { widgetDone = true; pushWidget(sig, { id: r.id, name: r.name, carrier: net?.operator, connected: net?.connected !== false }); }
       const prev: RouterMonState = states[r.id] ?? {};
       // الاستهلاك اليومي: كل قراءة بالخلفية تخلي حساب «اليوم» و«الأسبوع» أدق
+      if (r.driverId === 'hwwifi') await withSession(r, async d => (d.getDeviceUsage ? d.getDeviceUsage() : null)).then(x => recordDevUsage(r.id, x)).catch(() => null);
       const ulog = await recordUsage(r.id, usage).catch(() => null);
       // «باقتي» (الباقة اليدوية): تنبيه ٨٠٪ و٩٥٪ و١٠٠٪ — مرة لكل عتبة في كل دورة
       if (a.dataPlan && ulog) {

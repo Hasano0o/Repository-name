@@ -43,6 +43,7 @@ import { DiagnosisCard } from '../../src/ui/Diagnosis';
 import { UsageRing } from '../../src/ui/UsageRing';
 import { PlanUsageStrip } from '../../src/ui/ManualPlanCard';
 import { recordUsage } from '../../src/store/usageLog';
+import { recordDevUsage } from '../../src/store/devUsageLog';
 import { DeviceRow } from '../../src/ui/DeviceRow';
 import { ShareReadingButton } from '../../src/ui/ShareReading';
 import { RateNudge } from '../../src/ui/RateNudge';
@@ -419,6 +420,8 @@ export default function RouterDashboard() {
         if (d.codePair) { const cp = d.codePair; cp.needed().then(n => setPair(n ? { title: cp.title, hint: cp.hint } : null)).catch(() => {}); } else setPair(null);
         setAuthPages(!!d.afterLoginPages?.().length && !d.settingsKnown);
         if (d.getUplink) d.getUplink().then(setUplink).catch(() => {});
+        // استهلاك كل جهاز: كل فتحة للصفحة قراءة ← تقرير اليوم/الأسبوع أدق
+        if (d.id === 'hwwifi') d.getDeviceUsage?.().then(x => recordDevUsage(r.id, x)).catch(() => {});
         if (d.getDsl) d.getDsl().then(setDsl).catch(() => {});
         // بعد القراءة الأساسية — طلب أو طلبين (الموديل والفيرموير) بنفس الجلسة
         if (!fullChecked.current) {

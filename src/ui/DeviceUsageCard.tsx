@@ -16,16 +16,25 @@ import { FONT } from './fonts';
 import { sheet } from '../i18n';
 import { useDevNicks } from '../store/devNames';
 import { shownName } from '../utils/devNames';
+import { DevUsageLog, emptyDevLog } from '../utils/devUsage';
+import { getDevUsageLog, recordDevUsage } from '../store/devUsageLog';
+import { DevUsageReportCard } from './DevUsageReportCard';
 
 export function DeviceUsageCard({ r }: { r: SavedRouter }) {
   const [rep, setRep] = useState<DeviceUsageReport | null>(null);
+  const [log, setLog] = useState<DevUsageLog>(emptyDevLog());
   const nicks = useDevNicks();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
   const alive = useRef(true);
 
   const load = useCallback(() => withSession(r, async d => (d.getDeviceUsage ? d.getDeviceUsage() : null))
-    .catch(() => null).then(x => { if (alive.current) setRep(x); }), [r]);
+    .catch(() => null).then(async x => {
+      const l = x?.exact ? (await recordDevUsage(r.id, x)) ?? (await getDevUsageLog(r.id)) : null;
+      if (!alive.current) return;
+      if (l) setLog(l);
+      setRep(x);
+    }), [r]);
 
   useFocusEffect(useCallback(() => {
     alive.current = true;
@@ -35,6 +44,7 @@ export function DeviceUsageCard({ r }: { r: SavedRouter }) {
   }, [load]));
 
   if (!rep) return null;
+  if (rep.exact) return <DevUsageReportCard rep={rep} log={log} routerName={r.name} />;
 
   const enable = () => Alert.alert('تشغيل عدّاد الاستهلاك؟', 'الراوتر يبدأ يحسب استهلاك كل جهاز من الحين — ما يأثر على النت.', [
     { text: 'إلغاء', style: 'cancel' },

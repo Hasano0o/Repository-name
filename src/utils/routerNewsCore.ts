@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-20', drivers: ['hwwifi'], text: 'هواوي واي فاي: تقرير استهلاك كل جهاز — اليوم والأسبوع والشهر' },
   { at: '2026-12-19', drivers: ['zte'], text: 'الضبط الشامل: مفتاح تجربة الأبراج والتوليفات، وزر يرجّع كل شي' },
   { at: '2026-12-19', drivers: ['zte'], text: 'تثبيت الترددات: تنبيه لو الراوتر مثبّت على خلية بتردد ثاني' },
   { at: '2026-12-19', drivers: ['zte'], text: 'إصلاح الدخول بعد القفل المؤقت: ما نطلب الكلمة من جديد' },

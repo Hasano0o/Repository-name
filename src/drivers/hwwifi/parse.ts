@@ -83,6 +83,24 @@ export function hostsOf(j: any): { mac: string; ip?: string; name?: string }[] {
   return out;
 }
 
+/**
+ * عدّاد كل جهاز من HostInfo: TxKBytes/RxKBytes (كيلوبايت، نص) — من رد BE3 الحقيقي (AUTH ٥ ديسمبر).
+ * المفصولين كمان (عدّادهم باقي). نقاط الـ mesh (IsSlave) تنشال: استهلاك أجهزتها ينحسب مرتين. بدون الخانتين ← null.
+ */
+export function hostUsageOf(j: any): { mac: string; ip?: string; name?: string; down: number; up: number; total: number }[] | null {
+  const list: any[] = Array.isArray(j) ? j : Array.isArray(j?.HostInfo) ? j.HostInfo : [];
+  const kb = (v: unknown) => (v === undefined || v === null || v === '' ? NaN : Number(v));
+  const out: { mac: string; ip?: string; name?: string; down: number; up: number; total: number }[] = [];
+  for (const h of list) {
+    const mac = str(h?.MACAddress);
+    const rx = kb(h?.RxKBytes), tx = kb(h?.TxKBytes);
+    if (!mac || h.IsSlave === true || !(rx >= 0) || !(tx >= 0)) continue;
+    const down = rx * 1024, up = tx * 1024;
+    out.push({ mac: mac.toUpperCase(), ip: str(h.IPAddress), name: str(h.ActualName) || str(h.HostName), down, up, total: down + up });
+  }
+  return out.length ? out.sort((a, b) => b.total - a.total) : null;
+}
+
 /** آي بي محلي (RFC1918) — 100.64/10 (CGNAT) و 10.x من الشركة ما ينحسب لو جاي من البوابة */
 const isPrivate = (ip: string) => /^(192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip) || /^10\./.test(ip);
 /**
