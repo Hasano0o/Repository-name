@@ -186,3 +186,8 @@ Bandly: تطبيق Expo (SDK 57، expo-router، TypeScript strict) يدير را
 - المنطق ما تغيّر (`src/assistant/autopilot.ts`): فحص صامت ← تقرير ← موافقة ← تجارب ← إرجاع لو أسوأ. «غير متاح» لكل صف من قدرة درايفر الراوتر (ZTE بدون برج مثلاً) — كل موديل لحاله.
 - النصوص بدون صيغة «أنا/أقترح» (قرار ١٩ ديسمبر)، والخانة «الألعاب» تقيس درجة اللعب من البنق.
 - **ZTE MU5001 — إيقاف جهاز** (١٩ ديسمبر): حجب المواقع فيه على البيت كله (صفحته بدون MAC)، فالعائلة ما كانت تعرض الأجهزة. انضاف `blockDevice`/`getBlockedDevices` لـ MU5001 بس (يتركّبون في `ensure()` حسب `profile.id`) من `wifi/mac_filter.js`: `WIFI_MAC_FILTER` · `ACL_mode=macFilteringMode=2` · القوائم بـ `;` · حد ٣٢ · يرفض جوالك (`user_ip_addr`). واي فاي بس. ما انجرّب حي.
+
+## هواوي فايبر HG8145X6-10 — أوامر التغيير (٢٠ ديسمبر ٢٠٢٦)
+- `src/drivers/hgont/x6.ts` (بناء الأوامر + قراءة الصفحات، عليه اختبارات `tests/hgontX6.test.ts`) و`index.ts` (`applyX6` يفتح الأوامر لهالموديل بس عند `setModel`). الأوامر من كود صفحات الراوتر (ملف AUTH ٢٠ ديسمبر): reset.asp · ledcfg.asp · WlanBasic.asp (مسار WifiCover لأن HiLinkRoll=1) · WlanAdvance.asp · wlanmacfilter.asp.
+- كل كتابة تنقرأ بعدها وتنقارن؛ ما نطفي آخر نطاق؛ فلتر الأجهزة بالقائمة البيضاء ما نلمسه. جدول الأنوار الليلي (X_HW_LedOffTime) ما انعمل. العرض والقوة (`setWifiWidth`/`setWifiPower`/`getWifiTuning`) على مستوى الدرايفر بس — بدون شاشة للحين.
+- ما انجرّب على جهاز حقيقي؛ قائمة الكائنات في رابط set.cgi للقناة (x/v/y/r) مختصرة حسب الصفحة.
