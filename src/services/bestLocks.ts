@@ -109,6 +109,33 @@ export async function deleteBest(r: SavedRouter, id: string): Promise<void> {
   await setBestLocks(r.id, l.filter(b => b.id !== id));
 }
 
+/**
+ * «احفظ إعدادي الحين» (٢١ ديسمبر — حسن: «اضغطها ما يظهر شي… كيف نرجّعها بعدين؟»): العضو يحفظ اللي مثبّت عليه الحين بضغطة،
+ * بدون ما ينتظر الحفظ التلقائي (١٠ دقايق وإشارة جيدة وصفحة مفتوحة). قراءة بس — ما نكتب على الراوتر شي.
+ */
+export async function saveCurrentBest(r: SavedRouter): Promise<BestRestore> {
+  if (r.host === 'demo' || r.host === 'device' || !canSaveBest(r)) return { ok: false, msg: 'راوترك ما يدعم حفظ الإعداد وإرجاعه.' };
+  if (await isRouterBusyAnywhere(r)) return { ok: false, msg: 'الراوتر مشغول بتجربة الحين — جرّب بعد شوي.' };
+  const got = await withSession(r, async d => ({
+    sig: d.getSignal ? await d.getSignal().catch(() => null) : null,
+    state: d.readLockState ? await d.readLockState().catch(() => null) : null,
+  }), false).catch(() => null);
+  const st = got?.state;
+  if (!st) return { ok: false, msg: 'ما قدرنا نقرأ إعداد الراوتر — تأكد إنك على شبكته وجرّب مرة ثانية.' };
+  if (isAutoSummary(st.summary)) return { ok: false, msg: 'راوترك الحين على التلقائي — ما فيه تردد ولا برج مثبّت تحفظه.\nثبّت تردد أو برج أول (من «الترددات» أو «الأبراج»)، وبعدها ارجع هنا واضغط «احفظ إعدادي الحين».' };
+  const cur = got.sig && !isNoService(got.sig) ? sigOf(got.sig) : {};
+  const now = Date.now();
+  const p: BestPending = { at: now, label: labelOf(st.summary), state: st, before: {}, after: cur };
+  const pend = await getBestPending(r.id);
+  if (pend?.state.summary === st.summary) { p.place = pend.place; await clearBestPending(r.id); }
+  await setBestLocks(r.id, addBest(await getBestLocks(r.id), p, cur, now));
+  diag(`[best] انحفظ يدوي «${p.label}» · ${st.summary}`);
+  const weak = !excellentWhy(null, cur);
+  return { ok: true, msg: weak
+    ? `انحفظ «${p.label}» ✓\nإشارته الحين مو قوية، بس تقدر ترجّعه متى ما بغيت من «رجّعه».`
+    : `انحفظ «${p.label}» ✓\nمتى ما تغيّر الراوتر أو فك التثبيت، اضغط «رجّعه» ويرجع.` };
+}
+
 export interface BestRestore { ok: boolean; msg: string }
 
 /** «رجّعه» — يكتب الإعداد المحفوظ ويتأكد إنه رجع فعلاً */

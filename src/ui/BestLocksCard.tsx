@@ -9,7 +9,8 @@ import { View, Text, Pressable, TextInput } from '../i18n/rn';
 import { useFocusEffect } from 'expo-router';
 import type { SavedRouter } from '../store/routers';
 import { getBestLocks, getBestPending, getFind, type BestFound } from '../store/bestLocks';
-import { restoreBest, deleteBest, checkBest, canSaveBest, setBestPlace } from '../services/bestLocks';
+import { restoreBest, deleteBest, checkBest, canSaveBest, setBestPlace, saveCurrentBest } from '../services/bestLocks';
+import { requirePro } from './proGate';
 import { findBest, lockFound, dismissFound, setAutoBest } from '../services/bestFind';
 import { PLACES, TAG_TEXT, HOLD_MS, type BestLock, type BestPending } from '../utils/bestLocksCore';
 import { C, tBg, tBd, tFg } from './theme';
@@ -94,6 +95,22 @@ export function BestLocksCard({ r, onApplied }: { r: SavedRouter; onApplied?: ()
       Alert.alert('ما ثبت', String(e?.message ?? e));
     } finally { setBusy(null); load().catch(() => {}); }
   };
+  // زر «احفظ إعدادي الحين»: يحفظ المثبّت الحين بضغطة (قبل كان ينتظر ١٠ دقايق لحاله والبطاقة فاضية)
+  const saveNow = async () => {
+    if (!requirePro('best')) return;
+    setBusy('save');
+    try {
+      const res = await saveCurrentBest(r);
+      Alert.alert(res.ok ? 'تم ✓' : 'ما انحفظ', res.msg);
+    } catch (e: any) {
+      Alert.alert('ما انحفظ', String(e?.message ?? e));
+    } finally { setBusy(null); load().catch(() => {}); }
+  };
+  const saveBtn = (
+    <Pressable onPress={saveNow} disabled={!!busy} accessibilityRole="button" style={[s.saveBtn, busy && busy !== 'save' ? { opacity: 0.5 } : null]}>
+      {busy === 'save' ? <ActivityIndicator size="small" color="#fff" /> : <Text style={s.goTxt}>💾 احفظ إعدادي الحين</Text>}
+    </Pressable>
+  );
   const toggleAuto = (v: boolean) => {
     const set = () => { setAuto(v); setAutoBest(r, v).catch(() => {}); };
     if (!v) { set(); return; }
@@ -150,9 +167,10 @@ export function BestLocksCard({ r, onApplied }: { r: SavedRouter; onApplied?: ()
         <Text style={s.emptyIcon}>⭐</Text>
         <View style={{ flex: 1, alignItems: 'flex-end' }}>
           <Text style={s.title}>إعداداتي الممتازة</Text>
-          <Text style={s.hint}>ثبّت تردد أو برج، ولو بقت إشارته جيدة ١٠ دقايق ينحفظ هنا لحاله وترجّعه بضغطة</Text>
+          <Text style={s.hint}>ثبّت تردد أو برج يعجبك واضغط «احفظ إعدادي الحين» — بعدين ترجّعه بضغطة. ولو بقت إشارته جيدة ١٠ دقايق ينحفظ لحاله.</Text>
         </View>
        </View>
+       {saveBtn}
        {autoRow}
       </View>,
     );
@@ -229,6 +247,7 @@ export function BestLocksCard({ r, onApplied }: { r: SavedRouter; onApplied?: ()
         </View>
       ))}
       {!!status && <Text style={s.status} numberOfLines={2}>{status}</Text>}
+      {saveBtn}
       {autoRow}
     </View>,
   );
@@ -265,4 +284,5 @@ const s = sheet({
   placeIn: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 4, minWidth: 92, fontSize: 12, color: C.text, textAlign: 'right' },
   placeSave: { backgroundColor: '#e39a00', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6 },
   emptyIcon: { fontSize: 22 },
+  saveBtn: { backgroundColor: '#e39a00', borderRadius: 12, height: 40, alignItems: 'center', justifyContent: 'center', marginTop: 10, paddingHorizontal: 12 },
 });
