@@ -16,7 +16,7 @@ import type { SvcId } from '../utils/techRank';
 
 export const SMALL = Dimensions.get('window').width < 375;
 export const D = {
-  page: isDark ? '#0d1638' : '#eeefff',
+  page: isDark ? '#0d1638' : '#e3e2fe',
   card: isDark ? '#16225c' : '#fbfbff',
   line: isDark ? '#34449c' : '#e3e5fb',
   soft: isDark ? '#26348a' : '#e6e6fd',
@@ -27,7 +27,7 @@ export const D = {
 };
 
 // ═══ أيقونات ما هي في Icon ═══
-export type TIcon = 'tools' | 'wrench' | 'gear' | 'mast' | 'router' | 'bars' | 'users' | 'cal' | 'chat' | 'phone' | 'heart' | 'share' | 'bell' | 'like' | 'medal' | 'orders' | 'grid' | 'home' | 'pin' | 'star';
+export type TIcon = 'tools' | 'wrench' | 'gear' | 'mast' | 'router' | 'bars' | 'users' | 'cal' | 'chat' | 'phone' | 'heart' | 'share' | 'bell' | 'like' | 'medal' | 'orders' | 'grid' | 'home' | 'pin' | 'star' | 'bag';
 export function TI({ n, size = 22, c = D.violet, fill }: { n: TIcon; size?: number; c?: string; fill?: boolean }) {
   const p = { stroke: c, strokeWidth: 2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, fill: 'none' };
   const f = { fill: c };
@@ -52,6 +52,7 @@ export function TI({ n, size = 22, c = D.violet, fill }: { n: TIcon; size?: numb
       {n === 'grid' && <><Rect x={3.500} y={3.500} width={7} height={7} rx={2} {...p} /><Rect x={13.500} y={3.500} width={7} height={7} rx={2} {...p} /><Rect x={3.500} y={13.500} width={7} height={7} rx={2} {...p} /><Rect x={13.500} y={13.500} width={7} height={7} rx={2} {...p} /></>}
       {n === 'home' && <Path d="M3.500 10.500L12 3l8.500 7.500V19a2 2 0 0 1-2 2h-3.800v-6h-5.400v6H5.500a2 2 0 0 1-2-2z" {...p} />}
       {n === 'pin' && <><Path d="M12 22s-7.500-6.500-7.500-12.300a7.500 7.500 0 0 1 15 0C19.500 15.500 12 22 12 22z" {...f} /><Circle cx={12} cy={9.700} r={2.600} fill={isDark ? '#16225c' : '#fff'} /></>}
+      {n === 'bag' && <><Path d="M5 8h14l-1 12.500H6z" {...p} /><Path d="M9 10.500V6.500a3 3 0 0 1 6 0v4" {...p} /></>}
       {n === 'star' && <Path d="M12 2l3 6.400 7 .9-5.100 4.800 1.300 6.900L12 17.600 5.800 21l1.300-6.900L2 9.300l7-.9z" {...f} />}
     </Svg>
   );
@@ -95,12 +96,13 @@ export function SmallCrown() {
   return <Svg width={20} height={16} viewBox="0 0 50 40"><Path d="M6 34L2 10l12 9L25 3l11 16 12-9-4 24z" fill="#8a5a0d" /></Svg>;
 }
 
+const DEF_AV = require('../../assets/images/tech-avatar.jpg');
 /** صورة الفني — أو رسمة عامة (شماغ بدون ملامح شخص حقيقي) لو ما رفع صورته */
-export function Avatar({ uri, size }: { uri?: string | null; size: number }) {
+export function Avatar({ uri, size, ring }: { uri?: string | null; size: number; ring?: boolean }) {
   const [bad, setBad] = useState(false);
   return (
-    <View style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden', borderWidth: size > 90 ? 4 : 2.5, borderColor: '#ffffff', backgroundColor: '#d9ddf6' }}>
-      {uri && !bad ? <Image source={{ uri }} onError={() => setBad(true)} style={{ width: '100%', height: '100%' }} resizeMode="cover" /> : (
+    <View style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden', borderWidth: ring ? 1.5 : size > 90 ? 4 : 2.5, borderColor: ring ? '#c8c0f4' : '#ffffff', backgroundColor: '#ece9fb' }}>
+      {uri && !bad ? <Image source={{ uri }} onError={() => setBad(true)} style={{ width: '100%', height: '100%' }} resizeMode="cover" /> : DEF_AV ? <Image source={DEF_AV} style={{ width: '100%', height: '100%' }} resizeMode="cover" /> : (
         <Svg width="100%" height="100%" viewBox="0 0 100 100">
           <Rect width={100} height={100} fill="#d9ddf6" />
           <Path d="M14 100c2-16 16-24 36-24s34 8 36 24z" fill="#ffffff" />
@@ -150,14 +152,14 @@ export function Stars5({ v, size = 16 }: { v: number; size?: number }) {
     </RNView>
   );
 }
-export function RateLine({ rating, n, light, big }: { rating: number | null; n: number; light?: boolean; big?: boolean }) {
+export function RateLine({ rating, n, light, big, small }: { rating: number | null; n: number; light?: boolean; big?: boolean; small?: boolean }) {
   const c = light ? '#ffffff' : D.text;
   if (!n || rating == null) return <Text style={[s.new, light && { color: '#e6e3ff' }]}>جديد — بدون تقييمات</Text>;
   return (
     <View style={s.rate}>
-      <TI n="star" size={big ? 25 : 21} c="#f5b63a" />
-      <Text style={[s.rateN, { color: c }, big && { fontSize: 22 }]}>{rating.toFixed(1)}</Text>
-      <Text style={[s.rateC, light && { color: '#e6e3ff' }]}>{`(${n} تقييم)`}</Text>
+      <TI n="star" size={big ? 25 : small ? 14 : 21} c="#f5b63a" />
+      <Text style={[s.rateN, { color: c }, big && { fontSize: 22 }, small && { fontSize: 14 }]}>{rating.toFixed(1)}</Text>
+      <Text style={[s.rateC, light && { color: '#e6e3ff' }, small && { fontSize: 11 }]}>{`(${n} تقييم)`}</Text>
     </View>
   );
 }
@@ -176,7 +178,7 @@ export function ActBtn({ kind, onPress, big }: { kind: 'call' | 'wa' | 'req'; on
   const fg = kind === 'req' ? D.violet : '#ffffff';
   const body = (
     <>
-      {!(SMALL && !big) || kind !== 'req' ? <TI n={kind === 'call' ? 'phone' : kind === 'wa' ? 'chat' : 'cal'} size={big ? 22 : 18} c={fg} /> : null}
+      {!(SMALL && !big) || kind !== 'req' ? <TI n={kind === 'call' ? 'phone' : kind === 'wa' ? 'chat' : 'cal'} size={big ? 22 : 14} c={fg} /> : null}
       <Text style={[s.actT, { color: fg }, big && !SMALL && { fontSize: 16 }]} numberOfLines={1} adjustsFontSizeToFit>{t}</Text>
     </>
   );
@@ -201,8 +203,8 @@ export function GoldTag({ text, icon }: { text: string; icon?: ReactNode }) {
 export function GreenTag({ light }: { light?: boolean }) {
   return (
     <View style={[s.green, light && s.greenL]}>
-      <Text style={[s.greenT, light && { color: isDark ? '#bff0c8' : '#1f6b2c', fontSize: 11.5 }]} numberOfLines={1}>فني معتمد</Text>
-      <View style={[s.greenI, light && { backgroundColor: '#22a447', width: 16, height: 16, borderRadius: 8 }]}><Icon name="check" size={light ? 10 : 9} color={light ? '#ffffff' : '#2d8a2d'} stroke={4} /></View>
+      <Text style={[s.greenT, light && { color: isDark ? '#bff0c8' : '#1f6b2c', fontSize: 9.5 }]} numberOfLines={1}>فني معتمد</Text>
+      <View style={[s.greenI, light && { backgroundColor: '#22a447', width: 11, height: 11, borderRadius: 6 }]}><Icon name="check" size={light ? 7 : 9} color={light ? '#ffffff' : '#2d8a2d'} stroke={4} /></View>
     </View>
   );
 }
@@ -210,7 +212,7 @@ export function SvcTile({ id, label, on, onPress, glass }: { id: SvcId; label: s
   return (
     <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : undefined} accessibilityLabel={label} accessibilityState={{ selected: !!on }}
       style={({ pressed }) => [s.svc, glass && s.svcGlass, on && s.svcOn, pressed && { opacity: 0.8 }]}>
-      <TI n={SVC_ICON[id]} size={glass ? 34 : 30} c={on ? '#ffffff' : D.violet} />
+      <TI n={SVC_ICON[id]} size={glass ? 28 : 30} c={on ? '#ffffff' : D.violet} />
       <Text style={[s.svcT, on && { color: '#ffffff' }]} numberOfLines={EN_MODE ? 2 : 1} adjustsFontSizeToFit>{label}</Text>
     </Pressable>
   );
@@ -218,21 +220,21 @@ export function SvcTile({ id, label, on, onPress, glass }: { id: SvcId; label: s
 
 export type BarTab = 'home' | 'services' | 'techs' | 'orders' | 'more';
 const BAR: { id: BarTab; t: string; i: TIcon }[] = [
-  { id: 'home', t: 'الرئيسية', i: 'home' }, { id: 'services', t: 'الخدمات', i: 'gear' }, { id: 'techs', t: 'الفنيون', i: 'tools' },
+  { id: 'home', t: 'الرئيسية', i: 'home' }, { id: 'services', t: 'الخدمات', i: 'bag' }, { id: 'techs', t: 'الفنيون', i: 'tools' },
   { id: 'orders', t: 'طلباتي', i: 'orders' }, { id: 'more', t: 'المزيد', i: 'grid' },
 ];
 export function BottomBar({ on, pad, onTab, badge = 0 }: { on: BarTab; pad: number; onTab: (t: BarTab) => void; badge?: number }) {
   return (
-    <View style={[s.bar, { paddingBottom: Math.max(pad, 8) }]}>
+    <View style={[s.bar, { marginBottom: Math.max(pad, 8) }]}>
       {BAR.map(b => {
         const sel = b.id === on;
         return (
           <Pressable key={b.id} onPress={() => onTab(b.id)} accessibilityRole="tab" accessibilityState={{ selected: sel }} accessibilityLabel={b.t} style={[s.barB, sel && s.barOn]}>
             <View>
-              <TI n={b.i} size={24} c={sel ? D.violet : D.sub} />
+              <TI n={b.i} size={22} c={sel ? D.violet : D.text} />
               {b.id === 'orders' && badge > 0 && <View style={s.badge}><Text style={s.badgeT}>{badge}</Text></View>}
             </View>
-            <Text style={[s.barT, sel && { color: D.violet }]} numberOfLines={1} adjustsFontSizeToFit>{b.t}</Text>
+            <Text style={[s.barT, { color: sel ? D.violet : D.text }]} numberOfLines={1} adjustsFontSizeToFit>{b.t}</Text>
           </Pressable>
         );
       })}
@@ -248,23 +250,23 @@ const s = sheet({
   rate: { flexDirection: 'row-reverse', alignItems: 'center', gap: 5 },
   rateN: { fontSize: 18, fontFamily: FONT.num },
   rateC: { color: D.sub, fontSize: 13 },
-  act: { minHeight: 44, borderRadius: 14, flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 6 },
-  req: { backgroundColor: isDark ? '#1e2a78' : '#f1f0ff', borderWidth: 1.5, borderColor: isDark ? '#4a5ac0' : '#c9c8f4' },
-  actT: { fontSize: SMALL ? 12 : 13.5, fontWeight: '800', flexShrink: 1 },
+  act: { minHeight: 24, borderRadius: 11, flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 6 },
+  req: { backgroundColor: isDark ? '#1e2a78' : '#ebe8fd', borderWidth: 0, borderColor: isDark ? '#4a5ac0' : '#c9c8f4' },
+  actT: { fontSize: SMALL ? 11 : 12.5, fontWeight: '800', flexShrink: 1 },
   gold: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 5, borderRadius: 11, paddingVertical: 4, paddingHorizontal: 10 },
   goldT: { color: '#2b1c02', fontSize: 12, fontWeight: '800' },
   green: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, backgroundColor: '#2d8a2d', borderRadius: 999, paddingVertical: 3, paddingHorizontal: 8 },
-  greenL: { backgroundColor: isDark ? '#173f2a' : '#d6f5dc', paddingVertical: 5, paddingHorizontal: 9, gap: 5 },
+  greenL: { backgroundColor: isDark ? '#173f2a' : '#d2f3d9', height: 16, paddingVertical: 0, paddingHorizontal: 8, gap: 4 },
   greenT: { color: '#ffffff', fontSize: 11, fontWeight: '800' },
   greenI: { width: 15, height: 15, borderRadius: 8, backgroundColor: '#ffffff', alignItems: 'center', justifyContent: 'center' },
   svc: { flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 72, borderRadius: 16, borderWidth: 1.5, borderColor: D.line, backgroundColor: D.card, paddingHorizontal: 2, paddingVertical: 8 },
-  svcGlass: { minHeight: 80, backgroundColor: isDark ? 'rgba(38,52,138,0.92)' : 'rgba(236,233,255,0.93)', borderColor: isDark ? '#5a68c8' : '#ffffff' },
+  svcGlass: { minHeight: 70, height: 70, borderRadius: 15, gap: 5, backgroundColor: isDark ? 'rgba(38,52,138,0.92)' : 'rgba(244,242,255,0.96)', borderColor: isDark ? '#5a68c8' : '#ffffff' },
   svcOn: { backgroundColor: '#5b2ee0', borderColor: '#d9ceff' },
-  svcT: { color: D.text, fontSize: EN_MODE ? 11 : SMALL ? 10.5 : 12.5, fontWeight: '800', textAlign: 'center' },
-  bar: { flexDirection: 'row-reverse', alignItems: 'center', gap: 2, backgroundColor: D.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 8, paddingHorizontal: 8, borderTopWidth: 1, borderColor: D.line, ...SHADOW },
-  barB: { flex: 1, minWidth: 0, minHeight: 54, alignItems: 'center', justifyContent: 'center', gap: 3, borderRadius: 16 },
+  svcT: { color: D.text, fontSize: EN_MODE ? 10.5 : SMALL ? 10.5 : 12.5, fontWeight: '800', textAlign: 'center' },
+  bar: { flexDirection: 'row-reverse', alignItems: 'center', gap: 2, backgroundColor: D.card, borderRadius: 26, marginHorizontal: 8, paddingVertical: 5, paddingHorizontal: 8, borderWidth: 1, borderColor: D.line, ...SHADOW },
+  barB: { flex: 1, minWidth: 0, height: 50, alignItems: 'center', justifyContent: 'center', gap: 2, borderRadius: 20 },
   badge: { position: 'absolute', top: -6, right: -9, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: '#dc2626', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
   badgeT: { color: '#ffffff', fontSize: 10.5, fontWeight: '800' },
   barOn: { backgroundColor: D.soft },
-  barT: { color: D.sub, fontSize: 11.5, fontWeight: '700' },
+  barT: { color: D.sub, fontSize: 12, fontWeight: '700' },
 });

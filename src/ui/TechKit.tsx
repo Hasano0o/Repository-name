@@ -85,11 +85,11 @@ function Arrow() {
   return <Svg width={24} height={24} viewBox="0 0 24 24"><Path d="M4 12h16M13 5l7 7-7 7" stroke="#fff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" fill="none" /></Svg>;
 }
 
-export function GoldBadge({ text, small }: { text: string; small?: boolean }) {
+export function GoldBadge({ text, small, mid }: { text: string; small?: boolean; mid?: boolean }) {
   return (
-    <View style={[s.gold, small && { paddingVertical: 4, paddingHorizontal: 9, gap: 5 }]}>
-      <Helmet size={small ? 16 : 30} />
-      <Text style={[s.goldTxt, small && { fontSize: 12 }]} numberOfLines={1}>{text}</Text>
+    <View style={[s.gold, small && { paddingVertical: 4, paddingHorizontal: 9, gap: 5 }, mid && { paddingVertical: 5, paddingHorizontal: 22, gap: 9 }]}>
+      <Helmet size={small ? 16 : mid ? 26 : 30} />
+      <Text style={[s.goldTxt, small && { fontSize: 12 }, mid && { fontSize: 18.5 }]} numberOfLines={1}>{text}</Text>
     </View>
   );
 }

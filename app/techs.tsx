@@ -50,36 +50,36 @@ function PersonCard({ t, km, fav, onFav, onOpen, onRequest, onContact }: { t: Te
   return (
     <View style={[s.card, SHADOW]}>
       <Pressable onPress={onOpen} accessibilityRole="button" accessibilityLabel={t.name} style={({ pressed }) => [s.top, pressed && { opacity: 0.75 }]}>
-        <Avatar uri={t.photo} size={SMALL ? 74 : 84} />
-        <View style={{ flex: 1, minWidth: 0, gap: 5 }}>
-          <View style={[s.nameRow, { paddingLeft: SMALL ? 64 : 108 }]}>
+        <Avatar uri={t.photo} size={54} ring />
+        <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+          <View style={[s.nameRow, { paddingLeft: SMALL ? 50 : 96 }]}>
             <Text style={s.name} numberOfLines={1}>{t.name}</Text>
             <Verified />
           </View>
           <View style={s.cityRow}>
-            <TI n="pin" size={15} c={D.sub} />
+            <TI n="pin" size={12} c={D.sub} />
             <Text style={s.city} numberOfLines={1}>{t.city}</Text>
             {km !== null && <Text style={s.city} numberOfLines={1}>{km ? `• يبعد ${km} كم` : '• في مدينتك'}</Text>}
           </View>
-          <RateLine rating={t.rating} n={t.rating_n} />
+          <RateLine rating={t.rating} n={t.rating_n} small />
         </View>
       </Pressable>
       <RNView style={[s.corner, { flexDirection: 'row' }]}>
         <Pressable onPress={onFav} hitSlop={8} accessibilityRole="button" accessibilityLabel={fav ? 'شيله من المفضلة' : 'أضفه للمفضلة'} accessibilityState={{ selected: fav }} style={s.heart}>
-          <TI n="heart" size={24} c={fav ? '#e0245e' : D.sub} fill={fav} />
+          <TI n="heart" size={17} c={fav ? '#e0245e' : D.sub} fill={fav} />
         </Pressable>
-        {SMALL ? <View style={s.okDot} accessibilityLabel="فني معتمد"><Icon name="check" size={12} color="#ffffff" stroke={4} /></View> : <GreenTag light />}
+        {SMALL ? <View style={s.okDot} accessibilityLabel="فني معتمد"><Icon name="check" size={10} color="#ffffff" stroke={4} /></View> : <GreenTag light />}
       </RNView>
       {(svc.length > 0 || extra.length > 0) && (
         <View style={s.svcLine}>
           <Text style={s.svcLbl}>الخدمات:</Text>
-          {svc.map(x => (
+          {svc.slice(0, 4).map(x => (
             <View key={x} style={s.tag}>
-              <TI n={SVC_ICON[x]} size={14} c={D.violet} />
-              <Text style={s.tagT} numberOfLines={1}>{SVC_LABEL[x]}</Text>
+              <TI n={SVC_ICON[x]} size={10} c={D.violet} />
+              <Text style={s.tagT} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{SVC_LABEL[x]}</Text>
             </View>
           ))}
-          {extra.slice(0, 2).map(x => <View key={x} style={s.tag}><Text style={s.tagT} numberOfLines={1}>{x}</Text></View>)}
+          {extra.slice(0, Math.max(0, 4 - svc.length)).map(x => <View key={x} style={s.tag}><Text style={s.tagT} numberOfLines={1}>{x}</Text></View>)}
         </View>
       )}
       <View style={s.actions}>
@@ -284,7 +284,7 @@ export default function Techs() {
   const chip = (text: string, icon: TIcon | 'near', on: boolean, go: () => void) => (
     <Pressable key={icon} onPress={go} accessibilityRole="button" accessibilityLabel={text} accessibilityState={{ selected: on }} style={({ pressed }) => [s.chip, SHADOW, pressed && { opacity: 0.75 }]}>
       {on && <LinearGradient colors={['#7c45ee', '#4a1cc4']} style={s.fill} />}
-      {!SMALL && <View style={{ zIndex: 1 }}><TI n={icon === 'near' ? 'pin' : icon} size={13} c={on ? '#ffffff' : D.sub} /></View>}
+      {!SMALL && <View style={{ zIndex: 1 }}><TI n={icon === 'near' ? 'pin' : icon} size={12} c={on ? '#ffffff' : D.sub} /></View>}
       <Text style={[s.chipT, on && { color: '#ffffff' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{text}</Text>
     </Pressable>
   );
@@ -353,7 +353,7 @@ export default function Techs() {
     </>
   );
   const title = bar === 'orders' ? 'طلباتي' : bar === 'more' ? 'المزيد' : 'دليل الفنيين المعتمدين';
-  const headH = insets.top + (bar === 'techs' ? 300 : 150);
+  const headH = insets.top + (bar === 'techs' ? 215 : 150);
 
   return (
     <View style={{ flex: 1, backgroundColor: D.page }}>
@@ -377,14 +377,14 @@ export default function Techs() {
         </RNView>
         <View style={s.titleRow}>
           <Text style={s.title} numberOfLines={1} adjustsFontSizeToFit>{title}</Text>
-          {bar === 'techs' ? <Verified size={SMALL ? 26 : 32} /> : <TI n={bar === 'orders' ? 'orders' : 'grid'} size={26} c="#ffffff" />}
+          {bar === 'techs' ? <Verified size={SMALL ? 16 : 18} /> : <TI n={bar === 'orders' ? 'orders' : 'grid'} size={26} c="#ffffff" />}
         </View>
         {bar === 'techs' && <Text style={s.lead} numberOfLines={1} adjustsFontSizeToFit>اعثر على فني معتمد لخدمات الراوتر والإنترنت</Text>}
         {bar === 'techs' && (
           <View style={s.ticks}>
             {['فنيون موثوقون', 'تقييمات حقيقية', 'خدمات متنوعة'].map(x => (
               <View key={x} style={s.tick}>
-                <View style={s.tickI}><Icon name="check" size={10} color="#3b2a9e" stroke={3.6} /></View>
+                <View style={s.tickI}><Icon name="check" size={8} color="#3b2a9e" stroke={4} /></View>
                 <Text style={s.tickT} numberOfLines={1}>{x}</Text>
               </View>
             ))}
@@ -432,11 +432,11 @@ export default function Techs() {
             </View>
             <View style={s.searchRow}>
               <View style={[s.search, SHADOW]}>
-                <Icon name="search" size={22} color={D.sub} stroke={2.3} />
+                <Icon name="search" size={17} color={D.text} stroke={2.3} />
                 <TextInput value={q} onChangeText={setQ} placeholder="ابحث عن فني أو مدينة أو خدمة ..." placeholderTextColor={D.sub} style={s.searchIn} returnKeyType="search" />
                 {!!q && <Pressable onPress={() => setQ('')} hitSlop={10} accessibilityRole="button"><Text style={s.clear}>مسح</Text></Pressable>}
               </View>
-              <Pressable onPress={() => setMenu('sort')} accessibilityRole="button" accessibilityLabel="الترتيب والتصفية" style={({ pressed }) => [s.sliders, SHADOW, pressed && { opacity: 0.8 }]}><LinearGradient colors={['#6a3cf0', '#3f14c0']} style={s.fill} /><View style={{ zIndex: 1 }}><Icon name="sliders" size={24} color="#ffffff" stroke={2.2} /></View></Pressable>
+              <Pressable onPress={() => setMenu('sort')} accessibilityRole="button" accessibilityLabel="الترتيب والتصفية" style={({ pressed }) => [s.sliders, SHADOW, pressed && { opacity: 0.8 }]}><LinearGradient colors={['#6a3cf0', '#3f14c0']} style={s.fill} /><View style={{ zIndex: 1 }}><Icon name="sliders" size={19} color="#ffffff" stroke={2.2} /></View></Pressable>
             </View>
             <View style={s.chips}>
               {chip('الأقرب إليك', 'near', sort === 'near', () => setSort('near'))}
@@ -447,13 +447,13 @@ export default function Techs() {
 
             <View style={s.bestWrap}>
               <LinearGradient colors={['#1d1660', '#3a1f9e', '#1d1660']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.best}>
-                <TI n="users" size={SMALL ? 40 : 50} c="#f5b63a" />
-                <View style={{ flex: 1, minWidth: 0, gap: 3, alignItems: 'center' }}>
+                <TI n="users" size={SMALL ? 32 : 38} c="#f8c243" />
+                <View style={{ flex: 1, minWidth: 0, gap: 1, alignItems: 'center' }}>
                   <Text style={s.bestT} numberOfLines={1} adjustsFontSizeToFit>{list === null ? 'فنيون معتمدون' : <><Text style={s.bestN}>{totalTxt}</Text>{' فني معتمد'}</>}</Text>
                   <Text style={s.bestS} numberOfLines={1} adjustsFontSizeToFit>في مدن مختلفة لخدمتك</Text>
                 </View>
                 <View style={s.bestDiv} />
-                <Trophy size={SMALL ? 62 : 76} />
+                <Trophy size={SMALL ? 52 : 60} />
               </LinearGradient>
             </View>
             {svcF === 'repair' && <Text style={s.repairHint}>⚠️ فتح الراوتر يلغي الضمان، ولو الراوتر ملك شركة الاتصال تأكد منهم أول.</Text>}
@@ -617,44 +617,44 @@ const s = sheet({
   brandT: { color: '#ffffff', fontSize: SMALL ? 17 : 20, fontFamily: FONT.num },
   badge: { flexDirection: 'row-reverse', alignItems: 'center', gap: 4, borderWidth: 1.2, borderColor: '#f0c453', borderRadius: 999, paddingVertical: 5, paddingHorizontal: 8, backgroundColor: 'rgba(20,16,70,0.55)' },
   badgeT: { color: '#ffffff', fontSize: SMALL ? 10 : 11.5, fontWeight: '700' },
-  titleRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8, paddingHorizontal: 16, marginTop: 14, paddingLeft: SMALL ? 30 : 44 },
-  title: { color: '#ffffff', fontSize: SMALL ? 20 : 25, fontWeight: '800', textAlign: 'right', flexShrink: 1 },
-  lead: { color: '#ecebff', fontSize: SMALL ? 12.5 : 15, textAlign: 'right', paddingRight: 18, paddingLeft: SMALL ? 60 : 84, marginTop: 6 },
-  ticks: { flexDirection: 'row-reverse', alignItems: 'center', gap: SMALL ? 6 : 12, paddingRight: 18, paddingLeft: SMALL ? 8 : 40, marginTop: 10 },
+  titleRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 7, paddingHorizontal: 20, marginTop: 8, paddingLeft: 40 },
+  title: { color: '#ffffff', fontSize: SMALL ? 18 : 20.5, fontWeight: '900', textAlign: 'right', flexShrink: 1 },
+  lead: { color: '#ecebff', fontSize: SMALL ? 12 : 13.5, textAlign: 'right', paddingRight: 20, paddingLeft: 40, marginTop: 4 },
+  ticks: { flexDirection: 'row-reverse', alignItems: 'center', gap: SMALL ? 7 : 12, paddingRight: 20, paddingLeft: 8, marginTop: 9 },
   tick: { flexDirection: 'row-reverse', alignItems: 'center', gap: 5, flexShrink: 1 },
-  tickI: { width: 16, height: 16, borderRadius: 8, backgroundColor: '#ffffff', alignItems: 'center', justifyContent: 'center' },
-  tickT: { color: '#e9e6ff', fontSize: SMALL ? 10 : 11.5, fontWeight: '700' },
-  page: { paddingHorizontal: 12, gap: 12, paddingTop: 18 },
-  svcs: { flexDirection: 'row-reverse', gap: 8 },
-  searchRow: { flexDirection: 'row-reverse', gap: 8 },
-  search: { flex: 1, minWidth: 0, flexDirection: 'row-reverse', alignItems: 'center', gap: 10, minHeight: 50, borderRadius: 18, backgroundColor: D.card, borderWidth: 1, borderColor: D.line, paddingHorizontal: 14 },
-  searchIn: { flex: 1, minWidth: 0, color: D.text, fontSize: 14.5, textAlign: 'right', paddingVertical: 8 },
+  tickI: { width: 12, height: 12, borderRadius: 6, backgroundColor: '#ffffff', alignItems: 'center', justifyContent: 'center' },
+  tickT: { color: '#e9e6ff', fontSize: SMALL ? 9.5 : 10.5, fontWeight: '600' },
+  page: { paddingHorizontal: 15, gap: 11, paddingTop: 12 },
+  svcs: { flexDirection: 'row-reverse', gap: 7 },
+  searchRow: { flexDirection: 'row-reverse', gap: 7 },
+  search: { flex: 1, minWidth: 0, flexDirection: 'row-reverse', alignItems: 'center', gap: 8, height: 32, borderRadius: 13, backgroundColor: D.card, borderWidth: 1, borderColor: D.line, paddingHorizontal: 12 },
+  searchIn: { flex: 1, minWidth: 0, color: D.text, fontSize: 12.5, textAlign: 'right', paddingVertical: 0, height: 30 },
   clear: { color: D.violet, fontSize: 13, fontWeight: '800' },
-  sliders: { width: 58, minHeight: 50, borderRadius: 18, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-  chips: { flexDirection: 'row-reverse', gap: 5 },
-  chip: { flexGrow: 1, flexShrink: 1, minWidth: 0, minHeight: 40, flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 3, borderRadius: 999, backgroundColor: D.card, paddingHorizontal: 5, overflow: 'hidden' },
-  chipT: { color: D.text, fontSize: SMALL ? 10.5 : 10.8, fontWeight: '800', flexShrink: 1, zIndex: 1 },
-  bestWrap: { borderRadius: 20, overflow: 'hidden', borderWidth: 2, borderColor: '#8b6cff', shadowColor: '#7c5cff', shadowOpacity: 0.5, shadowRadius: 12, shadowOffset: { width: 0, height: 0 }, elevation: 4 },
-  best: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12, minHeight: 84, paddingVertical: 10, paddingHorizontal: 18 },
-  bestT: { color: '#ffffff', fontSize: SMALL ? 17 : 20, fontWeight: '800', textAlign: 'center' },
-  bestN: { color: '#f5b63a', fontSize: SMALL ? 21 : 25, fontFamily: FONT.num },
-  bestS: { color: '#e9e2f6', fontSize: SMALL ? 12 : 14, textAlign: 'center' },
-  bestDiv: { width: 1.5, alignSelf: 'stretch', marginVertical: 8, backgroundColor: 'rgba(255,255,255,0.35)' },
-  card: { backgroundColor: D.card, borderRadius: 22, borderWidth: 1, borderColor: D.line, padding: 12, gap: 12, overflow: 'hidden' },
-  top: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12 },
-  corner: { position: 'absolute', top: 12, left: 4, alignItems: 'center', gap: 2 },
-  okDot: { width: 22, height: 22, borderRadius: 11, backgroundColor: '#22a447', alignItems: 'center', justifyContent: 'center' },
-  heart: { width: 28, height: 32, alignItems: 'center', justifyContent: 'center' },
-  svcLine: { flexDirection: 'row-reverse', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
-  svcLbl: { color: D.text, fontSize: SMALL ? 13 : 14.5, fontWeight: '800', marginLeft: 4 },
-  nameRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6 },
-  name: { color: D.text, fontSize: SMALL ? 16 : 17, fontWeight: '800', textAlign: 'right', flexShrink: 1 },
-  cityRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 5 },
-  city: { color: D.sub, fontSize: 13, flexShrink: 1 },
+  sliders: { width: 38, height: 32, borderRadius: 11, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  chips: { flexDirection: 'row-reverse', gap: 6 },
+  chip: { flex: 1, minWidth: 0, height: 26, flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 3, borderRadius: 999, backgroundColor: D.card, paddingHorizontal: 3, overflow: 'hidden' },
+  chipT: { color: D.text, fontSize: SMALL ? 9.5 : 10.8, fontWeight: '800', flexShrink: 1, zIndex: 1 },
+  bestWrap: { borderRadius: 16, overflow: 'hidden', borderWidth: 1.5, borderColor: '#8b6cff', shadowColor: '#7c5cff', shadowOpacity: 0.45, shadowRadius: 10, shadowOffset: { width: 0, height: 0 }, elevation: 4 },
+  best: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12, height: 50, paddingHorizontal: 22 },
+  bestT: { color: '#ffffff', fontSize: SMALL ? 13.5 : 15, fontWeight: '800', textAlign: 'center' },
+  bestN: { color: '#f8c243', fontSize: SMALL ? 16 : 18, fontFamily: FONT.num },
+  bestS: { color: '#e9e2f6', fontSize: SMALL ? 10 : 11, textAlign: 'center' },
+  bestDiv: { width: 1, height: 30, backgroundColor: 'rgba(255,255,255,0.3)', marginHorizontal: 6 },
+  card: { backgroundColor: D.card, borderRadius: 15, borderWidth: 1, borderColor: D.line, paddingTop: 7, paddingBottom: 8, paddingHorizontal: 9, gap: 7, overflow: 'hidden' },
+  top: { flexDirection: 'row-reverse', alignItems: 'center', gap: 14 },
+  corner: { position: 'absolute', top: 9, left: 9, alignItems: 'center', gap: 9 },
+  okDot: { width: 16, height: 16, borderRadius: 8, backgroundColor: '#22a447', alignItems: 'center', justifyContent: 'center' },
+  heart: { width: 18, height: 22, alignItems: 'center', justifyContent: 'center' },
+  svcLine: { flexDirection: 'row-reverse', alignItems: 'center', gap: 4 },
+  svcLbl: { color: D.text, fontSize: SMALL ? 11 : 12, fontWeight: '800', marginLeft: 3 },
+  nameRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 5 },
+  name: { color: D.text, fontSize: SMALL ? 14 : 15.5, fontWeight: '900', textAlign: 'right', flexShrink: 1 },
+  cityRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 4 },
+  city: { color: D.sub, fontSize: 11.5, flexShrink: 1 },
   tags: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 5 },
-  tag: { flexDirection: 'row-reverse', alignItems: 'center', gap: 4, backgroundColor: D.soft, borderRadius: 999, paddingVertical: 5, paddingHorizontal: 10 },
-  tagT: { color: D.text, fontSize: SMALL ? 10.5 : 12, fontWeight: '700' },
-  actions: { flexDirection: 'row-reverse', gap: 8, alignItems: 'center' },
+  tag: { flex: 1, minWidth: 0, flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 3, backgroundColor: D.soft, borderRadius: 999, height: 18, paddingHorizontal: 4 },
+  tagT: { color: D.text, fontSize: SMALL ? 7.5 : 8.5, fontWeight: '700', flexShrink: 1 },
+  actions: { flexDirection: 'row-reverse', gap: 6, alignItems: 'center' },
   rated: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8 },
   trash: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginRight: 'auto' },
   repairHint: { color: D.text, backgroundColor: D.card, fontSize: 12.5, lineHeight: 20, textAlign: 'right', borderRadius: 14, overflow: 'hidden', padding: 12 },
