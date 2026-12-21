@@ -12,8 +12,9 @@ import { getGameLock } from '../store/gameLock';
 import { driverById } from '../drivers/registry';
 import { isNoService } from '../utils/signal';
 import { hasProAsync } from '../ui/proGate';
-import { pendingStep, addBest, dropSummary, cellMoved, excellentWhy, isAutoSummary, labelOf, type BestLock, type BestPending, type BestSig } from '../utils/bestLocksCore';
+import { pendingStep, addBest, dropSummary, cellMoved, excellentWhy, isAutoSummary, netAuto, labelOf, type BestLock, type BestPending, type BestSig } from '../utils/bestLocksCore';
 import { diag } from './diag';
+import { isUnlocked } from '../utils/bestFindCore';
 
 /** قراءة الإشارة — راوتر على 5G بس (SA) ما يعطي أرقام 4G، فناخذ أرقام 5G (نفس snapshot في safeLock) */
 export const sigOf = (s: Signal): BestSig => (s.rsrp === undefined && s.nrRsrp !== undefined
@@ -119,10 +120,12 @@ export async function saveCurrentBest(r: SavedRouter): Promise<BestRestore> {
   const got = await withSession(r, async d => ({
     sig: d.getSignal ? await d.getSignal().catch(() => null) : null,
     state: d.readLockState ? await d.readLockState().catch(() => null) : null,
+    cfg: d.getBandConfig ? await d.getBandConfig().catch(() => null) : null,
   }), false).catch(() => null);
   const st = got?.state;
   if (!st) return { ok: false, msg: 'ما قدرنا نقرأ إعداد الراوتر — تأكد إنك على شبكته وجرّب مرة ثانية.' };
-  if (isAutoSummary(st.summary)) return { ok: false, msg: 'راوترك الحين على التلقائي — ما فيه تردد ولا برج مثبّت تحفظه.\nثبّت تردد أو برج أول (من «الترددات» أو «الأبراج»)، وبعدها ارجع هنا واضغط «احفظ إعدادي الحين».' };
+  // ٢١ ديسمبر: ZTE يعدّد ٨ ترددات بدل «تلقائي» وانحفظ كأنه تثبيت — الترددات مو مقفولة والشبكة تلقائي = تلقائي
+  if (isAutoSummary(st.summary) || (got.cfg && isUnlocked(got.cfg) && netAuto(st.summary))) return { ok: false, msg: 'راوترك الحين على التلقائي — ما فيه تردد ولا برج مثبّت تحفظه.\nثبّت تردد أو برج أول (من «الترددات» أو «الأبراج»)، وبعدها ارجع هنا واضغط «احفظ إعدادي الحين».' };
   const cur = got.sig && !isNoService(got.sig) ? sigOf(got.sig) : {};
   const now = Date.now();
   const p: BestPending = { at: now, label: labelOf(st.summary), state: st, before: {}, after: cur };

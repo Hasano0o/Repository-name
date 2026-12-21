@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { huaweiSummary } from '../src/drivers/huawei/lockState';
-import { excellentWhy, gradeOf, pendingStep, addBest, dropSummary, cellMoved, HOLD_MS, BAD_MS, PENDING_MAX_MS, isAutoSummary, labelOf, MAX_SAVED, type BestPending } from '../src/utils/bestLocksCore';
+import { excellentWhy, gradeOf, pendingStep, addBest, dropSummary, cellMoved, HOLD_MS, BAD_MS, PENDING_MAX_MS, isAutoSummary, netAuto, labelOf, MAX_SAVED, type BestPending } from '../src/utils/bestLocksCore';
 
 const state = (summary: string) => ({ driver: 'fiberhome', summary, at: 0, data: { x: summary } });
 const pend = (over: Partial<BestPending> = {}): BestPending => ({
@@ -66,6 +66,10 @@ test('كله تلقائي ما ينحفظ · اسم الإعداد المثبّ�
   assert.ok(!isAutoSummary('الشبكة: 4G فقط'));
   assert.ok(!isAutoSummary('4G: B3 · 5G: تلقائي · الشبكة: تلقائي'));
   assert.equal(labelOf('4G: B3 · 5G: n78 · الشبكة: تلقائي'), 'B3 + n78');
+  // ٢١ ديسمبر: ZTE عدّد ٨ ترددات (أقل من ٩) وانحفظ — netAuto مع ترددات غير مقفولة يمسكه
+  assert.ok(netAuto('4G: B1+B3+B7+B8+B20+B28+B40+B41 · 5G: n40+n41+n78 · الشبكة: تلقائي'));
+  assert.ok(netAuto('4G: B3'));
+  assert.ok(!netAuto('4G: B1+B3 · الشبكة: 4G فقط'));
 });
 
 test('هواوي القديم (بدون lock-freq): الملخص يبيّن ترددات LTEBand', () => {

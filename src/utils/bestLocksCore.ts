@@ -164,6 +164,11 @@ export function isAutoSummary(summary: string): boolean {
   });
 }
 
+/** جزء «الشبكة:» في الملخص تلقائي (أو مو موجود)؟ — مع ترددات غير مقفولة يعني الراوتر كله تلقائي حتى لو عدّد ترددات أقل من ٩ */
+export function netAuto(summary: string): boolean {
+  return summary.split(' · ').filter(p => p.trim().startsWith('الشبكة')).every(p => isAutoSummary(p));
+}
+
 /** اسم للإعداد اللي كان مثبّت قبل ما نشوفه: «4G: B3 · 5G: n78 · الشبكة: تلقائي» ← «B3 + n78» */
 export function labelOf(summary: string): string {
   const parts = summary.split(' · ').filter(p => !isAutoSummary(p)).map(p => p.replace(/^(4G|5G|الشبكة):\s*/, '').trim());
