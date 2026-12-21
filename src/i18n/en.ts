@@ -3951,6 +3951,7 @@ export const EN: Record<string, string> = {
   "رفع طلب تركيب": "Request an installation",
   "اطلب زيارة فني معتمد إلى موقعك": "Book a certified technician visit to your location",
   " فني معتمد": " certified technicians",
+  "في مدينتك": "In your city",
 };
 
 export const EN_PATTERNS: Record<string, string> = {
@@ -4798,4 +4799,5 @@ export const EN_PATTERNS: Record<string, string> = {
   "{0} جرّب مرة ثانية، أو ألغِ الحظر من صفحة الأجهزة.": "{0} Try again, or unblock the device from the Devices page.",
   "• يبعد {0} كم": "• {0} km away",
   "أكثر من {0}": "More than {0}",
+  "يبعد {0} كم": "{0} km away",
 };

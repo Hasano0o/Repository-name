@@ -24,7 +24,7 @@ import { contactTech, healOrders } from '../src/services/techContact';
 import { TechRequest, ReqInit } from '../src/ui/TechRequest';
 import { ActBtn, Avatar, BackArrow, BarTab, BottomBar, D, GreenTag, HeaderBack, RateBtn, RateLine, SHADOW, SMALL, Stars5, SVC_ICON, SvcTile, TI, TIcon, Trophy, Verified } from '../src/ui/TechDir';
 import { cityKm, rateState, sameCity, searchTechs, serviceTags, servicesOf, sortTechs, SortBy, SVC_IDS, SVC_LABEL, SvcId } from '../src/utils/techRank';
-import { C, tBd, tBg, tFg } from '../src/ui/theme';
+import { C, isDark, tBd, tBg, tFg } from '../src/ui/theme';
 import { desktop } from '../src/desktop/bridge';
 import { sheet, LOCALE } from '../src/i18n';
 import { copyText, pasteText, techKeyIn } from '../src/utils/clipboard';
@@ -40,9 +40,12 @@ type SignupForm = { name: string; phone: string; city: string; areas: string; se
   /** موجود = تعديل بيانات فني مقبول (بمفتاحه) بدل تسجيل جديد */
   editKey?: string; listed?: boolean };
 
+const CITY_FG = isDark ? '#9ff0b6' : '#1d6e33';
+
 function PersonCard({ t, km, fav, onFav, onOpen, onRequest, onContact }: { t: Tech; km: number | null; fav: boolean; onFav: () => void; onOpen: () => void; onRequest: () => void; onContact: (url: string) => void }) {
   const wa = waNumber(t.phone);
   const svc = servicesOf(t);
+  const cities = [...new Set((t.city || '').split(/\s*[-–،,/]\s*/).map(x => x.trim()).filter(Boolean))];
   const extra = serviceTags(t.note).filter(x => !svc.some(v => SVC_LABEL[v] === x));
   const msg = encodeURIComponent(kindsOf(t).includes('antenna')
     ? 'السلام عليكم، تواصلت معك من تطبيق Bandly بخصوص تركيب/توجيه أنتينا'
@@ -56,10 +59,15 @@ function PersonCard({ t, km, fav, onFav, onOpen, onRequest, onContact }: { t: Te
             <Text style={s.name} numberOfLines={1}>{t.name}</Text>
             <Verified />
           </View>
+          {/* المدن كاملة — كل مدينة بإطار أخضر، وتنزل سطر جديد لو كثرت (طلب حسن ٢١ ديسمبر) */}
           <View style={s.cityRow}>
-            <TI n="pin" size={12} c={D.sub} />
-            <Text style={s.city} numberOfLines={1}>{t.city}</Text>
-            {km !== null && <Text style={s.city} numberOfLines={1}>{km ? `• يبعد ${km} كم` : '• في مدينتك'}</Text>}
+            {cities.map((c, i) => (
+              <View key={c} style={s.cityPill}>
+                {i === 0 && <TI n="pin" size={11} c={CITY_FG} />}
+                <Text style={s.cityT}>{c}</Text>
+              </View>
+            ))}
+            {km !== null && <Text style={s.city}>{km ? `يبعد ${km} كم` : 'في مدينتك'}</Text>}
           </View>
           <RateLine rating={t.rating} n={t.rating_n} small />
         </View>
@@ -649,7 +657,9 @@ const s = sheet({
   svcLbl: { color: D.text, fontSize: SMALL ? 11 : 12, fontWeight: '800', marginLeft: 3 },
   nameRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 5 },
   name: { color: D.text, fontSize: SMALL ? 14 : 15.5, fontWeight: '900', textAlign: 'right', flexShrink: 1 },
-  cityRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 4 },
+  cityRow: { flexDirection: 'row-reverse', flexWrap: 'wrap', alignItems: 'center', gap: 4 },
+  cityPill: { flexDirection: 'row-reverse', alignItems: 'center', gap: 3, borderWidth: 1.3, borderColor: isDark ? '#3fcf72' : '#2fa955', backgroundColor: isDark ? 'rgba(63,207,114,0.14)' : 'rgba(47,169,85,0.1)', borderRadius: 999, paddingVertical: 1.5, paddingHorizontal: 8 },
+  cityT: { color: CITY_FG, fontSize: SMALL ? 11 : 12, fontWeight: '800' },
   city: { color: D.sub, fontSize: 11.5, flexShrink: 1 },
   tags: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 5 },
   tag: { flex: 1, minWidth: 0, flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 3, backgroundColor: D.soft, borderRadius: 999, height: 18, paddingHorizontal: 4 },
