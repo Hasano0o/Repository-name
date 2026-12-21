@@ -20,6 +20,8 @@ import { withSession } from '../../src/store/sessions';
 import { BandConfig, Carrier } from '../../src/drivers/types';
 import { snapshot, waitOnline, trialMessage, Snapshot, safeApply, freeRelease } from '../../src/utils/safeLock';
 import { trafficBurst } from '../../src/utils/nrprobe';
+import { quickDown, pingMs } from '../../src/utils/speedLive';
+import { dualPlan, dualSeen, dualVerdict } from '../../src/utils/dualCombo';
 import { saveProfile } from '../../src/store/profiles';
 import { C, R, S, tBg, tBd, tFg } from '../../src/ui/theme';
 
@@ -39,7 +41,37 @@ interface Row {
   nrCount?: number;
   bw?: number;
   snap?: Snapshot | null;
+  /** سرعة وبنق حقيقية (4G بس) — نقارن فيها الترددين مع بعض مقابل كل واحد لحاله */
+  mbps?: number;
+  ping?: number;
 }
+
+/** نتيجة تجربة الترددين المزدوجين مع بعض (B3+B3+B40+B40) */
+interface Combo {
+  bands: number[];
+  want: number;
+  roles?: { lteScell: number[] };
+  status: 'testing' | 'done' | 'failed';
+  note?: string;
+  seen?: ReturnType<typeof dualSeen>;
+  mbps?: number;
+  ping?: number;
+}
+
+/** تنزيل قصير + بنق. فشل القياس ما يفشّل التجربة */
+async function measure(isCancelled: () => boolean): Promise<{ mbps?: number; ping?: number }> {
+  if (isCancelled()) return {};
+  // مهلة: لو النت معلّق ما نخلي الراوتر مثبّت على تردد التجربة ننتظر البنق
+  const ping = await Promise.race([
+    pingMs().then(Math.round).catch(() => undefined),
+    sleep(5000).then(() => undefined),
+  ]);
+  if (isCancelled()) return { ping };
+  const mbps = await quickDown(4000, 25_000_000, isCancelled).then(x => x.mbps || undefined).catch(() => undefined);
+  return { ping, mbps: isCancelled() ? undefined : mbps };
+}
+const speedTxt = (x: { mbps?: number; ping?: number }) =>
+  `${x.mbps ? ` · ${Math.round(x.mbps)} Mbps` : ''}${x.ping ? ` · ${x.ping} ms` : ''}`;
 
 const MHZ: Record<number, string> = { 77: '3.7 جيجا', 78: '3.5 جيجا', 41: '2.5 جيجا' };
 const LTE_MHZ: Record<number, string> = { 3: '1800', 1: '2100', 40: '2300', 41: '2500', 7: '2600', 38: '2600', 8: '900', 20: '800', 28: '700' };
@@ -68,10 +100,14 @@ export default function NrDual() {
   const freq = (b: number) => (LTE ? (LTE_MHZ[b] ? `${LTE_MHZ[b]} ميقا` : '') : MHZ[b] ?? '');
   /** نقفل على تردد واحد للتقنية المختارة، ونخلي الثانية مثل ما هي */
   const lockTo = (c: BandConfig, b: number) => (d: any) => (LTE ? d.setBand!([b], undefined) : d.setBand!('keep', [b]));
+  /** يرجّع إعداده ومعه أدوار «ثانوي بس» لو كانت محفوظة */
+  const restore = (c: BandConfig) => (d: any) =>
+    d.setBand!(c.locked, c.nrLocked, c.bandRoles ? { lteScell: c.lteScell ?? [], nrScell: c.nrScell ?? [] } : undefined);
   const insets = useSafeAreaInsets();
   const [info, setInfo] = useState<SavedRouter | null>(null);
   const [cfg, setCfg] = useState<BandConfig | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
+  const [combo, setCombo] = useState<Combo | null>(null);
   const [nowNr, setNowNr] = useState<Carrier[] | null>(null);
   const [running, setRunning] = useState(false);
   const [finished, setFinished] = useState(false);
@@ -124,7 +160,7 @@ export default function NrDual() {
     Alert.alert(
       NAME,
       `بنجرب ${rows.map(r => P + r.band).join(' و ')}: نقفل الـ ${G} على كل واحد ونشوف هل برجك يشغّل قناتين منه.\n\n` +
-      `⏱ ~${rows.length} دقيقة · 📶 ينقطع الاتصال لحظات · 📊 ~30 ميقا لكل تجربة\n\nبالآخر نرجّع إعدادك مثل ما كان.`,
+      `⏱ ~${rows.length + (LTE ? 1 : 0)} دقيقة · 📶 ينقطع الاتصال لحظات · 📊 ~${LTE ? 60 : 30} ميقا لكل تجربة\n\n${LTE ? 'لو نجح أكثر من تردد نجرّب أفضل اثنين مع بعض.\n\n' : ''}بالآخر نرجّع إعدادك مثل ما كان.`,
       [{ text: 'إلغاء', style: 'cancel' }, { text: 'ابدأ', onPress: run }],
     );
   };
@@ -134,7 +170,7 @@ export default function NrDual() {
     // الفحص كله عملية وحدة على الراوتر
     await runRouterOp(info, NAME, async op => {
     cancel.current = false;
-    setRunning(true); setFinished(false); setError('');
+    setRunning(true); setFinished(false); setError(''); setCombo(null);
     const list: Row[] = rows.map(r => ({ band: r.band, status: 'pending' }));
     setRows([...list]);
     const upd = (i: number, p: Partial<Row>) => {
@@ -163,17 +199,46 @@ export default function NrDual() {
           const same = nr.filter(c => c.band === b);
           const bw = same.reduce((a, c) => a + (c.bandwidth ?? 0), 0);
           const snap = await snapshot(info, !LTE, 2);
+          if (LTE && same.length >= 2) upd(i, { note: 'نقيس السرعة...' });
+          const sp = LTE && same.length >= 2 ? await measure(() => cancel.current) : {};
           upd(i, {
-            status: 'done', nrCount: same.length, bw: bw || undefined, snap,
+            status: 'done', nrCount: same.length, bw: bw || undefined, snap, ...sp,
             note: same.length >= 2 ? undefined : same.length === 1 ? 'قناة وحدة بس' : `ما مسك ${G} على هالتردد`,
           });
         } catch (e: any) {
           upd(i, { status: 'failed', note: e?.message ?? 'خطأ' });
         }
       }
+      // ترددين نجحوا ← نجرّبهم مع بعض: البرج هو اللي يقرر كم قناة يدمج
+      const plan = LTE && !cancel.current
+        ? dualPlan(list.filter(r => r.status === 'done').map(r => ({ band: r.band, count: r.nrCount ?? 0, bw: r.bw, sinr: r.snap?.sinr })), !!cfg.bandRoles)
+        : null;
+      if (plan) {
+        let cur: Combo = { ...plan, status: 'testing', note: 'نفتح الترددين مع بعض...' };
+        const put = (p: Partial<Combo>) => { cur = { ...cur, ...p }; if (mounted.current) setCombo(cur); };
+        put({});
+        try {
+          await withSession(info, d => d.setBand!(plan.bands, undefined, plan.roles), false);
+          const after = await withSession(info, d => (d.getBandConfig ? d.getBandConfig() : Promise.resolve(null)), false).catch(() => null);
+          if (after && !plan.bands.every(b => after.locked.includes(b))) throw new Error('راوترك ما قبل الترددين مع بعض');
+          put({ note: 'ننتظر الاتصال...' });
+          if (!(await waitOnline(info, 40000, () => cancel.current))) {
+            if (!cancel.current) put({ status: 'failed', note: 'ما اتصل والترددين مع بعض' });
+          } else {
+            put({ note: 'نحمّل شوي عشان البرج يشغّل الدمج...' });
+            const seen = dualSeen(await readNr(info, () => cancel.current, 'LTE'), plan.bands);
+            put({ seen, note: 'نقيس السرعة...' });
+            const sp = seen.merged ? await measure(() => cancel.current) : {};
+            put({ status: 'done', note: undefined, ...sp });
+          }
+        } catch (e: any) {
+          put({ status: 'failed', note: e?.message ?? 'خطأ' });
+        }
+        if (cancel.current && mounted.current) setCombo(null);
+      }
     } finally {
       setStatus('نرجّع إعدادك...');
-      try { await withSession(info, d => d.setBand!(cfg.locked, cfg.nrLocked), false); } catch {}
+      try { await withSession(info, restore(cfg), false); } catch {}
       // لو ما رجع (بعض راوترات ZTE تعلق بعد القفل) نفك كل شي عشان يلقط أقوى برج
       const back = await waitOnline(info, 45000, () => false);
       if (!back) await freeRelease(info, st => { if (mounted.current) setStatus(st); }, undefined, op).catch(() => false);
@@ -185,6 +250,9 @@ export default function NrDual() {
   const dual = rows.filter(r => r.status === 'done' && (r.nrCount ?? 0) >= 2)
     .sort((a, b) => (b.bw ?? 0) - (a.bw ?? 0) || (b.snap?.cap ?? 0) - (a.snap?.cap ?? 0));
   const best = dual[0];
+  const comboOk = combo?.status === 'done' && !!combo.seen?.merged;
+  const comboName = combo ? combo.bands.map(b => `B${b}+B${b}`).join(' + ') : '';
+  const verdict = comboOk ? dualVerdict(combo!.mbps, dual.filter(d => combo!.bands.includes(d.band)).map(d => d.mbps)) : 'unknown';
   // مزدوج = نفس التردد مرتين (B3+B3) — مو أي ناقلين مختلفين
   const dupBand = (nowNr ?? []).map(c => c.band).find((b, i, arr) => arr.indexOf(b) !== i);
   const nowDual = dupBand !== undefined;
@@ -206,11 +274,47 @@ export default function NrDual() {
               label,
               withNr: !LTE,
               apply: lockTo(cfg, best.band),
-              revert: d => d.setBand!(cfg.locked, cfg.nrLocked),
+              revert: restore(cfg),
               onStatus: st => { if (mounted.current) setStatus(st); },
             });
             if (res.kept) {
               await saveProfile({ routerId: info.id, name: label, bands: LTE ? [best.band] : cfg.locked, nrBands: LTE ? cfg.nrLocked : [best.band], mode: cfg.mode }).catch(() => {});
+            }
+            const m = trialMessage(res, label);
+            Alert.alert(m.title, m.body);
+          } catch (e: any) {
+            setError(e?.message ?? String(e));
+            reportError('nrdual', e, info);
+          } finally {
+            if (mounted.current) { setRunning(false); setStatus(''); }
+          }
+        },
+      },
+    ]);
+  };
+
+  /** يثبّت الترددين مع بعض — نفس الأمان: قياس قبل وبعد ورجوع لو أسوأ */
+  const applyCombo = () => {
+    if (!info || !cfg || !combo || !comboOk) return;
+    const { bands, roles } = combo;
+    const label = `دمج 4G ${bands.map(b => 'B' + b).join('+')} مع بعض`;
+    Alert.alert('ثبّت ' + label, 'نثبّته بأمان: نقيس قبل وبعد، ولو ما صار أفضل نرجّع إعدادك.', [
+      { text: 'إلغاء', style: 'cancel' },
+      {
+        text: 'ثبّت', onPress: async () => {
+          setRunning(true);
+          try {
+            const res = await safeApply({
+              r: info,
+              key: `ltedual:${bands.join('+')}`,
+              label,
+              withNr: false,
+              apply: d => d.setBand!(bands, undefined, roles),
+              revert: restore(cfg),
+              onStatus: st => { if (mounted.current) setStatus(st); },
+            });
+            if (res.kept) {
+              await saveProfile({ routerId: info.id, name: label, bands, nrBands: cfg.nrLocked, mode: cfg.mode }).catch(() => {});
             }
             const m = trialMessage(res, label);
             Alert.alert(m.title, m.body);
@@ -271,7 +375,7 @@ export default function NrDual() {
     setRunning(true); setError('');
     try {
       setStatus('نرجّع إعدادك...');
-      await withSession(info, d => d.setBand!(cfg.locked, cfg.nrLocked), false);
+      await withSession(info, restore(cfg), false);
       const back = await waitOnline(info, 45000, () => false);
       if (!back) await freeRelease(info, st => { if (mounted.current) setStatus(st); }, undefined, op).catch(() => false);
       if (mounted.current) setManual(null);
@@ -317,7 +421,7 @@ export default function NrDual() {
               {!rows.length && hasCarriers && (
                 <Text style={s.warn}>{LTE ? 'راوترك ما يدعم ترددات 4G اللي يصير فيها الدمج المزدوج عادةً.' : 'راوترك ما يدعم n77 ولا n78 ولا n41 — الدمج المزدوج يحتاج واحد منها.'}</Text>
               )}
-              {rows.length > 0 && <Text style={s.warn}>⏱ ~دقيقة لكل تردد · 📶 ينقطع الاتصال لحظات · 📊 ~30 ميقا لكل تجربة</Text>}
+              {rows.length > 0 && <Text style={s.warn}>{`⏱ ~دقيقة لكل تردد · 📶 ينقطع الاتصال لحظات · 📊 ~${LTE ? 60 : 30} ميقا لكل تجربة`}</Text>}
             </>
           )}
 
@@ -394,6 +498,7 @@ export default function NrDual() {
                   {(r.nrCount ?? 0)} {(r.nrCount ?? 0) === 1 ? 'قناة' : 'قنوات'} {G}
                   {r.bw ? ` · ${Math.round(r.bw)} MHz` : ''}
                   {r.snap?.sinr !== undefined ? ` · SINR ${Math.round(r.snap.sinr)}` : ''}
+                  {speedTxt(r)}
                 </Text>
               )}
               {!!r.note && <Text style={s.rowNote}>{r.note}</Text>}
@@ -406,6 +511,45 @@ export default function NrDual() {
           );
         })}
 
+        {combo && (
+          <View style={[s.row, comboOk && { borderColor: tBd('#7fd4b8'), backgroundColor: tBg('#ecfaf4') }]}>
+            <View style={s.rowHead}>
+              <View style={{ alignItems: 'flex-end' }}>
+                <Text style={s.rowName}>{comboName}</Text>
+                <Text style={s.rowSub}>الاثنين مع بعض</Text>
+              </View>
+              {combo.status === 'testing'
+                ? <ActivityIndicator size="small" color={ACCENT} />
+                : <Text style={[s.badge, comboOk ? s.badgeOk : s.badgeNo]}>{comboOk ? '✓ اندمجوا' : '✗ ما اندمجوا'}</Text>}
+            </View>
+            {combo.status === 'done' && combo.seen && (
+              <Text style={s.rowLine}>
+                {`اندمج ${combo.seen.count} من ${combo.want} قنوات`}
+                {combo.seen.bw ? ` · ${Math.round(combo.seen.bw)} MHz` : ''}
+                {speedTxt(combo)}
+              </Text>
+            )}
+            {combo.status === 'done' && !!combo.seen?.names && (
+              <Text style={s.rowNote}>{combo.seen.primary ? `${combo.seen.names} — الأساسي B${combo.seen.primary}` : combo.seen.names}</Text>
+            )}
+            {!!combo.note && <Text style={s.rowNote}>{combo.note}</Text>}
+            {combo.status === 'done' && !comboOk && <Text style={s.rowNote}>البرج ما شغّل الترددين مع بعض — ثبّت واحد منهم.</Text>}
+            {comboOk && finished && (
+              <>
+                <Text style={s.rowNote}>
+                  {verdict === 'better' ? '⭐ أسرع من كل تردد لحاله.'
+                    : verdict === 'worse' ? '⚠️ أبطأ من تردد واحد لحاله — ما ننصح فيه.'
+                    : verdict === 'same' ? 'قريب من سرعة التردد الواحد — ما فرق كثير.'
+                    : 'ما قدرنا نقارن السرعة — جرّبه وشف.'}
+                </Text>
+                <Pressable style={[s.pinBtn, running && { opacity: 0.5 }]} onPress={applyCombo} disabled={running} accessibilityRole="button">
+                  <Text style={s.pinTxt}>📌 ثبّت الاثنين مع بعض</Text>
+                </Pressable>
+              </>
+            )}
+          </View>
+        )}
+
         {finished && (
           <View style={[s.card, { borderColor: best ? tBd('#7fd4b8') : C.cardBorder }]}>
             {best ? (
@@ -415,6 +559,12 @@ export default function NrDual() {
                     ? `🎉 برجك يدعم ${dual.length} خيارات — اختر اللي تبيه:`
                     : `🎉 برجك يدعم ${P}${best.band}+${P}${best.band}${best.bw ? ` (${Math.round(best.bw)} MHz)` : ''}`}
                 </Text>
+                {comboOk && verdict === 'better' && (
+                  <Pressable style={[s.btn, { backgroundColor: tFg('#12a07a') }, running && { opacity: 0.5 }]}
+                    onPress={applyCombo} disabled={running} accessibilityRole="button">
+                    <Text style={s.btnText}>{`🚀 ثبّت الاثنين مع بعض · ${Math.round(combo!.mbps!)} Mbps`}</Text>
+                  </Pressable>
+                )}
                 {dual.map((d, i) => (
                   <Pressable key={d.band} style={[s.btn, { backgroundColor: i === 0 ? tFg('#12a07a') : tFg('#2f6bff') }, running && { opacity: 0.5 }]}
                     onPress={() => apply(d)} disabled={running} accessibilityRole="button">

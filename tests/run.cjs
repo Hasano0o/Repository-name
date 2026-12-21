@@ -216,6 +216,7 @@ const files = [
   'src/utils/gameLockCore.ts',
   'src/utils/operatorBrand.ts',
   'src/utils/comboPlan.ts',
+  'src/utils/dualCombo.ts', 'tests/dualCombo.test.ts',
   'src/utils/ipHunt.ts',
   'src/utils/ipCompare.ts',
   'src/drivers/m2a/parse.ts',

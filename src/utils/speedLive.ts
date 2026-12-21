@@ -11,7 +11,7 @@ export type SpeedPhase = 'ping' | 'down' | 'up';
 
 const now = () => Date.now();
 
-async function pingMs(): Promise<number> {
+export async function pingMs(): Promise<number> {
   const v: number[] = [];
   for (let i = 0; i < 6; i++) {
     const t = now();
