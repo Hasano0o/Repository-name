@@ -14,7 +14,7 @@ import {
   TechSignup, loadSignup, signupTech, refreshSignup, clearSignup, techMe, techUpdate, techDelete, cancelSignup, forgotKey,
 } from '../src/services/techs';
 import { getCity } from '../src/services/stats';
-import { loadFavs, loadOrders, markNotice, noticeSeen, removeOrder, TechOrder } from '../src/store/techOrders';
+import { loadFavs, loadOrders, markNotice, noticeSeen, removeOrder, toggleFav, TechOrder } from '../src/store/techOrders';
 import { router as nav, Href, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { P } from '../src/ui/Pro';
 import { Icon, IconName } from '../src/ui/Icon';
@@ -22,8 +22,8 @@ import { FONT } from '../src/ui/fonts';
 import { RateTech, RateTarget } from '../src/ui/RateTech';
 import { contactTech, healOrders } from '../src/services/techContact';
 import { TechRequest, ReqInit } from '../src/ui/TechRequest';
-import { ActBtn, Avatar, BackArrow, BarTab, BottomBar, Crown, D, GoldTag, GreenTag, HeaderBack, RateBtn, RateLine, SHADOW, SMALL, Stars5, SvcTile, TI, TIcon, Trophy, Verified } from '../src/ui/TechDir';
-import { bestInRegion, cityKm, mostRated, rateState, sameCity, searchTechs, serviceTags, servicesOf, sortTechs, SortBy, SVC_IDS, SVC_LABEL, SvcId } from '../src/utils/techRank';
+import { ActBtn, Avatar, BackArrow, BarTab, BottomBar, D, GreenTag, HeaderBack, RateBtn, RateLine, SHADOW, SMALL, Stars5, SVC_ICON, SvcTile, TI, TIcon, Trophy, Verified } from '../src/ui/TechDir';
+import { cityKm, rateState, sameCity, searchTechs, serviceTags, servicesOf, sortTechs, SortBy, SVC_IDS, SVC_LABEL, SvcId } from '../src/utils/techRank';
 import { C, tBd, tBg, tFg } from '../src/ui/theme';
 import { desktop } from '../src/desktop/bridge';
 import { sheet, LOCALE } from '../src/i18n';
@@ -40,46 +40,59 @@ type SignupForm = { name: string; phone: string; city: string; areas: string; se
   /** موجود = تعديل بيانات فني مقبول (بمفتاحه) بدل تسجيل جديد */
   editKey?: string; listed?: boolean };
 
-function PersonCard({ t, km, top, onOpen, onRequest, onContact }: { t: Tech; km: number | null; top?: boolean; onOpen: () => void; onRequest: () => void; onContact: (url: string) => void }) {
+function PersonCard({ t, km, fav, onFav, onOpen, onRequest, onContact }: { t: Tech; km: number | null; fav: boolean; onFav: () => void; onOpen: () => void; onRequest: () => void; onContact: (url: string) => void }) {
   const wa = waNumber(t.phone);
-  const tags = [...servicesOf(t).map(x => SVC_LABEL[x]), ...serviceTags(t.note)];
+  const svc = servicesOf(t);
+  const extra = serviceTags(t.note).filter(x => !svc.some(v => SVC_LABEL[v] === x));
   const msg = encodeURIComponent(kindsOf(t).includes('antenna')
     ? 'السلام عليكم، تواصلت معك من تطبيق Bandly بخصوص تركيب/توجيه أنتينا'
     : 'السلام عليكم، تواصلت معك من تطبيق Bandly بخصوص صيانة الراوتر');
   return (
-    <View style={[s.card, SHADOW, top && s.cardHot]}>
-      {top && <LinearGradient colors={D.hot} style={s.fill} />}
-      <Pressable onPress={onOpen} accessibilityRole="button" accessibilityLabel={t.name} style={({ pressed }) => [s.top, top && { paddingTop: 22 }, pressed && { opacity: 0.75 }]}>
-        <View style={s.avWrap}>
-          <Avatar uri={t.photo} size={84} />
-          <View style={{ marginTop: -9 }}><GreenTag /></View>
-        </View>
-        <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-          <View style={s.nameRow}>
+    <View style={[s.card, SHADOW]}>
+      <Pressable onPress={onOpen} accessibilityRole="button" accessibilityLabel={t.name} style={({ pressed }) => [s.top, pressed && { opacity: 0.75 }]}>
+        <Avatar uri={t.photo} size={SMALL ? 74 : 84} />
+        <View style={{ flex: 1, minWidth: 0, gap: 5 }}>
+          <View style={[s.nameRow, { paddingLeft: SMALL ? 64 : 108 }]}>
             <Text style={s.name} numberOfLines={1}>{t.name}</Text>
             <Verified />
           </View>
           <View style={s.cityRow}>
             <TI n="pin" size={15} c={D.sub} />
             <Text style={s.city} numberOfLines={1}>{t.city}</Text>
-            {km !== null && <Text style={s.city} numberOfLines={1}>{km ? `• يبعد ${km} كم تقريباً` : '• في مدينتك'}</Text>}
+            {km !== null && <Text style={s.city} numberOfLines={1}>{km ? `• يبعد ${km} كم` : '• في مدينتك'}</Text>}
           </View>
           <RateLine rating={t.rating} n={t.rating_n} />
-          <View style={s.tags}>{[...new Set(tags)].slice(0, 3).map(x => <Text key={x} style={s.tag} numberOfLines={1}>{x}</Text>)}</View>
         </View>
       </Pressable>
-      {top && <View style={s.hotTag} pointerEvents="none"><GoldTag text="الأكثر تقييماً" icon={<Text style={{ fontSize: 13 }}>🔥</Text>} /></View>}
+      <RNView style={[s.corner, { flexDirection: 'row' }]}>
+        <Pressable onPress={onFav} hitSlop={8} accessibilityRole="button" accessibilityLabel={fav ? 'شيله من المفضلة' : 'أضفه للمفضلة'} accessibilityState={{ selected: fav }} style={s.heart}>
+          <TI n="heart" size={24} c={fav ? '#e0245e' : D.sub} fill={fav} />
+        </Pressable>
+        {SMALL ? <View style={s.okDot} accessibilityLabel="فني معتمد"><Icon name="check" size={12} color="#ffffff" stroke={4} /></View> : <GreenTag light />}
+      </RNView>
+      {(svc.length > 0 || extra.length > 0) && (
+        <View style={s.svcLine}>
+          <Text style={s.svcLbl}>الخدمات:</Text>
+          {svc.map(x => (
+            <View key={x} style={s.tag}>
+              <TI n={SVC_ICON[x]} size={14} c={D.violet} />
+              <Text style={s.tagT} numberOfLines={1}>{SVC_LABEL[x]}</Text>
+            </View>
+          ))}
+          {extra.slice(0, 2).map(x => <View key={x} style={s.tag}><Text style={s.tagT} numberOfLines={1}>{x}</Text></View>)}
+        </View>
+      )}
       <View style={s.actions}>
-        {wa && <ActBtn kind="req" onPress={onRequest} />}
-        {wa && <ActBtn kind="wa" onPress={() => onContact(`https://wa.me/${wa}?text=${msg}`)} />}
         {!!t.phone && <ActBtn kind="call" onPress={() => onContact(`tel:${t.phone.replace(/\s/g, '')}`)} />}
+        {wa && <ActBtn kind="wa" onPress={() => onContact(`https://wa.me/${wa}?text=${msg}`)} />}
+        {wa && <ActBtn kind="req" onPress={onRequest} />}
       </View>
     </View>
   );
 }
 
 export default function Techs() {
-  const { join: joinParam, me, tab: tabParam } = useLocalSearchParams<{ join?: string; me?: string; tab?: string }>();
+  const { join: joinParam, me, tab: tabParam, req: reqParam } = useLocalSearchParams<{ join?: string; me?: string; tab?: string; req?: string }>();
   const insets = useSafeAreaInsets();
   const [list, setList] = useState<Tech[] | null>(null);
   const [city, setCityState] = useState('');
@@ -222,7 +235,11 @@ export default function Techs() {
   }, []);
 
   useEffect(() => {
-    getCity().then(c => { const v = c && c !== '-' ? c : ''; setCityState(v); });
+    getCity().then(c => {
+      const v = c && c !== '-' ? c : ''; setCityState(v);
+      // من «رفع طلب تركيب» في قسم الفنيين ← نموذج الطلب لكل فنيين المدينة
+      if (reqParam === '1') setReq({ city: v });
+    });
     // من زر «أنت فني؟» ← نفتح التسجيل مباشرة (لو ما سجّل قبل)
     if (joinParam === '1') {
       Promise.all([getCity(), loadSignup()]).then(([c, v]) => {
@@ -242,8 +259,9 @@ export default function Techs() {
   const here = filter || city;
   const shown = sortTechs(searchTechs((list ?? []).filter(t => (tab === 'all' || kindsOf(t).includes(tab)) && (!svcF || servicesOf(t).includes(svcF))
     && (!filter || sameCity(t.city, filter)) && (!favOnly || favs.includes(techKey(t)))), q), sort, city || filter);
-  const best = useMemo(() => bestInRegion(list ?? [], here), [list, here]);
-  const topOne = useMemo(() => mostRated(list ?? []), [list]);
+  const total = list?.length ?? 0;
+  /** «أكثر من ١٢٠» — مقرّب لتحت لأقرب عشرة (والعدد الحقيقي لو أقل من ٢٠) */
+  const totalTxt = total >= 20 ? `أكثر من ${Math.floor((total - 1) / 10) * 10}` : String(total);
   const open = (t: Tech) => nav.push({ pathname: '/technician', params: { k: techKey(t) } } as unknown as Href);
   // يرجع من الواتساب بدون ما تتغيّر الشاشة ← نكمّل الرمز وقتها
   useEffect(() => { const a = AppState.addEventListener('change', v => { if (v === 'active') healOrders().then(setOrders).catch(() => {}); }); return () => a.remove(); }, []);
@@ -335,7 +353,7 @@ export default function Techs() {
     </>
   );
   const title = bar === 'orders' ? 'طلباتي' : bar === 'more' ? 'المزيد' : 'دليل الفنيين المعتمدين';
-  const headH = insets.top + (bar === 'techs' ? 262 : 150);
+  const headH = insets.top + (bar === 'techs' ? 300 : 150);
 
   return (
     <View style={{ flex: 1, backgroundColor: D.page }}>
@@ -358,10 +376,20 @@ export default function Techs() {
           </View>
         </RNView>
         <View style={s.titleRow}>
-          <LinearGradient colors={['#7c5cff', '#4a22c8']} style={s.titleI}><TI n={bar === 'orders' ? 'orders' : bar === 'more' ? 'grid' : 'wrench'} size={26} c="#ffffff" /></LinearGradient>
           <Text style={s.title} numberOfLines={1} adjustsFontSizeToFit>{title}</Text>
+          {bar === 'techs' ? <Verified size={SMALL ? 26 : 32} /> : <TI n={bar === 'orders' ? 'orders' : 'grid'} size={26} c="#ffffff" />}
         </View>
-        {bar === 'techs' && <Text style={s.lead} numberOfLines={1} adjustsFontSizeToFit>تركيب • توجيه هوائيات • وزن الإشارة • تحسين الأداء</Text>}
+        {bar === 'techs' && <Text style={s.lead} numberOfLines={1} adjustsFontSizeToFit>اعثر على فني معتمد لخدمات الراوتر والإنترنت</Text>}
+        {bar === 'techs' && (
+          <View style={s.ticks}>
+            {['فنيون موثوقون', 'تقييمات حقيقية', 'خدمات متنوعة'].map(x => (
+              <View key={x} style={s.tick}>
+                <View style={s.tickI}><Icon name="check" size={10} color="#3b2a9e" stroke={3.6} /></View>
+                <Text style={s.tickT} numberOfLines={1}>{x}</Text>
+              </View>
+            ))}
+          </View>
+        )}
 
         {bar === 'more' ? (
           <View style={[s.page, { paddingTop: 16 }]}>
@@ -400,33 +428,34 @@ export default function Techs() {
         ) : (
           <View style={s.page}>
             <View style={s.svcs}>
-              {(['repair', 'perf', 'antenna', 'router'] as SvcId[]).map(x => <SvcTile key={x} id={x} glass label={SVC_LABEL[x]} on={svcF === x} onPress={() => setSvcF(svcF === x ? null : x)} />)}
+              {(['repair', 'antenna', 'weigh', 'router'] as SvcId[]).map(x => <SvcTile key={x} id={x} glass label={SVC_LABEL[x]} on={svcF === x} onPress={() => setSvcF(svcF === x ? null : x)} />)}
             </View>
             <View style={s.searchRow}>
               <View style={[s.search, SHADOW]}>
                 <Icon name="search" size={22} color={D.sub} stroke={2.3} />
-                <TextInput value={q} onChangeText={setQ} placeholder="ابحث عن فني أو مدينة ..." placeholderTextColor={D.sub} style={s.searchIn} returnKeyType="search" />
+                <TextInput value={q} onChangeText={setQ} placeholder="ابحث عن فني أو مدينة أو خدمة ..." placeholderTextColor={D.sub} style={s.searchIn} returnKeyType="search" />
                 {!!q && <Pressable onPress={() => setQ('')} hitSlop={10} accessibilityRole="button"><Text style={s.clear}>مسح</Text></Pressable>}
               </View>
-              <Pressable onPress={() => setMenu('sort')} accessibilityRole="button" accessibilityLabel="الترتيب والتصفية" style={[s.sliders, SHADOW]}><Icon name="sliders" size={24} color={D.violet} stroke={2.2} /></Pressable>
+              <Pressable onPress={() => setMenu('sort')} accessibilityRole="button" accessibilityLabel="الترتيب والتصفية" style={({ pressed }) => [s.sliders, SHADOW, pressed && { opacity: 0.8 }]}><LinearGradient colors={['#6a3cf0', '#3f14c0']} style={s.fill} /><View style={{ zIndex: 1 }}><Icon name="sliders" size={24} color="#ffffff" stroke={2.2} /></View></Pressable>
             </View>
             <View style={s.chips}>
+              {chip('الأقرب إليك', 'near', sort === 'near', () => setSort('near'))}
+              {chip('الأعلى تقييماً', 'star', sort === 'rating', () => setSort('rating'))}
               {chip(favOnly ? 'المفضلة' : 'جميع الفنيين', 'users', favOnly, reset)}
               {chip(filter || 'حسب المدينة', 'pin', !!filter, () => setMenu('city'))}
-              {chip('الأعلى تقييماً', 'star', sort === 'rating', () => setSort('rating'))}
-              {chip('الأقرب إليّ', 'near', sort === 'near', () => setSort('near'))}
             </View>
 
-            <Pressable disabled={!best} onPress={() => best && open(best)} accessibilityRole="button" accessibilityLabel="أفضل فني في منطقتك" style={({ pressed }) => [s.bestWrap, pressed && { opacity: 0.85 }]}>
-              <LinearGradient colors={['#251a52', '#3a2a5e']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.best}>
-                <Crown size={SMALL ? 38 : 46} />
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={s.bestT} numberOfLines={1} adjustsFontSizeToFit>أفضل فني في منطقتك</Text>
-                  <Text style={s.bestS} numberOfLines={2}>{best ? 'بناءً على تقييمات العملاء وجودة الخدمة' : here ? 'يطلع هنا أول ما ياخذ فني في منطقتك ٣ تقييمات' : 'اختر مدينتك عشان نعرضه لك'}</Text>
+            <View style={s.bestWrap}>
+              <LinearGradient colors={['#1d1660', '#3a1f9e', '#1d1660']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.best}>
+                <TI n="users" size={SMALL ? 40 : 50} c="#f5b63a" />
+                <View style={{ flex: 1, minWidth: 0, gap: 3, alignItems: 'center' }}>
+                  <Text style={s.bestT} numberOfLines={1} adjustsFontSizeToFit>{list === null ? 'فنيون معتمدون' : <><Text style={s.bestN}>{totalTxt}</Text>{' فني معتمد'}</>}</Text>
+                  <Text style={s.bestS} numberOfLines={1} adjustsFontSizeToFit>في مدن مختلفة لخدمتك</Text>
                 </View>
+                <View style={s.bestDiv} />
                 <Trophy size={SMALL ? 62 : 76} />
               </LinearGradient>
-            </Pressable>
+            </View>
             {svcF === 'repair' && <Text style={s.repairHint}>⚠️ فتح الراوتر يلغي الضمان، ولو الراوتر ملك شركة الاتصال تأكد منهم أول.</Text>}
 
             {list === null ? <ActivityIndicator color={D.violet} style={{ marginTop: 30 }} /> : err ? (
@@ -437,7 +466,7 @@ export default function Techs() {
                 {any && <Pressable onPress={reset} accessibilityRole="button" style={s.linkBtn}><Text style={s.linkTxt}>اعرض كل الفنيين</Text></Pressable>}
               </View>
             ) : shown.map(t => (
-              <PersonCard key={techKey(t)} t={t} km={city ? cityKm(city, t.city) : null} top={topOne === t} onOpen={() => open(t)} onRequest={() => setReq({ city, to: t })}
+              <PersonCard key={techKey(t)} t={t} km={city ? cityKm(city, t.city) : null} fav={favs.includes(techKey(t))} onFav={() => toggleFav(techKey(t)).then(setFavs)} onOpen={() => open(t)} onRequest={() => setReq({ city, to: t })}
                 onContact={url => contactTech(t, url, city, setOrders)} />
             ))}
           </View>
@@ -588,35 +617,43 @@ const s = sheet({
   brandT: { color: '#ffffff', fontSize: SMALL ? 17 : 20, fontFamily: FONT.num },
   badge: { flexDirection: 'row-reverse', alignItems: 'center', gap: 4, borderWidth: 1.2, borderColor: '#f0c453', borderRadius: 999, paddingVertical: 5, paddingHorizontal: 8, backgroundColor: 'rgba(20,16,70,0.55)' },
   badgeT: { color: '#ffffff', fontSize: SMALL ? 10 : 11.5, fontWeight: '700' },
-  titleRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10, paddingHorizontal: 16, marginTop: 10, paddingLeft: 60 },
-  titleI: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  title: { color: '#ffffff', fontSize: SMALL ? 20 : 24, fontWeight: '800', textAlign: 'right', flexShrink: 1 },
-  lead: { color: '#ecebff', fontSize: SMALL ? 11 : 12.5, textAlign: 'right', paddingRight: 18, paddingLeft: SMALL ? 40 : 64, marginTop: 4 },
+  titleRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8, paddingHorizontal: 16, marginTop: 14, paddingLeft: SMALL ? 30 : 44 },
+  title: { color: '#ffffff', fontSize: SMALL ? 20 : 25, fontWeight: '800', textAlign: 'right', flexShrink: 1 },
+  lead: { color: '#ecebff', fontSize: SMALL ? 12.5 : 15, textAlign: 'right', paddingRight: 18, paddingLeft: SMALL ? 60 : 84, marginTop: 6 },
+  ticks: { flexDirection: 'row-reverse', alignItems: 'center', gap: SMALL ? 6 : 12, paddingRight: 18, paddingLeft: SMALL ? 8 : 40, marginTop: 10 },
+  tick: { flexDirection: 'row-reverse', alignItems: 'center', gap: 5, flexShrink: 1 },
+  tickI: { width: 16, height: 16, borderRadius: 8, backgroundColor: '#ffffff', alignItems: 'center', justifyContent: 'center' },
+  tickT: { color: '#e9e6ff', fontSize: SMALL ? 10 : 11.5, fontWeight: '700' },
   page: { paddingHorizontal: 12, gap: 12, paddingTop: 18 },
   svcs: { flexDirection: 'row-reverse', gap: 8 },
   searchRow: { flexDirection: 'row-reverse', gap: 8 },
   search: { flex: 1, minWidth: 0, flexDirection: 'row-reverse', alignItems: 'center', gap: 10, minHeight: 50, borderRadius: 18, backgroundColor: D.card, borderWidth: 1, borderColor: D.line, paddingHorizontal: 14 },
   searchIn: { flex: 1, minWidth: 0, color: D.text, fontSize: 14.5, textAlign: 'right', paddingVertical: 8 },
   clear: { color: D.violet, fontSize: 13, fontWeight: '800' },
-  sliders: { width: 54, minHeight: 50, borderRadius: 18, backgroundColor: D.card, borderWidth: 1, borderColor: D.line, alignItems: 'center', justifyContent: 'center' },
+  sliders: { width: 58, minHeight: 50, borderRadius: 18, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   chips: { flexDirection: 'row-reverse', gap: 5 },
   chip: { flexGrow: 1, flexShrink: 1, minWidth: 0, minHeight: 40, flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 3, borderRadius: 999, backgroundColor: D.card, paddingHorizontal: 5, overflow: 'hidden' },
   chipT: { color: D.text, fontSize: SMALL ? 10.5 : 10.8, fontWeight: '800', flexShrink: 1, zIndex: 1 },
-  bestWrap: { borderRadius: 18, overflow: 'hidden', borderWidth: 2, borderColor: '#e0ab45' },
-  best: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10, minHeight: 76, paddingVertical: 8, paddingHorizontal: 14 },
-  bestT: { color: '#ffffff', fontSize: SMALL ? 15 : 17, fontWeight: '800', textAlign: 'right' },
-  bestS: { color: '#e9e2f6', fontSize: 12, textAlign: 'right' },
-  card: { backgroundColor: D.card, borderRadius: 22, borderWidth: 1, borderColor: D.line, padding: 10, gap: 10, overflow: 'hidden' },
-  cardHot: { borderWidth: 1.8, borderColor: '#e8b94f' },
-  hotTag: { position: 'absolute', top: 8, left: 8 },
-  top: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10 },
-  avWrap: { alignItems: 'center', width: 88 },
+  bestWrap: { borderRadius: 20, overflow: 'hidden', borderWidth: 2, borderColor: '#8b6cff', shadowColor: '#7c5cff', shadowOpacity: 0.5, shadowRadius: 12, shadowOffset: { width: 0, height: 0 }, elevation: 4 },
+  best: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12, minHeight: 84, paddingVertical: 10, paddingHorizontal: 18 },
+  bestT: { color: '#ffffff', fontSize: SMALL ? 17 : 20, fontWeight: '800', textAlign: 'center' },
+  bestN: { color: '#f5b63a', fontSize: SMALL ? 21 : 25, fontFamily: FONT.num },
+  bestS: { color: '#e9e2f6', fontSize: SMALL ? 12 : 14, textAlign: 'center' },
+  bestDiv: { width: 1.5, alignSelf: 'stretch', marginVertical: 8, backgroundColor: 'rgba(255,255,255,0.35)' },
+  card: { backgroundColor: D.card, borderRadius: 22, borderWidth: 1, borderColor: D.line, padding: 12, gap: 12, overflow: 'hidden' },
+  top: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12 },
+  corner: { position: 'absolute', top: 12, left: 4, alignItems: 'center', gap: 2 },
+  okDot: { width: 22, height: 22, borderRadius: 11, backgroundColor: '#22a447', alignItems: 'center', justifyContent: 'center' },
+  heart: { width: 28, height: 32, alignItems: 'center', justifyContent: 'center' },
+  svcLine: { flexDirection: 'row-reverse', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
+  svcLbl: { color: D.text, fontSize: SMALL ? 13 : 14.5, fontWeight: '800', marginLeft: 4 },
   nameRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6 },
-  name: { color: D.text, fontSize: SMALL ? 16 : 18, fontWeight: '800', textAlign: 'right', flexShrink: 1 },
+  name: { color: D.text, fontSize: SMALL ? 16 : 17, fontWeight: '800', textAlign: 'right', flexShrink: 1 },
   cityRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 5 },
   city: { color: D.sub, fontSize: 13, flexShrink: 1 },
   tags: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 5 },
-  tag: { color: D.text, backgroundColor: D.soft, fontSize: SMALL ? 10.5 : 11.5, fontWeight: '700', borderRadius: 999, overflow: 'hidden', paddingVertical: 3, paddingHorizontal: 9 },
+  tag: { flexDirection: 'row-reverse', alignItems: 'center', gap: 4, backgroundColor: D.soft, borderRadius: 999, paddingVertical: 5, paddingHorizontal: 10 },
+  tagT: { color: D.text, fontSize: SMALL ? 10.5 : 12, fontWeight: '700' },
   actions: { flexDirection: 'row-reverse', gap: 8, alignItems: 'center' },
   rated: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8 },
   trash: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginRight: 'auto' },

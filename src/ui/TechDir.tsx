@@ -197,11 +197,12 @@ export function GoldTag({ text, icon }: { text: string; icon?: ReactNode }) {
     </LinearGradient>
   );
 }
-export function GreenTag() {
+/** light: شارة فاتحة (بطاقة الدليل — تصميم حسن ٢١ ديسمبر) */
+export function GreenTag({ light }: { light?: boolean }) {
   return (
-    <View style={s.green}>
-      <Text style={s.greenT} numberOfLines={1}>فني معتمد</Text>
-      <View style={s.greenI}><Icon name="check" size={9} color="#2d8a2d" stroke={4} /></View>
+    <View style={[s.green, light && s.greenL]}>
+      <Text style={[s.greenT, light && { color: isDark ? '#bff0c8' : '#1f6b2c', fontSize: 11.5 }]} numberOfLines={1}>فني معتمد</Text>
+      <View style={[s.greenI, light && { backgroundColor: '#22a447', width: 16, height: 16, borderRadius: 8 }]}><Icon name="check" size={light ? 10 : 9} color={light ? '#ffffff' : '#2d8a2d'} stroke={4} /></View>
     </View>
   );
 }
@@ -253,6 +254,7 @@ const s = sheet({
   gold: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 5, borderRadius: 11, paddingVertical: 4, paddingHorizontal: 10 },
   goldT: { color: '#2b1c02', fontSize: 12, fontWeight: '800' },
   green: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, backgroundColor: '#2d8a2d', borderRadius: 999, paddingVertical: 3, paddingHorizontal: 8 },
+  greenL: { backgroundColor: isDark ? '#173f2a' : '#d6f5dc', paddingVertical: 5, paddingHorizontal: 9, gap: 5 },
   greenT: { color: '#ffffff', fontSize: 11, fontWeight: '800' },
   greenI: { width: 15, height: 15, borderRadius: 8, backgroundColor: '#ffffff', alignItems: 'center', justifyContent: 'center' },
   svc: { flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 72, borderRadius: 16, borderWidth: 1.5, borderColor: D.line, backgroundColor: D.card, paddingHorizontal: 2, paddingVertical: 8 },
