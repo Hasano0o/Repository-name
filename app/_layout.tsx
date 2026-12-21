@@ -91,6 +91,7 @@ const SCREENS: [string, string][] = [
   ['control/[id]', 'مركز التحكم'],
   ['family/[id]', 'العائلة'],
   ['devmode/[id]', 'خيارات المطوّر'],
+  ['best/[id]', 'إعداداتي الممتازة'],
   ['techhub', 'قسم الفنيين'],
   ['techs', 'الفنيون والتقييمات'],
   ['technician', 'ملف الفني'],
