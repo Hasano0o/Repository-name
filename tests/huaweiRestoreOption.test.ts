@@ -44,6 +44,7 @@ const rnd = () => Math.random().toString(36).slice(2, 12);
 const NM: Record<string, string> = {};
 /** fullIgnoresOpt: الجسم الكامل يغيّر كل شي إلا networkOption/LTEBandOption (مثل التقارير) */
 let fullIgnoresOpt = true;
+let lockFreqErr = '100002';
 function router(opts: { needUpdate?: boolean; user?: string; accounts?: string } = {}) {
   type Sess = { tok: string[]; ok: boolean; logged: boolean; scram?: { first: string; server: string; user: string } };
   const sessions = new Map<string, Sess>();
@@ -81,7 +82,7 @@ function router(opts: { needUpdate?: boolean; user?: string; accounts?: string }
       if (p === 'device/signal') return res(xml('<pci>134</pci><rsrp>-95dBm</rsrp><rsrq>-10dB</rsrq><sinr>12dB</sinr><band>3</band>'));
       if (p === 'monitoring/status') return res(xml('<CurrentNetworkTypeEx>101</CurrentNetworkTypeEx>'));
       if (p === 'net/net-mode') return res(xml(Object.entries(NM).map(([k, v]) => `<${k}>${v}</${k}>`).join('')));
-      if (p === 'net/lock-freq') return res(err('100002'));
+      if (p === 'net/lock-freq') return res(err(lockFreqErr));
       return res(xml(''));
     }
     const tok = hdrs.__RequestVerificationToken;
@@ -158,4 +159,30 @@ test('هواوي: كل شي مطابق ← ما نرسل طلب الحقلين',
   Object.assign(NM, Object.fromEntries(FULL0));
   await d.restoreLockState({ driver: d.id, at: 1, summary: '', data: { netMode: FULL0, lockFreq: null } });
   assert.equal(NM.networkOption, '0');
+});
+
+test('هواوي بدون lock-freq: تجربة تردد 4G تحوّل لـ «4G فقط» — اللقطة ترجّع 5G، وsetBand([]) لحاله ما يرجّعه (فيديو عضو ٢٢ ديسمبر)', async () => {
+  fullIgnoresOpt = false;
+  try {
+    const d = await setup();
+    const net: [string, string][] = FULL0.filter(([k]) => k !== 'networkOption');
+    delete NM.networkOption;
+    Object.assign(NM, Object.fromEntries(net));
+    const snap = await d.readLockState();
+    await d.setBand([3], undefined);
+    assert.equal(NM.NetworkMode, '03');
+    await d.setBand([], []);
+    assert.equal(NM.NetworkMode, '03');          // الخلل القديم: الترددات رجعت و5G بقى طافي
+    await d.restoreLockState(snap);
+    assert.equal(NM.NetworkMode, '00');
+    assert.equal(NM.LTEBand, '7FFFFFFFFFFFFFFF');
+  } finally { fullIgnoresOpt = true; }
+});
+
+test('هواوي: «خيارات المطوّر» ولock-freq يرد -1 ← حالة واضحة مو «رفض الطلب (-1)»', async () => {
+  lockFreqErr = '-1';
+  try {
+    const d = await setup();
+    assert.equal((await d.developerMode()).state, 'off');
+  } finally { lockFreqErr = '100002'; }
 });

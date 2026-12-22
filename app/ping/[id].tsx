@@ -11,7 +11,8 @@ import { SavedRouter, getRouter } from '../../src/store/routers';
 import { withSession } from '../../src/store/sessions';
 import { runRouterOp } from '../../src/utils/routerOp';
 import { estimateLoad } from '../../src/utils/congestion';
-import { safeApply, trialMessage } from '../../src/utils/safeLock';
+import { safeApply, trialMessage, readSnapOrStop, restoreOrFree } from '../../src/utils/safeLock';
+import { savePending } from '../../src/store/pendingRestore';
 import { BandConfig, CellTower, RouterDriver } from '../../src/drivers/types';
 import {
   LatencyResult, REGIONS, REGION_KEY, regionById, regionUrls, measureUrl, measureWifi,
@@ -403,12 +404,21 @@ export default function GameScreen() {
     scanRegRef.current = scanReg;
     setCompare(null);
     // الفحص كله عملية وحدة على الراوتر: ما يبدأ لو فيه عملية ثانية، ولا تدخل عليه عملية ثانية
-    await runRouterOp(info, 'فحص البنق', async () => {
+    await runRouterOp(info, 'فحص البنق', async op => {
     let modeChanged = false;
     let bandChanged = false;
     cancel.current = false;
     setRunning(true);
     setError('');
+    // نفس المُحسّن: لقطة كاملة (وضع الشبكة + الترددات) — setBand لحاله يخلي هواوي على «4G فقط» بعد الفحص
+    let snap: Awaited<ReturnType<typeof readSnapOrStop>> = null;
+    if (targets.some(t => t.kind !== 'base')) {
+      try { snap = await readSnapOrStop(info); } catch (e: any) {
+        if (mounted.current) { setRunning(false); setError(e?.message ?? String(e)); }
+        return;
+      }
+      if (snap) await savePending(info.id, snap, 'ping', 'فحص البنق');
+    }
 
     const list: Row[] = targets.map(t => ({ ...t, status: 'pending' }));
     setRows([...list]);
@@ -457,8 +467,11 @@ export default function GameScreen() {
     } finally {
       setStatus('نرجّع إعدادك السابق...');
       try {
-        if (modeChanged) await withSession(info, d => d.setNetworkMode!(orig.mode), false);
-        if (bandChanged) await withSession(info, d => d.setBand!(orig.locked, orig.nrLocked), false);
+        if (snap) {
+          const rs = await restoreOrFree(info, snap, st => { if (mounted.current) setStatus(st); }, op);
+          if (!(rs.exact && rs.online) && mounted.current) setError('ما قدرنا نرجّع إعدادك بالضبط. من صفحة الراوتر اضغط «رجّع الإشارة».');
+        } else if (modeChanged) await withSession(info, d => d.setNetworkMode!(orig.mode), false);
+        if (!snap && bandChanged) await withSession(info, d => d.setBand!(orig.locked, orig.nrLocked), false);
       } catch {}
       if (mounted.current) {
         setRunning(false);

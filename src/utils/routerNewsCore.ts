@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings' | 'pro';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-22', drivers: ['huawei-lte'], text: 'المُحسّن وفحص البنق: إصلاح بقاء الراوتر على 4G فقط بعد الفحص' },
   { at: '2026-12-22', drivers: '*', title: 'دمج 4G المزدوج: الاثنين مع بعض', icon: '🚀', go: 'router', text: 'لو برجك يدعم ترددين، نجرّبهم مع بعض ونقيس السرعة ونقول لك الأفضل' },
   { at: '2026-12-20', drivers: '*', title: 'Bandly Pro وصل', icon: '👑', go: 'pro', text: 'التثبيت والدمج بالخلفية وأدوات الألعاب — جرّبه أسبوع مجاناً' },
   { at: '2026-12-20', drivers: ['hwwifi'], text: 'هواوي واي فاي: إصلاح «كلمة المرور رفضها الراوتر قبل» وهو متصل' },

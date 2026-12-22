@@ -7,7 +7,8 @@ import { useLocalSearchParams, useFocusEffect, router, Href } from 'expo-router'
 import { useAutoStart } from '../../src/assistant/auto';
 import { SavedRouter, getRouter } from '../../src/store/routers';
 import { withSession } from '../../src/store/sessions';
-import { safeApply, trialMessage } from '../../src/utils/safeLock';
+import { safeApply, trialMessage, readSnapOrStop, restoreOrFree } from '../../src/utils/safeLock';
+import { savePending } from '../../src/store/pendingRestore';
 import { BandConfig, CellTower } from '../../src/drivers/types';
 import { OptTarget, buildCandidates, targetName, targetKey } from '../../src/utils/optimize';
 import { servingBands, verifyServing, knownBands } from '../../src/utils/bandVerify';
@@ -140,7 +141,23 @@ export default function OptimizeScreen() {
     const origLte = cfg.locked;
     const origNr = cfg.nrLocked;
     cancel.current = false;
-    setRunning(true); setError('');
+    setRunning(true); setError(''); setRows([]);
+    // لقطة كاملة قبل أول أمر (٢٢ ديسمبر): هواوي بدون lock-freq يثبّت 4G بتحويل الشبكة لـ «4G فقط»، وsetBand(origLte)
+    // يرجّع الترددات بس ← 5G يبقى طافي بعد الفحص. ومحفوظة على الجوال لو انقطع التطبيق في النص.
+    let snap: Awaited<ReturnType<typeof readSnapOrStop>> = null;
+    try { snap = await readSnapOrStop(info); } catch (e: any) {
+      if (mounted.current) { setRunning(false); setError(e?.message ?? String(e)); }
+      return;
+    }
+    if (snap) await savePending(info.id, snap, 'optimize', 'المُحسّن التلقائي');
+    const restoreOrig = async () => {
+      if (snap) {
+        const rs = await restoreOrFree(info, snap, st => { if (mounted.current) setStatus(st); }, op);
+        return rs.exact && rs.online;
+      }
+      try { await withSession(info, d => d.setBand!(origLte, origNr), false); } catch {}
+      return true;
+    };
     const list: BandTestResult[] = base.map(t => ({
       tech: t.tech, band: t.band, status: 'pending' as const,
       disconnectCount: 0, totalSamples: 0, onlinePct: 100,
@@ -245,8 +262,8 @@ export default function OptimizeScreen() {
       if (best && !cancel.current && mounted.current) {
         setStatus('نرجّع إعدادك الأصلي للمقارنة...');
         try {
-          try { await withSession(info, d => d.setBand!(origLte, origNr), false); } catch {}
-          await waitOnline(info, 45000);
+          if (!(await restoreOrig())) throw new Error('ما قدرنا نرجّع إعدادك بالضبط، فما ثبّتنا شي. من صفحة الراوتر اضغط «رجّع الإشارة».');
+          if (!snap) await waitOnline(info, 45000);
 
           const label = `التثبيت على ${nameOf(best)}`;
           const res = await safeApply({
@@ -254,7 +271,8 @@ export default function OptimizeScreen() {
             r: info,
             key: `band:${targetKey(best)}`,
             label,
-            withNr: best.tech === 'NR' || !!best.nr,
+            // التثبيت يطفي 5G ← لازم 5G يدخل بالمقارنة، وإلا نحكم «أفضل» وهو خسر 5G
+            withNr: best.tech === 'NR' || !!best.nr || !!cfg.lteLockKills5g,
             apply: d => applyTarget(d, best),
             revert: d => d.setBand!(origLte, origNr),
             onStatus: st => { if (mounted.current) setStatus(st); },
@@ -290,7 +308,8 @@ export default function OptimizeScreen() {
         }
       } else {
         setStatus('نرجّع إعدادك السابق...');
-        try { await withSession(info, d => d.setBand!(origLte, origNr), false); } catch {}
+        const back = await restoreOrig().catch(() => false);
+        if (!back && mounted.current) setError('ما قدرنا نرجّع إعدادك بالضبط. من صفحة الراوتر اضغط «رجّع الإشارة».');
       }
 
       if (mounted.current) {
@@ -317,7 +336,7 @@ export default function OptimizeScreen() {
               r: info,
               key: `band:${targetKey(t)}`,
               label,
-              withNr: t.tech === 'NR' || !!t.nr?.length,
+              withNr: t.tech === 'NR' || !!t.nr?.length || !!cfg.lteLockKills5g,
               apply: d => applyTarget(d, t),
               revert: d => d.setBand!(origLte, origNr),
               onStatus: st => { if (mounted.current) setStatus(st); },
@@ -389,6 +408,10 @@ export default function OptimizeScreen() {
             ? `⏱ المتوقع ~${estMin} دقيقة. ينقطع الاتصال خلاله. يستهلك ~30 ميقا/تردد لقياس السرعة.`
             : `⏱ المتوقع ~${estMin} دقيقة. ينقطع الاتصال خلاله. لا يستهلك باقة.`}
         </Text>
+
+        {!!cfg?.lteLockKills5g && (
+          <Text style={s.warn}>راوترك يطفي 5G وقت تجربة ترددات 4G، ويرجع بعد الفحص. ونثبّت التردد بس لو كان أفضل من إعدادك مع 5G.</Text>
+        )}
 
         {running ? (
           <>
