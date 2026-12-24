@@ -27,6 +27,7 @@ import { NO_VERDICT, TrialResult, Verdict, writeLabels } from '../src/utils/auto
 import { Icon } from '../src/ui/Icon';
 import { C, R, S, tBg, tBd, tFg } from '../src/ui/theme';
 import { sheet } from '../src/i18n';
+import { tpWifiModel } from '../src/utils/tplinkWifi';
 
 const TELEGRAM = 'https://t.me/hasa_n20';
 const OPS = ['stc', 'زين', 'موبايلي', 'سلام', 'غيرها'];
@@ -91,6 +92,8 @@ export default function NewDeviceScreen() {
 
   /** موديل مدعوم أصلاً ← نوجّهه لإضافة الراوتر (والإرسال يبقى مفتوح) */
   const known = knownHuawei(model);
+  /** TP-Link واي فاي بدون شريحة ← نقول له قبل ما ينتظر ترددات */
+  const wifiOnly = tpWifiModel(model);
   const canSend = !!model.trim() && agree && !busy;
   /** «سجّل صفحة راوترك» بس في البناء اللي فيه react-native-webview (1.1.5+) — النسخ القديمة ما يطلع لها الزر */
   const canRecord = Platform.OS !== 'web' && (() => { try { return TurboModuleRegistry.get('RNCWebViewModule') != null; } catch { return false; } })();
@@ -343,6 +346,13 @@ ${r.failed.slice(0, 20).map(f => `  ✗ ${f}`).join('\n')}`, { driverName: model
                 <Icon name="plus" size={16} color={tFg('#ea580c')} />
                 <Text style={s.scanTxt}>إضافة راوتر</Text>
               </Pressable>
+            </View>
+          )}
+          {!!wifiOnly && (
+            <View style={s.labelBox}>
+              <Text style={s.lbl}>راوترك واي فاي بدون شريحة</Text>
+              <Text style={s.rowSub}>ما فيه إشارة 4G/5G ولا أبراج ولا ترددات، حتى لو أضفناه.</Text>
+              <Text style={s.rowSub}>لو النت يجيك من راوتر شريحة 4G/5G ثاني، اتصل بواي فايه وأضفه هو.</Text>
             </View>
           )}
           {canOcr ? (

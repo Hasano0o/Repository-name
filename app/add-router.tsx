@@ -27,6 +27,7 @@ import { cellModuleAvailable, cellNative } from '../modules/bandly-cell/src';
 
 import { pickScan, ScanHit, FIRST_EXTRA } from '../src/utils/scanPick';
 import { sheet } from '../src/i18n';
+import { TP_NEW_UI_TEXT, TP_NEW_UI_TITLE, isTpNewUi } from '../src/utils/tplinkWifi';
 /** عناوين الراوترات الشائعة — اختصار بضغطة */
 const COMMON_HOSTS: { host: string; hint: string; color: string }[] = [
   { host: '192.168.8.1', hint: 'هواوي', color: '#e5484d' },
@@ -521,11 +522,18 @@ export default function AddRouterScreen() {
         setStep('نتأكد…');
         const ctrl = new AbortController();
         const tm = setTimeout(() => ctrl.abort(), 2500);
-        const answered = await fetch(`http://${h}/`, { signal: ctrl.signal }).then(() => true, () => false).finally(() => clearTimeout(tm));
+        let tpNew = false;
+        const answered = await fetch(`http://${h}/`, { signal: ctrl.signal })
+          .then(async r => { tpNew = isTpNewUi(await r.text().catch(() => '')); return true; }, () => false).finally(() => clearTimeout(tm));
         if (answered && h === MESH_HOST) {
           // Huawei WiFi Mesh / AX (192.168.3.1): واي فاي بس بدون شريحة — مو «غير مدعوم» (عضو WS8100 ١٥ نوفمبر)
           addFail('راوتر واي فاي على 192.168.3.1 (Mesh/AX غالباً)');
           failAlert('هذا راوتر واي فاي بدون شريحة', MESH_TIP.trim());
+          return;
+        }
+        if (answered && tpNew) {
+          addFail('TP-Link new UI (js/su)');
+          failAlert(TP_NEW_UI_TITLE, TP_NEW_UI_TEXT);
           return;
         }
         if (answered) {

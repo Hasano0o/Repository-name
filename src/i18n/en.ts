@@ -3605,6 +3605,13 @@ export const EN: Record<string, string> = {
   "أعد الإرسال": "Send again",
   "سجّل صفحة راوترك": "Record your router's page",
   "إصلاح الدخول: Archer C20 وC55 وTL-WR840N وTL-WR845N": "Fixed login: Archer C20, C55, TL-WR840N and TL-WR845N",
+  // TP-Link واي فاي / واجهة جديدة (٢٥ ديسمبر)
+  "راوتر TP-Link بواجهة جديدة": "TP-Link router with the new interface",
+  "أنت متصل ✓ بس Bandly ما يدعم هالواجهة للحين، فلا تكرر المحاولة — المشكلة مو من كلمتك.\n\nلو موديله Archer C أو TL-WR فهو واي فاي بدون شريحة، وما فيه إشارة ولا أبراج ولا ترددات. لو النت يجيك من راوتر شريحة 4G/5G ثاني، اتصل بواي فايه وأضفه هو.": "You're connected ✓ but Bandly doesn't support this interface yet, so there's no need to retry — your password isn't the problem.\n\nIf the model is Archer C or TL-WR, it's a Wi-Fi router with no SIM: no signal, towers or bands. If your internet comes from another 4G/5G SIM router, connect to its Wi-Fi and add that one.",
+  "راوترك واي فاي بدون شريحة": "Your router is Wi-Fi only, with no SIM",
+  "ما فيه إشارة 4G/5G ولا أبراج ولا ترددات، حتى لو أضفناه.": "It has no 4G/5G signal, towers or bands, even if we add it.",
+  "لو النت يجيك من راوتر شريحة 4G/5G ثاني، اتصل بواي فايه وأضفه هو.": "If your internet comes from another 4G/5G SIM router, connect to its Wi-Fi and add that one.",
+  "راوترات TP-Link الواي فاي: رسالة أوضح لو راوترك بدون شريحة": "TP-Link Wi-Fi routers: clearer message if your router has no SIM",
   // الآيفون منع صفحة الراوتر (٢٥ ديسمبر)
   "راوترك معروف عندنا ✓": "We already know your router ✓",
   "ما يحتاج تسجّل صفحته. أضفه على طول واكتب كلمة صفحة الراوتر (Login Password) من الملصق، مو كلمة الواي فاي.": "No need to record its page. Just add it and enter the router page password (Login Password) from the label, not the Wi-Fi password.",

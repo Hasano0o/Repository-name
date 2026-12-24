@@ -28,6 +28,7 @@ import { Icon, IconName } from '../src/ui/Icon';
 import { C, R, S, tBg, tBd, tFg } from '../src/ui/theme';
 import { sheet } from '../src/i18n';
 import { reportError } from '../src/services/errors';
+import { TP_NEW_UI_TEXT, TP_NEW_UI_TITLE, isTpNewUi } from '../src/utils/tplinkWifi';
 
 /** العناوين المشهورة: هواوي · ZTE/تي بي لينك · أغلب الراوترات · بعض ZTE وزين · شاومي */
 const HOSTS = ROUTER_HOSTS;
@@ -46,11 +47,16 @@ async function probe(host: string, ms = 2500): Promise<Probe> {
   catch { return { host, ok: false, ms: Date.now() - t0, timedOut }; }
   finally { clearTimeout(t); }
 }
+/** الراوتر اللي ما عرفناه: واجهة TP-Link الجديدة؟ (قراءة الصفحة الرئيسية بس) */
+async function tpNewUi(host: string): Promise<boolean> {
+  const c = new AbortController(); const t = setTimeout(() => c.abort(), 3000);
+  try { return isTpNewUi(await (await fetch(`http://${host}/`, { signal: c.signal })).text()); } catch { return false; } finally { clearTimeout(t); }
+}
 const answers = async (host: string, ms = 2000) => (await probe(host, ms)).ok;
 
 /** ليش ما لقينا الراوتر:
  *  unknown = جهاز ردّ بس ما عرفنا نوعه (مو «مو متصل»!) · perm = آيفون والكل فشل فوراً (الشبكة المحلية مقفولة) · none = ولا رد */
-type Miss = { why: 'unknown' | 'perm' | 'none'; hosts: string[]; online?: boolean };
+type Miss = { why: 'unknown' | 'perm' | 'none'; hosts: string[]; online?: boolean; tpNew?: boolean };
 
 /** الجوال يوصل للنت؟ (لما ولا راوتر رد) — يفرّق «على بيانات الجوال/واي فاي ثاني» عن «ما فيه نت أصلاً» */
 async function internetOk(): Promise<boolean> {
@@ -126,6 +132,7 @@ export default function SetupScreen() {
     const m: Miss = alive2.length ? { why: 'unknown', hosts: alive2 } : { why: Platform.OS === 'ios' && fast ? 'perm' : 'none', hosts: [] };
     // ٢٦–٢٨ نوفمبر: ٢٩ آيفون «ولا واحد رد» والتقرير فاضي — نعرف هل الجوال عنده نت (يعني مو على واي فاي الراوتر غالباً)
     if (m.why === 'none') m.online = await internetOk();
+    if (m.why === 'unknown') m.tpNew = (await Promise.all(alive2.map(tpNewUi))).some(Boolean);
     if (!alive.current) return;
     setMiss(m);
     setErr(unsupported && !alive2.length ? 'فيه راوتر، بس نوعه للحين مو مدعوم بالكامل — جرّب «راوتري مو مدعوم؟» تحت ونضيفه.' : '');
@@ -134,7 +141,7 @@ export default function SetupScreen() {
     if (!reported.current) {
       reported.current = true;
       const slow = probes.filter(p => p.timedOut).length;
-      reportError('setup', `ما لقينا الراوتر: ${m.why} · ردّ: ${alive2.join(',') || 'ولا واحد'} · مهلة ${slow}/${probes.length} · فشل سريع ${fast ? 'كله' : 'لا'}${m.online === undefined ? '' : ` · نت الجوال ${m.online ? 'يوصل' : 'ما يوصل'}`}`);
+      reportError('setup', `ما لقينا الراوتر: ${m.why}${m.tpNew ? ' (TP-Link واجهة جديدة)' : ''} · ردّ: ${alive2.join(',') || 'ولا واحد'} · مهلة ${slow}/${probes.length} · فشل سريع ${fast ? 'كله' : 'لا'}${m.online === undefined ? '' : ` · نت الجوال ${m.online ? 'يوصل' : 'ما يوصل'}`}`);
     }
   };
 
@@ -284,8 +291,8 @@ export default function SetupScreen() {
             {miss.why === 'unknown' ? (
               <View style={s.offline}>
                 <Icon name="compass" size={34} color={tFg('#d97706')} />
-                <Text style={[s.offTitle, { color: tFg('#b45309') }]}>فيه جهاز بس نوعه غير معروف</Text>
-                <Text style={s.offSub}>أنت متصل ✓ — فيه جهاز يرد على {miss.hosts.join(' و ')}، بس Bandly ما تعرّف عليه للحين. أرسله لنا من «راوتري مو مدعوم؟» ونضيفه، أو أدخل بياناته بنفسك.{miss.hosts.includes('192.168.100.1') ? '\n\nلو جهازك راوتر فايبر (ألياف بصرية) — Bandly لراوترات الشريحة 4G/5G، بس السرعة والبنق يشتغلون لك بدون إضافة.' : ''}{miss.hosts.includes(MESH_HOST) ? MESH_TIP : ''}</Text>
+                <Text style={[s.offTitle, { color: tFg('#b45309') }]}>{miss.tpNew ? TP_NEW_UI_TITLE : 'فيه جهاز بس نوعه غير معروف'}</Text>
+                {miss.tpNew ? <Text style={s.offSub}>{TP_NEW_UI_TEXT}</Text> : <Text style={s.offSub}>أنت متصل ✓ — فيه جهاز يرد على {miss.hosts.join(' و ')}، بس Bandly ما تعرّف عليه للحين. أرسله لنا من «راوتري مو مدعوم؟» ونضيفه، أو أدخل بياناته بنفسك.{miss.hosts.includes('192.168.100.1') ? '\n\nلو جهازك راوتر فايبر (ألياف بصرية) — Bandly لراوترات الشريحة 4G/5G، بس السرعة والبنق يشتغلون لك بدون إضافة.' : ''}{miss.hosts.includes(MESH_HOST) ? MESH_TIP : ''}</Text>}
               </View>
             ) : (
               <View style={s.offline}>
