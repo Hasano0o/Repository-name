@@ -3604,6 +3604,7 @@ export const EN: Record<string, string> = {
   "تأكد إن النت شغّال (اطلع من واي فاي الراوتر لو ما فيه نت) وجرّب مرة ثانية.": "Make sure the internet works (leave the router's Wi-Fi if it has no internet) and try again.",
   "أعد الإرسال": "Send again",
   "سجّل صفحة راوترك": "Record your router's page",
+  "إصلاح الدخول: Archer C20 وC55 وTL-WR840N وTL-WR845N": "Fixed login: Archer C20, C55, TL-WR840N and TL-WR845N",
   // الآيفون منع صفحة الراوتر (٢٥ ديسمبر)
   "راوترك معروف عندنا ✓": "We already know your router ✓",
   "ما يحتاج تسجّل صفحته. أضفه على طول واكتب كلمة صفحة الراوتر (Login Password) من الملصق، مو كلمة الواي فاي.": "No need to record its page. Just add it and enter the router page password (Login Password) from the label, not the Wi-Fi password.",

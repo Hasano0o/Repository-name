@@ -11,7 +11,9 @@ import { bytesToHex } from '@noble/hashes/utils';
 import { aesCbcEncrypt, aesCbcDecrypt, b64, unb64, utf8, fromUtf8 } from '../zyxel/crypto';
 
 export interface TpKeys { key: string; iv: string }
-export interface TpState { keys: TpKeys; hash: string; seq: number; nn: string; ee: string }
+export interface TpState { keys: TpKeys; hash: string; seq: number; nn: string; ee: string;
+  /** صفحة الراوتر توقّع بحشو PKCS1 (‏rsaEncrypt(…,512,1) في tpEncrypt.js — C20/C55/WR840N/WR845N) */
+  pad?: boolean }
 
 /** مثل AES.genKey في الصفحة: (الوقت + رقم عشوائي) أول ١٦ حرف */
 export function tpGenKeys(now = Date.now(), rand = Math.random): TpKeys {
@@ -48,9 +50,26 @@ export function tpRsa(text: string, nnHex: string, eeHex: string, bits = 512): s
   return out;
 }
 
+/** $.rsa.encrypt(text, nn, ee, 512, 1) — حشو PKCS1 v1.5 (‏00 02 عشوائي≠0 00 النص)، قطع ٥٣ بايت، كل قطعة ١٢٨ حرف hex. النص ASCII دايماً (التوقيع) */
+export function tpRsaPad(text: string, nnHex: string, eeHex: string, bits = 512, rand = Math.random): string {
+  const n = BigInt('0x' + nnHex), e = BigInt('0x' + eeHex);
+  const blk = bits / 8, step = blk - 11, hexLen = bits / 4;
+  let out = '';
+  for (let i = 0; i < text.length; i += step) {
+    const part = utf8(text.substring(i, i + step));
+    const ba = new Uint8Array(blk);
+    const at = blk - part.length;
+    ba[1] = 2;
+    for (let j = 2; j < at - 1; j++) ba[j] = 1 + Math.floor(rand() * 255);
+    ba.set(part, at);
+    out += modPow(BigInt('0x' + bytesToHex(ba)), e, n).toString(16).padStart(hexLen, '0');
+  }
+  return out;
+}
+
 export function tpSign(st: TpState, dataLen: number, login: boolean): string {
   const s = (login ? `key=${st.keys.key}&iv=${st.keys.iv}&` : '') + `h=${st.hash}&s=${st.seq + dataLen}`;
-  return tpRsa(s, st.nn, st.ee);
+  return st.pad ? tpRsaPad(s, st.nn, st.ee) : tpRsa(s, st.nn, st.ee);
 }
 
 /** جسم الطلب المشفّر (مثل tpAjax في gdprProxy.js) */

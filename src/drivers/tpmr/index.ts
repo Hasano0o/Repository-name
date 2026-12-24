@@ -26,7 +26,7 @@ import { isBadPassword, markBadPassword } from '../zte/formulaStore';
 import type { ModelProfile } from '../models';
 import { TpState, tpGenKeys, tpHash, tpBody, tpAesEncrypt, tpAesDecrypt, tpSign, tpParm, tpRsa, tpB64 } from '../tplink/crypto';
 import { tpPageVars } from '../tplink/parse';
-import { mrIsLoginPage, mrGdprFlag, mrLoginViaGdpr, mrHasUserField, mrHasLte, mrReq, mrParse, mrRet, mrToken, mrSignal, mrOperator, MR_ERR_PWD, MR_READ_OIDS, ACT, MrAct } from './parse';
+import { mrIsLoginPage, mrGdprFlag, mrLoginViaGdpr, mrHasUserField, mrPadFlag, mrAdminOnly, mrHasLte, mrReq, mrParse, mrRet, mrToken, mrSignal, mrOperator, MR_ERR_PWD, MR_READ_OIDS, ACT, MrAct } from './parse';
 
 /** صفحات تغيّر شي — ما تنفتح */
 const MR_DANGER = /reboot|reset|restore|factory|upgrade|firmware|logout|backup|config\.bin/i;
@@ -54,6 +54,10 @@ export class TplinkMrDriver implements RouterDriver {
   private creds: { user: string; password: string } | null = null;
   /** راوتر واي فاي بدون شريحة (oid_str.js ما فيه LTE_NET_STATUS — Archer C50) */
   private noLte = false;
+  /** التوقيع بحشو PKCS1 (من tpEncrypt.js) */
+  private pad = false;
+  /** الصفحة تدخل بـ admin دايماً مهما كتب العضو */
+  private adminOnly = false;
   private reloginAt = 0;
   private logged = false;
   private last: { at: number; f: Record<string, string> } | null = null;
@@ -62,6 +66,15 @@ export class TplinkMrDriver implements RouterDriver {
   private async raw(path: string, init: RequestInit = {}, timeout = 8000) {
     const r = await http(this.base() + path, { ...init, headers: { Referer: this.base() + '/', ...(init.headers as Record<string, string> | undefined) } }, timeout);
     return { status: r.status, text: await r.text() };
+  }
+  /** رفض الراوتر = 500 فاضي بدون رأس كامل: أندرويد يقراه 500، والآيفون «cannot parse response» ← نعامله 500 (كان يطلع «تعذر الاتصال») */
+  private async gdprPost(headers: Record<string, string>, body: string, timeout: number) {
+    try { return await this.raw('/cgi_gdpr', { method: 'POST', headers, body }, timeout); }
+    catch (e: any) {
+      if (!/cannot parse response/i.test(String(e?.raw ?? ''))) throw e;
+      diag('[tpmr] /cgi_gdpr: رد ما ينقرا (الآيفون) ← نعامله 500');
+      return { status: 500, text: '' };
+    }
   }
   /** بدون شريحة ← نشيل getSignal من النسخة (صفحة الراوتر تطلع «راوتر واي فاي» بدل عداد الإشارة) */
   private setNoLte(v: boolean) {
@@ -112,10 +125,18 @@ export class TplinkMrDriver implements RouterDriver {
     try { oid = (await this.raw('/js/oid_str.js', {}, 8000)).text; } catch {}
     if (f === null) f = mrGdprFlag(oid);
     if (f === null) { try { f = mrGdprFlag((await this.raw('/js/lib.js', {}, 8000)).text); } catch {} }
+    this.adminOnly = mrAdminOnly(page, oid);
     const lte = mrHasLte(oid);
     this.setNoLte(lte === false);
     if (lte === false) diag('[tpmr] oid_str.js بدون LTE_NET_STATUS ← راوتر واي فاي بدون شريحة');
     this.gdpr = f ?? /tpEncrypt\.js/.test(page);
+    this.pad = false;
+    if (this.gdpr) {
+      let p: boolean | null = null;
+      try { p = mrPadFlag((await this.raw('/js/tpEncrypt.js', {}, 8000)).text); } catch {}
+      this.pad = p ?? false;
+      diag(`[tpmr] توقيع RSA ${p === null ? 'ما لقينا نوعه ← بدون حشو' : p ? 'بحشو' : 'بدون حشو'}${this.adminOnly ? ' · الصفحة تدخل بـ admin بس' : ''}`);
+    }
     diag(`[tpmr] INCLUDE_LOGIN_GDPR_ENCRYPT = ${f === null ? `ما لقيناه ← ${this.gdpr ? 'مشفّر' : 'RSA بس'}` : f ? '1' : '0'}`);
   }
 
@@ -157,7 +178,7 @@ export class TplinkMrDriver implements RouterDriver {
       throw new Error(`الراوتر باقي له محاولة وحدة قبل ما يقفل الدخول ساعتين (${v.authTimes} محاولات غلط) — تأكد من الاسم والكلمة بصفحة الراوتر أول.`);
     }
     const viaGdpr = this.gdpr && mrLoginViaGdpr(page);
-    const user = viaGdpr && mrHasUserField(page) ? (typed || 'admin') : 'admin';
+    const user = viaGdpr && !this.adminOnly && mrHasUserField(page) ? (typed || 'admin') : 'admin';
     const p = await this.parm();
     if (!p) {
       if (retry && await this.dropStale(page)) return this.doLogin(host, typed, password, fp, key, false, lastTry);
@@ -168,9 +189,9 @@ export class TplinkMrDriver implements RouterDriver {
     let ret: number | null = null;
     if (viaGdpr) {
       // مثل PCSubWin: [/cgi/login#…]0,2 username/password مشفّرة على /cgi_gdpr بتوقيع الدخول، والرد مشفّر
-      this.st = { keys: tpGenKeys(), hash: tpHash(user, password), seq: p.seq, nn: p.nn, ee: p.ee };
+      this.st = { keys: tpGenKeys(), hash: tpHash(user, password), seq: p.seq, nn: p.nn, ee: p.ee, pad: this.pad };
       const plain = mrReq([{ type: ACT.CGI, oid: '/cgi/login', attrs: [`username=${user}`, `password=${password}`] }]);
-      try { r = await this.raw('/cgi_gdpr', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: tpBody(plain, this.st, true) }, 15000); }
+      try { r = await this.gdprPost({ 'Content-Type': 'text/plain' }, tpBody(plain, this.st, true), 15000); }
       catch (e: any) { throw new Error(`الراوتر ما رد على الدخول — ${String(e?.message ?? e).slice(0, 60)}`); }
       let dec = '';
       try { dec = r.text.trim() ? tpAesDecrypt(r.text, this.st.keys) : ''; } catch {}
@@ -188,7 +209,7 @@ export class TplinkMrDriver implements RouterDriver {
   private async loginCgi(password: string, p: { nn: string; ee: string; seq: number }): Promise<{ r: { status: number; text: string }; ret: number | null }> {
     let url: string;
     if (this.gdpr) {
-      this.st = { keys: tpGenKeys(), hash: tpHash('admin', password), seq: p.seq, nn: p.nn, ee: p.ee };
+      this.st = { keys: tpGenKeys(), hash: tpHash('admin', password), seq: p.seq, nn: p.nn, ee: p.ee, pad: this.pad };
       const data = tpAesEncrypt('admin\n' + password, this.st.keys);
       const sign = tpSign(this.st, data.length, true);
       url = `/cgi/login?data=${encodeURIComponent(data)}&sign=${sign}&Action=1&LoginStatus=0`;
@@ -254,7 +275,7 @@ export class TplinkMrDriver implements RouterDriver {
     const headers: Record<string, string> = { 'Content-Type': 'text/plain', ...(this.token ? { TokenID: this.token } : {}) };
     let text = '', status = 0;
     if (this.gdpr && this.st) {
-      const r = await this.raw('/cgi_gdpr', { method: 'POST', headers, body: tpBody(plain, this.st, false) }, 10000);
+      const r = await this.gdprPost(headers, tpBody(plain, this.st, false), 10000);
       status = r.status;
       try { text = tpAesDecrypt(r.text, this.st.keys); } catch { text = ''; }
     } else {

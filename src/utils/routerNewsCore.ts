@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings' | 'pro';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-25', drivers: ['tplink-mr'], text: 'إصلاح الدخول: Archer C20 وC55 وTL-WR840N وTL-WR845N' },
   { at: '2026-12-25', drivers: ['aurora'], text: 'تسجيل صفحة الراوتر: لو منعها الآيفون نوجّهك لإضافة راوترك' },
   { at: '2026-12-22', drivers: ['huawei-lte'], text: 'المُحسّن وفحص البنق: إصلاح بقاء الراوتر على 4G فقط بعد الفحص' },
   { at: '2026-12-22', drivers: '*', title: 'دمج 4G المزدوج: الاثنين مع بعض', icon: '🚀', go: 'router', text: 'لو برجك يدعم ترددين، نجرّبهم مع بعض ونقيس السرعة ونقول لك الأفضل' },

@@ -271,3 +271,88 @@ test('C50: كلمة غلط ← رسالة الاسم/الكلمة، ومحاول
   await assert.rejects(new TplinkMrDriver().login('192.168.0.1', 'admin', 'pass1234', { fresh: true }), /محاولة وحدة/);
   assert.equal(st2.loginBodies, 0);
 });
+
+/**
+ * Archer C20 / C55 / TL-WR840N / TL-WR845N (٢٥ ديسمبر ٢٠٢٦ — ملفات add-error): نفس صفحة C50 بس tpEncrypt.js يوقّع بحشو PKCS1
+ * ‏(rsaEncrypt(…,512,1)) والصفحة تدخل بـ admin دايماً (INCLUDE_FORBIDDEN_OLD_PWD=1). توقيع بدون حشو ← 500 فاضي (الآيفون: cannot parse response).
+ */
+function unsignPad(hex: string): string {
+  let out = '';
+  assert.equal(hex.length % 128, 0);
+  for (let i = 0; i < hex.length; i += 128) {
+    const m = Buffer.from(modPow(BigInt('0x' + hex.slice(i, i + 128)), D, N).toString(16).padStart(128, '0'), 'hex');
+    if (m[0] !== 0 || m[1] !== 2) throw new Error('bad padding');
+    const z = m.indexOf(0, 2);
+    if (z < 10) throw new Error('bad padding');
+    out += m.subarray(z + 1).toString('utf8');
+  }
+  return out;
+}
+function c20(o: { ios?: boolean; password?: string; expireAfter?: number } = {}) {
+  const seq = 455012;
+  const st = { key: '', iv: '', hash: '', logged: false, users: [] as string[], logins: 0, reads: 0, bad: 0 };
+  const res = (status: number, text: string) => ({ ok: status < 400, status, url: 'http://192.168.0.1/', headers: { get: () => null }, text: async () => text } as any);
+  const refuse = () => { st.bad++; if (o.ios) throw new Error('fetch failed: UnexpectedException: cannot parse response'); return res(500, ''); };
+  const page = C50.replace('AUTH', '0').replace('function PCSubWin(){', 'function PCSubWin(){if(INCLUDE_FORBIDDEN_OLD_PWD){userName="admin"}').replace('modelName="Archer C50"', 'modelName="Archer C20"');
+  (globalThis as any).fetch = async (url: string, init?: any) => {
+    const u = new URL(url);
+    if (u.pathname === '/') return res(200, page);
+    if (u.pathname === '/js/oid_str.js') return res(200, 'var INCLUDE_LOGIN_GDPR_ENCRYPT=1;var INCLUDE_FORBIDDEN_OLD_PWD=1;var IGD_DEV_INFO="IGD_DEV_INFO";');
+    if (u.pathname === '/js/tpEncrypt.js') return res(200, 'RSA.prototype.encrypt=function(plaintText,nn,ee){return rsaEncrypt(plaintText,this.nn||nn,this.ee||ee,512,1)};');
+    if (u.pathname === '/cgi/getParm') return res(200, `var ee="${eeHex}";\nvar nn="${nnHex}";\nvar seq="${seq}";\n$.ret=0;`);
+    if (u.pathname !== '/cgi_gdpr') return res(404, '');
+    const body = String(init.body);
+    let sp: URLSearchParams;
+    try { sp = new URLSearchParams(unsignPad(/sign=([0-9a-f]+)/.exec(body)![1])); } catch { return refuse(); }
+    const data = /data=([^\r\n]+)/.exec(body)![1];
+    assert.equal(Number(sp.get('s')), seq + data.length);
+    if (sp.get('key')) { st.key = sp.get('key')!; st.iv = sp.get('iv')!; }
+    const req = aesDec(data, st.key, st.iv);
+    if (/\[\/cgi\/login#/.test(req)) {
+      st.logins++;
+      const user = /username=([^\r\n]*)/.exec(req)![1], pwd = /password=([^\r\n]*)/.exec(req)![1];
+      st.users.push(user);
+      if (user !== 'admin' || pwd !== (o.password ?? 'pass1234') || sp.get('h') !== md5(user + pwd)) return res(200, aesEnc('[error]71233', st.key, st.iv));
+      st.hash = sp.get('h')!; st.logged = true; st.reads = 0;
+      return res(200, aesEnc('$.ret=0;\r\n[error]0', st.key, st.iv));
+    }
+    if (!st.logged || (o.expireAfter !== undefined && st.logins === 1 && st.reads >= o.expireAfter)) return refuse();
+    st.reads++;
+    assert.equal(sp.get('h'), st.hash);
+    return res(200, aesEnc('[0,0,0,0,0,0]0\r\nmodelName=Archer C20\r\nsoftwareVersion=0.9.1 4.16\r\n[error]0', st.key, st.iv));
+  };
+  return st;
+}
+
+test('C20: نوع التوقيع والاسم من كود الصفحة', () => {
+  assert.equal(P.mrPadFlag('return rsaEncrypt(plaintText,this.nn||nn,this.ee||ee,512,1)'), true);
+  assert.equal(P.mrPadFlag('return rsaEncrypt(plaintText,this.nn||nn,this.ee||ee,512,0)'), false);
+  assert.equal(P.mrPadFlag('x'), null);
+  assert.equal(P.mrAdminOnly('if(INCLUDE_FORBIDDEN_OLD_PWD)', 'var INCLUDE_FORBIDDEN_OLD_PWD=1;'), true);
+  assert.equal(P.mrAdminOnly('if(INCLUDE_FORBIDDEN_OLD_PWD)', 'var INCLUDE_FORBIDDEN_OLD_PWD;var X=1;'), false);
+  assert.equal(P.mrAdminOnly('page', 'var INCLUDE_FORBIDDEN_OLD_PWD=1;'), false);
+});
+
+test('C20: توقيع بحشو + admin دايماً ← يدخل ويقرا', async () => {
+  const st = c20();
+  const d = new TplinkMrDriver();
+  assert.equal(await d.detect('192.168.0.1'), true);
+  await d.login('192.168.0.1', 'hasan', 'pass1234', { fresh: true });
+  assert.deepEqual(st.users, ['admin']);
+  assert.equal(st.bad, 0);
+  assert.equal((await d.getDeviceDetails()).model, 'TP-Link Archer C20');
+});
+
+test('C20: كلمة غلط ← «كلمة المرور غلط» مو «تعذر الاتصال»', async () => {
+  const st = c20({ ios: true });
+  await assert.rejects(new TplinkMrDriver().login('192.168.0.1', 'admin', 'nope1234', { fresh: true }), /كلمة المرور غلط/);
+  assert.equal(st.logins, 1);
+});
+
+test('C20 آيفون: الجلسة انتهت (cannot parse response) ← دخول جديد مرة ويكمّل', async () => {
+  const st = c20({ ios: true, expireAfter: 1 });
+  const d = new TplinkMrDriver();
+  await d.login('192.168.0.1', 'admin', 'pass1234', { fresh: true });
+  assert.equal((await d.getDeviceDetails()).model, 'TP-Link Archer C20');
+  assert.equal(st.logins, 2);
+});

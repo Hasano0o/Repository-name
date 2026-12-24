@@ -32,6 +32,18 @@ export function mrLoginViaGdpr(t: string): boolean {
 export function mrHasUserField(t: string): boolean {
   return /id=["']userName["']/.test(t);
 }
+/**
+ * التوقيع بحشو PKCS1؟ من tpEncrypt.js: ‏rsaEncrypt(plaintText,…,512,1) = بحشو (C20/C55/WR840N/WR845N) · 512,0 = بدون (C50 v6/MR100).
+ * نرسل غلط ← الراوتر يرد 500 فاضي (الآيفون: cannot parse response). null = ما لقيناه.
+ */
+export function mrPadFlag(tpEncrypt: string): boolean | null {
+  const m = /rsaEncrypt\([^)]*,\s*512\s*,\s*([01])\s*\)/.exec(tpEncrypt ?? '');
+  return m ? m[1] === '1' : null;
+}
+/** الصفحة تدخل باسم admin دايماً (خانة الاسم مخفية) — INCLUDE_FORBIDDEN_OLD_PWD=1 في oid_str.js والصفحة تستخدمه */
+export function mrAdminOnly(page: string, oidStr: string): boolean {
+  return /INCLUDE_FORBIDDEN_OLD_PWD/.test(page) && /INCLUDE_FORBIDDEN_OLD_PWD\s*=\s*[1-9]/.test(oidStr);
+}
 /** oid_str.js فيه أوامر الشريحة؟ (C50 = راوتر واي فاي بدون LTE_NET_STATUS) — null = ما قدرنا نقرأه */
 export function mrHasLte(oidStr: string): boolean | null {
   if (!/var\s+[A-Z0-9_]+\s*=/.test(oidStr)) return null;
