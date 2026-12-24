@@ -317,6 +317,22 @@ techprofile.init(_sys.modules[__name__])
 app.include_router(techprofile.router)
 
 
+def _prune_stale_dumps(now: float, max_age: float = 3 * 3600) -> int:
+    """مجلدات dumps ناقصة (دفعة «مو مدعوم؟» ما وصلها done) تتراكم للأبد — نشيل اللي أقدم من ٣ ساعات.
+    الدفعة الحقيقية تخلص بدقايق، فأي مجلد عمره ساعات = متروك. الملفات المكتملة (*.zip) ما تتلمس."""
+    n = 0
+    try:
+        for d in DUMPS.iterdir():
+            if d.is_dir() and now - d.stat().st_mtime > max_age:
+                shutil.rmtree(d, ignore_errors=True)
+                n += 1
+    except FileNotFoundError:
+        pass
+    except Exception as e:
+        print(f"[dump] prune fail: {e}", flush=True)
+    return n
+
+
 @app.on_event("startup")
 async def _janitor():
     async def loop():
@@ -330,6 +346,7 @@ async def _janitor():
                 if s.ended and now - s.last > 3600:
                     SESSIONS.pop(code, None)
                     shutil.rmtree(VOICE / code, ignore_errors=True)
+            _prune_stale_dumps(now)
     asyncio.create_task(loop())
     asyncio.create_task(stats_daily())
 
