@@ -25,6 +25,11 @@ LF = DATA / "labfix"
 STORE = LF / "variants.json"
 _lock = threading.Lock()
 
+# قائمة الصيغ الشرعية (أسماء من كود الدرايفرات: *_VARIANTS) — أي صيغة برّا القائمة = تسميم أو نسخة
+# أقدم، تنتجاهل بصمت فلا تنحفظ ولا تتوزّع للأعضاء. أي صيغة جديدة في التطبيق تنضاف هنا بنفس الـ commit.
+#   zte SPEED_VARIANTS · huawei HIGAME_VARIANTS · greenpacket TURBO_VARIANTS
+VALID_VARIANTS = {"auto", "semi", "semiEnd", "comma", "bool", "str", "num", "same", "enable"}
+
 
 def _cl(v, n: int) -> str:
     return re.sub(r"[^\w\-. :|]", "", str(v or ""), flags=re.UNICODE)[:n]
@@ -93,6 +98,9 @@ if APIRouter:
         drv, mdl, lab, var = _cl(b.get("driver"), 40), _cl(b.get("model"), 60), _cl(b.get("lab"), 60), _cl(b.get("variant"), 40)
         if not drv or not lab or not var:
             raise HTTPException(400, "missing")
+        # صيغة مو معروفة (تسميم أو نسخة أقدم) ← نتجاهلها بصمت، ما تنحفظ ولا تتوزّع
+        if var not in VALID_VARIANTS:
+            return {"ok": True}
         record(drv, mdl, lab, var)
         return {"ok": True}
 
