@@ -61,6 +61,8 @@ assert "استرجاع" in sent[-1] and "0 مدفوع" in P.summary(day, T0 + 38
 k = len(sent); post(ev("CANCELLATION", "C", cancel_reason="BILLING_ERROR")); post(ev("BILLING_ISSUE", "C")); assert len(sent) == k + 1
 b = P.summary(day, T0 + D); assert post(ev("INITIAL_PURCHASE", "Z", environment="SANDBOX", price=2.66)) == 200
 assert "🧪" in sent[-1] and P.summary(day, T0 + D) == b
+sb = len(sent)  # تجديد عملية تجربة ما يزعج المالك (قوقل يجدّد الساندبوكس كل ٥ دقايق)
+assert post(ev("RENEWAL", "Z", environment="SANDBOX", at=T0 + 300000, expiration_at_ms=T0 + 300000, price=2.66, price_in_purchased_currency=9.99)) == 200 and len(sent) == sb
 k = len(sent); assert post(ev("TRANSFER")) == 200 and post(ev("NEW_THING")) == 200 and len(sent) == k
 assert post(ev("INITIAL_PURCHASE", "Y", product_id="<b>x", country_code=None, currency=None, price=None, store=None, expiration_at_ms=None)) == 200
 assert "&lt;b&gt;" in sent[-1]

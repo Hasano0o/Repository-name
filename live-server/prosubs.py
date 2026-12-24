@@ -169,6 +169,11 @@ def handle(e: dict) -> bool:
     k = kind_of(e)
     if not eid or not k:
         return True
+    # عمليات التجربة (SANDBOX): قوقل يجدّد الاشتراك كل ٥ دقايق (لين ٦ مرات) فتنهمر التنبيهات على المالك.
+    # نخليه يشوف أول حدث تجربة بس (مشترك جديد/تجربة/اختبار الربط) ونحفظ باقي التجديدات بصمت.
+    # الإنتاج الحقيقي ما يتأثر — notify دايماً True له.
+    sandbox = e.get("environment") == "SANDBOX"
+    notify = (not sandbox) or k in ("new", "trial", "test")
     c = _db()
     try:
         row = c.execute("select sent from ev where id=?", (eid,)).fetchone()
@@ -177,10 +182,10 @@ def handle(e: dict) -> bool:
         if not row:
             at = int(_num(e.get("event_timestamp_ms"))) or int(time.time() * 1000)
             c.execute("insert into ev values(?,?,?,?,?,?,0)",
-                      (eid, at, _day(at), k, int(e.get("environment") == "SANDBOX"), _num(e.get("price"))))
+                      (eid, at, _day(at), k, int(sandbox), _num(e.get("price"))))
             apply(c, e, k)
             c.commit()
-        if not send_owner(message(e)):
+        if notify and not send_owner(message(e)):
             return False
         c.execute("update ev set sent=1 where id=?", (eid,))
         c.commit()
