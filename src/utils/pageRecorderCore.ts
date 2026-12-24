@@ -170,3 +170,8 @@ export function buildRecFiles(list: RecEntry[], seen: Map<string, number>, pw: s
   files.unshift({ p: '/_bandly/rec/index.txt', t: idx.join('\n') });
   return files;
 }
+
+/** خطأ الآيفون ‎-1022: ‏ATS منع http على اسم مو في app.json (عضو Aurora C082 Pro، ٢٥ ديسمبر: 192.168.8.1 ← my.5g.device) */
+export function isAtsBlocked(e: { code?: unknown; description?: unknown } | null | undefined): boolean {
+  return Number(e?.code) === -1022 || /App Transport Security/i.test(String(e?.description ?? ''));
+}

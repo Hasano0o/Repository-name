@@ -5,17 +5,17 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, Linking, Platform, TurboModuleRegistry } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { Href, router, useLocalSearchParams } from 'expo-router';
 import Constants from 'expo-constants';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { View, Text, TextInput, Pressable, ScrollView } from '../src/i18n/rn';
 import { sheet } from '../src/i18n';
 import { Icon } from '../src/ui/Icon';
 import { C, R, S, tBg, tFg } from '../src/ui/theme';
-import { isLanHost } from '../src/utils/host';
+import { cleanHostInput, isLanHost } from '../src/utils/host';
 import { sendRouterFiles } from '../src/services/routerDump';
 import { guessModel, scanRouters } from '../src/services/routerScan';
-import { INJECT_JS, RecEntry, addRec, buildRecFiles, parseRecMessage } from '../src/utils/pageRecorderCore';
+import { INJECT_JS, RecEntry, addRec, buildRecFiles, isAtsBlocked, parseRecMessage } from '../src/utils/pageRecorderCore';
 
 /** المكتبة موجودة في هالبناء؟ (الاستيراد نفسه يطيّح النسخ القديمة — getEnforcing) */
 export function webviewAvailable(): boolean {
@@ -54,6 +54,8 @@ export default function RecordScreen() {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<null | { ok: boolean; sent: number }>(null);
   const [loadErr, setLoadErr] = useState('');
+  /** الآيفون منع الصفحة (الراوتر يحوّل لاسمه بـ http، مثل my.5g.device) — known: اسم الموديل لو عندنا درايفر له */
+  const [blocked, setBlocked] = useState<null | { known: string | null; checking: boolean }>(null);
   const list = useRef<RecEntry[]>([]);
   const seen = useRef(new Map<string, number>());
   const size = useRef({ n: 0 });
@@ -61,7 +63,9 @@ export default function RecordScreen() {
   const web = useRef<any>(null);
   const avail = useMemo(webviewAvailable, []);
   const WV = avail && started ? loadWebView() : null;
-  const url = /^https?:\/\//.test(host) ? host : `http://${host}`;
+  // my.5g.device وأمثاله ← عنوانه الرقمي (الآيفون يمنع http على الاسم)
+  const clean = cleanHostInput(host);
+  const url = clean !== host.replace(/^https?:\/\//, '').split('/')[0] ? `http://${clean}` : /^https?:\/\//.test(host) ? host : `http://${host}`;
 
   // يدوّر على الراوتر أول ما تنفتح الشاشة (والعنوان اللي جاي من «مو مدعوم؟» يتجرّب أول)
   useEffect(() => {
@@ -93,6 +97,12 @@ export default function RecordScreen() {
   const pickHit = (h: string) => {
     hostTouched.current = true; setHostState(h);
     if (!modelTouched.current) guessModel(h).then(m => { if (m && !modelTouched.current) setModelState(m.slice(0, 60)); });
+  };
+
+  const onBlocked = () => {
+    setLoadErr('');
+    setBlocked({ known: null, checking: true });
+    guessModel(clean).catch(() => null).then(known => setBlocked({ known, checking: false }));
   };
 
   const onMessage = (ev: any) => {
@@ -206,6 +216,32 @@ export default function RecordScreen() {
     );
   }
 
+  if (blocked) {
+    return (
+      <View style={[s.page, s.center, { flex: 1, backgroundColor: C.bg }]}>
+        <View style={s.heroIcon}><Icon name={blocked.known ? 'check' : 'globe'} size={30} color={tFg('#ea580c')} /></View>
+        {blocked.checking ? (
+          <><ActivityIndicator color={tFg('#ea580c')} /><Text style={s.sub}>نتعرّف على راوترك…</Text></>
+        ) : blocked.known ? (
+          <>
+            <Text style={s.title}>راوترك معروف عندنا ✓</Text>
+            <Text style={s.model}>{blocked.known}</Text>
+            <Text style={s.sub}>ما يحتاج تسجّل صفحته. أضفه على طول واكتب كلمة صفحة الراوتر (Login Password) من الملصق، مو كلمة الواي فاي.</Text>
+            <Pressable style={s.btn} onPress={() => router.replace({ pathname: '/add-router', params: { host: clean } } as Href)} accessibilityRole="button">
+              <Icon name="plus" size={17} color={C.onAccent} /><Text style={s.btnTxt}>أضف راوترك</Text>
+            </Pressable>
+          </>
+        ) : (
+          <>
+            <Text style={s.title}>الآيفون منع صفحة راوترك</Text>
+            <Text style={s.sub}>صفحة راوترك تفتح باتصال غير مشفّر والآيفون يمنعه داخل التطبيق. ارجع وأرسل الطلب مع «أرفق فحص الراوتر»، أو سجّلها من جوال أندرويد.</Text>
+          </>
+        )}
+        <Pressable onPress={() => { setBlocked(null); setStarted(false); }} style={s.link}><Text style={s.linkTxt}>رجوع</Text></Pressable>
+      </View>
+    );
+  }
+
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <WV
@@ -223,7 +259,7 @@ export default function RecordScreen() {
         incognito
         mixedContentMode="always"
         setSupportMultipleWindows={false}
-        onError={(e: any) => setLoadErr(String(e?.nativeEvent?.description ?? 'ما انفتحت الصفحة'))}
+        onError={(e: any) => isAtsBlocked(e?.nativeEvent) ? onBlocked() : setLoadErr(String(e?.nativeEvent?.description ?? 'ما انفتحت الصفحة'))}
         onHttpError={(e: any) => e?.nativeEvent?.statusCode >= 500 && setLoadErr(`الراوتر رد ${e.nativeEvent.statusCode}`)}
       />
       <View style={[s.bar, { paddingBottom: insets.bottom + 10 }]}>
@@ -253,6 +289,7 @@ const s = sheet({
   heroIcon: { width: 64, height: 64, borderRadius: 22, backgroundColor: tBg('#ea580c1a'), alignItems: 'center', justifyContent: 'center' },
   doneIcon: { width: 72, height: 72, borderRadius: 36, backgroundColor: tBg('#12b76a1a'), alignItems: 'center', justifyContent: 'center' },
   title: { color: C.text, fontSize: 21, fontWeight: '900', textAlign: 'center' },
+  model: { color: C.text, fontSize: 15, fontWeight: '800', textAlign: 'center' },
   sub: { color: C.sub, fontSize: 13.5, textAlign: 'center', lineHeight: 21 },
   card: { backgroundColor: C.card, borderColor: C.cardBorder, borderWidth: 1.5, borderRadius: R.lg, padding: 14, gap: 8 },
   lbl: { color: C.text, fontWeight: '800', fontSize: 14, textAlign: 'right' },

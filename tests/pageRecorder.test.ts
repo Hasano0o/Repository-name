@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 declare const require: (m: string) => any;
 declare const Buffer: any;
 const vm = require('node:vm');
-import { INJECT_JS, scrubRec, parseRecMessage, addRec, buildRecFiles, RecEntry, MAX_ENTRIES } from '../src/utils/pageRecorderCore';
+import { INJECT_JS, scrubRec, parseRecMessage, addRec, buildRecFiles, isAtsBlocked, RecEntry, MAX_ENTRIES } from '../src/utils/pageRecorderCore';
 
 test('scrubRec: الكلمة المكتوبة تنحذف نصاً و base64 ومرمّزة', () => {
   const pw = ['My Pass#1'];
@@ -102,4 +102,11 @@ test('INJECT_JS: يلف XHR و fetch ويرسل الطلب والرد مع ال�
   assert.equal(f.r, '{"ok":1}');
   // بعد الحذف: base64 الكلمة يختفي
   assert.ok(!scrubRec(xhr.q, xhr.pw).includes('cGE1NXdvcmQ='));
+});
+
+test('isAtsBlocked: خطأ الآيفون -1022 بس، مو انقطاع الاتصال', () => {
+  assert.ok(isAtsBlocked({ code: -1022, description: 'x' }));
+  assert.ok(isAtsBlocked({ description: 'The resource could not be loaded because the App Transport Security policy requires the use of a secure connection.' }));
+  assert.ok(!isAtsBlocked({ code: -1004, description: 'Could not connect to the server.' }));
+  assert.ok(!isAtsBlocked(undefined));
 });

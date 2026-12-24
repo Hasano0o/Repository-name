@@ -3604,6 +3604,12 @@ export const EN: Record<string, string> = {
   "تأكد إن النت شغّال (اطلع من واي فاي الراوتر لو ما فيه نت) وجرّب مرة ثانية.": "Make sure the internet works (leave the router's Wi-Fi if it has no internet) and try again.",
   "أعد الإرسال": "Send again",
   "سجّل صفحة راوترك": "Record your router's page",
+  // الآيفون منع صفحة الراوتر (٢٥ ديسمبر)
+  "راوترك معروف عندنا ✓": "We already know your router ✓",
+  "ما يحتاج تسجّل صفحته. أضفه على طول واكتب كلمة صفحة الراوتر (Login Password) من الملصق، مو كلمة الواي فاي.": "No need to record its page. Just add it and enter the router page password (Login Password) from the label, not the Wi-Fi password.",
+  "الآيفون منع صفحة راوترك": "iPhone blocked your router's page",
+  "صفحة راوترك تفتح باتصال غير مشفّر والآيفون يمنعه داخل التطبيق. ارجع وأرسل الطلب مع «أرفق فحص الراوتر»، أو سجّلها من جوال أندرويد.": "Your router's page uses an unencrypted connection, which iPhone blocks inside the app. Go back and send the request with “Attach router scan”, or record it from an Android phone.",
+  "تسجيل صفحة الراوتر: لو منعها الآيفون نوجّهك لإضافة راوترك": "Router page recording: if iPhone blocks it, we take you to add your router",
   "نفتح لك صفحة راوترك هنا. ادخل بكلمتك وتنقّل في صفحاتها، والتطبيق يسجّل كيف تشتغل الصفحة عشان نضيف جهازك بدقة.": "We open your router's page here. Sign in with your password and move through its pages, and the app records how the page works so we can add your device accurately.",
   "عنوان صفحة الراوتر": "Router page address",
   "مثال: سلام HomeFi Max": "e.g. Salam HomeFi Max",
