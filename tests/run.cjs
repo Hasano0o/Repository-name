@@ -195,6 +195,8 @@ const files = [
   'src/drivers/aurora/index.ts',
   'src/drivers/tpmr/parse.ts',
   'src/drivers/tpmr/index.ts',
+  'src/drivers/tpsu/parse.ts',
+  'src/drivers/tpsu/index.ts',
   'src/drivers/fg360/parse.ts',
   'src/utils/password.ts',
   'src/utils/knownHuawei.ts',

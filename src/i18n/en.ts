@@ -3606,6 +3606,7 @@ export const EN: Record<string, string> = {
   "سجّل صفحة راوترك": "Record your router's page",
   "إصلاح الدخول: Archer C20 وC55 وTL-WR840N وTL-WR845N": "Fixed login: Archer C20, C55, TL-WR840N and TL-WR845N",
   // TP-Link واي فاي / واجهة جديدة (٢٥ ديسمبر)
+  "دعم جديد: TP-Link Archer بالواجهة الجديدة — الدخول والأجهزة المتصلة": "New support: TP-Link Archer with the new interface — login and connected devices",
   "راوتر TP-Link بواجهة جديدة": "TP-Link router with the new interface",
   "أنت متصل ✓ بس Bandly ما يدعم هالواجهة للحين، فلا تكرر المحاولة — المشكلة مو من كلمتك.\n\nلو موديله Archer C أو TL-WR فهو واي فاي بدون شريحة، وما فيه إشارة ولا أبراج ولا ترددات. لو النت يجيك من راوتر شريحة 4G/5G ثاني، اتصل بواي فايه وأضفه هو.": "You're connected ✓ but Bandly doesn't support this interface yet, so there's no need to retry — your password isn't the problem.\n\nIf the model is Archer C or TL-WR, it's a Wi-Fi router with no SIM: no signal, towers or bands. If your internet comes from another 4G/5G SIM router, connect to its Wi-Fi and add that one.",
   "راوترك واي فاي بدون شريحة": "Your router is Wi-Fi only, with no SIM",

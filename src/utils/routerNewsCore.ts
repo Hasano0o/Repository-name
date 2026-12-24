@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings' | 'pro';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-25', drivers: ['tplink-su'], text: 'دعم جديد: TP-Link Archer بالواجهة الجديدة — الدخول والأجهزة المتصلة' },
   { at: '2026-12-25', drivers: ['tplink-mr'], text: 'راوترات TP-Link الواي فاي: رسالة أوضح لو راوترك بدون شريحة' },
   { at: '2026-12-25', drivers: ['tplink-mr'], text: 'إصلاح الدخول: Archer C20 وC55 وTL-WR840N وTL-WR845N' },
   { at: '2026-12-25', drivers: ['aurora'], text: 'تسجيل صفحة الراوتر: لو منعها الآيفون نوجّهك لإضافة راوترك' },

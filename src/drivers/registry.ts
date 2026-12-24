@@ -23,6 +23,7 @@ import { Fg360Driver } from './fg360';
 import { M2aDriver } from './m2a';
 import { TplinkDriver } from './tplink';
 import { TplinkMrDriver } from './tpmr';
+import { TplinkSuDriver } from './tpsu';
 import { JrdDriver } from './jrd';
 import { HuaweiGwDriver } from './hwgw';
 import { SrtDriver } from './srt';
@@ -101,6 +102,8 @@ const factories: (() => RouterDriver)[] = [
   // TP-Link 4G القديمة (TL-MR100 — ٢١ نوفمبر): oid_str.js + encrypt.js بدون gdprProxy، دخول /cgi/login?data&sign والأوامر بالصيغة القديمة — قبل NX200
   () => new TplinkMrDriver(),
   () => new TplinkDriver(),
+  // TP-Link واي فاي بالواجهة الجديدة (Archer C50 الجديد/C54/C6/C24/C64/C80 — تسجيلات أعضاء، ٢٥ ديسمبر). دخول + أجهزة، بدون كتابة
+  () => new TplinkSuDriver(),
   // عائلة فيرموير JRD/webapi (HH10E وغيره — واجهة Vue، /jrd/webapi JSON-RPC، دخول scramble authType2) — من ملفات صفحة عضو (١٦ نوفمبر). دخول + قراءة، لسا ما انجرّب ميداني
   () => new JrdDriver(),
   // هواوي البوابة القديمة E5172 (V200R001 — /index/login.cgi بكلمة RSA ثابتة) — من ملفات «مو مدعوم؟» (١٧ نوفمبر). دخول + الحالة + FULL
