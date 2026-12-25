@@ -11,6 +11,14 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 TMP="$(mktemp -d /tmp/bandly-ota-XXXX)"
 trap 'rm -rf "$TMP"' EXIT
 cd "$APP" || { echo "  ✗ OTA: ما لقيت $APP"; exit 1; }
+# ٢٦ ديسمبر: السحب من GitHub كان يفشل (Diverging branches) وهذا السكربت ينشر الكود القديم بتاريخ جديد ويقول ✓ — فما وصل شي للأعضاء.
+if [ "${BANDLY_OTA_FORCE:-}" != 1 ]; then
+  git fetch -q origin main || { echo "  ✗ OTA: ما قدرت أوصل GitHub — ما نشرت شي"; exit 1; }
+  if ! git merge-base --is-ancestor origin/main HEAD; then
+    echo "  ✗ OTA: كود السيرفر ناقص عن GitHub بـ $(git rev-list --count HEAD..origin/main) تعديل — ما نشرت القديم."
+    echo "     الحل: bash $HERE/sync-main.sh"; exit 1
+  fi
+fi
 RT="$(node -p "require('./app.json').expo.runtimeVersion" 2>/dev/null)"
 [ -n "$RT" ] || { echo "  ✗ OTA: ما قدرت أقرا runtimeVersion"; exit 1; }
 echo "📦 OTA (سيرفرنا): تجميع الحزمة لـ runtime $RT…"
