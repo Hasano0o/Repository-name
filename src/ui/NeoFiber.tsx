@@ -70,6 +70,8 @@ export interface NeoFiberProps extends Omit<NeoHeadProps, 'statusText' | 'status
   /** الدرايفر يقرا الضوء؟ (ZTE F660 لسا) */
   supported: boolean;
   hist: FiberSample[]; updatedAt?: number;
+  /** «سرّع واي فايك»: فحص + تصليح بضغطة */
+  onBoost: () => void;
   onStatus: () => void; onSpeed: () => void; onRooms: () => void; onTop: () => void;
 }
 
@@ -150,6 +152,13 @@ export function NeoFiber(p: NeoFiberProps) {
           </Pressable>
         )}
 
+        <Pressable onPress={p.onBoost} accessibilityRole="button" accessibilityLabel="افحص وحسّن الواي فاي" style={({ pressed }) => [pressed && neoS.press]}>
+          <LinearGradient colors={['#0f8f7a', '#1370d8']} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={s.boost}>
+            <Icon name="spark" size={20} color="#fff" stroke={2.3} />
+            <Text style={s.boostT} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={FS}>افحص وحسّن الواي فاي</Text>
+          </LinearGradient>
+        </Pressable>
+
         {rx !== undefined && (
           <View style={s.chart}>
             <View style={s.top}>
@@ -190,6 +199,8 @@ const s = sheet({
   adv: { borderRadius: 20, borderWidth: 1.2, paddingHorizontal: 14, paddingVertical: 11, gap: 3 },
   advT: { fontFamily: FONT.bold, fontSize: 14.5, lineHeight: 23, textAlign: 'right' },
   advW: { color: '#c9dcf5', fontFamily: FONT.medium, fontSize: 12.5, lineHeight: 20, textAlign: 'right' },
+  boost: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 9, borderRadius: 20, borderWidth: 1.2, borderColor: '#5fd9ff', height: 48, paddingHorizontal: 14 },
+  boostT: { color: '#ffffff', fontFamily: FONT.bold, fontSize: 15, lineHeight: 24 },
   chart: { borderRadius: 20, borderWidth: 1, borderColor: '#2b4a86', backgroundColor: '#0a1d47', paddingHorizontal: 13, paddingVertical: 10, gap: 6 },
   chartT: { color: '#ffffff', fontFamily: FONT.semibold, fontSize: 13.5, lineHeight: 21 },
   chartS: { color: '#a9c3ee', fontFamily: FONT.medium, fontSize: 11, lineHeight: 17, textAlign: 'right' },

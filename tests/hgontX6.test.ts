@@ -99,10 +99,12 @@ var MacFilterSrc = new Array(${st.rules.map(r => `new stMacFilter("InternetGatew
   return { d, st };
 }
 
-test('الموديل: الأوامر تنفتح لـ HG8145X6-10 بس', () => {
+test('الموديل: الأوامر تنفتح للموديلات المؤكدة بس', () => {
   assert.equal(X.isX6Model('HG8145X6-10'), true);
   assert.equal(X.isX6Model('HG8145V5'), false);
-  assert.equal(X.isX6Model('HG8245X6-8Ne'), false);
+  assert.equal(X.isX6Model('HG8245X6-8Ne'), true);
+  assert.equal(X.isX6Model('HG8245X6'), false);
+  assert.equal(X.isX6Model('Mobily Fiber'), false);
   const a = router().d, b = router({ model: 'HG8145V5' }).d;
   for (const k of ['reboot', 'setWifiNames', 'setWifiChannel', 'setBandOn', 'setLed', 'blockDevice', 'getBlockedDevices', 'getWifiRadios', 'setWifiWidth', 'setWifiPower']) {
     assert.equal(typeof a[k], 'function', k); assert.equal(b[k], undefined, k);
@@ -248,4 +250,28 @@ test('تشفير غير PSK ← نرفض تغيير الكلمة', () => {
   const row = { inst: 1, band: '2.4', domain: 'InternetGatewayDevice.LANDevice.1.WLANConfiguration.1', ssid: 'a', enabled: true, hidden: false, beacon: 'Basic', enc: '', encDomainField: '', radio: '' };
   assert.throws(() => X.wlanReq(row, { password: 'abcdefgh' }), /مو WPA/);
   assert.doesNotThrow(() => X.wlanReq(row, { ssid: 'b' }));
+});
+
+test('Mobily Fiber: الموديل من معلومات الجهاز، بدون أنوار، والكلمة المخفية ما تفشّل التغيير', async () => {
+  const { d, st } = router({ model: 'Mobily Fiber' });
+  assert.equal(d.setWifiNames, undefined);
+  const get = d.get.bind(d);
+  d.get = async (p: string) => (/deviceinfo\.asp$/.test(p)
+    ? { status: 200, text: `var deviceInfos = new Array(new stDeviceInfo("InternetGatewayDevice.DeviceInfo","SN1","2310.E","V5R022C10S624","HG8245X6-8Ne","x"),null);` } : get(p));
+  await d.readRealModel();
+  assert.equal(d.real, 'HG8245X6-8Ne');
+  assert.equal(typeof d.setWifiNames, 'function'); assert.equal(typeof d.getExtras, 'function');
+  assert.equal(d.setLed, undefined);
+  const ex = await d.getExtras();
+  assert.equal(ex.led, undefined); assert.equal(ex.bands.length, 2);
+  // الراوتر يرجّع الكلمة نجوم بعد الحفظ
+  Object.defineProperty(st.nets[1], 'psk', { get: () => '********', set: () => {} });
+  await d.setWifiNames([{ index: '1', name: 'NewName' }], 'NewPass123');
+  assert.equal(st.nets[1].name, 'NewName');
+  assert.equal(st.posts.find(p => p.body.get('k.PreSharedKey'))!.body.get('k.PreSharedKey'), 'NewPass123');
+});
+
+test('مسار WifiCover طافي في الصفحة ← ما نرسل', async () => {
+  assert.equal(X.wifiCoverOff("var HiLinkRoll = '1'; var HilinkStart = '1'; if (0 == HilinkStart) { HiLinkRoll = 0; }"), false);
+  assert.equal(X.wifiCoverOff("var HiLinkRoll = '1'; var HilinkStart = '0';"), true);
 });

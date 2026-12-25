@@ -192,6 +192,7 @@ Bandly: تطبيق Expo (SDK 57، expo-router، TypeScript strict) يدير را
 ## هواوي فايبر HG8145X6-10 — أوامر التغيير (٢٠ ديسمبر ٢٠٢٦)
 - `src/drivers/hgont/x6.ts` (بناء الأوامر + قراءة الصفحات، عليه اختبارات `tests/hgontX6.test.ts`) و`index.ts` (`applyX6` يفتح الأوامر لهالموديل بس عند `setModel`). الأوامر من كود صفحات الراوتر (ملف AUTH ٢٠ ديسمبر): reset.asp · ledcfg.asp · WlanBasic.asp (مسار WifiCover لأن HiLinkRoll=1) · WlanAdvance.asp · wlanmacfilter.asp.
 - كل كتابة تنقرأ بعدها وتنقارن؛ ما نطفي آخر نطاق؛ فلتر الأجهزة بالقائمة البيضاء ما نلمسه. جدول الأنوار الليلي (X_HW_LedOffTime) ما انعمل. العرض والقوة (`setWifiWidth`/`setWifiPower`/`getWifiTuning`) على مستوى الدرايفر بس — بدون شاشة للحين.
+- **HG8245X6-8Ne (Mobily Fiber، ٢٥ ديسمبر):** نفس الأوامر بعد مقارنة صفحاته (`router--Mobily-Fiber-AUTH-1225-1323`). صفحة الدخول تسمّيه «Mobily Fiber» ← الموديل من deviceinfo.asp بعد الدخول (`readRealModel`). كلمة الواي فاي ترجع نجوم ← ما تنقارن. الأنوار مقفولة (ledcfg.asp ما وصلت). «مركز التحكم» صار يطلع للموديلين (كان ناقص شرطه).
 - ما انجرّب على جهاز حقيقي؛ قائمة الكائنات في رابط set.cgi للقناة (x/v/y/r) مختصرة حسب الصفحة.
 
 - **دمج 4G المزدوج — الاثنين مع بعض** (٢٢ ديسمبر، `app/nrdual` + `src/utils/dualCombo.ts`): لو نجح ترددين أو أكثر نجرّب أوسع اثنين مع بعض (B3+B3+B40+B40)، ونقيس سرعة وبنق كل خيار؛ الحكم يحتاج فرق ١٠٪. راوترات `bandRoles`: الأقل SINR «ثانوي بس». الإرجاع يرجّع الأدوار. تجرّب بمحاكاة بس.

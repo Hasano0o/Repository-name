@@ -11,7 +11,14 @@
  */
 import { ctorArgs } from './parse';
 
-export const isX6Model = (m: string) => /^HG8145X6-10/i.test((m || '').trim());
+/** ‏HG8245X6-8Ne (Mobily Fiber، ٢٥ ديسمبر): قارنّا صفحاته بـ HG8145X6-10 (AUTH ‏1225-1323) — نفس روابط set.cgi والخانات وترتيب stWlan/stWlanWifi */
+export const isX6Model = (m: string) => /^HG8(145X6-10|245X6-8Ne)/i.test((m || '').trim());
+/** صفحة الأنوار ledcfg.asp ما وصلت من HG8245X6-8Ne ← ما نفتحها له */
+export const hasX6Led = (m: string) => /^HG8145X6-10/i.test((m || '').trim());
+/** الراوتر يرجّع كلمة الواي فاي نجوم (wifiPasswordMask) ← ما نقدر نقارنها بعد التغيير */
+export const pskMasked = (psk?: string) => /^\*+$/.test(psk ?? '');
+/** أوامر الواي فاي عندنا لمسار WifiCover بس (HiLinkRoll=1). طافي ← الصفحة ترسل رابط ثاني */
+export const wifiCoverOff = (html: string) => /var\s+HiLinkRoll\s*=\s*'0'/.test(html) || /var\s+HilinkStart\s*=\s*'0'/.test(html);
 
 export const CFG_ACTION = 'InternetGatewayDevice.X_HW_DEBUG.WLANConfigAction';
 const COVER_SET = 'InternetGatewayDevice.X_HW_DEBUG.AMP.WifiCoverSetWlanBasic';

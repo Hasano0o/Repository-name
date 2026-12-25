@@ -123,7 +123,7 @@ const featuresOf = (d: RouterDriver): Features => ({
   antenna: !!d.getAntenna,
   cellular: !!d.getSignal,
   optic: !!d.getOptic, wifiCh: !!d.getWifiRadios,
-  control: d.id === 'zte-ng' && !!d.getExtras, family: (!!d.blockDevice && !!d.getDevices) || !!d.setUrlBlocks,
+  control: (d.id === 'zte-ng' || d.id === 'hgont') && !!d.getExtras, family: (!!d.blockDevice && !!d.getDevices) || !!d.setUrlBlocks,
 });
 
 /** خلفية البطاقة الرئيسية حسب جودة الاتصال */
@@ -425,7 +425,7 @@ export default function RouterDashboard() {
         setFeatCache(r.id, {
           bands: !!d.getBandConfig, sms: !!d.listSms, ussd: !!d.ussd, reboot: !!d.reboot, devices: !!d.getDevices,
           usage: !!d.getUsage, network: !!d.getApnProfiles || !!d.getDns, antenna: !!d.getAntenna,
-          cellular: !!d.getSignal, optic: !!d.getOptic, control: d.id === 'zte-ng' && !!d.getExtras, family: (!!d.blockDevice && !!d.getDevices) || !!d.setUrlBlocks,
+          cellular: !!d.getSignal, optic: !!d.getOptic, control: (d.id === 'zte-ng' || d.id === 'hgont') && !!d.getExtras, family: (!!d.blockDevice && !!d.getDevices) || !!d.setUrlBlocks,
         });
         rememberBands(r.id, !!d.getBandConfig);
         if (d.codePair) { const cp = d.codePair; cp.needed().then(n => setPair(n ? { title: cp.title, hint: cp.hint } : null)).catch(() => {}); } else setPair(null);
@@ -1029,6 +1029,7 @@ export default function RouterDashboard() {
               onSettings={() => router.push(`/add-router?id=${info.id}` as Href)}
               onBack={() => (router.canGoBack() ? router.back() : router.replace('/' as Href))}
               onStatus={() => router.push(`/fiber/${info.id}` as Href)} onSpeed={() => router.push(`/speed/${info.id}` as Href)}
+              onBoost={() => router.push(`/wifiboost/${info.id}` as Href)}
               onRooms={() => router.push(`/rooms/${info.id}` as Href)} onTop={() => pageScroll.current?.scrollTo({ y: 0, animated: true })}
             />
           </View>

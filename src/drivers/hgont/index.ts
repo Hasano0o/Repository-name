@@ -99,10 +99,20 @@ export class HuaweiOntDriver implements RouterDriver {
     } catch { return false; }
   }
 
+  /** الموديل من صفحة معلومات الجهاز — صفحة الدخول أحياناً اسم الشركة («Mobily Fiber») */
+  private real = '';
+  private realModel() { return X.isX6Model(this.model) ? this.model : this.real; }
+  private async readRealModel(): Promise<void> {
+    if (/^[A-Z]{2}\d{4}/i.test(this.model)) return;
+    try {
+      const m = deviceInfo((await this.get('/html/ssmp/deviceinfo/deviceinfo.asp')).text)?.model;
+      if (m) { this.real = m; diag(`[ont] الموديل الفعلي: ${m}`); this.applyX6(X.isX6Model(m)); }
+    } catch {}
+  }
   private setModel(p: string) {
     this.model = p;
     this.name = /huawei/i.test(p) ? p : `هواوي فايبر ${p}`;
-    this.applyX6(X.isX6Model(p));
+    this.applyX6(X.isX6Model(this.realModel()));
   }
 
   async identify(): Promise<ModelProfile | null> {
@@ -111,7 +121,7 @@ export class HuaweiOntDriver implements RouterDriver {
     return {
       id: 'hgont' + (key ? '-' + key : ''), label: this.name, brand: 'ont', tech: '4G',
       writeUnverified: true,
-      note: X.isX6Model(this.model)
+      note: X.isX6Model(this.realModel())
         ? 'راوتر فايبر (ألياف) — ما فيه شريحة ولا ترددات. التحكم: إعادة التشغيل، اسم الواي فاي وكلمته، القناة وعرضها وقوة الإرسال، تشغيل النطاقات، حظر الأجهزة، الأنوار.'
         : 'راوتر فايبر (ألياف) — ما فيه شريحة ولا ترددات. الدعم للحين: الدخول بس. أرسل ملفات راوترك عشان نضيف قوة الإشارة الضوئية والأجهزة.',
     };
@@ -223,6 +233,7 @@ export class HuaweiOntDriver implements RouterDriver {
     await markBadPassword(key, null);
     this.creds = { user, password };
     this.logged = true;
+    await this.readRealModel();
   }
 
   async logout(): Promise<void> {
@@ -306,7 +317,7 @@ export class HuaweiOntDriver implements RouterDriver {
     this.getExtras = on ? () => this.x6Extras() : undefined;
     this.setBandOn = on ? (b, v) => this.x6Band(b, v) : undefined;
     this.setWifiNames = on ? (n, p) => this.x6Names(n, p) : undefined;
-    this.setLed = on ? v => this.x6Led(v) : undefined;
+    this.setLed = on && X.hasX6Led(this.realModel()) ? v => this.x6Led(v) : undefined;
     this.getBlockedDevices = on ? () => this.x6Blocked() : undefined;
     this.blockDevice = on ? (m, b, n) => this.x6Block(m, b, n) : undefined;
   }
@@ -417,7 +428,7 @@ export class HuaweiOntDriver implements RouterDriver {
       ex.wifiNets = rows.map(r => ({ index: String(r.inst), band: r.band, name: r.ssid, secured: r.beacon !== 'Basic' }));
       ex.bands = rows.map(r => ({ band: r.band, on: r.enabled }));
     } catch {}
-    try { const s = X.ledState(await this.x6Page(X.PAGES.led)); if (s) ex.led = s !== 'off'; } catch {}
+    if (this.setLed) try { const s = X.ledState(await this.x6Page(X.PAGES.led)); if (s) ex.led = s !== 'off'; } catch {}
     return ex;
   }
 
@@ -426,6 +437,7 @@ export class HuaweiOntDriver implements RouterDriver {
     const rows = X.mainNets(X.parseWlanBasic(html));
     const row = this.x6Main(rows, band);
     if (row.enabled === on) return;
+    if (X.wifiCoverOff(html)) throw new Error('إعداد الواي فاي في راوترك مختلف عن اللي نعرفه — ما أرسلنا شي');
     // ما نطفي آخر نطاق شغّال — وقتها ما نقدر نوصل الراوتر من الواي فاي نرجّعه
     if (!on && !rows.some(r => r.band !== band && r.enabled)) throw new Error('ما نقدر نطفي آخر نطاق واي فاي شغّال — بتقطع على نفسك التحكم من الجوال');
     await this.x6Send(X.bandReq(row, on), X.PAGES.basic, html);
@@ -444,6 +456,7 @@ export class HuaweiOntDriver implements RouterDriver {
       return { row, ssid: ssid !== row.ssid ? ssid : undefined, pw: pw !== undefined && pw !== row.psk ? pw : undefined, want: ssid };
     }).filter(t => t.ssid !== undefined || t.pw !== undefined);
     if (!todo.length) return;
+    if (X.wifiCoverOff(html)) throw new Error('إعداد الواي فاي في راوترك مختلف عن اللي نعرفه — ما أرسلنا شي');
     let first = true;
     for (const t of todo) {
       // كل أمر بصفحة طازة ورمز طازج (بعد أول أمر الواي فاي يعيد نفسه)
@@ -454,7 +467,7 @@ export class HuaweiOntDriver implements RouterDriver {
     }
     await this.x6Until(async () => X.mainNets(await this.x6Basic()), rs => todo.every(t => {
       const r = rs.find(x => x.inst === t.row.inst);
-      return !!r && (t.ssid === undefined || r.ssid === t.ssid) && (t.pw === undefined || r.psk === t.pw);
+      return !!r && (t.ssid === undefined || r.ssid === t.ssid) && (t.pw === undefined || r.psk === t.pw || X.pskMasked(r.psk));
     }), 'الاسم/الكلمة', 10);
   }
 
