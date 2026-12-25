@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { realScc, preferWoke, sleepingBands } from '../src/utils/caView';
+import { nsaOnly, realScc, preferWoke, sleepingBands } from '../src/utils/caView';
 
 const c = (tech: string, band: number, role = 'SCC') => ({ tech, band, role }) as any;
 const live = [c('LTE', 3, 'PCC'), c('NR', 78)];
@@ -25,4 +25,12 @@ test('caView: n78 الشغّال ما يطلع «نايم»، والراوتر �
   assert.deepEqual(sleepingBands(live, ['B20', 'B1', 'n41'], ['B3', 'B28']), ['B20', 'B1', 'n41']);
   assert.deepEqual(sleepingBands(live, [], ['B3', 'n78', 'B20']), ['B20']);
   assert.deepEqual(sleepingBands(live, ['B3'], []), ['B3'], 'B3 ثاني بقناة ثانية');
+});
+test('caView: 4G+5G بدون تردد زيادة = سليم، و4G لحاله أو دمج حقيقي لا', () => {
+  assert.equal(nsaOnly(live), true);
+  assert.equal(nsaOnly(woke), false);
+  assert.equal(nsaOnly([c('LTE', 3, 'PCC')]), false);
+  assert.equal(nsaOnly([c('LTE', 3, 'PCC'), c('LTE', 20)]), false);
+  assert.equal(nsaOnly([c('NR', 78, 'PCC')]), false);
+  assert.equal(nsaOnly([]), false);
 });

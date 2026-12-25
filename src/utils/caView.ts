@@ -13,6 +13,14 @@ export function realScc(list: Carrier[]): Carrier[] {
   return scc.filter(c => c !== main);
 }
 
+/**
+ * 4G + 5G شغالين مع بعض (NSA) بدون تردد زيادة — هذا وضع سليم مو «دمج نايم» (٢٥ ديسمبر — أعضاء: «تنشيط الدمج لازم إعادة اتصال»:
+ * الزر كان يقول «ما رجع» لـ B1+n78 ويوديهم لإعادة اتصال ثم إعادة تشغيل بدون داعي).
+ */
+export function nsaOnly(list: Carrier[]): boolean {
+  return list.find(c => c.role === 'PCC')?.tech === 'LTE' && list.some(c => c.tech === 'NR') && !realScc(list).length;
+}
+
 /** نعرض قراءة التحميل بدل الحالية؟ لو الحالية بدون ثانوي فعلي، وقراءة التحميل فيها، على نفس الأساسي (4G و5G) */
 export function preferWoke(live: Carrier[], woke: Carrier[] | null | undefined): boolean {
   if (!woke || realScc(live).length || !realScc(woke).length) return false;
