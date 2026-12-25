@@ -26,7 +26,7 @@ import { getCity, setCity } from '../src/services/stats';
 import { CityPicker } from '../src/ui/CityAsk';
 import { DiagRow, VersionRow, WAYS, openWay, REVIEW_URL } from '../src/ui/HomeFooter';
 import { desktop } from '../src/desktop/bridge';
-import { usePro } from '../src/ui/proGate';
+import { usePro, requirePro } from '../src/ui/proGate';
 import { nativeOk } from '../src/services/pro';
 import { toggleZteDns } from '../src/utils/devLab';
 
@@ -151,11 +151,12 @@ export default function Settings() {
   };
   // «حارس الدمج» (٥ ديسمبر): يصحّي الدمج بالخلفية — services/caGuard
   const nextCa = () => {
+    if (!requirePro('caGuard')) return;
     const n: CaGuardMode = caMode === 'auto' ? 'light' : caMode === 'light' ? 'off' : 'auto';
     setCaModeState(n);
     setCaGuardMode(n).then(() => ensureCaGuardTask()).catch(() => {});
   };
-  const caTxt = caMode === 'auto' ? 'تلقائي — يصحّي الدمج بالخلفية، ولو علق يعيد الاتصال' : caMode === 'light' ? 'خفيف — يصحّيه بتحميل وينبّهني لو علق' : 'طافي';
+  const caTxt = !pro.pro ? 'واقف — تشغيل الدمج بالخلفية من مزايا Bandly Pro' : caMode === 'auto' ? 'تلقائي — يصحّي الدمج بالخلفية، ولو علق يعيد الاتصال' : caMode === 'light' ? 'خفيف — يصحّيه بتحميل وينبّهني لو علق' : 'طافي';
   const watchTxt = watch === 'auto' ? 'تلقائي — لو التثبيت صار أضعف بعد ساعات نرجّع إعدادك' : watch === 'ask' ? 'يسألني قبل ما يرجّع' : 'طافي';
   const reg = regionById(region);
   const cityTxt = city && city !== '-' ? city : 'ما حددتها';

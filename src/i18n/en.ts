@@ -1791,6 +1791,7 @@ export const EN: Record<string, string> = {
   '4G و5G شغالين مع بعض — البرج ما أضاف تردد ثالث الحين. ما يحتاج إعادة تشغيل': '4G and 5G are working together — the tower did not add a third band right now. No restart needed',
   'لو 4G و5G شغالين مع بعض، ما نطلب منك إعادة اتصال ولا تشغيل': 'If 4G and 5G already work together, we no longer ask you to reconnect or restart',
   '«نشّط الدمج»: بدون قطع زايد': 'Activate CA: no needless cuts',
+  'واقف — تشغيل الدمج بالخلفية من مزايا Bandly Pro': 'Paused — background CA is a Bandly Pro feature',
   'الدمج ما رجع بالتحميل': 'CA did not come back with the download',
   'أعد الاتصال': 'Reconnect',
   'تنشيط الدمج': 'Activate CA',
