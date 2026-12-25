@@ -22,6 +22,7 @@ import * as extras from './extras';
 import * as more from './more';
 import { identifyHuawei, ModelProfile } from '../models';
 import { wrongPassHint } from './loginHint';
+import { hwDevKeys, hwDevLine } from './devStat';
 import { isH168, h168LoginUser } from './h168';
 import { isBadPassword, markBadPassword } from '../zte/formulaStore';
 import { parseTxPower, parseDlMcs, parseUlMcs } from '../../utils/linkHealth';
@@ -339,7 +340,33 @@ export class HuaweiDriver implements RouterDriver {
     }
     this.devUnknown = 0;
     this.devLockband = tag(x, 'lockband_enable') === '1';
+    this.devKeys = hwDevKeys(x);
+    this.devStat();
     return this.devLockband;
+  }
+  /**
+   * وش المفتوح في صفحة المطوّر عند كل موديل وشركة (٢٦ ديسمبر — حسن: «رواترات stc المفتوح فيها خيارات المطورين»).
+   * من قراءات صارت أصلاً (ما نطلب شي زيادة): الموديل والإصدار من device/information، والشركة من current-plmn.
+   * الدخول يجي بعد المفاتيح ← ننتظره عشان نكتب نتيجته. `recent_errors {grep:"hw-dev"}`.
+   */
+  private devKeys: string[] | null = null;
+  private devLogin = '';
+  private devSeen: { model?: string; sw?: string; plmn?: string } = {};
+  private devSent = '';
+  private devNote(p: string, x: string) {
+    if (p === 'device/information') { this.devSeen.model = tag(x, 'DeviceName') || this.devSeen.model; this.devSeen.sw = tag(x, 'SoftwareVersion') || this.devSeen.sw; }
+    else if (p === 'net/current-plmn') this.devSeen.plmn = tag(x, 'Numeric') || this.devSeen.plmn;
+    else return;
+    this.devStat();
+  }
+  private devStat() {
+    const { model, sw, plmn } = this.devSeen;
+    if (!this.devKeys || !model || !plmn || (this.devLockband && !this.devLogin)) return;
+    const msg = hwDevLine(model, sw, plmn, this.devKeys, this.devLogin);
+    if (msg === this.devSent) return;
+    this.devSent = msg;
+    diag(`[huawei] صفحة المطوّر: ${msg}`);
+    try { void require('../../services/errors').reportStat('hw-dev', msg, 'Huawei LTE/5G'); } catch {}
   }
   /**
    * إعادة الدخول بوضع المطوّر = خروج ثم دخول على نفس الجلسة، والشاشة عندها ٨–١٠ قراءات شغالة بنفس اللحظة.
@@ -402,11 +429,13 @@ export class HuaweiDriver implements RouterDriver {
         await this.loginScram(u, dp, true);
         await markBadPassword('hwdev:' + this.host, null);
         this.devCode = '';
+        this.devLogin = 'open'; this.devStat();
         return true;
       } catch (e) {
         this.log('developer login failed:', (e as any)?.message ?? String(e));
         const code = e instanceof HuaweiError ? e.code : '';
         this.devCode = code;
+        if (code && !/^12500[23]$/.test(code)) { this.devLogin = `رفض ${code}`; this.devStat(); }
         if (code === '108007') this.devLockedAt = Date.now();
         // انقطاع أو رمز/جلسة = مو رفض من الراوتر ← نرجع للجلسة العادية بدون ما نحكم «غير مدعوم» (نعيد مع الدخول الجاي)
         if (!code || /^12500[23]$/.test(code)) {
@@ -769,6 +798,7 @@ export class HuaweiDriver implements RouterDriver {
       throw new HuaweiError(code);
     }
     if (GUARDED_GET.test(p)) this.guardedOk = true;
+    this.devNote(p, xml);
     return xml;
   }
   /** مفتاح التشفير العام للراوتر (للطلبات «;enc») */

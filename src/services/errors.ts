@@ -49,6 +49,24 @@ async function sendDiagAuto(feature: string, msg: string, router?: { driverName?
   } catch {}
 }
 
+const STAT_KEY = 'bandly.stat.sent';
+/**
+ * معلومة إحصائية عن الراوتر (مو خطأ) — سطر واحد في errors.jsonl بدون سجل التشخيص، عشان ما تمسح تقارير الدعم (حدها ٣٠٠ ملف).
+ * نفس السطر مرة كل ١٤ يوم. لا ينحط فيها IMEI ولا سيريال ولا رقم.
+ */
+export async function reportStat(feature: string, msg: string, driverName = '') {
+  try {
+    const m = msg.replace(/\s+/g, ' ').trim().slice(0, 300), key = `${feature}|${m}`, now = Date.now();
+    let sent: Record<string, number> = {};
+    try { sent = JSON.parse((await AsyncStorage.getItem(STAT_KEY)) || '{}'); } catch {}
+    if (now - (sent[key] ?? 0) < 14 * 86_400_000) return;
+    if (!(await post({ feature, msg: m, router: driverName, model: phoneModel(), os: Platform.OS, ver: verText(), at: new Date().toISOString() }))) return;
+    sent = Object.fromEntries(Object.entries(sent).filter(([, t]) => now - t < 14 * 86_400_000));
+    sent[key] = now;
+    await AsyncStorage.setItem(STAT_KEY, JSON.stringify(sent));
+  } catch {}
+}
+
 async function post(body: object): Promise<boolean> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 8000);

@@ -761,7 +761,7 @@ export class SrtDriver implements RouterDriver {
       const msg = st ? `ok rat ${st.rat}` : `لا — retcode ${o?.retcode ?? o?.__status ?? '؟'} · ${String(o?.response ?? '').replace(/\d{5,}/g, '#').replace(/\s+/g, ' ').slice(0, 60)}`;
       diag(`[srt] AT^CELLLOCK? → ${msg}`);
       // نعرف من الرسيفر هل الفيرموير الأصلي يقبلها
-      try { void require('../../services/errors').reportError('srt-at:' + (st ? 'ok' : 'no'), msg, { driverName: 'زين SRT858M' }); } catch {}
+      try { void require('../../services/errors').reportStat('srt-at:' + (st ? 'ok' : 'no'), msg, 'زين SRT858M'); } catch {}
       if (!st) return;
       this.lockCell = t => this.guard('lockCell', () => this.doLock(t));
       this.unlockCell = tech => this.guard('unlockCell', () => this.doUnlock(tech));
