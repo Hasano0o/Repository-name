@@ -51,7 +51,8 @@ STORES = "http://127.0.0.1:8096/stores"
 
 def _http(method: str, url: str, body=None, headers=None, timeout=15):
     req = urllib.request.Request(url, method=method, data=None if body is None else json.dumps(body, ensure_ascii=False).encode(),
-                                 headers={"Content-Type": "application/json", **(headers or {})})
+                                 headers={"Content-Type": "application/json", "Accept": "application/json",
+                                          "User-Agent": "Bandly-Ads/1.0 (+https://bandly.store)", **(headers or {})})
     with urllib.request.urlopen(req, timeout=timeout) as x:
         return json.load(x)
 
@@ -507,6 +508,15 @@ async def promo(resp: Response):
 if __name__ == "__main__":
     import sys
     if "--products" in sys.argv:
+        try:
+            make_products()
+        except urllib.error.HTTPError as e:      # سبب الرفض بدل تتبع الأخطاء (المفتاح ما ينطبع)
+            why = " ".join(e.read(600).decode("utf-8", "replace").split())
+            print(f"✗ StreamPay رفض: {e.code} · {e.headers.get('server', '')} · {why[:400]}")
+            sys.exit(1)
+        except OSError as e:
+            print(f"✗ StreamPay ما رد: {type(e).__name__}")
+            sys.exit(1)
         print("✓ منتجات StreamPay:", ", ".join(f"{PLANS[k]['price']} ريال" for k in make_products() if k in PLANS))
     elif "--house" in sys.argv:
         (DATA / "ads_house.json").exists() or (DATA / "ads_house.json").write_text("{}")
