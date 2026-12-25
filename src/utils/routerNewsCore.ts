@@ -13,6 +13,9 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings' | 'pro';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-26', drivers: ['srt'], text: 'SRT858M: اختيار برج 4G أو 5G لو مودم راوترك يقبلها (تجريبي)' },
+  { at: '2026-12-26', drivers: ['srt'], text: 'SRT858M: الرسائل، الاستهلاك، السرعة، APN، وحظر الأجهزة' },
+  { at: '2026-12-26', drivers: ['srt'], text: 'SRT858M: اسم الواي فاي وكلمته، الضيوف، DMZ، والأنتنا' },
   { at: '2026-12-25', drivers: ['zlt-vue'], text: 'دعم جديد: ZLT S200 — الإشارة 4G/5G والدمج والأجهزة المتصلة (تجريبي)' },
   { at: '2026-12-25', drivers: ['zlt-vue'], text: 'ZLT S200: تثبيت الترددات والخلية، وضع الشبكة، وآي بي جديد (تجريبي)' },
   { at: '2026-12-25', drivers: '*', title: 'صفحة قراءة جديدة', icon: '✨', go: 'router', text: 'شكل جديد لـ 4G و5G. تبي القديم؟ زر «التصميم القديم» تحت «كل المزايا»' },

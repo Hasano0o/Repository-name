@@ -184,6 +184,8 @@ const files = [
   'src/drivers/hwgw/parse.ts',
   'src/drivers/hwgw/index.ts',
   'src/drivers/srt/parse.ts',
+  'src/drivers/srt/at.ts',
+  'src/drivers/srt/pages.ts',
   'src/drivers/srt/index.ts',
   'src/drivers/atel/parse.ts',
   'src/drivers/atel/index.ts',

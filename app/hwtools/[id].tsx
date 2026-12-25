@@ -112,8 +112,8 @@ export default function HuaweiTools() {
   };
 
   if (loading) return <View style={s.center}><ActivityIndicator color={C.blue} /></View>;
-  if (!info || (info.driverId !== 'huawei-lte' && info.driverId !== 'fiberhome')) {
-    return <View style={s.center}><Text style={s.p}>{err || 'هذي الأدوات لراوترات هواوي و FiberHome بس.'}</Text></View>;
+  if (!info || (!['huawei-lte', 'fiberhome', 'srt'].includes(info.driverId))) {
+    return <View style={s.center}><Text style={s.p}>{err || 'هذي الأدوات ما تشتغل على راوترك.'}</Text></View>;
   }
   const modes = ant?.options ?? MODES;
   const nameOf = (m?: number) => { const o = modes.find(x => x.v === m); return o ? (o.sub && ant?.options ? `${o.label} (${o.sub})` : o.label) : 'غير معروف'; };

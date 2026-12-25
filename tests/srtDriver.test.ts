@@ -329,3 +329,193 @@ test('SRT858M: تثبيت ترددات + وضع الشبكة + تثبيت الخ
     assert.ok(posts.filter(p => p === '/action/dialup_set_dataswitch').length === 2);
   } finally { (globalThis as any).setTimeout = realSet; }
 });
+
+// ═══ ٢٦ ديسمبر: كل الصفحات + تثبيت خلية محددة ═══
+const A = require('../src/drivers/srt/at');
+const G = require('../src/drivers/srt/pages');
+
+test('SRT858M at: القفل · الخلية · النواقل · المجاورة · المنافذ (بصيغ rf-cells.js / nr-cell-lock.js)', () => {
+  const ok = (s: string) => A.srtAtOk({ retcode: 0, response: `\r\n${s}\r\n\r\nOK\r\n` });
+  assert.equal(A.srtAtOk({ retcode: 0, response: '\r\nERROR\r\n' }), null);
+  assert.equal(A.srtAtOk({ retcode: 103, response: 'OK' }), null);
+  assert.equal(A.srtAtOk({ __raw: '', __status: 404 }), null);
+  assert.deepEqual(A.srtLockState(ok('^CELLLOCK:0')), { rat: 0 });
+  assert.deepEqual(A.srtLockState(ok('^CELLLOCK:1,"04",1,504990,114,30,41')), { rat: 4, channel: 504990, pci: 114, scs: 30, band: 41 });
+  assert.deepEqual(A.srtLockState(ok('^CELLLOCK:1,"03",1,1650,303')), { rat: 3 });
+  assert.equal(A.srtLockState(ok('^CELLLOCK:1,"04",1,504990')), null);
+  assert.equal(A.srtLockState(ok('شي ثاني')), null);
+  assert.equal(A.srtNrTarget('504990', '1008', 30, 41), null);
+  assert.equal(A.srtLteTarget('90000', '1'), null);
+  assert.deepEqual(A.srtLteLockInfo('x;LTE,1,1,1650,303;NR5G,0,0,0,0'), { rat: 3, channel: 1650, pci: 303 });
+  assert.equal(A.srtLteLockInfo('x;LTE,0,0,0,0'), null);
+  assert.equal(A.srtNrLockCmd({ rat: 4, channel: 504990, pci: 114, scs: 30, band: 41 }), 'AT^CELLLOCK=1,"04",1,504990,114,30,41');
+  assert.deepEqual(A.srtLockBody({ rat: 13 }), { mnet_cell_lock_rat: '13', mnet_cell_auto_unlock_switch: 'off', mnet_cell_lock_type: '1' });
+  assert.equal(A.srtServingNr(ok('+CELLINFO: EN-DC,a,b,41,504990,x,114,30,y')).pci, 114);
+  const act = A.srtActive(ok('+CELLINFO: PCC,LTE,1650,100,3,303,-10,-95,-65,125\r\n+CELLINFO: SCC,LTE,2,1,300,50,1,20,-11,-100,-70,8\r\n+CELLINFO: SCC,LTE,1,2,40000,100,41,21,-12,-101,-71,8\r\n+CELLINFO: NR PCC,NR,504990,9,41,114,-11,-90,-60,20'));
+  assert.equal(act.length, 4); assert.equal(act[0].bandwidth, 20); assert.equal(act[0].sinr, 12.5); assert.equal(act[1].pci, 20); assert.equal(act[3].tech, 'NR');
+  const base = [{ tech: 'LTE', band: 3, role: 'PCC', pci: '303', arfcn: '1650' }, { tech: 'NR', band: 41, role: 'SCC', pci: '114', arfcn: '504990' }, { tech: 'LTE', band: 1, role: 'SCC', bandwidth: 10 }, { tech: 'NR', band: 78, role: 'SCC', bandwidth: 80 }];
+  const ps = A.srtPscell(ok('CURR_MODE: EN-DC\r\nPSCELL BANDWIDTH: 100\r\nPSCELL FREQ: 504990\r\nPSCELL BAND: 41\r\nPSCELL PCI: 114'));
+  const m = A.srtMergeCarriers(base, act, ps);
+  assert.deepEqual(m.list.map((c: any) => `${c.tech}${c.band}/${c.pci ?? '-'}/${c.bandwidth}`), ['LTE3/303/20', 'LTE1/20/10', 'NR41/114/100', 'NR78/-/80']);
+  assert.deepEqual(m.idle.map((c: any) => c.band), [41]);
+  // أساسي مختلف = قراءتين من وقتين ← القائمة كما هي
+  assert.deepEqual(A.srtMergeCarriers([{ tech: 'LTE', band: 8, role: 'PCC', pci: '9' }], act, null).list.length, 1);
+  const nb = A.srtNeighbors(ok('+CELLINFO: intra,LTE,1650,305,-14,-104,-80\r\n+CELLINFO: inter,LTE,300,7,-12,-99,-70'));
+  assert.deepEqual(nb.map((x: any) => [x.channel, x.pci, x.rsrp]), [[1650, 305, -104], [300, 7, -99]]);
+  const pt = A.srtPorts(ok('^CELLINFO: LTE,chain_1,1,-650,0,-95,0,10\r\n^CELLINFO: LTE,chain_2,1,-660,0,-98,0,20\r\n^CELLINFO: LTE,chain_3,0,0,0,-90,0,0\r\n^CELLINFO: NR,pscell_chain_1,0,0,0,-88,0,0'));
+  assert.deepEqual(pt, [{ tech: 'LTE', ports: [{ idx: 0, rsrp: -95 }, { idx: 1, rsrp: -98 }] }, { tech: 'NR', ports: [{ idx: 0, rsrp: -88 }] }]);
+});
+
+test('SRT858M pages: الرسائل · الاستهلاك · APN · الواي فاي · الحظر · DMZ · البنق', () => {
+  const nc = (e: any) => e.noChange === true;
+  assert.deepEqual(G.srtSmsBody('055 123 4567', 'hi'), { recipients: '0551234567', content: 'hi', codetype: 1, index: 0 });
+  assert.equal(G.srtSmsBody('900', 'رصيدي').codetype, 0);
+  assert.throws(() => G.srtSmsBody('abc', 'x'), nc);
+  const sms = G.srtSms([{ index: 7, phone: 'Zain', content: 'x', datetime: 1766700000, isread: 0 }], 1);
+  assert.equal(sms[0].index, '1:7'); assert.equal(sms[0].unread, true); assert.deepEqual(G.srtSmsRef('1:7'), { box: 1, index: 7 });
+  assert.equal(G.srtUsage({ ntp_current_time: '2026-12-03 10:00:00', statistics_days_ago_0: 5, statistics_days_ago_1: 6, statistics_days_ago_2: 7, statistics_days_ago_3: 100 }).downloadBytes, 18);
+  assert.equal(G.srtUsage({ ntp_current_time: '' }), null);
+  assert.deepEqual(G.srtTraffic({ statistics_rx_bytes_rate: 1000, statistics_tx_bytes_rate: 10, device_uptime: 500, rt_wwan_conn_info: 'connected,100,x' }), { downBytesPerSec: 1000, upBytesPerSec: 10, connectedSecs: 400 });
+
+  const apn = { dialup_profile_default: '1', dialup_profile_1: 'Zain,zain,,,none,ipv4v6,preset', dialup_profile_2: 'My,web,u,secret,pap,ipv4,manual' };
+  assert.deepEqual(G.srtApns(apn).map((x: any) => [x.index, x.apn, x.current, x.readOnly]), [['1', 'zain', true, true], ['2', 'web', false, false]]);
+  assert.equal(JSON.stringify(G.srtApns(apn)).includes('secret'), false);
+  assert.deepEqual(G.srtApnBody(apn, { index: '2', name: 'My', apn: 'net', username: 'u', password: '', authMode: '1' }).body, { index: '2', dialup_profile: 'My,net,u,secret,pap,ipv4,manual' });
+  const add = G.srtApnBody(apn, { index: '1', name: 'Zain', apn: 'static', authMode: '0' });
+  assert.equal(add.path, '/action/dialup_add_profile'); assert.equal(add.body.dialup_profile, 'static,static,,,none,ipv4v6,manual');
+  assert.throws(() => G.srtApnBody(apn, { index: '2', name: 'x', apn: 'a,b' }), nc);
+  assert.deepEqual(G.srtApnSelect(apn, '1'), { index: '1', dialup_profile: 'Zain,zain,,,none,ipv4v6,manual' });
+
+  const w: any = { wifi_bandsteer_enable_state: 'bandsteer_disable' };
+  [['2.4g', 'H', 'false', 'ap_enable'], ['5g', 'H5', 'false', 'ap_enable'], ['2.4g', 'G', 'true', 'ap_disable']].forEach(([f, n, g, st], i) => Object.assign(w, { [`wifi_freq_${i}`]: f, [`wifi_ssid_${i}`]: n, [`wifi_guest_flag_${i}`]: g, [`wifi_state_${i}`]: st, [`wifi_security_${i}`]: 'wpa2', [`wifi_psk_${i}`]: 'pass-' + i + 'xxx', [`wifi_broadcast_ssid_${i}`]: 'visible', [`wifi_max_client_${i}`]: '32', [`wifi_mode_${i}`]: 'ap' }));
+  const l = G.srtNets(w, 3);
+  assert.deepEqual(G.srtNamesBody(w, l, [{ index: '0', name: 'A' }, { index: '1', name: 'B' }], 'newpass12'), { wifi_ssid_0: 'A', wifi_ssid_1: 'B', wifi_psk_0: 'newpass12', wifi_psk_1: 'newpass12' });
+  assert.throws(() => G.srtNamesBody(w, l, [{ index: '0', name: 'بيت' }]), nc);
+  assert.throws(() => G.srtNamesBody(w, l, [{ index: '0', name: 'G' }]), nc);
+  assert.equal(G.srtMain({ wifi_bandsteer_enable_state: 'bandsteer_enable' }, l).length, 1);
+  assert.deepEqual(G.srtStateBody(l[2], true), { wifi_state_2: 'ap_enable', wifi_ssid_2: 'G', wifi_security_2: 'wpa2', wifi_psk_2: 'pass-2xxx' });
+  assert.throws(() => G.srtStateBody({ ...l[0], psk: '' }, false), nc); // ما نرسل كلمة فاضية أبداً
+
+  const mac = 'AA:BB:CC:DD:EE:01', off = { wifi_macfilter_mode: 'acl_disable', wifi_macfilter_deny_list: 'AA:BB:CC:DD:EE:02' };
+  assert.deepEqual(G.srtBlockBody(off, mac.toLowerCase(), true), { wifi_macfilter_mode: 'deny', wifi_macfilter_deny_list: mac });
+  assert.equal(G.srtBlockBody(off, mac, false), null);
+  assert.deepEqual(G.srtBlockBody({ ...off, wifi_macfilter_mode: 'deny' }, 'AA:BB:CC:DD:EE:02', false), { wifi_macfilter_mode: 'deny', wifi_macfilter_deny_list: '' });
+  assert.throws(() => G.srtBlockBody({ ...off, wifi_macfilter_mode: 'accept' }, mac, true), nc);
+
+  const lan = { rt_dhcp_v4_gw: '192.168.8.1', rt_dhcp_v4_mask: '255.255.255.0', rt_dmz_ip: '192.168.8.9' };
+  assert.deepEqual(G.srtDmzBody(lan, true, '192.168.8.20'), { rt_dmz_switch: 'enable', rt_dmz_ip: '192.168.8.20' });
+  for (const bad of ['192.168.1.5', '192.168.8.1', '192.168.8.255', '192.168.8.0', 'x']) assert.throws(() => G.srtDmzBody(lan, true, bad), nc);
+  assert.equal(G.srtDmzBody(lan, false, '').rt_dmz_switch, 'disable');
+
+  assert.equal(G.srtPing('64 bytes from 8.8.8.8: seq=0 ttl=1 time=40.1 ms\nround-trip min/avg/max = 40/42.5/45 ms').ms, 42.5);
+  assert.equal(G.srtPing('4 packets transmitted, 0 packets received, 100% packet loss').ok, false);
+});
+
+/** راوتر محاكى: مودم يقبل AT أو لا */
+function srtModem(o: { at: boolean; follow?: boolean }) {
+  const st: any = { lock: '0', lte: null as null | [string, string], sys: 'nsa', pci: '303', ps: ['41', '504990', '114', '30'], cmds: [] as string[], acts: [] as any[] };
+  (globalThis as any).fetch = async (url: string, init?: any) => {
+    const u = new URL(url);
+    const res = (x: any) => ({ ok: true, status: 200, url, headers: { get: () => null }, text: async () => (typeof x === 'string' ? x : JSON.stringify(x)) } as any);
+    const b = init?.body ? (() => { try { return JSON.parse(init.body); } catch { return {}; } })() : {};
+    if (u.pathname === '/config/global/config.xml') return res('<config><encrypt>0</encrypt></config>');
+    if (u.pathname === '/goform/get_login_info') return res({ retcode: 0, loginStatus: 1 });
+    if (u.pathname === '/action/get_mgdb_params') {
+      const d: any = { mnet_sysmode: st.sys, voice_callstate: 'end', mnet_rsrp: '45', mnet_wnw_band: '3', mnet_wnw_dlch: '1650', mnet_wnw_pci: st.pci, mnet_wnw_psband: st.ps[0], mnet_wnw_psdlch: st.ps[1], mnet_wnw_pspci: st.ps[2], mnet_endc_rsrp: '60',
+        mnet_cell_lock_info: st.lte ? `x;LTE,1,1,${st.lte[0]},${st.lte[1]}` : 'x;LTE,0,0,0,0' };
+      const out: any = {}; for (const k of b.keys) out[k] = d[k] ?? '';
+      return res({ retcode: 0, data: out });
+    }
+    if (u.pathname === '/action/atfwd_at_cmd_send_req') {
+      st.cmds.push(b.atcmd);
+      if (!o.at) return res({ retcode: 1 });
+      const ok = (t: string) => res({ retcode: 0, response: `\r\n${t}\r\n\r\nOK\r\n` });
+      if (b.atcmd === 'AT^CELLLOCK?') return ok(st.lte ? '^CELLLOCK:1,"03"' : `^CELLLOCK:${st.lock}`);
+      if (b.atcmd === 'AT+CELLINFO=1') return ok(`+CELLINFO: EN-DC,1,2,${st.ps[0]},${st.ps[1]},0,${st.ps[2]},${st.ps[3]},0`);
+      if (b.atcmd === 'at+cellinfo=2') return ok('+CELLINFO: intra,LTE,1650,305,-14,-104,-80');
+      const m = b.atcmd.match(/^AT\^CELLLOCK=1,"04",1,(\d+),(\d+),(\d+),(\d+)$/);
+      if (m) { st.lock = `1,"04",1,${m[1]},${m[2]},${m[3]},${m[4]}`; if (o.follow) st.ps = [m[4], m[1], m[2], m[3]]; return ok(''); }
+      if (b.atcmd === 'AT^CELLLOCK=0,"04"') { st.lock = '0'; return ok(''); }
+      return ok('');
+    }
+    if (u.pathname === '/action/mnet_set_celllock_switch') {
+      st.acts.push(b);
+      if (b.mnet_cell_lock_rat === '3') { st.lte = [b.mnet_cell_lock_arfcn, b.mnet_cell_lock_pci]; if (o.follow) st.pci = b.mnet_cell_lock_pci; }
+      if (b.mnet_cell_lock_rat === '13') st.lte = null;
+      return res({ retcode: 0 });
+    }
+    return res('');
+  };
+  return st;
+}
+const fast = async (job: () => Promise<void>) => { const real = globalThis.setTimeout; (globalThis as any).setTimeout = (fn: any) => real(fn, 0); try { await job(); } finally { (globalThis as any).setTimeout = real; } };
+
+test('SRT858M: مودم ما يقبل AT ← ما فيه تثبيت خلية، وما ينرسل أي أمر كتابة', () => fast(async () => {
+  const st = srtModem({ at: false });
+  const d = new SrtDriver();
+  assert.equal(d.lockCell, undefined);
+  await d.login('192.168.8.1', 'admin', 'x');
+  assert.equal(d.lockCell, undefined); assert.equal(d.unlockCell, undefined);
+  assert.deepEqual((await d.getCells()).map((c: any) => c.tech + c.pci), ['LTE303', 'NR114']);
+  assert.deepEqual(st.cmds, ['AT^CELLLOCK?']);
+}));
+
+test('SRT858M: تثبيت خلية 5G و4G ← نتأكد ونفك، ولو ما اتصل عليها يرجع كما كان', () => fast(async () => {
+  let st = srtModem({ at: true, follow: true });
+  let d = new SrtDriver();
+  await d.login('192.168.8.1', 'admin', 'x');
+  assert.ok((await d.getCells()).some((c: any) => c.kind === 'neighbor' && c.pci === '305' && c.band === 3));
+  await d.lockCell({ tech: 'NR', band: 41, arfcn: '504990', pci: '200' });
+  assert.deepEqual(await d.getCellLocks(), [{ tech: 'NR', pci: '200', arfcn: '504990', band: 41 }]);
+  await assert.rejects(d.lockCell({ tech: 'LTE', arfcn: '1650', pci: '305' }), (e: any) => e.noChange === true);
+  await d.unlockCell('LTE'); assert.ok(st.lock !== '0');
+  await d.unlockCell('NR'); assert.equal(st.lock, '0');
+  await d.lockCell({ tech: 'LTE', arfcn: '1650', pci: '305' });
+  assert.deepEqual(st.acts[0], { mnet_cell_lock_rat: '3', mnet_cell_lock_arfcn: '1650', mnet_cell_lock_pci: '305', mnet_cell_auto_unlock_switch: 'off', mnet_cell_lock_type: '1' });
+  assert.ok(st.cmds.indexOf('AT+CFUN=0') >= 0 && st.cmds.lastIndexOf('AT+CFUN=1') > st.cmds.lastIndexOf('AT+CFUN=0'));
+  await d.unlockCell(); assert.equal(st.lte, null);
+  // ما اتصل على الخلية ← يرجع
+  st = srtModem({ at: true, follow: false });
+  d = new SrtDriver();
+  await d.login('192.168.8.1', 'admin', 'x');
+  await assert.rejects(d.lockCell({ tech: 'NR', band: 41, arfcn: '504990', pci: '200' }), /رجّعنا إعدادك السابق/);
+  assert.equal(st.lock, '0');
+  await assert.rejects(d.lockCell({ tech: 'LTE', arfcn: '1650', pci: '305' }), /رجّعنا إعدادك السابق/);
+  assert.equal(st.lte, null);
+  await assert.rejects(d.lockCell({ tech: 'NR', band: 41, pci: '200' }), (e: any) => e.noChange === true);
+}));
+
+test('SRT858M: ملفات الصحة في الواجهة المعدّلة ← حرارة وذاكرة ومنافذ · الأصلية بدونها', () => fast(async () => {
+  const raw = { sample_sequence: 5, cpu_percent: 12.4, ram_total_bytes: 1048576000, ram_used_bytes: 524288000, temperature_mc: { cpu: 61500, modem: 58200, ethernet_phy: -1 }, ports: [{ name: 'eth1', carrier: 1, speed_mbps: 2500 }, { name: 'eth0', carrier: 0 }] };
+  const h = A.srtHealth(raw);
+  assert.deepEqual(h.temps.map((t: any) => [t.key, t.c]), [['cpu', 61.5], ['modem', 58.2]]);
+  assert.equal(h.ramTotalMb, 1000); assert.deepEqual(h.ports.map((p: any) => p.up), [true, false]);
+  assert.equal(A.srtHealth({}), null); assert.equal(A.srtHealth(null), null);
+  const nb = { ok: true, capturedAt: 1000, cells: [{ rat: 'LTE', relation: 'inter', channel: 300, pci: 9, rsrp: -99 }, { rat: 'LTE', relation: 'x', channel: 1, pci: 1 }] };
+  assert.equal(A.srtNasNeighbors(nb, 1_010_000).length, 1); assert.equal(A.srtNasNeighbors(nb, 1_100_000).length, 0);
+  for (const mod of [true, false]) {
+    srtModem({ at: false });
+    const f = (globalThis as any).fetch;
+    (globalThis as any).fetch = async (u: string, i?: any) => (mod && u.endsWith('/hololnet_health/status.json') ? { ok: true, status: 200, url: u, headers: { get: () => null }, text: async () => JSON.stringify(raw) } : f(u, i));
+    const d = new SrtDriver();
+    await d.login('192.168.8.1', 'admin', 'x');
+    assert.equal(!!d.getTemps, mod);
+    assert.equal((await d.getLabs()).some((x: any) => x.id === 'health'), mod);
+  }
+}));
+
+test('SRT858M: تسريع الألعاب — القراءة game_true بعد إرسال true', () => fast(async () => {
+  srtModem({ at: false });
+  const f = (globalThis as any).fetch;
+  let v = 'game_false';
+  (globalThis as any).fetch = async (u: string, i?: any) => {
+    const res = (o: any) => ({ ok: true, status: 200, url: u, headers: { get: () => null }, text: async () => JSON.stringify(o) });
+    if (u.endsWith('/game_accele_switch')) { v = 'game_' + JSON.parse(i.body).rt_game_accele_switch; return res({ retcode: 0 }); }
+    if (u.endsWith('/get_mgdb_params') && String(i?.body).includes('rt_game_accele_switch')) return res({ retcode: 0, data: { rt_game_accele_switch: v } });
+    return f(u, i);
+  };
+  const d = new SrtDriver();
+  await d.login('192.168.8.1', 'admin', 'x');
+  assert.equal(await d.runLab('game', '1'), 'تم التشغيل');
+  assert.equal((await d.getLabs()).find((x: any) => x.id === 'game').value, '1');
+}));

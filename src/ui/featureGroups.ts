@@ -50,8 +50,8 @@ export function buildFeatureGroups(info: SavedRouter, f: FeatFlags | undefined, 
         { key: 'details', title: 'التفاصيل', icon: 'trend', color: BLUE, onPress: go(`/details/${rid}`) },
         cell && { key: 'carriers', title: 'أفضل شركة', icon: 'globe', color: PURPLE, onPress: go('/carriers') },
         !cell && !!f?.optic && { key: 'fiber', title: 'حالة الفايبر', icon: 'spark', color: ORANGE, onPress: go(`/fiber/${rid}`) },
-        (info.driverId === 'huawei-lte' || (info.driverId === 'fiberhome' && !!f?.antenna)) &&
-          { key: 'hwtools', title: info.driverId === 'fiberhome' ? 'الأنتنا' : 'الأنتنا والباقة', icon: 'layers', color: AMBER, onPress: go(`/hwtools/${rid}`) },
+        (info.driverId === 'huawei-lte' || ((info.driverId === 'fiberhome' || info.driverId === 'srt') && !!f?.antenna)) &&
+          { key: 'hwtools', title: info.driverId === 'huawei-lte' ? 'الأنتنا والباقة' : 'الأنتنا', icon: 'layers', color: AMBER, onPress: go(`/hwtools/${rid}`) },
         info.driverId === 'huawei-lte' && { key: 'devmode', title: 'خيارات المطوّر', icon: 'lock', color: BLUE, onPress: go(`/devmode/${rid}`) },
         !!f?.network && { key: 'network', title: 'الشبكة', icon: 'settings', color: PINK, onPress: go(`/network/${rid}`) },
         cell && { key: 'wifiboost', title: 'سرّع واي فايك', icon: 'spark', color: ORANGE, onPress: go(`/wifiboost/${rid}`) },

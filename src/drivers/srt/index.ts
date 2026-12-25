@@ -6,7 +6,7 @@
  * (صفحاته فيها bandlock · celllock · rfparamters) بعد ما نشوف صفحاتها من FULL.
  * الدخول: admin + الكلمة اللي على الملصق (admin@5GCPE غالباً) — الراوتر يقفل بعد ٥ محاولات غلط.
  */
-import { RouterDriver, RouterExtras, Capability, ConnectedDevice, DeviceDetails, NetworkInfo, Signal, WifiRadio, BandConfig, Carrier, ActiveLock, LabItem, LockSnapshot } from '../types';
+import { RouterDriver, RouterExtras, Capability, ConnectedDevice, DeviceDetails, NetworkInfo, Signal, WifiRadio, BandConfig, Carrier, ActiveLock, LabItem, LockSnapshot, CellLockTarget, CellLockState, CellTower, AntennaSetInfo, AntennaInfo, ApnProfile, DeviceTemp, RouterPingResult, SmsMessage, Traffic, Usage } from '../types';
 import { noChange } from '../noChange';
 import * as urlf from '../urlFilter';
 import { sha256 } from '@noble/hashes/sha2';
@@ -17,6 +17,9 @@ import { isLanHost } from '../../utils/host';
 import { isBadPassword, markBadPassword } from '../zte/formulaStore';
 import type { ModelProfile } from '../models';
 import { srtVariant, srtLoginBody, srtEncryptOn, parseMgKey, mgEncode, mgDecode, srtNetwork, MgKey, srtSignal, SRT_RF_KEYS, SrtWifi, srtWifiTotal, srtWifiKeys, srtWifiRadios, srtWifiSetBody, srtWan, srtHosts, srtBands, srtNums, srtBandBody, srtModes, srtCarriers, SrtBands } from './parse';
+import * as at from './at';
+import * as pg from './pages';
+import { bandOfArfcn } from '../../utils/arfcn';
 
 /** صفحات تغيّر شي — الجامع ما يفتحها */
 const SRT_DANGER = /reboot|reset|restore|upgrade|logout|backup|factory/i;
@@ -31,6 +34,9 @@ const BAND_KEYS = ['mnet_band_lock_list', 'mnet_band_lock_type', 'mnet_band_lock
 const READ_KEYS = ['mnet_sig_level', 'mnet_sysmode', 'mnet_operator_name', 'mnet_sim_status', 'dialup_dial_status', 'mnet_roam_status', 'rt_internet_mode'];
 const now = () => Math.floor(Date.now() / 1000);
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+const srtScsOf = (band?: number) => at.srtScs(band ?? 0);
+/** القراءة الحقيقية «game_false» (ملفات عضوين) والصفحة ترسل «true/false» */
+const srtGame = (v: unknown) => String(v ?? '').replace(/^game_/, '');
 
 export class SrtDriver implements RouterDriver {
   readonly id = 'srt';
@@ -44,6 +50,19 @@ export class SrtDriver implements RouterDriver {
   private reloginAt = 0;
   private last: Record<string, any> | null = null;
   private variant: 'srt' | 'soyea' = 'srt';
+
+  /**
+   * تثبيت خلية محددة + الأبراج المجاورة (٢٦ ديسمبر) — ينحطون بعد الدخول **بس لو المودم رد على AT^CELLLOCK?** (قراءة).
+   * مو على الكلاس نفسه عمداً: «الطيّار الآلي» يشوف driverById ← ما يثبّت لحاله على راوتر ما تأكدنا منه.
+   */
+  lockCell?: (t: CellLockTarget) => Promise<void>;
+  unlockCell?: (tech?: 'LTE' | 'NR') => Promise<void>;
+  getCellLocks?: () => Promise<CellLockState[]>;
+  getAntennas?: () => Promise<AntennaSetInfo[]>;
+  /** بس في الواجهة المعدّلة (hololnet_health) */
+  getTemps?: () => Promise<DeviceTemp[]>;
+  private atOk: boolean | null = null;
+  private modded: boolean | null = null;
 
   private base(host = this.host) { return 'http://' + host.replace(/^https?:\/\//, '').replace(/\/+$/, ''); }
 
@@ -106,7 +125,7 @@ export class SrtDriver implements RouterDriver {
     return {
       id: 'srt-srt858m', label: 'زين SRT858M (5G)', brand: 'srt', tech: '5G',
       writeUnverified: true,
-      note: 'من صفحة الراوتر نفسها: الإشارة 4G و5G والدمج · تثبيت ترددات 4G و5G · وضع الشبكة · آي بي جديد · الأجهزة · إعادة التشغيل · مزايا تجريبية (تثبيت الخلية الحالية، تسريع الألعاب). كل أمر نتأكد منه بالقراءة بعده.',
+      note: 'من صفحة الراوتر نفسها: الإشارة 4G و5G والدمج · تثبيت ترددات 4G و5G · وضع الشبكة · آي بي جديد · الأجهزة وحظرها · الرسائل · الاستهلاك · APN · اسم الواي فاي وكلمته والضيوف · DMZ · الأنتنا · إعادة التشغيل · تثبيت خلية محددة لو مودم راوترك يقبلها · مزايا تجريبية (تثبيت الخلية الحالية، تسريع الألعاب). كل أمر نتأكد منه بالقراءة بعده.',
     };
   }
 
@@ -116,6 +135,11 @@ export class SrtDriver implements RouterDriver {
   }
 
   async login(host: string, username: string, password: string, opts?: { lastTry?: boolean; fresh?: boolean }): Promise<void> {
+    await this.doLogin(host, username, password, opts);
+    await this.probeHealth();
+    await this.probeAt();
+  }
+  private async doLogin(host: string, username: string, password: string, opts?: { lastTry?: boolean; fresh?: boolean }): Promise<void> {
     if (!isLanHost(host)) throw new Error('العنوان لازم يكون محلي (192.168 / 10 / 172)');
     this.host = host;
     const user = (username || '').trim() || 'admin';
@@ -234,6 +258,15 @@ export class SrtDriver implements RouterDriver {
   }
 
   async fetchAuthPage(path: string): Promise<{ ok: boolean; status: number; text: string; type: string }> {
+    // ردود المودم الخام (قراءة بس) — نشوف هل الفيرموير الأصلي يقبلها
+    const a = path.match(/^\/_bandly\/srt\/at-(\w+)\.json$/);
+    if (a) {
+      const cmd = ({ lock: 'AT^CELLLOCK?', near: 'at+cellinfo=2', active: 'at+cellinfo=3', serving: 'AT+CELLINFO=1', ports: 'AT^CELLINFO=4' } as Record<string, string>)[a[1]];
+      if (!cmd) return { ok: false, status: 404, text: '', type: '' };
+      await sleep(450);
+      const o = await this.call('/action/atfwd_at_cmd_send_req', JSON.stringify({ atcmd: cmd }), true, 6500).catch(e => ({ error: String(e?.message ?? e).slice(0, 80) }));
+      return { ok: true, status: 200, text: JSON.stringify(o, null, 1), type: 'application/json' };
+    }
     // ردود القراءة الخام (الترددات/الوضع/الدمج) — نتأكد من صيغة التوكنات عند العضو
     const v = path.match(/^\/_bandly\/srt\/(\w+)\.json$/);
     if (v) {
@@ -298,10 +331,14 @@ export class SrtDriver implements RouterDriver {
       'profilemanagement', 'statistics', 'wanstatus', 'nr5g', 'pinmanagement', 'shortmessage', 'wlansettings', 'wifiadvanced',
       'dhcp', 'diagnosis', 'systemsettings', 'gameacceleration', 'mesh', 'wanping', 'atswitch', 'logqxdm', 'modemlog',
       // ٦ ديسمبر (عضو: DNS + الحظر): صفحات DNS والفلاتر — نشوف أوامرها قبل ما نضيف أي كتابة
-      'dnssetting', 'macfilter', 'wlanmacfilter', 'ipfilter', 'urlfilter', 'parentalcontrol', 'macreservation', 'guestwifi', 'portforwarding', 'dmzsettings', 'mtu'];
+      'dnssetting', 'macfilter', 'wlanmacfilter', 'ipfilter', 'urlfilter', 'parentalcontrol', 'macreservation', 'guestwifi', 'portforwarding', 'dmzsettings', 'mtu',
+      // ٢٦ ديسمبر: ملفات مساعدة (إرسال الرسائل، تثبيت الخلية في الواجهة المعدّلة)
+      'smssend', 'nr-cell-lock', 'rf-cells', 'natsettings', 'firewallswitch', 'smsettings',
+      // صفحات الواجهة المعدّلة اللي ما انجمعت للحين
+      'ttl', 'atsetting', 'qossettings', 'apntry', 'ddns', 'system-health-compact', 'wifi-summary'];
     const out = ['/config/global/config.xml', '/html/settings.html', '/html/leftmenu.html', '/html/home.html', '/html/quickguide.html'];
     for (const id of ids) out.push(`/html/${id}.html`, `/js/${id}.js`);
-    out.push('/_bandly/srt/bandlock.json', '/_bandly/srt/ca.json');
+    out.push('/_bandly/srt/bandlock.json', '/_bandly/srt/ca.json', ...['lock', 'near', 'active', 'serving', 'ports'].map(x => `/_bandly/srt/at-${x}.json`));
     return out.filter(p => !SRT_DANGER.test(p));
   }
 
@@ -322,9 +359,10 @@ export class SrtDriver implements RouterDriver {
     const w = await this.mg(['rt_wwan_conn_info']).catch(() => ({} as Record<string, any>));
     const wan = srtWan(w.rt_wwan_conn_info);
     if (!this.wanLogged) { this.wanLogged = true; diag(`[srt] wan: ${wan.connected ? 'connected' : String(w.rt_wwan_conn_info ?? '').split(',')[0] || '؟'} · ip ${wan.ip ? '✓' : '✗'} · dns ${wan.dns.length}`); }
+    const ver = await this.mg(['device_software_version', 'device_hardware_version']).catch(() => ({} as Record<string, any>));
     const sim = String(d.mnet_sim_status ?? '');
     return {
-      model: this.variant === 'soyea' ? 'SOYEAlink' : 'SRT858M', software: 'srt-pages-2',
+      model: this.variant === 'soyea' ? 'SOYEAlink' : 'SRT858M', software: ver.device_software_version || 'srt-pages-3', hardware: ver.device_hardware_version || undefined,
       operator: d.mnet_operator_name || undefined, wanIp: wan.ip, dns: wan.dns.join(' · ') || undefined,
       simStatus: sim ? (sim === 'ready' ? 'جاهزة' : sim) : undefined,
     };
@@ -492,18 +530,33 @@ export class SrtDriver implements RouterDriver {
     const { b, d } = await this.bands();
     const data = { lte: srtNums(b.lock4), nr: srtNums(b.lock5), mode: String(d.mnet_acqorder ?? '').toLowerCase() };
     if (!data.mode) throw new Error('ما قدرنا نقرأ وضع الشبكة من الراوتر');
+    // القفل على خلية (لو المودم يرد) — عشان الإرجاع يرجّعه كما كان
+    // المودم مشغول وما رد = لقطة بدون خلية (ما نوقف تجربة الترددات عشانها)
+    const cell = this.atOk ? await this.lockState().catch(() => null) : null;
     const summary = `4G: ${data.lte.map(x => 'B' + x).join('+') || 'تلقائي'} · 5G: ${data.nr.map(x => 'n' + x).join('+') || 'تلقائي'} · ${data.mode}`;
-    return { driver: this.id, at: Date.now(), summary, data };
+    return { driver: this.id, at: Date.now(), summary: summary + (cell?.pci !== undefined ? ` · PCI ${cell.pci}` : ''), data: { ...data, ...(cell ? { cell } : {}) } };
   }
   async restoreLockState(snap: LockSnapshot): Promise<void> { return this.guard('restoreLockState', () => this._restoreLockState(snap)); }
   private async _restoreLockState(snap: LockSnapshot): Promise<void> {
     if (snap.driver !== this.id) throw new Error('اللقطة من نوع راوتر ثاني — ما نرجّعها');
-    const x = snap.data as { lte: number[]; nr: number[]; mode: string };
+    const x = snap.data as { lte: number[]; nr: number[]; mode: string; cell?: at.SrtCellLock };
     const miss: string[] = [];
     const { d } = await this.bands().catch(() => ({ d: {} as Record<string, any> }));
     const m = srtModes(d.mnet_acqorder_list).find(o => o.value === x.mode);
     if (m) { try { await this.setNetworkMode(m.code); } catch { miss.push('وضع الشبكة'); } }
     try { await this.setBand(x.lte, x.nr); } catch { miss.push('الترددات'); }
+    if (x.cell && this.atOk) {
+      try {
+        const cur = await this.lockState();
+        if (!cur) miss.push('تثبيت الخلية');
+        else if (!at.srtSameLock(cur, x.cell)) {
+          if (cur.rat) await this.doUnlock();
+          if (x.cell.rat === 4) await this.sendNr(x.cell);
+          else if (x.cell.rat === 3 && x.cell.pci !== undefined) await this.sendAction(x.cell);
+          if (!at.srtSameLock(await this.lockState(), x.cell)) miss.push('تثبيت الخلية');
+        }
+      } catch { miss.push('تثبيت الخلية'); }
+    }
     if (miss.length) throw new Error('mismatch: ' + miss.join('، '));
   }
 
@@ -513,8 +566,15 @@ export class SrtDriver implements RouterDriver {
     const rf = await this.call('/action/get_mgdb_params', JSON.stringify({ keys: SRT_RF_KEYS }), false);
     const ca = await this.call('/action/mnet_get_ca_list', null, true).catch(() => null);
     if (!this.caLogged) { this.caLogged = true; diag(`[srt] ca_list: ${JSON.stringify(ca?.data ?? ca ?? null).slice(0, 200)}`); }
-    return srtCarriers(rf?.data ?? {}, d.mnet_sysmode, ca?.data?.mnet_ca_list);
+    const base = srtCarriers(rf?.data ?? {}, d.mnet_sysmode, ca?.data?.mnet_ca_list);
+    this.idle = [];
+    if (!this.atOk || !base.length) return base;
+    const m = at.srtMergeCarriers(base, await this.active(), base.some(c => c.tech === 'NR') ? await this.pscell() : null);
+    this.idle = m.idle;
+    return m.list;
   }
+  private idle: Carrier[] = [];
+  idleCarriers(): Carrier[] { return this.idle; }
   private caLogged = false;
 
   // ═══ حجب المواقع (قسم العائلة) ═══
@@ -529,7 +589,344 @@ export class SrtDriver implements RouterDriver {
       },
     };
   }
-  async getExtras(): Promise<RouterExtras> { return urlf.srtUrlRead(this.urlIo()); }
+  async getExtras(): Promise<RouterExtras> {
+    const out: RouterExtras = await urlf.srtUrlRead(this.urlIo()).catch(() => ({}));
+    const d = await this.mg(['rt_dmz_switch', 'rt_dmz_ip', 'wifi_off_time', 'wifi_off_time_list', 'device_uptime']).catch(() => ({} as Record<string, any>));
+    if (/^(enable|disable)$/.test(String(d.rt_dmz_switch ?? ''))) out.dmz = { on: d.rt_dmz_switch === 'enable', ip: String(d.rt_dmz_ip ?? '') };
+    if (d.wifi_off_time_list && /^\d+$/.test(String(d.wifi_off_time ?? ''))) out.wifiSleep = Number(d.wifi_off_time) || -1;
+    out.uptime = pg.srtUptime(d.device_uptime);
+    try {
+      const { d: w, l } = await this.nets();
+      const main = pg.srtMain(w, l), guest = l.filter(x => x.guest);
+      if (main.length) out.wifiNets = main.map(x => ({ index: String(x.i), band: x.band, name: x.ssid, secured: !pg.srtOpen(x) }));
+      // النطاقين مدموجين باسم واحد ← ما فيه زر لكل نطاق (نفس صفحته)
+      if (main.length > 1) out.bands = main.map(x => ({ band: x.band, on: x.on }));
+      if (guest.length) out.guest = { on: guest.some(x => x.on), name: guest[0].ssid, open: guest.some(pg.srtOpen), offHours: 0, noTimer: true };
+    } catch {}
+    return out;
+  }
+
+  // ═══ صفحاته الأصلية: الواي فاي · الحظر · DMZ · الرسائل · الاستهلاك · APN · الأنتنا (pages.ts — ٢٦ ديسمبر) ═══
+  /** أمر من صفحته: retcode 0 = قبله. lost = الواي فاي ينقطع وقت الأمر فالرد ممكن ما يوصل */
+  private async act(path: string, body: Record<string, unknown>, what: string, timeout = 15000): Promise<any> {
+    const r = await this.write('/action/' + path, JSON.stringify(body), timeout);
+    diag(`[srt] ${path} → retcode ${r?.retcode ?? r?.__status ?? '؟'}`);
+    if (r?.retcode !== 0) throw new Error(`الراوتر رفض ${what} (${r?.retcode ?? r?.__status ?? 'رد غير متوقع'})${this.kickHint()}`);
+    return r;
+  }
+  private async nets(): Promise<{ d: Record<string, any>; l: pg.SrtNet[] }> {
+    const total = srtWifiTotal(await this.mg(['device_2g_ap_num', 'device_5g_ap_num']));
+    const d = total ? await this.mg(pg.SRT_NET_KEYS(total)) : {};
+    return { d, l: pg.srtNets(d, total) };
+  }
+  async setWifiNames(names: { index: string; name: string }[], password?: string): Promise<void> {
+    const { d, l } = await this.nets();
+    const body = pg.srtNamesBody(d, l, names, password);
+    if (Object.keys(body).length) await this.act('wifi_set_basic_params', body, 'تغيير الواي فاي', 20000);
+  }
+  private async setNets(list: pg.SrtNet[], on: boolean, d: Record<string, any>): Promise<void> {
+    if (!on && d.wifi_ezmesh_enable_state === 'ezmesh_enable') throw noChange('الميش (Mesh) شغّال في راوترك وما يسمح بإطفاء الواي فاي — طفّ الميش من صفحته أول. ما غيّرنا شي.');
+    const body = Object.assign({}, ...list.filter(x => x.on !== on).map(x => pg.srtStateBody(x, on)));
+    if (Object.keys(body).length) { await this.act('wifi_set_basic_params', body, 'تغيير الواي فاي', 20000); await sleep(4000); }
+  }
+  async setBandOn(band: '2.4' | '5', on: boolean): Promise<void> {
+    const { d, l } = await this.nets();
+    const x = pg.srtMain(d, l).filter(y => y.band === band);
+    if (!x.length) throw noChange('ما لقينا هالشبكة في الراوتر — ما غيّرنا شي.');
+    if (!on && !l.some(y => !y.guest && y.band !== band && y.on)) throw noChange('هذي آخر شبكة واي فاي شغّالة — لو طفّيناها تنقطع عن الراوتر. ما غيّرنا شي.');
+    await this.setNets(x, on, d);
+  }
+  async setGuest(on: boolean): Promise<void> {
+    const { d, l } = await this.nets();
+    const x = l.filter(y => y.guest);
+    if (!x.length) throw noChange('راوترك ما فيه شبكة ضيوف — ما غيّرنا شي.');
+    await this.setNets(x, on, d);
+  }
+  async setWifiSleep(mins: number): Promise<void> {
+    const v = mins < 0 ? 0 : mins;
+    const allowed = String((await this.mg(['wifi_off_time_list'])).wifi_off_time_list ?? '').split(',').map(Number);
+    if (!allowed.includes(v)) throw noChange('هالمدة مو من خيارات راوترك — ما غيّرنا شي.');
+    await this.act('wifi_set_sleep_time', { wifi_off_time: String(v) }, 'وقت إطفاء الواي فاي');
+  }
+  async getBlockedDevices(): Promise<ConnectedDevice[]> {
+    const d = await this.mg(pg.SRT_MAC_KEYS);
+    return d.wifi_macfilter_mode === 'deny' ? pg.srtDeny(d).map(mac => ({ mac, blocked: true })) : [];
+  }
+  /** حظر من الواي فاي (نفس زر «حظر» في صفحته الرئيسية) — جهاز الكيبل ما ينحظر من هنا */
+  async blockDevice(mac: string, block: boolean): Promise<void> {
+    const body = pg.srtBlockBody(await this.mg(pg.SRT_MAC_KEYS), mac, block);
+    if (!body) return;
+    await this.act('wifi_set_macfilter_params', body, 'أمر الحظر', 20000);
+    await sleep(2500);
+    const now = await this.getBlockedDevices();
+    if (now.some(x => x.mac === mac.trim().toUpperCase().replace(/-/g, ':')) !== block) throw new Error('الراوتر قبل أمر الحظر بس القائمة ما تغيّرت — جرّب مرة ثانية.');
+  }
+  async setDmz(on: boolean, ip: string): Promise<void> {
+    await this.act('router_set_dmz_params', pg.srtDmzBody(await this.mg(['rt_dmz_ip', 'rt_dhcp_v4_mask', 'rt_dhcp_v4_gw']), on, ip), 'أمر DMZ');
+  }
+  async listSms(box: 'inbox' | 'sent' = 'inbox'): Promise<SmsMessage[]> {
+    await this.read();
+    const b = box === 'sent' ? 2 as const : 1 as const, out: SmsMessage[] = [];
+    for (let i = 0; i < 10; i++) { // نفس الصفحة: ١٠ رسائل كل طلب
+      const o = await this.call('/action/sms_get_sms_list', JSON.stringify({ start: i * 10 + 1, end: (i + 1) * 10, smsbox: b }), true);
+      if (o?.retcode !== 0) { if (i) break; throw new Error('ما قدرنا نقرأ الرسائل من الراوتر'); }
+      const l = pg.srtSms(o.data?.smsList, b);
+      out.push(...l);
+      if (!l.length || out.length >= Number(o.data?.totalCount ?? 0)) break;
+    }
+    return out;
+  }
+  async markSmsRead(index: string): Promise<void> {
+    const r = pg.srtSmsRef(index);
+    if (r) await this.act('sms_read_sms_info', { index: r.index, smsbox: r.box }, 'قراءة الرسالة');
+  }
+  async deleteSms(index: string): Promise<void> {
+    const r = pg.srtSmsRef(index);
+    if (!r) throw noChange('ما لقينا الرسالة — ما حذفنا شي.');
+    await this.act('sms_del_sms_info', { index: [String(r.index)], smsbox: r.box }, 'حذف الرسالة');
+  }
+  async sendSms(phone: string, text: string): Promise<void> {
+    const body = pg.srtSmsBody(phone, text);
+    await this.ensure('sendSms');
+    // بدون إعادة تلقائية (write تعيد مع 408) — عشان ما تنرسل الرسالة مرتين
+    const r = await this.call('/action/sms_send_sms_info', JSON.stringify(body), true, 30000);
+    diag(`[srt] sms_send → retcode ${r?.retcode ?? r?.__status ?? '؟'} · فشل ${r?.data?.failedCounts ?? '؟'}`);
+    if (r?.retcode !== 0 || Number(r?.data?.failedCounts ?? 0) > 0) throw new Error('الراوتر ما قدر يرسل الرسالة — تأكد من الرقم والرصيد.');
+  }
+  async getUsage(): Promise<Usage> {
+    const u = pg.srtUsage(await this.mg(pg.SRT_USAGE_KEYS));
+    if (!u) throw new Error('الراوتر ما أعطانا الاستهلاك');
+    return u;
+  }
+  async getTraffic(): Promise<Traffic> {
+    const t = pg.srtTraffic(await this.mg(pg.SRT_TRAFFIC_KEYS));
+    if (!t) throw new Error('الراوتر ما أعطانا السرعة');
+    return t;
+  }
+  async getApnProfiles(): Promise<ApnProfile[]> { return pg.srtApns(await this.mg(pg.SRT_APN_KEYS)); }
+  async selectApn(index: string): Promise<void> {
+    const body = pg.srtApnSelect(await this.mg(pg.SRT_APN_KEYS), index);
+    if (!body) throw noChange('ما لقينا ملف الاتصال هذا في الراوتر — ما غيّرنا شي.');
+    await this.act('dialup_set_profile', body, 'تبديل ملف الاتصال');
+    await sleep(2000);
+    if (String((await this.mg(['dialup_profile_default'])).dialup_profile_default) !== index) throw new Error('الراوتر قبل الأمر بس الملف النشط ما تغيّر — بدّله من صفحة الراوتر.');
+  }
+  async setApn(p: { index: string; name: string; apn: string; username?: string; password?: string; authMode?: string }): Promise<void> {
+    const j = pg.srtApnBody(await this.mg(pg.SRT_APN_KEYS), p);
+    await this.act(j.path.replace('/action/', ''), j.body, 'حفظ APN');
+    await sleep(1500);
+    const x = (await this.getApnProfiles()).find(y => y.name === j.name);
+    if (!x || x.apn !== p.apn.trim()) throw new Error('الراوتر قبل الأمر بس القراءة بعده مختلفة — شيك الـ APN من صفحته.');
+    if (!x.current) await this.selectApn(x.index);
+  }
+  /** antenna.html: 1 = داخلية · 0 = داخلية + خارجية */
+  async getAntenna(): Promise<AntennaInfo | null> {
+    const v = String((await this.mg(['device_antennaswitch_value'])).device_antennaswitch_value ?? '');
+    return /^[01]$/.test(v) ? { mode: Number(v), canSet: true, raw: [['device_antennaswitch_value', v]], options: [{ v: 1, label: 'داخلية', sub: 'بدون أنتنا خارجية' }, { v: 0, label: 'مختلطة', sub: 'داخلية وخارجية' }] } : null;
+  }
+  async setAntenna(mode: number): Promise<void> {
+    if (mode !== 0 && mode !== 1) throw noChange('الخيار مو موجود في راوترك — ما غيّرنا شي.');
+    await this.act('device_set_antenna_switch', { device_antennaswitch_value: String(mode) }, 'تغيير الأنتنا');
+    await sleep(1500);
+    if ((await this.getAntenna())?.mode !== mode) throw new Error('الراوتر قبل أمر الأنتنا بس ما تغيّرت');
+  }
+  /** diagnosis.js: الأمر الأول بالعنوان، وبعده {} لين يخلص (104 = لسا يشتغل) */
+  async routerPing(host: string): Promise<RouterPingResult> {
+    await this.ensure('ping');
+    let r = await this.call('/action/exec_diag_ping', JSON.stringify({ domain: host, count: '4' }), true, 10000);
+    for (let i = 0; i < 10 && r?.retcode === 104; i++) { await sleep(3000); r = await this.call('/action/exec_diag_ping', '{}', true, 10000); }
+    if (r?.retcode !== 0) throw new Error(`الراوتر ما سوّى البنق (${r?.retcode ?? r?.__status ?? '؟'})`);
+    return pg.srtPing(r.result);
+  }
+
+  // ═══ المودم (AT) — at.ts ═══
+  private atAt = 0;
+  private async at(cmd: string): Promise<string[] | null> {
+    const w = this.atAt - Date.now();
+    if (w > 0) await sleep(w);
+    const o = await this.call('/action/atfwd_at_cmd_send_req', JSON.stringify({ atcmd: cmd }), true, 6500).catch(() => ({ __timeout: true } as any));
+    this.lastAt = o;
+    this.atAt = Date.now() + (o?.retcode === 103 || o?.__timeout ? 3500 : 450);
+    return at.srtAtOk(o);
+  }
+  private lastAt: any = null;
+  /** مرة لكل اتصال: قراءة بس. مشغول/ما رد ← نعيدها مع الدخول الجاي */
+  private async probeAt(): Promise<void> {
+    if (this.atOk !== null || this.variant !== 'srt') return;
+    try {
+      const st = at.srtLockState(await this.at('AT^CELLLOCK?'));
+      const o = this.lastAt;
+      if (!st && (o?.__timeout || o?.retcode === 103 || o?.__status === 408)) return;
+      this.atOk = !!st;
+      const msg = st ? `ok rat ${st.rat}` : `لا — retcode ${o?.retcode ?? o?.__status ?? '؟'} · ${String(o?.response ?? '').replace(/\d{5,}/g, '#').replace(/\s+/g, ' ').slice(0, 60)}`;
+      diag(`[srt] AT^CELLLOCK? → ${msg}`);
+      // نعرف من الرسيفر هل الفيرموير الأصلي يقبلها
+      try { void require('../../services/errors').reportError('srt-at:' + (st ? 'ok' : 'no'), msg, { driverName: 'زين SRT858M' }); } catch {}
+      if (!st) return;
+      this.lockCell = t => this.guard('lockCell', () => this.doLock(t));
+      this.unlockCell = tech => this.guard('unlockCell', () => this.doUnlock(tech));
+      this.getCellLocks = async () => at.srtLockOut(await this.lockState());
+      this.getAntennas = async () => at.srtPorts(await this.at('AT^CELLINFO=4'));
+    } catch {}
+  }
+  /** الواجهة المعدّلة: ملفات صحة جاهزة. الأصلية ترد 404/صفحة ← ما نطلبها مرة ثانية */
+  private async jsonFile(name: 'status' | 'rf-neighbors'): Promise<any> {
+    try {
+      const r = await http(`${this.base()}/hololnet_health/${name}.json`, { method: 'GET', headers: { 'Cache-Control': 'no-store' } }, 3000);
+      return r.status === 200 ? JSON.parse(await r.text()) : null;
+    } catch { return null; }
+  }
+  private async probeHealth(): Promise<void> {
+    if (this.modded !== null || this.variant !== 'srt') return;
+    const h = at.srtHealth(await this.jsonFile('status'));
+    this.modded = !!h;
+    if (!h) return;
+    diag(`[srt] واجهة معدّلة: ${h.temps.map(t => `${t.key} ${t.c}`).join(' · ')}`);
+    this.getTemps = async () => at.srtHealth(await this.jsonFile('status'))?.temps ?? [];
+  }
+  private async healthLab(): Promise<LabItem | null> {
+    const h = this.modded ? at.srtHealth(await this.jsonFile('status')) : null;
+    let cpu = h?.cpu, used = h?.ramUsedMb, total = h?.ramTotalMb;
+    if (!h) { // deviceinfo.js getDeviceStatus
+      const o = await this.call('/action/get_device_state', null, true, 5000).catch(() => null);
+      if (o?.retcode !== 0) return null;
+      const n = (v: unknown) => (v !== '' && v != null && Number(v) >= 0 ? Number(v) : undefined);
+      cpu = n(o.cpuusage);
+      const u = n(o.usageram), t = n(o.totalram);
+      if (u !== undefined && t) { used = Math.round(u / 1048576); total = Math.round(t / 1048576); }
+    }
+    const rows = [
+      ...(cpu !== undefined ? [{ label: 'المعالج', value: `${Math.round(cpu)}%` }] : []),
+      ...(used !== undefined && total ? [{ label: 'الذاكرة', value: `${used} / ${total} MB` }] : []),
+      ...(h?.temps ?? []).map(t => ({ label: t.label, value: `${t.c}°C` })),
+      ...(h?.ports ?? []).map(p => ({ label: p.name, value: p.up ? `${p.mbps ?? '؟'} Mb/s` : 'غير موصول' })),
+    ];
+    return rows.length ? { id: 'health', group: 'الجهاز', kind: 'info', title: 'صحة الجهاز', rows } : null;
+  }
+  private async lockState(): Promise<at.SrtCellLock | null> {
+    const st = at.srtLockState(await this.at('AT^CELLLOCK?'));
+    if (st?.rat !== 3) return st;
+    return at.srtLteLockInfo((await this.mg(['mnet_cell_lock_info']).catch(() => ({} as Record<string, any>))).mnet_cell_lock_info) ?? st;
+  }
+  private actCache: { t: number; l: at.SrtAtCell[] } | null = null;
+  private async active(): Promise<at.SrtAtCell[]> {
+    if (this.actCache && Date.now() - this.actCache.t < 5000) return this.actCache.l;
+    const l = at.srtActive(await this.at('at+cellinfo=3'));
+    this.actCache = { t: Date.now(), l };
+    return l;
+  }
+  private psCache: { t: number; v: ReturnType<typeof at.srtPscell> } | null = null;
+  private async pscell() {
+    if (!this.psCache || Date.now() - this.psCache.t > 20_000) this.psCache = { t: Date.now(), v: at.srtPscell(await this.at('AT+SGCELLINFOEX?')) };
+    return this.psCache.v;
+  }
+  /** الأبراج: اللي متصل عليها من صفحته + الثانوية والمجاورة من المودم (لو يرد) */
+  async getCells(): Promise<CellTower[]> {
+    const s = await this.getSignal();
+    const b = (x?: string) => Number(String(x ?? '').replace(/\D/g, '')) || undefined;
+    const out: CellTower[] = [];
+    if (s.pci) out.push({ kind: 'serving', tech: 'LTE', arfcn: s.earfcn, band: b(s.band), pci: s.pci, cellId: s.cellId, rsrp: s.rsrp, rsrq: s.rsrq, sinr: s.sinr, rssi: s.rssi });
+    if (s.nrPci) out.push({ kind: 'serving', tech: 'NR', arfcn: s.nrArfcn, band: b(s.nrBand), pci: s.nrPci, rsrp: s.nrRsrp, rsrq: s.nrRsrq, sinr: s.nrSinr });
+    if (!this.atOk) return out;
+    const has = (t: string, ch?: number, pci?: number) => out.some(c => c.tech === t && c.pci === String(pci) && (!c.arfcn || c.arfcn === String(ch)));
+    const act = await this.active();
+    for (const c of act) {
+      if (c.pci === undefined || c.channel === undefined || has(c.tech, c.channel, c.pci)) continue;
+      out.push({ kind: 'secondary', tech: c.tech, arfcn: String(c.channel), band: c.band, pci: String(c.pci), rsrp: c.rsrp, rsrq: c.rsrq, sinr: c.sinr, rssi: c.rssi });
+    }
+    const near = at.srtNeighbors(await this.at('at+cellinfo=2'));
+    if (this.modded) near.push(...at.srtNasNeighbors(await this.jsonFile('rf-neighbors'), Date.now()));
+    for (const c of near) {
+      if (c.pci === undefined || c.channel === undefined || has(c.tech, c.channel, c.pci)) continue;
+      out.push({ kind: 'neighbor', tech: c.tech, arfcn: String(c.channel), band: act.find(a => a.tech === c.tech && a.channel === c.channel)?.band ?? bandOfArfcn(c.tech, c.channel), pci: String(c.pci), rsrp: c.rsrp, rsrq: c.rsrq, rssi: c.rssi });
+    }
+    return out;
+  }
+
+  /** checkCallStatus: ما نلمس المودم وقت المكالمة */
+  private async noCall(): Promise<void> {
+    const st = String((await this.mg(['voice_callstate']).catch(() => ({} as Record<string, any>))).voice_callstate ?? '');
+    if (st && st !== 'end') throw noChange('فيه مكالمة شغّالة على الراوتر — خلّصها وجرّب. ما غيّرنا شي.');
+  }
+  private async sendNr(t: at.SrtCellLock): Promise<boolean> { await sleep(500); return !!(await this.at(at.srtNrLockCmd(t))); }
+  /** mnet_set_celllock_switch ثم إعادة تشغيل المودم (CFUN 0/1) — sendPccPayload في rf-cells.js */
+  private async sendAction(t: at.SrtCellLock | { rat: 13 | 14 }): Promise<void> {
+    const r = await this.write('/action/mnet_set_celllock_switch', JSON.stringify(at.srtLockBody(t)));
+    diag(`[srt] celllock rat ${t.rat} → retcode ${r?.retcode ?? r?.__status ?? '؟'}`);
+    if (r?.retcode !== 0) throw noChange(`الراوتر رفض أمر الخلية (${r?.retcode ?? r?.__status ?? 'رد غير متوقع'}) — ما تغيّر شي.${this.kickHint()}`);
+    await this.at('AT+CFUN=0');
+    await sleep(2000);
+    // أهم شي المودم يرجع يشتغل
+    let on = false;
+    for (let i = 0; i < 4 && !on; i++) { on = !!(await this.at('AT+CFUN=1')); if (!on) await sleep(2000); }
+    if (!on) throw new Error('المودم ما رجع يشتغل بعد أمر الخلية — أعد تشغيل الراوتر.');
+    await sleep(4000);
+  }
+  private async doLock(t: CellLockTarget): Promise<void> {
+    await this.ensure('lockCell');
+    const sys = String((await this.read()).mnet_sysmode ?? '').toLowerCase();
+    const nr = t.tech === 'NR';
+    if (nr ? sys !== 'nsa' && sys !== 'nr5g' : sys !== 'nsa' && sys !== 'lte') throw noChange(nr ? 'راوترك مو متصل على 5G الحين — ما غيّرنا شي.' : 'راوترك مو متصل على 4G الحين — ما غيّرنا شي.');
+    const serving = nr && sys === 'nsa' ? at.srtServingNr(await this.at('AT+CELLINFO=1')) : null;
+    const same = serving && String(serving.channel) === t.arfcn && String(serving.pci) === t.pci ? serving : null;
+    const want = nr ? same ?? at.srtNrTarget(t.arfcn, t.pci, srtScsOf(t.band), t.band) : at.srtLteTarget(t.arfcn, t.pci);
+    if (!want) throw noChange('رقم القناة أو البرج ناقص — حدّث القائمة وجرّب. ما غيّرنا شي.');
+    if (nr && sys === 'nsa' && !serving) throw noChange('ما فيه خلية 5G شغّالة الحين — حدّث وجرّب مرة ثانية. ما غيّرنا شي.');
+    const prev = await this.lockState();
+    if (!prev) throw noChange('ما قدرنا نقرأ حالة التثبيت من المودم — ما غيّرنا شي.');
+    if (at.srtSameLock(prev, want)) return;
+    if (prev.rat && prev.rat !== want.rat) throw noChange(`عندك تثبيت على خلية ${prev.rat === 4 ? '5G' : '4G'} — فكّه أول وبعدها ثبّت هذي. ما غيّرنا شي.`);
+    if (prev.rat === 3 && prev.pci === undefined) throw noChange('عندك تثبيت قديم على خلية 4G ما قدرنا نقرأ رقمها — فكّه أول. ما غيّرنا شي.');
+    await this.noCall();
+    this.actCache = this.psCache = null;
+    const at5 = nr && sys === 'nsa';
+    let seen = false;
+    try {
+      if (at5) await this.sendNr(want); else await this.sendAction(want);
+      // نفس فحص الصفحة: القفل مسجّل + الخلية نفسها هي المتصلة
+      for (let i = 0; i < 9; i++) {
+        await sleep(i ? 2250 : 750);
+        const st = await this.lockState();
+        if (!(at.srtSameLock(st, want) || (want.rat === 3 && st?.rat === 3 && st.pci === undefined))) continue;
+        seen = true;
+        if (at5) { if (at.srtSameLock(at.srtServingNr(await this.at('AT+CELLINFO=1')), want)) return; continue; }
+        const s = await this.getSignal().catch(() => null);
+        if ((nr ? s?.nrPci : s?.pci) === String(want.pci)) return;
+      }
+    } catch (e) { if ((e as any)?.noChange) throw e; }
+    const back = await this.restoreCell(prev);
+    throw new Error((seen ? 'الراوتر سجّل التثبيت بس ما اتصل على هالخلية' : 'المودم ما أكّد التثبيت') + (back ? ' — رجّعنا إعدادك السابق.' : ' — وما قدرنا نتأكد من رجوع إعدادك، افتح «الأبراج» وفك التثبيت.'));
+  }
+  private async restoreCell(prev: at.SrtCellLock): Promise<boolean> {
+    for (let i = 0; i < 3; i++) {
+      try {
+        const cur = await this.lockState();
+        if (at.srtSameLock(cur, prev)) return true;
+        if (prev.rat === 4 || (prev.rat === 0 && cur?.rat === 4)) await this.sendNr(prev);
+        else if (prev.rat === 3) await this.sendAction(prev);
+        else if (cur?.rat === 3) await this.sendAction({ rat: 13 });
+        await sleep(1000);
+      } catch {}
+    }
+    return at.srtSameLock(await this.lockState().catch(() => null), prev);
+  }
+  private async doUnlock(tech?: 'LTE' | 'NR'): Promise<void> {
+    await this.ensure('unlockCell');
+    const st = await this.lockState();
+    if (!st) throw noChange('ما قدرنا نقرأ حالة التثبيت من المودم — ما غيّرنا شي.');
+    if (!st.rat || (tech && st.rat !== (tech === 'NR' ? 4 : 3))) return;
+    await this.noCall();
+    this.actCache = this.psCache = null;
+    const off = async () => (await this.lockState())?.rat === 0;
+    if (st.rat === 4) {
+      await this.sendNr({ rat: 0 });
+      for (let i = 0; i < 5; i++) { await sleep(i ? 2250 : 750); if (await off()) return; }
+      await this.sendAction({ rat: 14 });
+    } else if (st.rat === 3) await this.sendAction({ rat: 13 });
+    else throw noChange('فيه تثبيت من نوع ثاني (3G) — فكّه من صفحة الراوتر. ما غيّرنا شي.');
+    for (let i = 0; i < 5; i++) { if (await off()) return; await sleep(2000); }
+    throw new Error('أرسلنا فك التثبيت بس المودم ما أكّده — أعد تشغيل الراوتر وشيك «الأبراج».');
+  }
   async setUrlBlocks(list: { url: string; macs: string[] }[]): Promise<void> { await urlf.srtUrlSet(this.urlIo(), list); }
   async enableUrlFilter(): Promise<void> { await urlf.srtUrlOn(this.urlIo()); }
 
@@ -551,12 +948,14 @@ export class SrtDriver implements RouterDriver {
     });
     if (d.rt_game_accele_switch !== undefined) items.push({
       id: 'game', group: 'الألعاب', kind: 'toggle', title: 'تسريع الألعاب (من الراوتر)', cmd: 'game_accele_switch',
-      value: String(d.rt_game_accele_switch) === 'true' ? '1' : '0',
+      value: srtGame(d.rt_game_accele_switch) === 'true' ? '1' : '0',
     });
     if (d.dialup_roamswitch !== undefined) items.push({
       id: 'roam', group: 'الشريحة', kind: 'toggle', title: 'التجوال', cmd: 'dialup_set_roamswitch',
       desc: 'شغّله بس لو شريحتك من خارج البلد — التجوال ممكن يكلّف.', value: d.dialup_roamswitch === 'on' ? '1' : '0',
     });
+    const h = await this.healthLab().catch(() => null);
+    if (h) items.push(h);
     return items;
   }
   async runLab(id: string, value?: string): Promise<string> {
@@ -570,7 +969,7 @@ export class SrtDriver implements RouterDriver {
     if (r?.retcode !== 0) throw new Error(`${job.path.split('/').pop()}: الراوتر رفض (${r?.retcode ?? r?.__status ?? 'رد غير متوقع'})`);
     await sleep(1500);
     const got = String((await this.mg([job.key]))[job.key] ?? '');
-    if (got !== job.val) throw new Error(`${job.path.split('/').pop()}: الراوتر قبل الأمر بس القراءة «${got}»`);
+    if ((id === 'game' ? srtGame(got) : got) !== job.val) throw new Error(`${job.path.split('/').pop()}: الراوتر قبل الأمر بس القراءة «${got}»`);
     return on ? 'تم التشغيل' : 'تم الإطفاء';
   }
 }
