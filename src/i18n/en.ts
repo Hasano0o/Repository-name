@@ -4095,6 +4095,18 @@ export const EN: Record<string, string> = {
   " فني معتمد": " certified technicians",
   "في مدينتك": "In your city",
   // زين SRT858M — كل الصفحات (٢٦ ديسمبر)
+  "مضخّم الإشارة": "Power amplifier",
+  "NoobWRT: الإشارة والأبراج والترددات وتثبيت الخلية (تجريبي)": "NoobWRT: signal, towers, bands and cell lock (experimental)",
+  "المودم ما رد على القراءة (5gmodem)": "The modem didn't answer (5gmodem)",
+  "ما قدرنا نقرأ ترددات المودم — ما غيّرنا شي.": "We couldn't read the modem bands. We didn't change anything.",
+  "مودمك شغّال على ModemManager — التغيير منه مو مدعوم في التطبيق للحين. غيّر من صفحة الراوتر. ما غيّرنا شي.": "Your modem runs on ModemManager, which the app can't change yet. Change it from the router page. We didn't change anything.",
+  "راوترك يعرض الترددات قراءة بس — ما غيّرنا شي.": "Your router shows bands as read-only. We didn't change anything.",
+  "راوترك ما يقرا الترددات الحالية من المودم، فما نقدر نتأكد من التغيير — غيّر من صفحة الراوتر. ما غيّرنا شي.": "Your router can't read the current bands, so we can't verify a change. Change it from the router page. We didn't change anything.",
+  "راوترك يحتاج يفصل النت دقيقة ويسلّم المودم لبرنامج ثاني عشان يغيّر — سوّها من صفحة الراوتر. ما غيّرنا شي.": "Your router must drop the connection for a minute to make this change. Do it from the router page. We didn't change anything.",
+  "رقم الخلية (PCI) ناقص أو غلط — ما غيّرنا شي.": "The cell ID (PCI) is missing or wrong. We didn't change anything.",
+  "الراوتر ما أعطانا رقم قناة هذي الخلية — ثبّت التردد بدلاً منها.": "The router didn't give us this cell's channel number. Lock the band instead.",
+  "5G مطفي في المودم — شغّله من صفحة الراوتر أول. ما غيّرنا شي.": "5G is off in the modem. Turn it on from the router page first. We didn't change anything.",
+  "التثبيت في راوترك قراءة بس — ما ينفك إلا بأمر AT من صفحته. ما غيّرنا شي.": "The lock on your router is read-only and can only be removed with an AT command from its page. We didn't change anything.",
   "النظام": "System",
   "شريحة الشبكة": "Ethernet chip",
   "غير موصول": "Not connected",
@@ -4244,6 +4256,8 @@ export const EN: Record<string, string> = {
 };
 
 export const EN_PATTERNS: Record<string, string> = {
+  "المودم رفض: {0}": "The modem refused: {0}",
+  "راوترك ما يسمح بتثبيت خلية {0} — ما غيّرنا شي.": "Your router doesn't allow locking a {0} cell. We didn't change anything.",
   "الراوتر رفض التغيير (رمز {0}) — اضغط «أرسل الخطأ للمطوّر»": "The router refused the change (code {0}) — tap “Send error to developer”",
   "نزل {0} dB عن المعتاد": "Dropped {0} dB below usual",
   "الاستقبال {0} dBm أقوى من −8 — نادر، وممكن يسبب أخطاء في الوصلة.": "Receiving {0} dBm, stronger than −8 — rare, and it can cause link errors.",

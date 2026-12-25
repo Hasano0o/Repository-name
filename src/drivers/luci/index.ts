@@ -1,6 +1,6 @@
 import {
   RouterDriver, Capability, SignalSnapshot, DeviceDetails, Signal, NetworkInfo, BandConfig, CellTower,
-  CellLockTarget, CellLockState, ActiveLock, DeviceUsageReport, ConnectedDevice, Traffic, LabItem, Carrier,
+  CellLockTarget, CellLockState, ActiveLock, DeviceUsageReport, ConnectedDevice, Traffic, LabItem, Carrier, DeviceTemp, AntennaSetInfo,
 } from '../types';
 import { LockSnapshot, restoreMismatch } from '../lockSnapshot';
 import { noChange } from '../noChange';
@@ -14,6 +14,7 @@ import { buildSnapshot } from '../../utils/snapshot';
 import { pro7Signal, pro7Network, Pro7Status } from './pro7';
 import { isSaltedLuci, saltedLoginBody, luciFormAction } from './cudy';
 import { qmSection, qmEntries, qmSignal, qmNetwork, qmOperator, qmNeighbours, qmBands, qmLocked, qmLockArg, qmPrefer, qmModes, qmScs, QmBandList, bandixRanking } from './qmodem';
+import { M5Json, M5Bands, m5Json, m5IsStatus, m5Signal, m5Network, m5Carriers, m5Neighbours, m5Temps, m5Antennas, m5Bands, m5Locked, m5CellState, m5CellWritable, m5SetAll, m5Mask } from './modem5g';
 import { SalamModem, salamSignal, salamNetwork, salamSim, salamMask, isSalamPage, salamWan, SALAM_WAN_IFS, SALAM_PROBE, salamProbeLine, SALAM_LOCK } from './salam';
 import { WisInfo, WisConfig, WisCell, isWisPage, wisSignal, wisNetwork, wisIs5g, wisNeighbours, wisLocked, wisBandPath, wisModePath, wisPageBands, wisCellCfg, wisCellPath, wisAtPath, wisAtReadPath, wisAtReply, qengLte, QengLte, WIS_QENG, WIS_QCA, qcaCarriers, wisCarriersFromSignal, WIS_LTE, WIS_NR, WIS_MODES } from './wis';
 
@@ -31,8 +32,8 @@ import { WisInfo, WisConfig, WisCell, isWisPage, wisSignal, wisNetwork, wisIs5g,
  *   كلها نماذج CBI — نقرأ النموذج من الصفحة الحية ونرسله مثل المتصفح (cbi.ts)، ونتأكد بالقراءة بعده (pro7lock.ts).
  *   الراوتر اللي ما فيه هالصفحات (LuCI ثاني) ← noChange بدون أي إرسال. لا نرسل أي أمر تخميني.
  */
-/** 9 = سلام: فحص صفحات المودم المخفية + رد Modem Status (١١ ديسمبر) */
-const SW = 'luci-pages-9';
+/** 10 = NoobWRT: ردود 5gmodem (٢٦ ديسمبر) · 9 = سلام: فحص صفحات المودم المخفية (١١ ديسمبر) */
+const SW = 'luci-pages-10';
 
 export class LuciDriver implements RouterDriver {
   readonly id = 'luci';
@@ -61,6 +62,9 @@ export class LuciDriver implements RouterDriver {
   getCarriers?: () => Promise<Carrier[]>;
   getLabs?: () => Promise<LabItem[]>;
   runLab?: (id: string, value?: string) => Promise<string | void>;
+  /** NoobWRT بس (تنضاف في login لو سكربت 5gmodem رد) */
+  getTemps?: () => Promise<DeviceTemp[]>;
+  getAntennas?: () => Promise<AntennaSetInfo[]>;
   /** صفحات Pro7 اللي ردّت 404 على هالراوتر — ما نطلبها كل قراءة */
   private no404 = new Set<string>();
   /** LuCI الحديث (21+): الصفحة فيها "ubuspath" — المودم يتقرأ من ubus بـ sessionid (QModem — eSimIRAQ) */
@@ -120,7 +124,8 @@ export class LuciDriver implements RouterDriver {
     this.wis = false;
     this.salamUi = false;
     this.reboot = undefined;
-    this.getDevices = this.getTraffic = this.getLabs = this.runLab = this.getCarriers = undefined;
+    this.getDevices = this.getTraffic = this.getLabs = this.runLab = this.getCarriers = this.getTemps = this.getAntennas = undefined;
+    this.m5On = undefined; this.m5Last = null;
     this.noWifi = undefined;
     this.settingsKnown = undefined;
     this.wisL = WIS_LTE; this.wisN = WIS_NR; this.wisListsRead = false;
@@ -178,6 +183,12 @@ export class LuciDriver implements RouterDriver {
         this.runLab = (id, value) => this.wisRunLab(id, value);
         if (/wisnetworks/i.test(t) || this.name === 'OpenWrt (LuCI)') this.name = 'WIS 5G CPE (OpenWrt)';
       }
+      if (this.modern && await this.m5().catch(() => false)) {
+        this.getCarriers = async () => m5Carriers(await this.m5Status());
+        this.getTemps = async () => m5Temps(await this.m5Status());
+        this.getAntennas = async () => m5Antennas(await this.m5Status());
+        this.getDevices = async () => wisLeases(JSON.stringify({ leases: (await this.ubus('luci-rpc', 'getDHCPLeases', { family: 4 }))?.dhcp_leases }));
+      }
       return;
     }
     if (passOnly) {
@@ -207,6 +218,8 @@ export class LuciDriver implements RouterDriver {
       '/luci-static/resources/view/status/index.js',
       // أسماء خدمات ubus (list — قراءة أسماء بس) عشان نعرف خدمة المودم (qmodem / modem / mmcli …)
       '/_bandly/ubus-list.json',
+      // NoobWRT (luci-app-5gmodem): ردود السكربت (قراءة، بدون IMEI/IMSI)
+      '/_bandly/m5/status.json', '/_bandly/m5/bands.json',
       // سلام (Digitech S1): رد صفحة Modem Status (بدون IMEI/IMSI)
       '/_bandly/salam/modem.json',
       '/_bandly/salam/probe.txt',
@@ -236,6 +249,12 @@ export class LuciDriver implements RouterDriver {
       if (!sec) return { ok: false, status: 404, text: 'ما فيه قسم qmodem', type: 'text/plain' };
       const data = await this.ubus('qmodem', qm[1], { config_section: sec }).catch(() => null);
       return data ? { ok: true, status: 200, text: JSON.stringify(data, null, 1), type: 'application/json' } : { ok: false, status: 500, text: 'ما رد', type: 'text/plain' };
+    }
+    const m5 = path.match(/^\/_bandly\/m5\/(status|bands)\.json$/);
+    if (m5) {
+      if (!(await this.m5().catch(() => false))) return { ok: false, status: 404, text: this.modern ? `5gmodem: ${this.m5Why}` : '', type: 'text/plain' };
+      const j = m5[1] === 'status' ? m5Mask(await this.m5Status()) : m5Json((await this.m5Exec('bands.sh', ['mgmtjson']))?.stdout);
+      return j ? { ok: true, status: 200, text: JSON.stringify(j, null, 1), type: 'application/json' } : { ok: false, status: 500, text: 'ما رد', type: 'text/plain' };
     }
     if (path === '/_bandly/salam/probe.txt') {
       if (!this.salamUi) return { ok: false, status: 404, text: '', type: '' };
@@ -673,14 +692,14 @@ export class LuciDriver implements RouterDriver {
     return this.sid;
   }
   /** ubus call (قراءة) — [0, data] نجاح · 6 = ما فيه صلاحية (الجلسة) */
-  private async ubus(obj: string, method: string, params: Record<string, unknown> = {}): Promise<any> {
+  private async ubus(obj: string, method: string, params: Record<string, unknown> = {}, timeoutMs = 15000): Promise<any> {
     for (let i = 0; i < 2; i++) {
       const sid = await this.ubusSid(i > 0);
       if (!sid) return null;
       const r = await http(`${this.base()}/ubus`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'call', params: [sid, obj, method, params] }),
-      }, 15000);
+      }, timeoutMs);
       let j: any = null;
       try { j = JSON.parse(await r.text()); } catch { return null; }
       const res = j?.result;
@@ -706,7 +725,130 @@ export class LuciDriver implements RouterDriver {
     return qmEntries(...replies);
   }
 
+  // ═══════════ NoobWRT — luci-app-5gmodem (modem5g.ts) ═══════════
+  private m5On: boolean | undefined = undefined;
+  private m5Why = '';
+  private m5Last: { at: number; p: Promise<M5Json> } | null = null;
+  /** نفس fs.exec في صفحتهم. null = الراوتر رفض (صلاحية) أو ما فيه السكربت */
+  private async m5Exec(script: '5gmodem.sh' | 'bands.sh', args: string[], timeoutMs = 25000): Promise<{ code: number; stdout: string } | null> {
+    const r = await this.ubus('file', 'exec', { command: `/usr/share/5gmodem/${script}`, params: args }, timeoutMs);
+    return r ? { code: Number(r.code ?? 0), stdout: String(r.stdout ?? '') } : null;
+  }
+  /** الراوتر فيه الباقة وترد؟ مرة بالدخول — QModem أولى لو موجود (eSimIRAQ فيه الاثنين) */
+  private async m5(): Promise<boolean> {
+    if (!this.modern) return false;
+    if (this.m5On !== undefined) return this.m5On;
+    if (await this.qmodem().catch(() => null)) return (this.m5On = false);
+    const r = await this.m5Exec('5gmodem.sh', ['cached', '10']);
+    const j = m5Json(r?.stdout);
+    this.m5On = m5IsStatus(j);
+    this.m5Why = r ? (this.m5On ? 'ok' : `كود ${r.code} · ${r.stdout.length}B`) : 'file.exec مرفوض أو ما فيه السكربت';
+    diag(`[5gmodem] ${this.m5Why}${j ? ` · ${String(j.modem ?? '')} · ${String(j.mode ?? '')}` : ''}`);
+    if (this.m5On && j) {
+      this.m5Last = { at: Date.now(), p: Promise.resolve(j) };
+      try { void require('../../services/errors').reportStat('m5:ok', `${String(j.modem ?? '؟').slice(0, 40)} · ${String(j.backend ?? '')} · ${String(j.iface_proto ?? '')}`, this.name); } catch {}
+    }
+    return this.m5On;
+  }
+  /** قراءة وحدة يتشاركها الكل (الإشارة/الأبراج/الدمج/الحرارة) */
+  private m5Status(): Promise<M5Json> {
+    if (this.m5Last && Date.now() - this.m5Last.at < 2000) return this.m5Last.p;
+    const p = this.m5Exec('5gmodem.sh', ['cached', '10']).then(r => {
+      const j = m5Json(r?.stdout);
+      if (!m5IsStatus(j)) throw new Error('المودم ما رد على القراءة (5gmodem)');
+      return j;
+    });
+    const me = { at: Date.now(), p };
+    this.m5Last = me;
+    p.catch(() => { if (this.m5Last === me) this.m5Last = null; });
+    return p;
+  }
+  private async m5BandsNow(): Promise<M5Bands> {
+    const b = m5Bands(m5Json((await this.m5Exec('bands.sh', ['mgmtjson']))?.stdout));
+    if (!b) throw noChange('ما قدرنا نقرأ ترددات المودم — ما غيّرنا شي.');
+    return b;
+  }
+  /** نكتب بس لو نقدر نقرا ونتأكد بعدها */
+  private m5CanWrite(b: M5Bands) {
+    if (b.mm) throw noChange('مودمك شغّال على ModemManager — التغيير منه مو مدعوم في التطبيق للحين. غيّر من صفحة الراوتر. ما غيّرنا شي.');
+    if (b.readonly) throw noChange('راوترك يعرض الترددات قراءة بس — ما غيّرنا شي.');
+    if (b.blind) throw noChange('راوترك ما يقرا الترددات الحالية من المودم، فما نقدر نتأكد من التغيير — غيّر من صفحة الراوتر. ما غيّرنا شي.');
+    if (b.takeover) throw noChange('راوترك يحتاج يفصل النت دقيقة ويسلّم المودم لبرنامج ثاني عشان يغيّر — سوّها من صفحة الراوتر. ما غيّرنا شي.');
+  }
+  private async m5Write(args: string[], timeoutMs = 45000): Promise<M5Json | null> {
+    diag(`[5gmodem] bands.sh ${args.join(' ')}`);
+    const r = await this.m5Exec('bands.sh', args, timeoutMs);
+    if (!r) throw new Error(`bands.sh ${args[0]}: الراوتر رفض أو ما رد`);
+    const j = m5Json(r.stdout);
+    if (r.code !== 0 || j?.error) throw new Error(`bands.sh ${args[0]}: الراوتر رفض (${String(j?.error ?? r.stdout).trim().slice(0, 80) || 'كود ' + r.code})`);
+    this.m5Last = null;
+    return j;
+  }
+  private async m5Verify(what: string, ok: (b: M5Bands) => boolean): Promise<void> {
+    for (const wait of [3000, 4000, 6000, 8000]) {
+      await sleep(wait);
+      const b = await this.m5BandsNow().catch(() => null);
+      if (b && ok(b)) return;
+    }
+    throw new Error(`الراوتر قبل أمر ${what} بس القراءة بعده مختلفة`);
+  }
+  private async m5SetBand(bands: number[] | 'keep', nrBands?: number[]): Promise<void> {
+    const b = await this.m5BandsNow();
+    this.m5CanWrite(b);
+    const lte = bands === 'keep' ? undefined : bands;
+    const bad = [...(lte ?? []).filter(x => !b.lte.includes(x)).map(x => 'B' + x), ...(nrBands ?? []).filter(x => !b.nr.includes(x)).map(x => 'n' + x)];
+    if (bad.length) throw noChange(`ترددات مو في قائمة راوترك: ${bad.join(' ')} — ما غيّرنا شي.`);
+    const same = (sup: number[], on: number[], want?: number[]) => !want || m5Locked(sup, on).join() === m5Locked(sup, [...want].sort((x, y) => x - y)).join();
+    // راوتر بدون قائمة لهالتقنية ← ما نرسل قسمها (نفس الصفحة)
+    const wl = b.lte.length && !same(b.lte, b.lteOn, lte) ? lte : undefined;
+    const wn = b.nr.length && !same(b.nr, b.nrOn, nrBands) ? nrBands : undefined;
+    if (!wl && !wn) return;
+    let j = await this.m5Write(m5SetAll(wl, wn));
+    if (!j?.id) throw new Error('bands.sh setall: رد الراوتر مو معروف');
+    // يطبّق بالخلفية: applyresult لين settling/done (مثل _applyWatch)
+    const id = String(j.id);
+    for (let i = 0; i < 12 && !/^(settling|done)$/.test(String(j?.state)); i++) {
+      await sleep(3000);
+      const n: M5Json | null = m5Json((await this.m5Exec('bands.sh', ['applyresult']).catch(() => null))?.stdout);
+      if (n && (n.state === 'none' || (n.id && String(n.id) !== id))) break;
+      if (n?.id) j = n;
+    }
+    const failed = Array.isArray(j?.failed) ? j!.failed : [];
+    if (failed.length) throw new Error(`المودم رفض: ${failed.map((f: any) => `${f?.what ?? ''} ${f?.why ?? ''} ${f?.arg ?? ''}`.trim()).join(' · ')}`);
+    await this.m5Verify('الترددات', n => same(n.lte, n.lteOn, wl) && same(n.nr, n.nrOn, wn));
+  }
+  private async m5SetMode(mode: string): Promise<void> {
+    const b = await this.m5BandsNow();
+    if (b.mode === mode) return;
+    this.m5CanWrite(b);
+    if (!b.modes.some(m => m.value === mode)) throw noChange('هالوضع مو موجود في قائمة راوترك — ما غيّرنا شي.');
+    await this.m5Write(['setmode', mode]);
+    await this.m5Verify('وضع الشبكة', n => n.mode === mode);
+  }
+  private async m5LockCell(t: CellLockTarget): Promise<void> {
+    const pci = String(t.pci ?? '').trim(), arfcn = String(t.arfcn ?? '').trim(), nr = t.tech === 'NR';
+    if (!/^\d{1,4}$/.test(pci) || Number(pci) > (nr ? 1007 : 503)) throw noChange('رقم الخلية (PCI) ناقص أو غلط — ما غيّرنا شي.');
+    if (!/^\d{1,7}$/.test(arfcn) || !Number(arfcn)) throw noChange('الراوتر ما أعطانا رقم قناة هذي الخلية — ثبّت التردد بدلاً منها.');
+    const b = await this.m5BandsNow();
+    if (b.mm || !m5CellWritable(nr ? b.cell5 : b.cell)) throw noChange(`راوترك ما يسمح بتثبيت خلية ${nr ? '5G' : '4G'} — ما غيّرنا شي.`);
+    if (nr && b.mode5g === 'off') throw noChange('5G مطفي في المودم — شغّله من صفحة الراوتر أول. ما غيّرنا شي.');
+    const on = (x: M5Bands) => { const c = m5CellState(nr ? x.cell5 : x.cell, t.tech); return !!c && c.arfcn === arfcn && c.pci === pci; };
+    if (on(b)) return;
+    await this.m5Write([nr ? 'setcelllock5g' : 'setcelllock', 'cell', arfcn, pci]);
+    await this.m5Verify('تثبيت الخلية', on);
+  }
+  private async m5Unlock(tech?: 'LTE' | 'NR'): Promise<void> {
+    const b = await this.m5BandsNow();
+    for (const [k, cmd, st] of [['LTE', 'setcelllock', (x: M5Bands) => x.cell], ['NR', 'setcelllock5g', (x: M5Bands) => x.cell5]] as const) {
+      if ((tech && tech !== k) || !m5CellState(st(b), k)) continue;
+      if (/readonly$/.test(st(b))) throw noChange('التثبيت في راوترك قراءة بس — ما ينفك إلا بأمر AT من صفحته. ما غيّرنا شي.');
+      await this.m5Write([cmd, 'off']);
+      await this.m5Verify('فك التثبيت', n => !m5CellState(st(n), k));
+    }
+  }
+
   async getSignal(): Promise<Signal> {
+    if (await this.m5()) return m5Signal(await this.m5Status());
     if (this.modern) {
       const list = await this.qmRead('cell_info');
       if (list && list.length) return qmSignal(list);
@@ -735,6 +877,14 @@ export class LuciDriver implements RouterDriver {
   }
 
   async getNetworkInfo(): Promise<NetworkInfo> {
+    if (await this.m5()) {
+      const j = await this.m5Status();
+      const reg = String(j.registration ?? ''), op = String(j.operator_name ?? '').trim();
+      return {
+        operator: op.length > 1 ? op : undefined, mode: m5Network(j), supports5g: true,
+        sim: /not inserted/i.test(reg) ? 'absent' : /PIN required/i.test(reg) && !/personal/i.test(reg) ? 'pin' : /PUK/i.test(reg) ? 'puk' : undefined,
+      };
+    }
     if (this.modern) {
       const list = await this.qmRead('cell_info', 'network_info', 'sim_info');
       if (list && list.length) return { operator: qmOperator(list), mode: qmNetwork(list), supports5g: true };
@@ -767,6 +917,11 @@ export class LuciDriver implements RouterDriver {
   async getCells(): Promise<CellTower[]> {
     const sig = await this.getSignal();
     const out = cellsOf(sig);
+    if (await this.m5()) {
+      const j = await this.m5Status();
+      for (const c of m5Neighbours(j)) if (!out.some(o => o.tech === c.tech && o.pci === c.pci && o.arfcn === c.arfcn)) out.push(c);
+      return out;
+    }
     if (this.modern) {
       // QModem: المجاورة (أول واحد = الخلية الحالية نفسها — نشيله لو نفس القناة/PCI)
       const sec = await this.qmodem().catch(() => null);
@@ -876,6 +1031,10 @@ export class LuciDriver implements RouterDriver {
       return { supported: [], locked: [], nrSupported: [], nrLocked: [], nrLockable: false, mode: '0', modes: [{ value: '0', label: 'تلقائي (5G/4G/3G)' }] };
     }
     if (await this.qmodem().catch(() => null)) return this.qmBandConfig();
+    if (await this.m5()) {
+      const b = await this.m5BandsNow();
+      return { supported: b.lte, locked: m5Locked(b.lte, b.lteOn), nrSupported: b.nr, nrLocked: m5Locked(b.nr, b.nrOn), mode: b.mode, modes: b.modes };
+    }
     if (this.wis) return this.wisBandCfg(await this.wisCfg());
     const [b, n] = await Promise.all([this.page('band'), this.page('network').catch(() => null)]);
     const l = pro7BandLists(b);
@@ -894,6 +1053,7 @@ export class LuciDriver implements RouterDriver {
    */
   async setBand(bands: number[] | 'keep', nrBands?: number[]): Promise<void> {
     if (this.salamUi && !this.modern && !this.wis) throw this.salamNo();
+    if (await this.m5()) return this.m5SetBand(bands, nrBands);
     if (await this.qmodem().catch(() => null)) {
       const b = await this.qmBandsNow();
       if (bands !== 'keep') {
@@ -946,6 +1106,7 @@ export class LuciDriver implements RouterDriver {
   /** mode = قيمة الخيار في صفحة الراوتر (0 تلقائي … 6) — من getBandConfig().modes */
   async setNetworkMode(mode: string): Promise<void> {
     if (this.salamUi && !this.modern && !this.wis) { if (mode === '0') return; throw this.salamNo(); }
+    if (await this.m5()) return this.m5SetMode(mode);
     if (await this.qmodem().catch(() => null)) {
       const pref = qmPrefer(await this.qmCall('get_network_prefer'));
       const want = mode.split(',').map(x => x.trim()).filter(Boolean);
@@ -966,6 +1127,10 @@ export class LuciDriver implements RouterDriver {
 
   async getCellLocks(): Promise<CellLockState[]> {
     if (this.salamUi && !this.modern && !this.wis) return [];
+    if (await this.m5()) {
+      const b = await this.m5BandsNow();
+      return [m5CellState(b.cell, 'LTE'), m5CellState(b.cell5, 'NR')].filter((x): x is CellLockState => !!x);
+    }
     if (await this.qmodem().catch(() => null)) {
       const nb = await this.qmCall('get_neighborcell').catch(() => null);
       const st = nb?.neighborcell?.lockcell_status ?? {};
@@ -999,6 +1164,7 @@ export class LuciDriver implements RouterDriver {
 
   async lockCell(t: CellLockTarget): Promise<void> {
     if (this.salamUi && !this.modern && !this.wis) throw this.salamNo();
+    if (await this.m5()) return this.m5LockCell(t);
     if (await this.qmodem().catch(() => null)) {
       const pci = String(t.pci ?? '').trim(), arfcn = String(t.arfcn ?? '').trim();
       if (!/^\d{1,4}$/.test(pci) || Number(pci) > 1007) throw noChange('رقم الخلية (PCI) ناقص أو غلط — ما غيّرنا شي.');
@@ -1062,6 +1228,7 @@ export class LuciDriver implements RouterDriver {
   /** بدون tech = يفك الاثنين. نطفي «Enable» بس ونخلي الأرقام (مثل صفحة الراوتر) */
   async unlockCell(tech?: 'LTE' | 'NR'): Promise<void> {
     if (this.salamUi && !this.modern && !this.wis) return;
+    if (await this.m5()) return this.m5Unlock(tech);
     if (await this.qmodem().catch(() => null)) {
       // نفس زر «Unlock» في الصفحة: rat '0' وكل شي فاضي
       await this.qmCall('set_neighborcell', { rat: '0', pci: '', arfcn: '', band: '', scs: '', en_boot_hook: '0' });
@@ -1095,6 +1262,13 @@ export class LuciDriver implements RouterDriver {
   // ═══ لقطة + إرجاع: كل خانات الصفحات الثلاث كما هي ═══
   async readLockState(): Promise<LockSnapshot> {
     if (this.salamUi && !this.modern && !this.wis) return { driver: this.id, at: Date.now(), summary: 'تلقائي (صفحته ما فيها تثبيت)', data: { salam: true } };
+    if (await this.m5()) {
+      const b = await this.m5BandsNow();
+      const lte = m5Locked(b.lte, b.lteOn), nr = m5Locked(b.nr, b.nrOn);
+      const cells = [m5CellState(b.cell, 'LTE'), m5CellState(b.cell5, 'NR')].filter((x): x is CellLockState => !!x);
+      const summary = `4G: ${lte.map(x => 'B' + x).join('+') || 'تلقائي'} · 5G: ${nr.map(x => 'n' + x).join('+') || 'تلقائي'}` + (cells.length ? ' · خلية مثبّتة' : '');
+      return { driver: this.id, at: Date.now(), summary, data: { m5: true, lte, nr, mode: b.mode, cells } };
+    }
     if (await this.qmodem().catch(() => null)) {
       const b = await this.qmBandsNow();
       const pref = qmPrefer(await this.qmCall('get_network_prefer'));
@@ -1132,6 +1306,23 @@ export class LuciDriver implements RouterDriver {
   async restoreLockState(snap: LockSnapshot): Promise<void> {
     if (snap.driver !== this.id) throw new Error('اللقطة من نوع راوتر ثاني — ما نرجّعها');
     if (this.salamUi && !this.modern && !this.wis || (snap.data as any)?.salam) return;
+    const m = snap.data as { m5?: boolean; lte: number[]; nr: number[]; mode: string; cells: CellLockState[] };
+    if (m?.m5) {
+      const miss: string[] = [];
+      for (const tech of ['LTE', 'NR'] as const) {
+        try {
+          const was = m.cells.find(c => c.tech === tech), now = (await this.getCellLocks()).find(c => c.tech === tech);
+          if (was?.pci === now?.pci && was?.arfcn === now?.arfcn) continue;
+          if (!was) await this.m5Unlock(tech);
+          else if (was.pci) await this.m5LockCell({ tech, pci: was.pci, arfcn: was.arfcn });
+          else miss.push('تثبيت القناة'); // «arfcn» بدون PCI: ما في صفحتهم أمر يرجّعه
+        } catch { miss.push('تثبيت الخلية'); }
+      }
+      try { await this.m5SetBand(m.lte, m.nr); } catch { miss.push('الترددات'); }
+      if (m.mode) { try { await this.m5SetMode(m.mode); } catch { miss.push('وضع الشبكة'); } }
+      if (miss.length) throw restoreMismatch(miss);
+      return;
+    }
     const q = snap.data as { qm?: boolean; bands?: Record<string, number[]>; prefer?: string[]; cellLocked?: boolean };
     if (q?.qm) {
       const miss: string[] = [];
@@ -1178,6 +1369,15 @@ export class LuciDriver implements RouterDriver {
 
   /** إنقاذ: يفك البرج والترددات ويرجّع الوضع «Auto» — كل خطوة لحالها */
   async restoreAll(): Promise<void> {
+    if (await this.m5().catch(() => false)) {
+      try { await this.m5Unlock(); } catch {}
+      try { await this.m5SetBand([], []); } catch {}
+      try {
+        const auto = (await this.m5BandsNow()).modes.find(x => /auto/i.test(x.label));
+        if (auto) await this.m5SetMode(auto.value);
+      } catch {}
+      return;
+    }
     if (await this.qmodem().catch(() => null)) {
       try { await this.unlockCell(); } catch {}
       try { await this.setBand([], []); } catch {}
