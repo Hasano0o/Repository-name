@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings' | 'pro';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-26', drivers: ['zyxel'], text: 'FWA505 بالنظام الجديد: تثبيت الخلية وفحص الخلايا و eSIM (تجريبي)' },
   { at: '2026-12-26', drivers: ['luci'], text: 'Pro7: تغيير قيمة TTL من «مزايا تجريبية»' },
   { at: '2026-12-26', drivers: ['luci'], text: 'NoobWRT: الإشارة والأبراج والترددات وتثبيت الخلية (تجريبي)' },
   { at: '2026-12-26', drivers: ['srt'], text: 'SRT858M: اختيار برج 4G أو 5G لو مودم راوترك يقبلها (تجريبي)' },

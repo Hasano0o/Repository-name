@@ -94,6 +94,7 @@ const files = [
   'src/drivers/zyxel/index.ts',
   'src/drivers/zyxel/extra.ts',
   'src/drivers/zyxel/labs.ts',
+  'src/drivers/zyxel/lock.ts',
   'src/drivers/fiberhome/crypto.ts',
   'src/drivers/fiberhome/fhapi.ts',
   'src/drivers/fiberhome/v2extra.ts',

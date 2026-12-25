@@ -11,8 +11,9 @@
 import * as Crypto from 'expo-crypto';
 import { sha256 } from '@noble/hashes/sha2';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
-import { RouterDriver, Capability, Signal, Carrier, Usage, NetworkInfo, SignalSnapshot, CellTower, BandConfig, ConnectedDevice, ActiveLock, RouterExtras, SmsMessage, WifiRadio, LabItem, ApnProfile } from '../types';
+import { RouterDriver, Capability, Signal, Carrier, Usage, NetworkInfo, SignalSnapshot, CellTower, BandConfig, ConnectedDevice, ActiveLock, RouterExtras, SmsMessage, WifiRadio, LabItem, ApnProfile, CellLockTarget, CellLockState } from '../types';
 import { zxLabs, zxRunLab, ZxLabIo } from './labs';
+import { zxLockFlags, zxAnyFlag, ZxLockFlags, ZxLockIo, ZxLockSnap, zxLock, zxUnlock, zxLocksOut, zxLockRead, zxLockRestore, zxScanCells, zxLockLabs, zxRunLockLab } from './lock';
 import { zxApns, zxApnPayload } from './ca';
 import { unesc, zxWlanPayload, zxSecured, zxSmsList, zxSmsBody, zxBlocked, zxBlockPayload, zxAzimuth, ZxAzimuth, zxChannels, zxChannelPayload, ZxWifiVariant } from './extra';
 import { LockSnapshot, restoreMismatch } from '../lockSnapshot';
@@ -155,6 +156,41 @@ export class ZyxelDriver implements RouterDriver {
     this.aesKey = aesKey;
     this.iv = iv;
     this.sessionkey = key;
+    await this.attachLocks();
+  }
+
+  // ─── تثبيت الخلية / فحص الخلايا / eSIM (FWA505 بفيرموير أحدث) — تظهر بس لو أعلام الصفحة تقول مدعومة ───
+  lockCell?: (t: CellLockTarget) => Promise<void>;
+  unlockCell?: (tech?: 'LTE' | 'NR') => Promise<void>;
+  getCellLocks?: () => Promise<CellLockState[]>;
+  getCells?: () => Promise<CellTower[]>;
+  private lk: ZxLockFlags | null = null;
+  private async attachLocks(): Promise<void> {
+    if (this.lk) return;
+    const f = await this.guiFlags();
+    if (!Object.keys(f).length) { this.flags = null; return; } // ما انقرت ← نعيدها مع الدخول الجاي
+    const lk = this.lk = zxLockFlags(f);
+    if (!zxAnyFlag(lk)) return;
+    const msg = `4G ${lk.lte ? '✓' : '✗'} · 5G ${lk.nr ? '✓' : '✗'} · فحص ${lk.scan ? '✓' : '✗'} · eSIM ${lk.esim ? '✓' : '✗'}`;
+    diag(`[zyxel] تثبيت الخلية: ${msg}`);
+    try { void require('../../services/errors').reportStat('zx-lock', msg, 'Zyxel'); } catch {}
+    const io = this.lockIo();
+    if (lk.lte || lk.nr) {
+      this.lockCell = async t => zxLock(io, lk, t, str((await this.dal('cellwan_status'))?.INTF_Current_Access_Technology));
+      this.unlockCell = tech => zxUnlock(io, lk, tech);
+      this.getCellLocks = async () => zxLocksOut(lk.lte ? await io.get('cellwan_lock') : null, lk.nr ? await io.get('cellwan_nr_lock') : null);
+    }
+    if (lk.scan) this.getCells = async () => {
+      const sig = await this.getSignal().catch(() => null);
+      return zxScanCells(await io.get('cellwan_qscan').catch(() => null), sig);
+    };
+  }
+  private lockIo(): ZxLockIo {
+    return {
+      get: async oid => (await this.dalList(oid))[0] ?? null,
+      send: async (method, oid, body) => { await this.dalReq(method, oid, body); },
+      wait: ms => new Promise(r => setTimeout(r, ms)),
+    };
   }
 
   /**
@@ -465,11 +501,13 @@ export class ZyxelDriver implements RouterDriver {
     const p = ZyxelDriver.pref(o), sp = ZyxelDriver.split(o.INTF_Supported_Bands);
     const lAll = sp.lte.every(x => p.lte.includes(x)), nAll = sp.nr.every(x => p.nr.includes(x));
     const summary = `4G: ${lAll ? 'تلقائي' : p.lte.map(b => 'B' + b).join('+')} · 5G: ${nAll ? 'تلقائي' : p.nr.map(b => 'n' + b).join('+')} · ${tech || '—'}`;
-    return { driver: this.id, at: Date.now(), summary, data: { bands, tech } };
+    const cell: ZxLockSnap = this.lk ? await zxLockRead(this.lockIo(), this.lk) : {};
+    const cl = zxLocksOut(cell.lte, cell.nr);
+    return { driver: this.id, at: Date.now(), summary: cl.length ? `${summary} · خلية ${cl.map(c => c.pci).join('+')}` : summary, data: { bands, tech, cell } };
   }
   async restoreLockState(snap: LockSnapshot): Promise<void> {
     if (snap.driver !== this.id) throw new Error('اللقطة من نوع راوتر ثاني');
-    const want = snap.data as { bands: string; tech: string };
+    const want = snap.data as { bands: string; tech: string; cell?: ZxLockSnap };
     const o = await this.bandObj();
     const patch: Record<string, unknown> = {};
     const norm = (v: unknown, b: Record<string, any>) => { const x = ZyxelDriver.pref({ ...b, INTF_Preferred_Bands: v }); return ZyxelDriver.join(x.lte, x.nr); };
@@ -481,11 +519,13 @@ export class ZyxelDriver implements RouterDriver {
     const miss: string[] = [];
     if (want.bands && norm(a.INTF_Preferred_Bands, a) !== norm(want.bands, a)) miss.push('الترددات');
     if (want.tech && str(a.INTF_Preferred_Access_Technology) !== want.tech) miss.push('وضع الشبكة');
+    if (want.cell) miss.push(...await zxLockRestore(this.lockIo(), want.cell));
     if (miss.length) throw restoreMismatch(miss);
   }
 
   /** إنقاذ: كل الترددات + تلقائي */
   async restoreAll(): Promise<void> {
+    try { await this.unlockCell?.(); } catch {}
     try {
       const o = await this.bandObj();
       await this.dalPut('cellwan_band', { INTF_Preferred_Bands: str(o.INTF_Supported_Bands), INTF_Preferred_Access_Technology: 'Auto' });
@@ -644,8 +684,13 @@ export class ZyxelDriver implements RouterDriver {
       wlCheck: () => this.wlCheck(),
     };
   }
-  getLabs(): Promise<LabItem[]> { return zxLabs(this.labIo()); }
-  runLab(id: string, value?: string) { return zxRunLab(this.labIo(), id, value); }
+  async getLabs(): Promise<LabItem[]> {
+    const own = await zxLabs(this.labIo());
+    return this.lk && zxAnyFlag(this.lk) ? [...await zxLockLabs(this.lockIo(), this.lk), ...own] : own;
+  }
+  async runLab(id: string, value?: string): Promise<string | void> {
+    return (await zxRunLockLab(this.lockIo(), id, value)) ?? zxRunLab(this.labIo(), id, value);
+  }
   /** صيغة حفظ القناة تختلف بين صفحتي الموديلين — نسمح بس للي عندنا كود صفحته (كل موديل لحاله) */
   private async wifiVariant(): Promise<ZxWifiVariant | null> {
     const id = (await this.identify().catch(() => null))?.id ?? '';
