@@ -34,7 +34,7 @@ import { RadarPoint } from '../../src/ui/SignalRadar';
 import { MetricRings, RingSpec } from '../../src/ui/MetricRing';
 import { Icon, IconName } from '../../src/ui/Icon';
 import { buildFeatureGroups, FAMILY_DRIVERS } from '../../src/ui/featureGroups';
-import { HeroCard, MetricCard, Section, TileGrid, ToolTile, GroupTitle, shade } from '../../src/ui/Cards';
+import { HeroCard, MetricCard, Section, TileGrid, ToolTile, GroupTitle } from '../../src/ui/Cards';
 import { useHomeLayout } from '../../src/store/homeLayout';
 import { CARDS, CardId, cardInfo, featKey, isFeat, layoutRows, sameOrder } from '../../src/utils/homeLayoutCore';
 import { buildAdvice } from '../../src/utils/advice';
@@ -52,6 +52,7 @@ import { RateNudge } from '../../src/ui/RateNudge';
 import { pushWidget } from '../../src/services/widget';
 import { SyncIcon } from '../../src/ui/SyncIcon';
 import { FONT } from '../../src/ui/fonts';
+import { AllFeaturesCard, AllItem } from '../../src/ui/AllFeaturesCard';
 import { ManageBar } from '../../src/ui/ManageBar';
 import { StoreAd } from '../../src/ui/StoreAd';
 import { TechStrip } from '../../src/ui/TechStrip';
@@ -262,12 +263,11 @@ export default function RouterDashboard() {
   const hasUsage = !!usage;
   /** بطاقة «كل المزايا»: العدد الحقيقي + عيّنة من نفس أقسام الصفحة (featureGroups) */
   const allSummary = useMemo(() => {
-    if (!info) return { sub: '', sample: [] as string[], rest: 0 };
+    if (!info) return { sub: '', items: [] as AllItem[] };
     const gs = buildFeatureGroups(info, { ...feat, usage: hasUsage, quick: assistantOn }, () => () => {}, () => {});
     const items = gs.flatMap(g => g.items);
-    const sample = items.slice(0, 3).map(i => i.title);
     const sub = `${items.length} ميزة في ${gs.length} أقسام`;
-    return { sub, sample, rest: Math.max(0, items.length - sample.length) };
+    return { sub, items: items as AllItem[] };
   }, [info, feat, hasUsage, assistantOn]);
   const [busy, setBusy] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -896,30 +896,7 @@ export default function RouterDashboard() {
       // اقتراح عضو ٢٢ نوفمبر: «باقتي» انتقلت لكل المزايا — هنا الاستهلاك بس (لو فيه باقة)
       case 'usage': return <PlanUsageStrip routerId={r.id} refresh={usage} tint={tint} />;
       // «كل المزايا» (١٦ نوفمبر — طلب حسن): باقي الأدوات بأيقونات في صفحة لحالها
-      case 'all': return (
-            <Pressable onPress={() => router.push(`/features/${r.id}` as Href)} accessibilityRole="button" accessibilityLabel="كل المزايا" hitSlop={4}
-              style={({ pressed }) => [s.allBtnWrap, pressed && { opacity: 0.88, transform: [{ scale: 0.98 }] }]}>
-              <LinearGradient colors={tint ? [tint, shade(tint)] : ['#4f46e5', '#6d4dff']} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={s.allBtn}>
-                <View style={s.allTop}>
-                  <View style={s.allIcon}><Icon name="layers" size={22} color="#fff" stroke={2.2} /></View>
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Text style={s.allTitle} numberOfLines={1}>كل المزايا</Text>
-                    <Text style={s.allSub} numberOfLines={1}>{allSummary.sub}</Text>
-                  </View>
-                  <View style={s.allOpen}>
-                    <Text style={[s.allOpenTxt, tint ? { color: tint } : null]}>افتح</Text>
-                    <View style={{ transform: [{ rotate: '180deg' }] }}><Icon name="chevron" size={14} color={tint ?? '#3c3489'} stroke={2.8} /></View>
-                  </View>
-                </View>
-                <View style={s.allChips}>
-                  {allSummary.sample.map(t => (
-                    <View key={t} style={s.allChip}><Text style={s.allChipTxt} numberOfLines={1}>{t}</Text></View>
-                  ))}
-                  {allSummary.rest > 0 && <View style={s.allChip}><Text style={s.allChipTxt}>+{allSummary.rest}</Text></View>}
-                </View>
-              </LinearGradient>
-            </Pressable>
-      );
+      case 'all': return <AllFeaturesCard items={allSummary.items} sub={allSummary.sub} tint={tint} onPress={go('features')} />;
     }
   };
 
@@ -1381,17 +1358,6 @@ export default function RouterDashboard() {
 const s = sheet({
   arrange: { flexDirection: 'row-reverse', alignSelf: 'center', alignItems: 'center', gap: 6, paddingHorizontal: 16, paddingVertical: 9, borderRadius: 999, borderWidth: 1, borderColor: C.line, backgroundColor: C.card },
   arrangeTxt: { color: C.blue, fontFamily: FONT.semibold, fontSize: 13 },
-  allBtnWrap: { borderRadius: 22, shadowColor: '#2f6bff', shadowOpacity: 0.25, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
-  allBtn: { borderRadius: 22, paddingVertical: 14, paddingHorizontal: 16 },
-  allTop: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12 },
-  allIcon: { width: 42, height: 42, borderRadius: 13, backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' },
-  allTitle: { color: '#fff', fontFamily: FONT.bold, fontSize: 17, textAlign: 'right', alignSelf: 'stretch' },
-  allSub: { color: 'rgba(255,255,255,0.85)', fontFamily: FONT.medium, fontSize: 12, textAlign: 'right', alignSelf: 'stretch' },
-  allOpen: { flexDirection: 'row-reverse', alignItems: 'center', gap: 4, backgroundColor: '#fff', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 6 },
-  allOpenTxt: { color: '#3c3489', fontFamily: FONT.bold, fontSize: 13 },
-  allChips: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 6, marginTop: 12 },
-  allChip: { backgroundColor: 'rgba(255,255,255,0.18)', borderRadius: 9, paddingHorizontal: 9, paddingVertical: 4 },
-  allChipTxt: { color: '#fff', fontFamily: FONT.medium, fontSize: 11.5 },
   moveBar: { backgroundColor: C.blueSoft, borderColor: C.blue, borderWidth: 1, borderRadius: 14, padding: 12 },
   moveText: { color: C.blue, fontWeight: '800', fontSize: 13, textAlign: 'right', lineHeight: 20 },
   page: { padding: 13, gap: 10 },
