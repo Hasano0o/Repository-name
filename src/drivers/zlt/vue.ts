@@ -1,5 +1,6 @@
 /**
  * ZLT S200 (inwi المغرب) وكل ZLT بالواجهة الجديدة Vue/Vite — 192.168.1.1 غالباً. (٢٥ ديسمبر ٢٠٢٦)
+ * فيديو عضو inwi (٢٥ ديسمبر، فيرموير 8.1.15.1): نفس الواجهة، الدخول admin/admin، والقراءات بصيغة «3+3+1».
  * من ملفين «مو مدعوم؟» بدون دخول: كود الصفحات كامل تقريباً (الترددات · الخلية · وضع الشبكة · الأجهزة · الجدار الناري · APN …)
  * بس صفحات الحالة/الرسائل/الواي فاي ما وصلت (حد الجمع) ← prepareAfterLogin يجمعها من أول عضو، وبعدها نضيفها.
  *
@@ -24,10 +25,10 @@ import { isLanHost } from '../../utils/host';
 import { buildSnapshot } from '../../utils/snapshot';
 import { isBadPassword, markBadPassword } from '../zte/formulaStore';
 import type { ModelProfile } from '../models';
-import { ZLT_CGI, parseZlt, isNoAuth, signalFrom, caCellsFrom, carriersFrom, str, num } from './parse';
+import { ZLT_CGI, parseZlt, isNoAuth, signalFrom, str, num } from './parse';
 import {
   VC, DEV, isZltVuePage, isZltCgiReply, hexBits, normSignal, hasSignal, vueBands, lockedNow, bandBody, bandMatches, VueBands,
-  vueCellLocks, cell4Body, cell5Body, vueModes, vueModeValue, vueModeCode, macKey, vueClients, blockedMacs, vueScan, vueLoginMsg, wantedChunks,
+  vueCellLocks, cell4Body, cell5Body, vueModes, vueModeValue, vueModeCode, macKey, vueClients, vueCells, vueCarriers, blockedMacs, vueScan, vueLoginMsg, wantedChunks,
 } from './vueParse';
 
 const sha = (s: string) => bytesToHex(sha256(utf8ToBytes(s)));
@@ -222,12 +223,12 @@ export class ZltVueDriver implements RouterDriver {
   async getSignal(): Promise<Signal> { return signalFrom(await this.sysInfo()); }
   async getSnapshot(): Promise<SignalSnapshot> {
     const s = await this.getSignal();
-    return buildSnapshot(s, [], caCellsFrom(this.lastRaw, s), { driverId: this.id, driverName: this.name });
+    return buildSnapshot(s, [], vueCells(this.lastRaw, s), { driverId: this.id, driverName: this.name });
   }
-  async getCarriers(): Promise<Carrier[]> { const s = await this.getSignal(); return carriersFrom(this.lastRaw, s); }
+  async getCarriers(): Promise<Carrier[]> { const s = await this.getSignal(); return vueCarriers(this.lastRaw, s); }
   async getCells(): Promise<CellTower[]> {
     const s = await this.getSignal();
-    const own = caCellsFrom(this.lastRaw, s);
+    const own = vueCells(this.lastRaw, s);
     const near = this.scan && Date.now() - this.scan.at < 10 * 60_000 ? this.scan.list : [];
     return [...own, ...near.filter(n => !own.some(o => o.tech === n.tech && o.pci === n.pci && o.arfcn === n.arfcn))];
   }

@@ -5051,6 +5051,6 @@ export const EN_PATTERNS: Record<string, string> = {
   "راوترك ما يدعم {0} — ما غيّرنا شي.": "Your router doesn't support {0}. Nothing was changed.",
   "تلقائي ({0})": "Auto ({0})",
   "الراوتر قفل الدخول بعد محاولات غلط — انتظر {0} دقيقة وجرّب مرة وحدة.": "The router locked sign-in after wrong attempts. Wait {0} min and try once.",
-  "اسم المستخدم أو الكلمة غلط{0}. الكلمة على ملصق الراوتر.": "Wrong username or password{0}. The password is on the router's sticker.",
+  "اسم المستخدم أو الكلمة غلط{0}. جرّب admin / admin، أو اللي على ملصق الراوتر.": "Wrong username or password{0}. Try admin / admin, or the one on the router's sticker.",
   " (باقي {0} محاولات قبل ما ينقفل)": " ({0} attempts left before it locks)",
 };

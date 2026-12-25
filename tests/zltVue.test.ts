@@ -235,3 +235,15 @@ test('S200: FULL يجمع الصفحات الناقصة وردود القراء�
   assert.ok(t.ok && /-88/.test(t.text) && !t.text.includes('869777080435608'));
   assert.equal((await d.fetchAuthPage('/cgi-bin/http.cgi')).ok, false);
 });
+
+test('S200 inwi: أرقام حقيقية من فيديو العضو — 4G ‏B3+B3+B1 و 5G ‏n78+n28', () => {
+  const { signalFrom } = require('../src/drivers/zlt/parse');
+  const o = P.normSignal({ network_type_str: '5G(NSA)', PCI: '234+234+234', PCI_5G: '136+103', FREQ: '1650+1506+200', FREQ_5G: '649920+156510', CELL_ID: '226DF7B', CQI: '10', CQI_5G: '4',
+    bandwidth: '20+10+20', bandwidth_5g: '100+10', currentband: '3+3+1', currentband_5g: '78+28', RSRP: '-75 dBm', RSRP_5G: '-60 dBm', RSRQ: '-8 dB', RSRQ_5G: '-10 dB', SINR: '8 dB', SINR_5G: '29 dB', RSSI: '-61 dBm', RSSI_5G: '-42 dBm' });
+  const s = signalFrom(o);
+  assert.deepEqual([s.rsrp, s.rsrq, s.sinr, s.rssi, s.band, s.pci, s.earfcn, s.enodebId], [-75, -8, 8, -61, '3', '234', '1650', String(0x226df)]);
+  assert.deepEqual([s.nrRsrp, s.nrRsrq, s.nrSinr, s.nrBand, s.nrPci, s.nrArfcn, s.caCount], [-60, -10, 29, '78', '136', '649920', 5]);
+  assert.deepEqual(P.vueCarriers(o, s).map((c: any) => `${c.tech}${c.band}${c.role} ${c.arfcn}/${c.pci} ${c.bandwidth}`),
+    ['LTE3PCC 1650/234 20', 'LTE3SCC 1506/234 10', 'LTE1SCC 200/234 20', 'NR78PCC 649920/136 100', 'NR28SCC 156510/103 10']);
+  assert.equal(P.vueCarriers(o, s)[0].rsrp, -75);
+});

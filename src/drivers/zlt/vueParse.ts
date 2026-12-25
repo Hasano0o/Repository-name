@@ -4,8 +4,8 @@
  *
  * نفس بوابة ZLT القديمة (/cgi-bin/http.cgi، POST JSON) بس cmd صار UUID بدل رقم (وباقي شوي أرقام: 21/23/25/26/29/172/341).
  */
-import { parseZlt, str, num } from './parse';
-import type { BandConfig, CellLockState, ConnectedDevice, CellTower } from '../types';
+import { parseZlt, str, num, parts, caCellsFrom, carriersFrom } from './parse';
+import type { BandConfig, Carrier, Signal, CellLockState, ConnectedDevice, CellTower } from '../types';
 
 /** أسماؤنا ← cmd في كود الصفحة */
 export const VC = {
@@ -96,7 +96,26 @@ export function normSignal(j: any): any {
   if (sa && num(o.RSRP_5G) === undefined && num(o.RSRP) !== undefined) {
     for (const f of FIELDS) { o[f + (lower5g.has(f) ? '_5g' : '_5G')] = o[f]; o[f] = ''; }
   }
+  // ما فيه ENODEBID: خلية 4G (ECI hex، ٢٨ بت) ← رقم البرج = بدون آخر خانتين (S200: ECGI 60402·226DF7B)
+  const eci = str(o.CELL_ID);
+  if (!str(o.ENODEBID) && eci && /^[0-9a-f]{6,7}$/i.test(eci) && num(o.RSRP) !== undefined) o.ENODEBID = String(parseInt(eci, 16) >> 8);
   return o;
+}
+/**
+ * الخلايا والدمج: S200 يعطي التردد لكل ناقل (currentband «3+3+1» / «78+28» — فيديو عضو inwi ٢٥ ديسمبر) ← نثق فيه
+ * بدل تخمينه من رقم القناة (قنوات 5G المنخفضة تتشارك فيها أكثر من تردد).
+ */
+export function vueCells(raw: any, sig: Signal): CellTower[] {
+  const b = { LTE: parts(raw?.currentband), NR: parts(raw?.currentband_5g) }, i = { LTE: 0, NR: 0 };
+  return caCellsFrom(raw, sig).map(c => { const n = Number(String(b[c.tech][i[c.tech]++] ?? '').replace(/\D/g, '')); return n ? { ...c, band: n } : c; });
+}
+export function vueCarriers(raw: any, sig: Signal): Carrier[] {
+  const cells = vueCells(raw, sig).filter(c => c.band), base = carriersFrom(raw, sig), bw = { LTE: parts(raw?.bandwidth), NR: parts(raw?.bandwidth_5g) }, i = { LTE: 0, NR: 0 };
+  return cells.map(c => {
+    const w = num(bw[c.tech][i[c.tech]++]);
+    const old = base.find(x => x.tech === c.tech && x.arfcn === c.arfcn && x.pci === c.pci);
+    return { ...old, tech: c.tech, band: c.band!, role: c.kind === 'serving' ? 'PCC' as const : 'SCC' as const, arfcn: c.arfcn, pci: c.pci, ...(w && w > 0 ? { bandwidth: w } : {}) };
+  });
 }
 export const hasSignal = (o: any): boolean => [o?.RSRP, o?.RSRP_5G].some(v => (num(v) ?? 0) < 0);
 
@@ -202,7 +221,7 @@ export function vueLoginMsg(j: any): string | null {
   if (j?.login_fail !== 'fail' && j?.login_fail2 !== 'fail') return null;
   const secs = num(j?.login_time), times = num(j?.login_times);
   if (j?.login_fail2 === 'fail' || times === 0) return `الراوتر قفل الدخول بعد محاولات غلط — انتظر ${secs ? Math.ceil(secs / 60) : 3} دقيقة وجرّب مرة وحدة.`;
-  return `اسم المستخدم أو الكلمة غلط${times !== undefined ? ` (باقي ${times} محاولات قبل ما ينقفل)` : ''}. الكلمة على ملصق الراوتر.`;
+  return `اسم المستخدم أو الكلمة غلط${times !== undefined ? ` (باقي ${times} محاولات قبل ما ينقفل)` : ''}. جرّب admin / admin، أو اللي على ملصق الراوتر.`;
 }
 
 /** ملفات الصفحات اللي ما وصلتنا (الاسم فيه بصمة تتغيّر كل نسخة) — نطلعها من index.js */
