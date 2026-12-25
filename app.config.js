@@ -2,6 +2,9 @@
 // نسخة صغيرة arm64 فقط + ضغط المكتبات الأصلية — عشان تنرسل كملف من بوت تيليجرام (حد البوت 50 ميقا)
 // ولو BANDLY_DESKTOP=1: نسخة ويب صفحة واحدة (SPA) تنلف داخل برنامج الويندوز (desktop/)
 module.exports = ({ config }) => {
+  // ٢٦ ديسمبر: بناء الآيفون 1.1.6 طلع من EAS مربوط بـ Expo (قناة preview) رغم إن app.json على سيرفرنا، فوقفت تحديثاته.
+  // داخل البناء بس (EAS_BUILD) نثبّت رابط الرسيفر مهما كان في app.json المحلي — «eas update» للنسخ القديمة ما يتأثر.
+  if (process.env.EAS_BUILD === 'true') config.updates = { ...(config.updates || {}), url: 'https://has-host.com/ota/manifest', requestHeaders: undefined };
   // خريطة الأبراج في الأندرويد تحتاج مفتاح Google Maps (plugins/withGoogleMapsKey.js) — بدونه نخلي الرادار
   try {
     const fs = require('fs');
