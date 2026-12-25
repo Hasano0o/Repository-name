@@ -46,14 +46,14 @@ map $http_expo_runtime_version $bandly_ota_rt { "~^[0-9]+(\.[0-9]+){0,3}$" $http
 NG
 ok "$MAP"
 
-# النسخة القديمة من القاعدة (بدون etag off) ← نشيلها ونركّب الجديدة
-if grep -q "bandly-ota-begin" "$CONF" && ! grep -q "bandly-ota-begin v2" "$CONF"; then
+# النسخة القديمة من القاعدة (v2 بدون ضغط · قبلها بدون etag off) ← نشيلها ونركّب الجديدة
+if grep -q "bandly-ota-begin" "$CONF" && ! grep -q "bandly-ota-begin v3" "$CONF"; then
   python3 - "$CONF" <<'PY'
 import re, sys
 p = sys.argv[1]; s = open(p).read()
 open(p, "w").write(re.sub(r"\n?[ \t]*# bandly-ota-begin.*?# bandly-ota-end[ \t]*\n?", "\n", s, flags=re.S))
 PY
-  ok "شلت قاعدة /ota/ القديمة (304)"
+  ok "شلت قاعدة /ota/ القديمة"
 fi
 if ! grep -q "bandly-ota-begin" "$CONF"; then
   python3 - "$CONF" "$OUT" <<'PY'
@@ -61,7 +61,7 @@ import sys
 p, out = sys.argv[1], sys.argv[2]
 s = open(p).read()
 block = f"""
-    # bandly-ota-begin v2 — سيرفر التحديثات الخاص (ota-install.sh)
+    # bandly-ota-begin v3 — سيرفر التحديثات الخاص (ota-install.sh)
     location = /ota/manifest {{
         types {{ }}
         default_type application/expo+json;
@@ -77,6 +77,9 @@ block = f"""
     location /ota/assets/ {{
         alias {out}/assets/;
         default_type application/octet-stream;
+        # ٢٥ ديسمبر: الحزمة ١٤ ميقا كانت تنرسل بدون ضغط — النسخة المضغوطة <بصمة>.gz من ota_publish.py (الجوال اللي ما يقبل gzip ياخذ الأصل)
+        gzip_static on;
+        gzip_vary on;
         add_header Cache-Control "public, max-age=31536000, immutable" always;
     }}
     location /ota/ {{ return 404; }}
@@ -97,13 +100,13 @@ if idx is None:
 s = s[:idx] + block.lstrip("\n") + "\n    " + s[idx:]
 open(p, "w").write(s)
 PY
-  [ $? -eq 0 ] || { cp "$BK" "$CONF"; rm -f "$MAP"; die "ما لقيت server 443 حق has-host.com — ما تغيّر شي"; }
+  [ $? -eq 0 ] || { cp "$BK" "$CONF"; grep -q "bandly-ota-begin" "$BK" || rm -f "$MAP"; die "ما لقيت server 443 حق has-host.com — ما تغيّر شي"; }
 fi
 if nginx -t >/dev/null 2>&1; then
   systemctl reload nginx && ok "nginx: /ota/ شغّال"
 else
   nginx -t 2>&1 | tail -3
-  cp "$BK" "$CONF"; rm -f "$MAP"; nginx -t >/dev/null 2>&1 && systemctl reload nginx
+  cp "$BK" "$CONF"; grep -q "bandly-ota-begin" "$BK" || rm -f "$MAP"; nginx -t >/dev/null 2>&1 && systemctl reload nginx
   die "nginx رفض الإعداد — رجّعت النسخة الاحتياطية، ما تغيّر شي"
 fi
 
@@ -134,7 +137,12 @@ CODE=$(curl -s -o /tmp/ota-check.json -w "%{http_code}" -H "expo-platform: andro
 if [ "$CODE" = "200" ] && python3 -c "import json;m=json.load(open('/tmp/ota-check.json'));assert m['launchAsset']['url']" 2>/dev/null; then
   URL=$(python3 -c "import json;print(json.load(open('/tmp/ota-check.json'))['launchAsset']['url'])")
   C2=$(curl -s -o /dev/null -w "%{http_code}" "$URL")
-  [ "$C2" = "200" ] && ok "المانيفست 200 والحزمة 200 — جاهز للبناء الجديد" || die "المانيفست شغّال بس الحزمة ردت $C2"
+  [ "$C2" = "200" ] && ok "المانيفست 200 والحزمة 200" || die "المانيفست شغّال بس الحزمة ردت $C2"
+  # الضغط: الحجم المرسل + بصمة الملف بعد الفك لازم تساوي اسمه
+  Z=$(curl -s --compressed -o /tmp/ota-bundle -w "%{size_download}" "$URL"); S=$(stat -c %s /tmp/ota-bundle)
+  [ "$(sha256sum /tmp/ota-bundle | cut -d' ' -f1)" = "${URL##*/}" ] || { rm -f /tmp/ota-bundle; die "الحزمة المضغوطة ما طابقت بصمتها"; }
+  rm -f /tmp/ota-bundle
+  [ "$Z" -lt "$S" ] && ok "الضغط شغّال: $((S/1048576)) ميقا ← $((Z/1048576)) ميقا" || echo "  ⚠ الضغط ما اشتغل — التحديثات شغّالة مثل قبل"
 else
   die "المانيفست رد $CODE"
 fi

@@ -23,14 +23,33 @@ export function UpdateBanner() {
   const [busy, setBusy] = useState(opBusy());
   const insets = useSafeAreaInsets();
 
+  // النت يقطع أثناء التحميل (أندرويد يفشّله بعد ١٠ ث وقوف) ← نعيد بعد ٢٠ ث ثم دقيقة، وبعدها مع الفحص الجاي (٢٥ ديسمبر).
+  // سلسلة وحدة بس: isDownloading يتبدّل مع كل فشل ويشغّل الـ effect من جديد
+  const want = useRef(false);
+  want.current = isUpdateAvailable && !isUpdatePending;
+  const grabbing = useRef(false);
+  const restUntil = useRef(0);
+  const grab = useRef(async () => {
+    if (grabbing.current || !want.current || Date.now() < restUntil.current) return;
+    grabbing.current = true;
+    try {
+      for (let i = 0; want.current; i++) {
+        try { await Updates.fetchUpdateAsync(); return; }
+        catch (e: any) {
+          if (i >= 2) {
+            restUntil.current = Date.now() + 5 * 60_000;
+            import('../services/errors').then(m => m.reportError('ota-fetch', `${String(e?.message ?? e)} · قناة ${Updates.channel ?? '؟'} · ${i + 1} محاولات`)).catch(() => {});
+            return;
+          }
+        }
+        await new Promise(r => setTimeout(r, i === 0 ? 20_000 : 60_000));
+      }
+    } finally { grabbing.current = false; }
+  }).current;
   useEffect(() => {
     if (!Updates.isEnabled || __DEV__) return;
-    if (isUpdateAvailable && !isUpdatePending && !isDownloading) {
-      Updates.fetchUpdateAsync().catch((e: any) => {
-        import('../services/errors').then(m => m.reportError('ota-fetch', `${String(e?.message ?? e)} · قناة ${Updates.channel ?? '؟'}`)).catch(() => {});
-      });
-    }
-  }, [isUpdateAvailable, isUpdatePending, isDownloading]);
+    if (isUpdateAvailable && !isUpdatePending && !isDownloading) grab();
+  }, [isUpdateAvailable, isUpdatePending, isDownloading, grab]);
 
   // نشيك على تحديث جديد كل ما رجع المستخدم للتطبيق (مو بس عند الفتح من الصفر)،
   // وكل ١٠ دقايق وهو مفتوح — عشان يوصل التحديث بدون ما يقفل ويفتح مرتين.
@@ -43,7 +62,7 @@ export function UpdateBanner() {
       if (Date.now() - lastCheck.current < minGap) return;
       lastCheck.current = Date.now();
       // فشل التحقق (الشبكة/حد Expo/القناة) كان ينبلع — الحين يوصل للمطوّر (reportError يكتم التكرار بنفس اليوم)
-      Updates.checkForUpdateAsync().catch((e: any) => {
+      Updates.checkForUpdateAsync().then(() => { grab(); }).catch((e: any) => {
         import('../services/errors').then(m => m.reportError('ota-auto', `${String(e?.message ?? e)} · قناة ${Updates.channel ?? '؟'} · runtime ${Updates.runtimeVersion ?? '؟'}`)).catch(() => {});
       });
     };
@@ -60,7 +79,7 @@ export function UpdateBanner() {
     });
     const t = setInterval(() => { if (AppState.currentState === 'active') check(9 * 60_000); }, 10 * 60_000);
     return () => { sub.remove(); clearInterval(t); };
-  }, []);
+  }, [grab]);
 
   // ما نقاطع عملية شغالة على الراوتر (قفل تردد، تجربة دمج…)
   useEffect(() => {

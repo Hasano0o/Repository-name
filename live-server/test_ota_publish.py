@@ -1,5 +1,6 @@
 """اختبار سيرفر التحديثات الخاص — python3 live-server/test_ota_publish.py"""
 import base64
+import gzip
 import hashlib
 import json
 import sys
@@ -65,6 +66,15 @@ def run():
         assert len(op.history(out / "1.0.0")) == 1
         # بعد الرجوع: ملفات الثاني انحذفت
         assert len(list((out / "assets").iterdir())) == 3
+        # نسخة مضغوطة للحزمة الكبيرة بس، ومحتواها بعد الفك = الأصل، وتنحذف معه
+        big = fake_dist(t / "z", b"bandly " * 5000)
+        op.main(["--out", str(out), "publish", "--dist", str(big), "--message", "ضغط"])
+        lz = json.loads((out / "1.0.0/manifest-android.json").read_text())["launchAsset"]["url"].rsplit("/", 1)[1]
+        gz = out / "assets" / (lz + ".gz")
+        assert hashlib.sha256(gzip.decompress(gz.read_bytes())).hexdigest() == lz
+        assert gz.stat().st_size < (out / "assets" / lz).stat().st_size
+        op.main(["--out", str(out), "rollback"])
+        assert not gz.exists() and not (out / "assets" / lz).exists()
         # الحد KEEP
         for i in range(op.KEEP + 2):
             op.main(["--out", str(out), "publish", "--dist", str(fake_dist(t / f"k{i}", f"k{i}".encode())), "--message", str(i)])

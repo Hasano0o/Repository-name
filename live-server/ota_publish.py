@@ -19,6 +19,7 @@
 """
 import argparse
 import base64
+import gzip
 import hashlib
 import json
 import mimetypes
@@ -48,6 +49,21 @@ def ctype(ext: str) -> str:
     return TYPES.get(ext) or mimetypes.types_map.get("." + ext) or "application/octet-stream"
 
 
+def put_gz(f: Path) -> None:
+    """نسخة مضغوطة جنب الملف (<بصمة>.gz) — nginx gzip_static يرسلها. الحزمة ١٤ ميقا ← ٦ (٢٥ ديسمبر: التحميل يفشل على النت الضعيف).
+    البصمة بالمانيفست للملف الأصلي — الجوال يفك الضغط قبل ما يحسبها. الصور والخطوط المضغوطة أصلاً ما تستفيد ← بدون نسخة."""
+    gz = f.with_name(f.name + ".gz")
+    if gz.exists() or f.stat().st_size < 1024:
+        return
+    data = f.read_bytes()
+    z = gzip.compress(data, 9, mtime=0)
+    if len(z) > len(data) * 0.9:
+        return
+    tmp = f.with_name(f.name + ".gz.tmp")
+    tmp.write_bytes(z)
+    os.replace(tmp, gz)
+
+
 def put_asset(src: Path, ext: str, out: Path) -> dict:
     """ينسخ الملف باسم بصمته (sha256 hex) ويرجّع وصفه للمانيفست — نفس الملف بين تحديثين ما يتكرر"""
     data = src.read_bytes()
@@ -59,6 +75,7 @@ def put_asset(src: Path, ext: str, out: Path) -> dict:
         tmp = dst.with_suffix(".tmp")
         tmp.write_bytes(data)
         os.replace(tmp, dst)
+    put_gz(dst)
     return {
         "hash": b64url(sha.digest()),
         "key": hashlib.md5(data).hexdigest(),
@@ -143,9 +160,9 @@ def prune(out: Path) -> int:
     adir = out / "assets"
     if adir.exists():
         for f in adir.iterdir():
-            if f.name not in used and not f.name.endswith(".tmp"):
+            if f.name.split(".")[0] not in used and not f.name.endswith(".tmp"):
                 f.unlink()
-                n += 1
+                n += not f.name.endswith(".gz")
     return n
 
 
