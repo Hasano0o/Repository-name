@@ -233,7 +233,7 @@ export default function Arrange() {
               onGrab={onGrab} onDrag={onDrag} onDrop={onDrop} onStep={onStep} onHide={onHide} onColor={setPick} />
           ))}
         </View>
-        <Fixed text="ثابت تحت: تعديل الراوتر ولوحة الإعلانات" />
+        <Fixed text="ثابت تحت: إدارة الراوتر ولوحة الإعلانات" />
         {!isDefault(layout) && (
           <Pressable onPress={reset} accessibilityRole="button" style={({ pressed }) => [s.reset, pressed && { opacity: 0.8 }]}>
             <Icon name="refresh" size={16} color={C.blue} />
