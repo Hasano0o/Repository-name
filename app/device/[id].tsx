@@ -4,11 +4,12 @@ import { ScrollView, View, Text, Pressable } from '../../src/i18n/rn';
 import { useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { SavedRouter, getRouter } from '../../src/store/routers';
 import { withSession, routerWrite } from '../../src/store/sessions';
-import { DeviceDetails, Usage, DataPlan, ConnectedDevice, Traffic, LabItem } from '../../src/drivers/types';
+import { DeviceDetails, Usage, DataPlan, ConnectedDevice, Traffic, LabItem, SpeedLimit } from '../../src/drivers/types';
 import { GlassCard } from '../../src/ui/GlassCard';
 import { UsageRing } from '../../src/ui/UsageRing';
 import { DeviceRow } from '../../src/ui/DeviceRow';
 import { DeviceNameSheet } from '../../src/ui/DeviceNameSheet';
+import { SpeedLimitSheet } from '../../src/ui/SpeedLimitSheet';
 import { useDevNicks } from '../../src/store/devNames';
 import { shownName } from '../../src/utils/devNames';
 import { DeviceUsageCard } from '../../src/ui/DeviceUsageCard';
@@ -43,6 +44,8 @@ export default function DeviceScreen() {
   const [devices, setDevices] = useState<ConnectedDevice[]>([]);
   const [blocked, setBlocked] = useState<ConnectedDevice[]>([]);
   const [editDev, setEditDev] = useState<ConnectedDevice | null>(null);
+  /** تحديد السرعة بالميجا (راوتر يدعمها) — cur = الحد الحالي */
+  const [limitDev, setLimitDev] = useState<{ d: ConnectedDevice; cur: SpeedLimit } | null>(null);
   const nicks = useDevNicks();
   // ok = قرينا القائمة · none = درايفر راوترك ما يقرا الأجهزة للحين · fail = حاولنا وما قدرنا — ما نعرض «0» إلا لو قرينا فعلاً
   const [devState, setDevState] = useState<'ok' | 'none' | 'fail'>('ok');
@@ -137,6 +140,9 @@ export default function DeviceScreen() {
   const speedPick = async (d: ConnectedDevice) => {
     if (!info) return;
     const mac = d.mac.toUpperCase();
+    // راوتر صفحته تحدد السرعة بالميجا (TP-Link الواجهة الجديدة) ← ورقة الحدود بدل الأولوية
+    const lim = await withSession(info, async drv => (drv.getSpeedLimit ? { cur: await drv.getSpeedLimit(d.mac) } : null)).catch(() => null);
+    if (lim?.cur) { setLimitDev({ d, cur: lim.cur }); return; }
     let labs: LabItem[] = [];
     try { labs = await withSession(info, async drv => (drv.getLabs ? drv.getLabs() : [])); } catch {}
     if (!labs.some(x => x.id === 'speed-on')) {
@@ -161,6 +167,20 @@ export default function DeviceScreen() {
       { text: mark('low', 'منخفضة'), onPress: () => apply('low') },
       { text: 'إلغاء', style: 'cancel' },
     ]);
+  };
+
+  const applyLimit = async (l: SpeedLimit) => {
+    if (!info || !limitDev) return;
+    const d = limitDev.d;
+    setBusy(true);
+    try {
+      await routerWrite(info, drv => drv.setSpeedLimit!(d.mac, l), { label: 'تحديد السرعة' });
+      setLimitDev(null);
+      Alert.alert('✓', l.downKbps || l.upKbps ? 'انحفظ حد السرعة في الراوتر' : 'انشال حد السرعة');
+    } catch (e: any) {
+      reportError('speed-limit', e, info);
+      Alert.alert('ما قدرنا', e?.message ?? String(e));
+    } finally { setBusy(false); }
   };
 
   if (loading) return <View style={s.center}><ActivityIndicator color={C.blue} /></View>;
@@ -240,6 +260,7 @@ export default function DeviceScreen() {
         ))}
         {devices.length > 0 && <Text style={s.hint}>اضغط أي جهاز تغيّر اسمه وأيقونته · اسحبه لأولوية السرعة</Text>}
         <DeviceNameSheet device={editDev} onClose={() => setEditDev(null)} />
+        {limitDev && <SpeedLimitSheet name={shownName(nicks, limitDev.d) || limitDev.d.mac} cur={limitDev.cur} busy={busy} onSave={applyLimit} onClose={() => setLimitDev(null)} />}
 
         {blocked.length > 0 && (
           <View style={s.blockedWrap}>

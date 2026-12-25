@@ -211,6 +211,9 @@ export class DemoDriver implements RouterDriver {
     return DEVICES.filter(d => this.blocked.has(d.mac)).map(d => ({ ...d, blocked: true }));
   }
 
+  private limits: Record<string, { downKbps: number; upKbps: number }> = {};
+  async getSpeedLimit(mac: string) { await this.alive(); return this.limits[mac] ?? { downKbps: 0, upKbps: 0 }; }
+  async setSpeedLimit(mac: string, l: { downKbps: number; upKbps: number }) { await this.alive(); this.limits[mac] = l; }
   async blockDevice(mac: string, block: boolean) {
     await this.alive();
     if (block) this.blocked.add(mac); else this.blocked.delete(mac);

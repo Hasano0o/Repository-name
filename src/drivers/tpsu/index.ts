@@ -1,9 +1,10 @@
 /**
  * TP-Link واي فاي بالواجهة الجديدة (Archer C50 الجديد · C54 · C6 · C24 · C64 · C80) — ٢٥ ديسمبر ٢٠٢٦.
- * بدون شريحة ← صفحة «راوتر واي فاي». المرحلة ١: الدخول + معلومات الجهاز + المتصلين + النت جاي من وين — بدون أي أمر تغيير.
- * البروتوكول ومصدره في parse.ts. لسا ما انجرّب ميداني.
+ * بدون شريحة ← صفحة «راوتر واي فاي». المرحلة ١ (الدخول · الأجهزة · النت من وين) مؤكدة ميداني على C50 (صورة عضو ٢٥ ديسمبر ١٢:٤٤).
+ * المرحلة ٢ (٢٥ ديسمبر): الحظر · تحديد السرعة · الواي فاي (اسم/كلمة/قناة/تشغيل) · الضيوف · DNS · UPnP · DMZ · الأنوار · إعادة التشغيل —
+ * من كود صفحات C50/C80 (parse.ts)، كل تغيير نقرأه بعده. المرحلة ٢ لسا ما انجرّبت ميداني.
  */
-import { RouterDriver, Capability, DeviceDetails, ConnectedDevice, Uplink } from '../types';
+import { RouterDriver, Capability, DeviceDetails, ConnectedDevice, Uplink, RouterExtras, WifiRadio, DnsConfig, Traffic, SpeedLimit } from '../types';
 import { sha256 } from '@noble/hashes/sha2';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
 import { http } from '../http';
@@ -13,7 +14,10 @@ import { isLanHost } from '../../utils/host';
 import { isBadPassword, markBadPassword } from '../zte/formulaStore';
 import type { ModelProfile } from '../models';
 import { TpKeys, tpAesDecrypt, tpAesEncrypt, tpGenKeys, tpRsaPad } from '../tplink/crypto';
-import { SU, SU_TRIES, SuAuth, SuBlock, suAuth, suBlocks, suClients, suDevice, suIsPage, suRsa, suSessionId, suSplit, suUplink } from './parse';
+import {
+  SB, SU, SU_CODE, SU_SEC, SU_TRIES, SuAuth, SuBlock, sameMac, suAuth, suBlacklist, suBlocks, suChannels, suClients, suCmd, suCountryChannels,
+  suDevice, suIsPage, suPatch, suRate, suRsa, suSessionId, suSplit, suUplink, suVals,
+} from './parse';
 
 interface SuEnc { keys: TpKeys; nn: string; ee: string; seq: number }
 interface SuSession { id: string; enc: SuEnc | null; fp: string; at: number }
@@ -21,12 +25,17 @@ interface SuSession { id: string; enc: SuEnc | null; fp: string; at: number }
 const SHARED = new Map<string, SuSession>();
 const SHARED_AGE = 4 * 60 * 1000;
 /** قراءات FULL — بدون بلوكات الواي فاي (33) لأن فيها الكلمات */
-const DUMP = ['0|1,0,0', '1|1,0,0', '4|1,0,0', '13|1,0,0', '22|1,0,0', '23|1,0,0', '32|1,0,0', '32|2,0,0'];
+const DUMP = ['0|1,0,0', '1|1,0,0', '4|1,0,0', '13|1,0,0', '22|1,0,0', '23|1,0,0', '32|1,0,0', '32|2,0,0',
+  SB.dhcp, SB.dmz, SB.upnp, SB.rebootSche, SB.ledNight, SB.smart, SB.acl, SB.led, SB.sw];
+const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
+const isIp = (v: string) => /^(\d{1,3}\.){3}\d{1,3}$/.test(v) && v.split('.').every(x => Number(x) < 256);
+const NO_REPLY = 'الراوتر ما رد على القراءة — جرّب بعد شوي';
+const SMART_MSG = 'راوترك دامج ٢.٤ و٥ باسم واحد (Smart Connect) — هذي تتغيّر بعد ما تطفي الدمج من صفحة الراوتر.';
 
 export class TplinkSuDriver implements RouterDriver {
   readonly id = 'tplink-su';
   name = 'TP-Link';
-  readonly capabilities: Capability[] = ['devices'];
+  readonly capabilities: Capability[] = ['devices', 'block', 'reboot', 'traffic'];
 
   private host = '';
   private model = '';
@@ -68,7 +77,7 @@ export class TplinkSuDriver implements RouterDriver {
     const key = this.model.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     return {
       id: 'tplink-su' + (key ? '-' + key : ''), label: this.name, brand: 'tplink', tech: '4G', writeUnverified: true,
-      note: 'راوتر واي فاي بدون شريحة — ما فيه إشارة ولا ترددات نقرأها. المتاح: معلومات الجهاز والأجهزة المتصلة.',
+      note: 'راوتر واي فاي بدون شريحة — ما فيه إشارة ولا ترددات نقرأها. المتاح: الأجهزة والحظر، الواي فاي، شبكة الضيوف، DNS، وإعادة التشغيل.',
     };
   }
 
@@ -85,7 +94,7 @@ export class TplinkSuDriver implements RouterDriver {
     const sh = SHARED.get(host);
     if (sh && !opts?.fresh && sh.fp === fp && Date.now() - sh.at < SHARED_AGE) {
       this.s = sh; this.creds = { user: username, password };
-      if (await this.readOnce([SU.device]).catch(() => null)) { diag('[tpsu] جلسة قائمة ← كمّلنا عليها ✓'); return; }
+      if ((await this.readOnce([SU.device]).catch(() => null))?.b[SU.device]) { diag('[tpsu] جلسة قائمة ← كمّلنا عليها ✓'); return; }
     }
     SHARED.delete(host);
     this.s = null;
@@ -132,7 +141,7 @@ export class TplinkSuDriver implements RouterDriver {
     this.s = { id, enc, fp, at: Date.now() };
     this.creds = { user: username, password };
     await markBadPassword(key, null);
-    const ok = await this.readOnce([SU.device]).catch(() => null);
+    const ok = !!(await this.readOnce([SU.device]).catch(() => null))?.b[SU.device];
     diag(`[tpsu] login ✓ · ${enc ? 'مشفّر' : 'بدون تشفير'} · القراءة ${ok ? '✓' : '✗'}`);
     if (!ok) { this.s = null; throw new Error('دخلنا الراوتر بس ما قدرنا نقرأ منه — اضغط «أرسل الخطأ للمطوّر»'); }
     SHARED.set(host, this.s);
@@ -146,34 +155,67 @@ export class TplinkSuDriver implements RouterDriver {
     return a;
   }
 
-  /** قراءة بلوكات بالجلسة الحالية — null = الجلسة راحت أو الرد ما انفك */
-  private async readOnce(ids: string[]): Promise<{ text: string; b: Record<string, SuBlock> } | null> {
+  /** طلب بالجلسة الحالية (مشفّر لو الراوتر مشفّر) — null = الجلسة راحت أو الرد ما انفك */
+  private async callOnce(code: number, asyn: 0 | 1, plain: string, timeout?: number): Promise<{ code: number; data: string } | null> {
     const s = this.s;
     if (!s) return null;
-    const plain = ids.join('#');
     let body = plain;
     if (s.enc) {
       const data = tpAesEncrypt(plain, s.enc.keys);
       body = `sign=${tpRsaPad(`k=${s.enc.keys.key}&i=${s.enc.keys.iv}&s=${s.enc.seq + data.length}`, s.enc.nn, s.enc.ee)}\r\ndata=${data}`;
     }
-    const r = await this.post(`code=2&asyn=1&id=${encodeURIComponent(s.id)}`, body);
+    const r = await this.post(`code=${code}&asyn=${asyn}&id=${encodeURIComponent(s.id)}`, body, timeout);
     if (r.status === 401) return null;
     let t = r.text;
     if (s.enc && !/^\d{5}\r?\n/.test(t)) { try { t = tpAesDecrypt(t, s.enc.keys); } catch { return null; } }
     const a = suSplit(t);
-    if (a?.code !== 0) { if (a) diag(`[tpsu] قراءة ${plain} → رمز ${a.code}`); return null; }
-    s.at = Date.now();
+    if (a) s.at = Date.now();
+    return a;
+  }
+  /** قراءة بلوكات — null = الجلسة راحت. الراوتر رفض البلوك (ما يعرفه) ← فاضي بدون دخول جديد */
+  private async readOnce(ids: string[]): Promise<{ text: string; b: Record<string, SuBlock> } | null> {
+    const a = await this.callOnce(SU_CODE.READ, 1, ids.join('#'));
+    if (!a) return null;
+    if (a.code !== 0) { diag(`[tpsu] قراءة ${ids.join('#')} → رمز ${a.code}`); return { text: '', b: {} }; }
     return { text: a.data, b: suBlocks(a.data) };
   }
   /** الجلسة راحت ← دخول جديد مرة كل دقيقتين بالكثير */
-  private async read(ids: string[]) {
-    const r = await this.readOnce(ids);
+  private async again<T>(fn: () => Promise<T | null>): Promise<T | null> {
+    const r = await fn();
     if (r) return r;
     if (!this.creds || Date.now() - this.reloginAt < 120_000) return null;
     this.reloginAt = Date.now();
     diag('[tpsu] الجلسة انتهت — دخول جديد');
     await this.login(this.host, this.creds.user, this.creds.password, { fresh: true });
-    return this.readOnce(ids);
+    return fn();
+  }
+  private read(ids: string[]) { return this.again(() => this.readOnce(ids)); }
+
+  /** أمر أو كتابة — يرمي لو الراوتر رفض. (401 = ما تنفّذ ← نعيده بعد دخول جديد) */
+  private async send(what: string, code: number, plain: string, asyn: 0 | 1 = 0): Promise<string> {
+    const a = await this.again(() => this.callOnce(code, asyn, plain, 15000));
+    diag(`[tpsu] ${what} → ${a ? a.code : 'بدون رد'}`);
+    if (!a) throw new Error('الراوتر ما رد على الأمر — جرّب بعد شوي');
+    if (a.code !== 0) throw new Error(`الراوتر رفض التغيير (رمز ${a.code}) — اضغط «أرسل الخطأ للمطوّر»`);
+    return a.data;
+  }
+  /** بلوكات كثيرة — لو الراوتر رفض الطلب المجمّع (واحد ما يعرفه) نقراها وحدة وحدة */
+  private async readMany(ids: string[]): Promise<string> {
+    let out = '';
+    for (let i = 0; i < ids.length; i += 4) {
+      const part = ids.slice(i, i + 4);
+      const r = await this.read(part);
+      if (!r) throw new Error(NO_REPLY);
+      if (r.text) { out += r.text.replace(/\r?\n?$/, '\r\n'); continue; }
+      for (const id of part) { const one = await this.read([id]); if (one?.text) out += one.text.replace(/\r?\n?$/, '\r\n'); }
+    }
+    return out;
+  }
+  /** يقرأ البلوكات ← يغيّر الخانات ← يرجّعها كاملة (مثل زر الحفظ في الصفحة) */
+  private async patch(what: string, set: Record<string, Record<string, string>>, text?: string): Promise<void> {
+    const ids = Object.keys(set);
+    const cur = text ?? await this.readMany(ids);
+    await this.send(what, SU_CODE.WRITE, ids.map(id => suPatch(cur, id, set[id])).join(''));
   }
 
   async logout(): Promise<void> { /* الجلسة تنتهي لحالها مثل الصفحة */ }
@@ -190,8 +232,224 @@ export class TplinkSuDriver implements RouterDriver {
 
   async getDevices(): Promise<ConnectedDevice[]> {
     const r = await this.read([SU.clients]);
-    if (!r) throw new Error('الراوتر ما رد على قراءة الأجهزة');
+    if (!r?.b[SU.clients]) throw new Error('الراوتر ما رد على قراءة الأجهزة');
     return suClients(r.b[SU.clients]);
+  }
+
+  /* ═══ الأجهزة: الحظر والسرعة ═══ */
+  async getBlockedDevices(): Promise<ConnectedDevice[]> {
+    const t = await this.readMany([SB.acl, SB.black]);
+    const a = suVals(t, SB.acl);
+    if (a?.ctrlEnable !== '1' || a.isWhiteList === '1') return [];
+    return suBlacklist(suBlocks(t)[SB.black]).map(x => ({ mac: x.mac.replace(/-/g, ':').toUpperCase(), name: x.name, blocked: true }));
+  }
+  /** سطر الجهاز من جدول الراوتر — الأوامر تاخذ الـ MAC بنفس كتابته هناك */
+  private async client(mac: string): Promise<Record<string, string> | undefined> {
+    return (await this.read([SU.clients]))?.b[SU.clients]?.rows.find(r => sameMac(r.mac, mac));
+  }
+  async blockDevice(mac: string, block: boolean, name?: string): Promise<void> {
+    const t = await this.readMany([SB.acl, SB.black]);
+    const a = suVals(t, SB.acl);
+    if (!a || a.ctrlEnable === undefined) throw new Error('راوترك ما يدعم حظر الأجهزة');
+    const inList = suBlacklist(suBlocks(t)[SB.black]).find(x => sameMac(x.mac, mac));
+    if (block) {
+      if (a.isWhiteList === '1') throw new Error('راوترك على وضع «المسموح لهم بس» — غيّره لقائمة الحظر من صفحة الراوتر أول.');
+      // الصفحة تقفل الزر على جهازك — لو حظرته ما تقدر ترجع
+      const me = await this.send('peer', SU_CODE.PEER_MAC, '').catch(() => '');
+      if (sameMac(me, mac)) throw new Error('هذا جوالك — لو حظرته ما تقدر ترجع تدخل الراوتر.');
+      if (!inList) {
+        const c = await this.client(mac);
+        await this.send('block', SU_CODE.INSTR, suCmd.block(c?.mac ?? mac.replace(/:/g, '-'), c?.name?.trim() || name || 'Unknown'));
+      }
+      if (a.ctrlEnable !== '1') await this.send('acl on', SU_CODE.INSTR, suCmd.aclOn);
+    } else if (inList) {
+      await this.send('unblock', SU_CODE.INSTR, suCmd.unblock(inList.mac));
+    }
+    const now = (await this.getBlockedDevices()).some(x => sameMac(x.mac, mac));
+    if (now !== block) throw new Error('الراوتر رد بموافقة بس الحظر ما تغيّر');
+  }
+
+  /** speedLimit=1 في WEB_SWITCH ← الصفحة تعرض السرعة اللحظية وتحديدها */
+  private sw: Record<string, string> | null = null;
+  private async switches(): Promise<Record<string, string>> {
+    this.sw ??= suVals(await this.readMany([SB.sw]), SB.sw) ?? {};
+    return this.sw;
+  }
+  /** سرعة البيت الحين = مجموع الأجهزة */
+  async getTraffic(): Promise<Traffic> {
+    if ((await this.switches()).speedLimit !== '1') throw new Error('راوترك ما يعرض السرعة اللحظية');
+    const b = (await this.read([SU.clients]))?.b[SU.clients];
+    if (!b) throw new Error(NO_REPLY);
+    const r = suRate(b);
+    return { downBytesPerSec: r.down / 8, upBytesPerSec: r.up / 8, connectedSecs: 0 };
+  }
+  async getSpeedLimit(mac: string): Promise<SpeedLimit | null> {
+    if ((await this.switches()).speedLimit !== '1') return null;
+    const c = await this.client(mac);
+    if (!c || c.slEnable === undefined) return null;
+    const on = c.slEnable === '1';
+    return { downKbps: on ? Math.round(Number(c.downLimit) / 1024) || 0 : 0, upKbps: on ? Math.round(Number(c.upLimit) / 1024) || 0 : 0 };
+  }
+  async setSpeedLimit(mac: string, l: SpeedLimit): Promise<void> {
+    if ((await this.switches()).speedLimit !== '1') throw new Error('راوترك ما يدعم تحديد السرعة');
+    const c = await this.client(mac);
+    if (!c) throw new Error('الجهاز مو في قائمة الراوتر الحين — وصّله وجرّب.');
+    const on = l.downKbps > 0 || l.upKbps > 0;
+    const up = on ? l.upKbps * 1024 : Number(c.upLimit) || 0, down = on ? l.downKbps * 1024 : Number(c.downLimit) || 0;
+    await this.send('limit', SU_CODE.INSTR, suCmd.limit(c.mac, c.name ?? '', up, down, on));
+    const now = await this.getSpeedLimit(mac);
+    if (!now || now.downKbps !== l.downKbps || now.upKbps !== l.upKbps) throw new Error('الراوتر رد بموافقة بس السرعة ما تغيّرت');
+  }
+
+  /* ═══ الواي فاي ═══ */
+  private async smartOn(): Promise<boolean> { return suVals(await this.readMany([SB.smart]), SB.smart)?.enable === '1'; }
+
+  /** قنوات البلد ما تتغيّر — نسأل عنها مرة */
+  private chans = new Map<string, string[]>();
+  async getWifiRadios(): Promise<WifiRadio[]> {
+    const t = await this.readMany([SB.radio2, SB.radio5, SB.smart]);
+    const smart = suVals(t, SB.smart)?.enable === '1';
+    const multi = (await this.switches().catch(() => ({} as Record<string, string>))).multiCountryCodeSwitch === '1';
+    const out: WifiRadio[] = [];
+    for (const [band, id] of [['2.4', SB.radio2], ['5', SB.radio5]] as const) {
+      const v = suVals(t, id);
+      if (v?.uChannel === undefined) continue;
+      let allowed = this.chans.get(band) ?? [];
+      if (!allowed.length) try {
+        allowed = multi
+          ? suCountryChannels((await this.read([SB.country]))?.b[SB.country], v.currentCountryName, band)
+          : suChannels(await this.send('channelList', SU_CODE.INSTR, suCmd.channels(band)));
+        if (allowed.length) this.chans.set(band, allowed);
+      } catch {}
+      // بدون قائمة الراوتر ما نفتح التغيير — ما نخمّن قنوات البلد
+      out.push({ band, channel: v.uChannel, ...(allowed.length ? { allowed } : {}), writable: !smart && allowed.length > 0 });
+    }
+    return out;
+  }
+  async setWifiChannel(band: '2.4' | '5', channel: string): Promise<void> {
+    const r = (await this.getWifiRadios()).find(x => x.band === band);
+    if (!r) throw new Error('راوترك ما فيه هالشبكة');
+    if (await this.smartOn()) throw new Error(SMART_MSG);
+    if (!r.allowed?.includes(channel)) throw new Error('هالقناة مو من قنوات راوترك');
+    // الصفحة ترسل إعداد الراديو والشبكة مع بعض
+    await this.patch('channel', band === '5' ? { [SB.radio5]: { uChannel: channel }, [SB.main5]: {} } : { [SB.radio2]: { uChannel: channel }, [SB.main2]: {} });
+  }
+
+  async setWifiNames(names: { index: string; name: string }[], password?: string): Promise<void> {
+    if (password && !/^[\x20-\x7e]{8,63}$/.test(password)) throw new Error('كلمة الواي فاي من ٨ إلى ٦٣ حرف إنجليزي أو رقم');
+    const t = await this.readMany([SB.radio2, SB.radio5, SB.main2, SB.main5, SB.smart]);
+    const smart = suVals(t, SB.smart)?.enable === '1';
+    const set: Record<string, Record<string, string>> = {};
+    for (const [index, radio, main] of [['1', SB.radio2, SB.main2], ['2', SB.radio5, SB.main5]] as const) {
+      const v = suVals(t, main);
+      const n = names.find(x => x.index === (smart ? '1' : index));
+      if (!v || !n || !suVals(t, radio)) continue;
+      const f: Record<string, string> = { cSsid: n.name };
+      if (password) {
+        const sec = Number(v.SecurityType);
+        if (!(sec >= 1 && sec <= 5)) throw new Error('حماية الواي فاي في راوترك من نوع الشركات (RADIUS) — غيّرها من صفحة الراوتر.');
+        if (sec === SU_SEC.NONE) f.SecurityType = String(SU_SEC.WPA2);
+        f.cPskSecret = password;
+      }
+      set[radio] = {}; set[main] = f;
+    }
+    if (!Object.keys(set).length) throw new Error(NO_REPLY);
+    await this.patch('wifi names', set, t);
+  }
+  async setBandOn(band: '2.4' | '5', on: boolean): Promise<void> {
+    const t = await this.readMany([SB.radio2, SB.radio5, SB.main2, SB.main5, SB.smart]);
+    if (suVals(t, SB.smart)?.enable === '1') throw new Error(SMART_MSG);
+    const [radio, main, other] = band === '5' ? [SB.radio5, SB.main5, SB.main2] : [SB.radio2, SB.main2, SB.main5];
+    if (!on && suVals(t, other)?.bEnable !== '1') throw new Error('هذي الشبكة الوحيدة الشغّالة — لو طفيتها ما تقدر تدخل الراوتر بالواي فاي.');
+    const v = on ? '1' : '0';
+    await this.patch(`band ${band}`, { [main]: { bEnable: v }, [radio]: { bEnabled: v } }, t);
+  }
+  /** الضيوف: على كل شبكة أساسيتها شغّالة — effectiveTime بالدقايق (0 = بدون إطفاء) */
+  async setGuest(on: boolean, offHours: number): Promise<void> {
+    const t = await this.readMany([SB.main2, SB.main5, SB.guest2, SB.guest5]);
+    const set: Record<string, Record<string, string>> = {};
+    for (const [main, guest] of [[SB.main2, SB.guest2], [SB.main5, SB.guest5]]) {
+      if (!suVals(t, guest) || (on && suVals(t, main)?.bEnable !== '1')) continue;
+      set[guest] = on ? { bEnable: '1', effectiveTime: String(offHours * 60) } : { bEnable: '0' };
+    }
+    if (!Object.keys(set).length) throw new Error('شغّل الواي فاي الأساسي أول');
+    await this.patch('guest', set, t);
+  }
+
+  /* ═══ مركز التحكم ═══ */
+  async getExtras(): Promise<RouterExtras> {
+    const t = await this.readMany([SB.main2, SB.main5, SB.guest2, SB.guest5, SB.smart, SB.rebootSche, SB.led, SB.ledNight, SB.upnp, SB.dmz]);
+    const v = (id: string) => suVals(t, id);
+    const x: RouterExtras = {};
+    const flag = (s?: string) => s === '0' || s === '1';
+    const smart = v(SB.smart)?.enable === '1';
+    const nets = ([['1', '2.4', SB.main2], ['2', '5', SB.main5]] as const).flatMap(([index, band, id]) => {
+      const m = v(id);
+      return m?.cSsid !== undefined ? [{ index, band, name: m.cSsid, secured: m.SecurityType !== '1', on: m.bEnable === '1' }] : [];
+    });
+    if (nets.length) x.wifiNets = (smart ? nets.slice(0, 1) : nets).map(({ on: _on, ...n }) => n);
+    if (nets.length > 1 && !smart) x.bands = nets.map(n => ({ band: n.band, on: n.on }));
+    const gs = [v(SB.guest2), v(SB.guest5)].filter(g => flag(g?.bEnable));
+    const g = gs.find(z => z!.bEnable === '1') ?? gs[0];
+    if (g) x.guest = { on: g.bEnable === '1', name: g.cSsid ?? '', open: g.SecurityType === '1', offHours: Math.ceil((Number(g.effectiveTime) || 0) / 60) };
+    if (x.guest?.on && x.guest.offHours) {
+      // «wlan getRemTime» ← {"remainingTime": ثواني}
+      const left = Number(/"remainingTime"\s*:\s*"?(\d+)/.exec(await this.send('remTime', SU_CODE.INSTR, 'wlan getRemTime').catch(() => ''))?.[1]);
+      if (left > 0) x.guest.remainSecs = left;
+    }
+    const rb = v(SB.rebootSche);
+    if (flag(rb?.enable)) {
+      const at = (Number(rb!.hour) || 0) * 60 + (Number(rb!.minute) || 0);
+      x.autoReboot = { on: rb!.enable === '1', everyDays: rb!.repeat === '1' ? 7 : rb!.repeat === '2' ? 30 : 1, from: at, to: at };
+    }
+    const led = v(SB.led)?.enable, ln = v(SB.ledNight), up = v(SB.upnp)?.igdEnable, dz = v(SB.dmz);
+    if (flag(led)) x.led = led === '1';
+    const hm = (h?: string, m?: string) => `${String(Number(h) || 0).padStart(2, '0')}:${String(Number(m) || 0).padStart(2, '0')}`;
+    if (flag(ln?.night_enable)) x.ledNight = { on: ln!.night_enable === '1', start: hm(ln!.start_hour, ln!.start_minute), end: hm(ln!.end_hour, ln!.end_minute) };
+    if (flag(up)) x.upnp = up === '1';
+    if (flag(dz?.dmzEnable)) x.dmz = { on: dz!.dmzEnable === '1', ip: dz!.dmzClient ?? '' };
+    return x;
+  }
+  async setUpnp(on: boolean): Promise<void> { await this.patch('upnp', { [SB.upnp]: { igdEnable: on ? '1' : '0' } }); }
+  async setDmz(on: boolean, ip: string): Promise<void> {
+    if (on && !isIp(ip)) throw new Error('آي بي الجهاز غير صحيح');
+    await this.patch('dmz', { [SB.dmz]: on ? { dmzEnable: '1', dmzClient: ip } : { dmzEnable: '0' } });
+  }
+  async setLed(on: boolean): Promise<void> { await this.patch('led', { [SB.led]: { enable: on ? '1' : '0' } }); }
+  async setLedNight(on: boolean, start: string, end: string): Promise<void> {
+    const n = (s: string) => s.split(':').map(x => String(Number(x) || 0));
+    const [sh, sm] = n(start), [eh, em] = n(end);
+    await this.patch('led night', { [SB.ledNight]: on ? { night_enable: '1', start_hour: sh, start_minute: sm, end_hour: eh, end_minute: em } : { night_enable: '0' } });
+  }
+  /** تشغيل بدون وقت محفوظ ← كل يوم الساعة ٤ الفجر */
+  async setAutoReboot(on: boolean): Promise<void> {
+    const t = await this.readMany([SB.rebootSche]);
+    const v = suVals(t, SB.rebootSche);
+    const fresh = on && !Number(v?.hour) && !Number(v?.minute);
+    await this.patch('reboot sche', { [SB.rebootSche]: { enable: on ? '1' : '0', ...(fresh ? { repeat: '0', hour: '4', minute: '0' } : {}) } }, t);
+  }
+
+  /** DNS اللي يوزّعه الراوتر على الأجهزة (DHCP) — 0.0.0.0 = تلقائي */
+  async getDns(): Promise<DnsConfig> {
+    const v = suVals(await this.readMany([SB.dhcp]), SB.dhcp);
+    if (v?.['dns 0'] === undefined) throw new Error('راوترك ما يعرض إعداد DNS');
+    const f = (s?: string) => (s && s !== '0.0.0.0' ? s : undefined);
+    return { manual: !!f(v['dns 0']), primary: f(v['dns 0']), secondary: f(v['dns 1']) };
+  }
+  async setDns(c: DnsConfig): Promise<void> {
+    const a = c.manual ? c.primary?.trim() ?? '' : '0.0.0.0', b = (c.manual && c.secondary?.trim()) || '0.0.0.0';
+    if (!isIp(a) || !isIp(b) || (c.manual && a === '0.0.0.0')) throw new Error('عنوان DNS غير صحيح');
+    const t = await this.readMany([SB.dhcp]);
+    if (suVals(t, SB.dhcp)?.enable !== '1') throw new Error('توزيع العناوين (DHCP) طافي في راوترك — غيّر الـ DNS من الراوتر اللي قبله.');
+    await this.patch('dns', { [SB.dhcp]: { 'dns 0': a, 'dns 1': b } }, t);
+    await wait(800);
+    const now = await this.getDns();
+    if ((now.primary ?? '0.0.0.0') !== a) throw new Error('الراوتر رد بموافقة بس الـ DNS ما تغيّر');
+  }
+
+  async reboot(): Promise<void> {
+    await this.send('reboot', SU_CODE.REBOOT, '', 1);
+    SHARED.delete(this.host); this.s = null;
   }
 
   /** النت جاي من وين (WAN) — قراءة بس */

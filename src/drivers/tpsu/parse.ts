@@ -94,3 +94,90 @@ export function suUplink(b?: SuBlock): Uplink | null {
   const dns = b.rows.map(r => r.dns).filter(Boolean).join(',');
   return uplinkOf({ AccessType: 'Ethernet', Status: b.f.status === '1' ? 'Connected' : 'Disconnected', ExternalIPAddress: b.f.ip, DefaultGateway: b.f.gateway, DNSServers: dns });
 }
+
+/* ═══ الإعدادات (٢٥ ديسمبر — المرحلة ٢) ═══
+ * أرقام البلوكات وأسماء الخانات من frame2.js حق الـ C50 نفسه (DataBlock في router-TP-LINK-Archer-C50-1200-1225-0004)،
+ * والأوامر من صفحات C80/C64 المسجّلة (hostNwAdv · guestNetworkAdv · basicDevice · accessControl · reboot · dhcpServerAdv · index).
+ * الكتابة code=1: الصفحة ترجّع البلوك كامل مثل ما قرته والخانة متغيّرة (MERProxy.write ← toText) — نفس الشي هنا.
+ */
+export const SB = {
+  dhcp: '8|1,0,0', dmz: '18|1,0,0', upnp: '19|1,0,0',
+  radio2: '32|1,0,0', radio5: '32|2,0,0', main2: '33|1,1,0', main5: '33|2,1,0', guest2: '33|1,2,0', guest5: '33|2,2,0',
+  rebootSche: '51|1,0,0', ledNight: '52|1,0,0', smart: '54|1,0,0', acl: '58|1,0,0', led: '64|1,0,0', black: '73|1,0,0',
+  sw: '85|1,0,0', country: '89|1,0,0',
+} as const;
+/** code= في الرابط */
+export const SU_CODE = { INSTR: 0, WRITE: 1, READ: 2, REBOOT: 6, PEER_MAC: 8 } as const;
+
+/** الخانات المفهرسة («اسم رقم قيمة») في البلوكات اللي نكتبها — غيرها قيمته ممكن تبدأ برقم (اسم شبكة «5 home») */
+const ARR: Record<string, string[]> = { '8': ['dns'], '33': ['uKeyLength', 'cKeyVal'] };
+
+/** أسطر بلوك واحد كما وصلت: [المفتاح، القيمة الخام] — «dns 0» مفتاح لحاله */
+export function suLines(text: string, id: string): [string, string][] {
+  const arr = ARR[id.split('|')[0]] ?? [];
+  const out: [string, string][] = [];
+  let on = false;
+  for (const line of String(text ?? '').split(/\r?\n/)) {
+    const h = /^id (\d+(?:\|\d+,\d+,\d+)?)\s*$/.exec(line);
+    if (h) { on = h[1] === id; continue; }
+    const m = on ? /^(\w+)(?: (.*))?$/.exec(line) : null;
+    if (!m) continue;
+    const ix = arr.includes(m[1]) ? /^(\d+)(?: (.*))?$/.exec(m[2] ?? '') : null;
+    out.push(ix ? [`${m[1]} ${ix[1]}`, ix[2] ?? ''] : [m[1], m[2] ?? '']);
+  }
+  return out;
+}
+/** قيم البلوك مفكوكة — null = الراوتر ما رجّع هالبلوك */
+export function suVals(text: string, id: string): Record<string, string> | null {
+  const l = suLines(text, id);
+  return l.length ? Object.fromEntries(l.map(([k, v]) => [k, dec(v)])) : null;
+}
+/**
+ * نص الكتابة: البلوك كامل بنفس ترتيبه والخانات المطلوبة متغيّرة.
+ * خانة ما رجّعها الراوتر (أو مكررة) ← خطأ، ما نخترع خانات. الترميز مثل الصفحة: decodeURI ثم encodeURIComponent.
+ */
+export function suPatch(text: string, id: string, set: Record<string, string>): string {
+  const l = suLines(text, id);
+  for (const k of Object.keys(set)) if (l.filter(x => x[0] === k).length !== 1) throw new Error('راوترك ما فيه هالإعداد — صفحته ما ترجّعه.');
+  return `id ${id}\r\n` + l.map(([k, v]) => `${k} ${encodeURIComponent(k in set ? set[k] : decodeURI(v))}\r\n`).join('');
+}
+
+const colon = (m: string) => m.replace(/-/g, ':').toUpperCase();
+export const sameMac = (a = '', b = '') => !!a && colon(a.trim()) === colon(b.trim());
+const goodMac = (m = '') => /^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(colon(m)) && colon(m) !== '00:00:00:00:00:00';
+
+/** القائمة السوداء (73): devName/mac */
+export function suBlacklist(b?: SuBlock): { mac: string; name?: string }[] {
+  return (b?.rows ?? []).filter(r => goodMac(r.mac)).map(r => ({ mac: r.mac, name: r.devName?.trim() || undefined }));
+}
+
+/** أسطر أوامر code=0 (نص الصفحة حرف بحرف) */
+export const suCmd = {
+  aclOn: 'advanced bm -enable',
+  block: (mac: string, name: string) => `advanced bm -add list:black name:${encodeURIComponent(name)} mac:${mac}`,
+  unblock: (mac: string) => `advanced bm rule -del list:black mac:${mac}`,
+  /** الحدود بالبت (كيلو × ١٠٢٤) — صفر = بدون حد */
+  limit: (mac: string, name: string, up: number, down: number, on: boolean) =>
+    `main staMgt -add mac:${mac} name:${encodeURIComponent(name)} upload:${up} download:${down} slEnable:${on ? 1 : 0}`,
+  channels: (b: '2.4' | '5') => `wlan channelList ${b === '5' ? '5g' : '2g'}`,
+};
+
+/** رد channelList: «0 1 2 3 …» */
+export const suChannels = (t: string) => {
+  const l = String(t ?? '').trim().split(/\s+/);
+  return l.length > 1 && l.every(x => /^\d{1,3}$/.test(x)) ? l : [];
+};
+/** قائمة قنوات البلد (89) لما الراوتر يسمح بتغيير البلد (multiCountryCodeSwitch=1) */
+export function suCountryChannels(b: SuBlock | undefined, country: string, band: '2.4' | '5'): string[] {
+  const r = country ? b?.rows.find(x => x.countryName === country) : undefined;
+  return suChannels(String((band === '5' ? r?.channelList5G : r?.channelList2G) ?? '').replace(/,/g, ' '));
+}
+
+/** مجموع سرعة الأجهزة المتصلة (up/down بالبت في الثانية — convertSpeedVal في الصفحة) */
+export function suRate(b?: SuBlock): { down: number; up: number } {
+  let down = 0, up = 0;
+  for (const r of b?.rows ?? []) if (r.online === '1' && goodMac(r.mac)) { down += Number(r.down) || 0; up += Number(r.up) || 0; }
+  return { down, up };
+}
+/** SecurityType: ‏1 مفتوحة · 2-5 بكلمة · 6-7 RADIUS */
+export const SU_SEC = { NONE: 1, WPA2: 2 } as const;

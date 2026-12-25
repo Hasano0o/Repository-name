@@ -52,9 +52,28 @@ const BLOCKS: Record<string, string> = {
     .map((r, i) => `ip ${i} ${r[0]}\r\nmac ${i} ${r[1]}\r\nonline ${i} ${r[2]}\r\nname ${i} ${r[3]}\r\nblocked ${i} ${r[4]}\r\n`).join(''),
   '23|1,0,0': 'id 23|1,0,0\r\nip 192.168.8.120\r\nmask 255.255.255.0\r\ngateway 192.168.8.1\r\ndns 0 192.168.8.1\r\ndns 1 0.0.0.0\r\nstatus 1\r\ncode 0\r\n',
 };
-function router(o: { password?: string; gdpr?: boolean; wrong?: number; state?: number; expireAfter?: number } = {}) {
+/** بلوكات الإعدادات — بنفس خانات DataBlock حق الـ C50 */
+const CFG = (): Record<string, string> => {
+  const radio = (b: number, ch: string) => `id 32|${b},0,0\r\nuBand ${b - 1}\r\nbEnabled 1\r\nuRegionIndex 5\r\nuChannel ${ch}\r\nuBgnMode 5\r\nuChannelWidth 2\r\nuPower 1\r\ncBridgedSsid \r\ncurrentCountryName SA\r\n`;
+  const net = (l: string, on: string, ssid: string, sec: string, pw: string) => `id 33|${l}\r\nuUnit 0\r\nuKeyLength 0 0\r\nuKeyLength 1 0\r\ncKeyVal 0 \r\nbEnable ${on}\r\nbBcastSsid 1\r\ncSsid ${ssid}\r\ncPskSecret ${pw}\r\nbEnabled 1\r\nSecurityType ${sec}\r\neffectiveTime 0\r\n`;
+  return {
+    '32|1,0,0': radio(1, '6'), '32|2,0,0': radio(2, '36'),
+    '33|1,1,0': net('1,1,0', '1', '5 home%20%D8%A8%D9%8A%D8%AA', '3', 'old%25pass1'), '33|2,1,0': net('2,1,0', '1', 'Home5G', '3', 'oldpass12'),
+    '33|1,2,0': net('1,2,0', '0', 'Guest', '1', ''), '33|2,2,0': net('2,2,0', '0', 'Guest5', '1', ''),
+    '8|1,0,0': 'id 8|1,0,0\r\nenable 1\r\npoolStart 192.168.0.100\r\npoolEnd 192.168.0.199\r\nleaseTime 120\r\ndns 0 0.0.0.0\r\ndns 1 0.0.0.0\r\ngateway 192.168.0.1\r\nhostName \r\n',
+    '18|1,0,0': 'id 18|1,0,0\r\ndmzEnable 0\r\ndmzClient 0.0.0.0\r\n', '19|1,0,0': 'id 19|1,0,0\r\nigdEnable 1\r\n',
+    '51|1,0,0': 'id 51|1,0,0\r\nenable 0\r\nhour 0\r\nminute 0\r\nrepeat 1\r\ndate 1\r\n',
+    '54|1,0,0': 'id 54|1,0,0\r\nenable 0\r\n', '58|1,0,0': 'id 58|1,0,0\r\nctrlEnable 0\r\nisWhiteList 0\r\nguestNotInCtrl 0\r\n',
+    '64|1,0,0': 'id 64|1,0,0\r\nenable 1\r\n', '73|1,0,0': 'id 73|1,0,0\r\ndevName 0 \r\nmac 0 00-00-00-00-00-00\r\n',
+    '85|1,0,0': 'id 85|1,0,0\r\nmultiCountryCodeSwitch 0\r\nspeedLimit 1\r\n',
+    '13|1,0,0': 'id 13|1,0,0\r\nip 0 192.168.0.100\r\nmac 0 02-00-00-00-00-01\r\nonline 0 1\r\nblocked 0 0\r\nup 0 8192\r\ndown 0 1048576\r\nupLimit 0 0\r\ndownLimit 0 0\r\nname 0 Hasan%20Phone\r\nslEnable 0 0\r\n'
+      + 'ip 1 192.168.0.101\r\nmac 1 02-00-00-00-00-02\r\nonline 1 1\r\nblocked 1 0\r\nup 1 0\r\ndown 1 1048576\r\nupLimit 1 0\r\ndownLimit 1 0\r\nname 1 TV\r\nslEnable 1 0\r\n',
+  };
+};
+function router(o: { cfg?: Record<string, string>; refuse?: string; password?: string; gdpr?: boolean; wrong?: number; state?: number; expireAfter?: number } = {}) {
   const gdpr = o.gdpr !== false, seq = 4123073757;
-  const st = { logins: 0, reads: 0, id: '', k: '', iv: '', wrong: o.wrong ?? 0, state: o.state ?? 4 };
+  const cfg = o.cfg ?? {}, get = (id: string) => cfg[id] ?? BLOCKS[id];
+  const st = { writes: [] as string[], cmds: [] as string[], reboots: 0, logins: 0, reads: 0, id: '', k: '', iv: '', wrong: o.wrong ?? 0, state: o.state ?? 4 };
   const res = (status: number, text: string) => ({ ok: status < 400, status, url: 'http://192.168.0.1/', headers: { get: () => null }, text: async () => text } as any);
   const chal = (s: number) => res(401, `00007\r\n0000${s}\r\n${String(st.wrong).padStart(5, '0')}\r\n${KEY}\r\n${DICT}\r\n00000\r\n`);
   (globalThis as any).fetch = async (url: string, init?: any) => {
@@ -75,6 +94,35 @@ function router(o: { password?: string; gdpr?: boolean; wrong?: number; state?: 
       st.id = id!; st.reads = 0;
       return res(200, '00000\r\n');
     }
+    if (code === '0' || code === '1' || code === '6' || code === '8') {
+      assert.equal(id, st.id);
+      let q = body;
+      if (gdpr) {
+        const m = /^sign=([0-9a-f]+)\r\ndata=(\S+)$/.exec(body)!;
+        assert.equal(unpad(m[1]), `k=${st.k}&i=${st.iv}&s=${seq + m[2].length}`);
+        q = aes(false, m[2], st.k, st.iv);
+      }
+      const say = (t: string) => res(200, gdpr ? aes(true, t, st.k, st.iv) : t);
+      if (code === '8') return say('00000\r\n02-00-00-00-00-01\r\n');
+      if (code === '6') { assert.equal(q, ''); st.reboots++; return say('00000\r\n'); }
+      if (o.refuse) return say(o.refuse + '\r\n');
+      if (code === '1') {
+        st.writes.push(q);
+        for (const b of q.split(/(?=^id )/m)) cfg[/^id (\S+)/.exec(b)![1]] = b;
+        return say('00000\r\n');
+      }
+      st.cmds.push(q);
+      if (/^wlan channelList/.test(q)) return say(`00000\r\n${/5g$/.test(q) ? '0 36 40 44 48' : '0 1 2 3 4 5 6 7 8 9 10 11'}\r\n`);
+      if (q === 'wlan getRemTime') return say('00000\r\n{"remainingTime":7200}');
+      const set = (b: string, k: string, v: string) => { cfg[b] = cfg[b].replace(new RegExp(`^${k} .*$`, 'm'), `${k} ${v}`); };
+      if (q === 'advanced bm -enable') set('58|1,0,0', 'ctrlEnable', '1');
+      let m = /^advanced bm -add list:black name:(\S+) mac:([0-9A-F-]{17})$/.exec(q);
+      if (m) { set('73|1,0,0', 'devName 0', m[1]); set('73|1,0,0', 'mac 0', m[2]); }
+      if (/^advanced bm rule -del list:black mac:[0-9A-F-]{17}$/.test(q)) set('73|1,0,0', 'mac 0', '00-00-00-00-00-00');
+      m = /^main staMgt -add mac:02-00-00-00-00-02 name:TV upload:(\d+) download:(\d+) slEnable:([01])$/.exec(q);
+      if (m) { set('13|1,0,0', 'upLimit 1', m[1]); set('13|1,0,0', 'downLimit 1', m[2]); set('13|1,0,0', 'slEnable 1', m[3]); }
+      return say('00000\r\n');
+    }
     if (code === '2') {
       if (!id) return body === '0|1,0,0' ? res(200, '00000\r\n' + BLOCKS[body]) : chal(st.state);
       if (id !== st.id || (o.expireAfter !== undefined && st.logins === 1 && st.reads >= o.expireAfter)) return chal(4);
@@ -85,7 +133,8 @@ function router(o: { password?: string; gdpr?: boolean; wrong?: number; state?: 
         assert.equal(unpad(m[1]), `k=${st.k}&i=${st.iv}&s=${seq + m[2].length}`);
         q = aes(false, m[2], st.k, st.iv);
       }
-      const t = '00000\r\n' + q.split('#').map(x => BLOCKS[x] ?? '').join('');
+      // بلوك ما يعرفه الراوتر ← رمز خطأ للطلب كله
+      const t = q.split('#').some(x => !get(x)) ? '00003\r\n' : '00000\r\n' + q.split('#').map(x => get(x)).join('');
       return res(200, gdpr ? aes(true, t, st.k, st.iv) : t);
     }
     return res(404, '');
@@ -168,4 +217,127 @@ test('tpsu: FULL — قراءات معروفة بس، والأسماء والـ 
   assert.ok(!/Hasan/.test(t) && !/00-00-01/.test(t), t);
   assert.ok(!d.afterLoginPages().some((p: string) => /tpsu\/33_/.test(p)));
   assert.equal((await d.fetchAuthPage('/_bandly/tpsu/33_1-1-0.txt')).ok, false);
+});
+
+const inside = async (o: any = {}) => {
+  const cfg = o.cfg ?? CFG();
+  const st = router({ ...o, cfg });
+  const d = new TplinkSuDriver();
+  await d.login('192.168.0.1', 'admin', 'pass1234', { fresh: true });
+  return { st, d, cfg };
+};
+
+test('tpsu: الكتابة ترجّع البلوك كامل — الاسم اللي يبدأ برقم والترميز ما يخربون', () => {
+  const t = CFG()['33|1,1,0'];
+  assert.equal(P.suVals(t, '33|1,1,0').cSsid, '5 home بيت');
+  // بدون تغيير: نفس القيم ونفس عدد الأسطر، و% في الكلمة تبقى %25
+  const same = P.suPatch(t, '33|1,1,0', {});
+  assert.deepEqual(P.suVals(same, '33|1,1,0'), P.suVals(t, '33|1,1,0'));
+  assert.equal(same.split('\r\n').length, t.split('\r\n').length);
+  assert.match(same, /^cPskSecret old%25pass1$/m);
+  assert.match(same, /^uKeyLength 1 0$/m);
+  assert.throws(() => P.suPatch(t, '33|1,1,0', { nope: '1' }), /ما فيه هالإعداد/);
+});
+
+test('tpsu: مركز التحكم — القراءة، وبلوك ناقص ما يطيّح الباقي ولا يعيد الدخول', async () => {
+  const { d } = await inside();
+  const x = await d.getExtras();
+  assert.deepEqual(x.wifiNets, [{ index: '1', band: '2.4', name: '5 home بيت', secured: true }, { index: '2', band: '5', name: 'Home5G', secured: true }]);
+  assert.deepEqual(x.bands, [{ band: '2.4', on: true }, { band: '5', on: true }]);
+  assert.deepEqual(x.guest, { on: false, name: 'Guest', open: true, offHours: 0 });
+  assert.equal(x.upnp, true); assert.equal(x.led, true); assert.equal(x.dmz?.on, false); assert.equal(x.ledNight, undefined);
+  const cfg = CFG(); for (const k of ['33|2,1,0', '33|2,2,0', '32|2,0,0', '64|1,0,0', '54|1,0,0']) delete cfg[k];
+  const b = await inside({ cfg });
+  const y = await b.d.getExtras();
+  assert.equal(y.wifiNets.length, 1); assert.equal(y.led, undefined); assert.equal(y.upnp, true); assert.equal(b.st.logins, 1);
+});
+
+test('tpsu: UPnP وDMZ والأنوار وإعادة التشغيل المجدولة', async () => {
+  const { d } = await inside();
+  await d.setUpnp(false); await d.setLed(false); await d.setDmz(true, '192.168.0.101'); await d.setAutoReboot(true);
+  const x = await d.getExtras();
+  assert.equal(x.upnp, false); assert.equal(x.led, false);
+  assert.deepEqual(x.dmz, { on: true, ip: '192.168.0.101' });
+  assert.deepEqual(x.autoReboot, { on: true, everyDays: 1, from: 240, to: 240 });
+  await assert.rejects(d.setDmz(true, '999.1.1.1'), /غير صحيح/);
+  await assert.rejects(d.setLedNight(true, '22:00', '06:00'), /ما فيه هالإعداد/);
+});
+
+test('tpsu: اسم الواي فاي وكلمته — الراديو والشبكة مع بعض، والباقي ما يتغيّر', async () => {
+  const { d, st, cfg } = await inside();
+  await d.setWifiNames([{ index: '1', name: 'بيت حسن' }, { index: '2', name: 'Hasan & 5G' }], 'new#pass%1');
+  assert.equal(st.writes.length, 1);
+  assert.deepEqual([...st.writes[0].matchAll(/^id (\S+)/gm)].map(m => m[1]), ['32|1,0,0', '33|1,1,0', '32|2,0,0', '33|2,1,0']);
+  const v = P.suVals(cfg['33|2,1,0'], '33|2,1,0');
+  assert.equal(v.cSsid, 'Hasan & 5G'); assert.equal(v.cPskSecret, 'new#pass%1'); assert.equal(v.SecurityType, '3');
+  assert.equal(P.suVals(cfg['32|1,0,0'], '32|1,0,0').uChannel, '6');
+  await assert.rejects(d.setWifiNames([{ index: '1', name: 'x' }], 'كلمة عربية'), /إنجليزي/);
+});
+
+test('tpsu: القناة — من قائمة الراوتر بس، وSmart Connect يمنعها', async () => {
+  const { d, cfg } = await inside();
+  const r = await d.getWifiRadios();
+  assert.deepEqual(r.map((x: any) => [x.band, x.channel, x.writable]), [['2.4', '6', true], ['5', '36', true]]);
+  await d.setWifiChannel('5', '44');
+  assert.equal((await d.getWifiRadios())[1].channel, '44');
+  assert.equal(P.suVals(cfg['33|2,1,0'], '33|2,1,0').cPskSecret, 'oldpass12');
+  await assert.rejects(d.setWifiChannel('5', '149'), /مو من قنوات/);
+  const c = CFG(); c['54|1,0,0'] = 'id 54|1,0,0\r\nenable 1\r\n';
+  const s = await inside({ cfg: c });
+  assert.ok((await s.d.getWifiRadios()).every((x: any) => !x.writable));
+  await assert.rejects(s.d.setBandOn('5', false), /Smart Connect/);
+  await s.d.setWifiNames([{ index: '1', name: 'One' }]);
+  assert.equal(P.suVals(c['33|2,1,0'], '33|2,1,0').cSsid, 'One');
+});
+
+test('tpsu: إطفاء شبكة — آخر وحدة شغّالة ما تنطفي', async () => {
+  const { d } = await inside();
+  await d.setBandOn('5', false);
+  assert.deepEqual((await d.getExtras()).bands, [{ band: '2.4', on: true }, { band: '5', on: false }]);
+  await assert.rejects(d.setBandOn('2.4', false), /الوحيدة/);
+  await d.setGuest(true, 4);
+  const g = (await d.getExtras()).guest;
+  assert.equal(g.on, true); assert.equal(g.offHours, 4); assert.equal(g.remainSecs, 7200);
+});
+
+test('tpsu: الحظر — يشغّل القائمة ويتأكد، وما يحظر جوالك', async () => {
+  const { d, st } = await inside();
+  await assert.rejects(d.blockDevice('02:00:00:00:00:01', true), /هذا جوالك/);
+  assert.equal(st.cmds.length, 0);
+  await d.blockDevice('02:00:00:00:00:02', true, 'TV');
+  assert.deepEqual(st.cmds, ['advanced bm -add list:black name:TV mac:02-00-00-00-00-02', 'advanced bm -enable']);
+  assert.deepEqual(await d.getBlockedDevices(), [{ mac: '02:00:00:00:00:02', name: 'TV', blocked: true }]);
+  await d.blockDevice('02:00:00:00:00:02', false);
+  assert.deepEqual(await d.getBlockedDevices(), []);
+  const c = CFG(); c['58|1,0,0'] = c['58|1,0,0'].replace('isWhiteList 0', 'isWhiteList 1');
+  const w = await inside({ cfg: c });
+  await assert.rejects(w.d.blockDevice('02:00:00:00:00:02', true), /المسموح لهم بس/);
+  assert.equal(w.st.cmds.length, 0);
+});
+
+test('tpsu: تحديد السرعة والسرعة اللحظية — بس لو الراوتر يدعمها', async () => {
+  const { d } = await inside();
+  assert.deepEqual(await d.getTraffic(), { downBytesPerSec: 262144, upBytesPerSec: 1024, connectedSecs: 0 });
+  await d.setSpeedLimit('02:00:00:00:00:02', { downKbps: 5120, upKbps: 0 });
+  assert.deepEqual(await d.getSpeedLimit('02:00:00:00:00:02'), { downKbps: 5120, upKbps: 0 });
+  await d.setSpeedLimit('02:00:00:00:00:02', { downKbps: 0, upKbps: 0 });
+  assert.deepEqual(await d.getSpeedLimit('02:00:00:00:00:02'), { downKbps: 0, upKbps: 0 });
+  const c = CFG(); c['85|1,0,0'] = 'id 85|1,0,0\r\nspeedLimit 0\r\n';
+  const n = await inside({ cfg: c });
+  assert.equal(await n.d.getSpeedLimit('02:00:00:00:00:02'), null);
+  await assert.rejects(n.d.getTraffic());
+});
+
+test('tpsu: DNS + رفض الراوتر يوصل العضو + إعادة التشغيل', async () => {
+  const { d, st } = await inside();
+  assert.deepEqual(await d.getDns(), { manual: false, primary: undefined, secondary: undefined });
+  await d.setDns({ manual: true, primary: '1.1.1.1', secondary: '8.8.8.8' });
+  assert.deepEqual(await d.getDns(), { manual: true, primary: '1.1.1.1', secondary: '8.8.8.8' });
+  assert.match(st.writes[0], /^leaseTime 120$/m);
+  await d.setDns({ manual: false });
+  assert.equal((await d.getDns()).manual, false);
+  await d.reboot();
+  assert.equal(st.reboots, 1);
+  const r = await inside({ refuse: '00003' });
+  await assert.rejects(r.d.setUpnp(false), /رفض التغيير \(رمز 3\)/);
 });

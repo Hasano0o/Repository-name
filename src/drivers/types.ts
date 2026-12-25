@@ -130,6 +130,8 @@ export interface RouterExtras {
 export interface TimeRule { id: string; mac: string; on: boolean; days: string; start: string; end: string; raw?: string }
 
 export interface ConnectedDevice { mac: string; ip?: string; name?: string; blocked?: boolean; }
+/** حد سرعة جهاز بالكيلوبت — 0 = بدون حد */
+export interface SpeedLimit { downKbps: number; upKbps: number }
 export interface Usage {
   downloadBytes: number; uploadBytes: number;
   /** مدة الاتصال هالشهر بالثواني — لو الراوتر يعطيها */
@@ -420,6 +422,10 @@ export interface RouterDriver {
   getDsl?(): Promise<DslStatus | null>;
   getBlockedDevices?(): Promise<ConnectedDevice[]>;
   blockDevice?(mac: string, block: boolean, name?: string): Promise<void>;
+  /** حد سرعة الجهاز من الراوتر نفسه — null = الراوتر أو الجهاز ما يدعمه (TP-Link الواجهة الجديدة) */
+  getSpeedLimit?(mac: string): Promise<SpeedLimit | null>;
+  /** صفر للاثنين = يشيل الحد */
+  setSpeedLimit?(mac: string, l: SpeedLimit): Promise<void>;
   getUsage?(): Promise<Usage>;
   reboot?(): Promise<void>;
   /** يقطع اتصال البيانات ويرجّعه (آي بي جديد من الشركة) بدون إعادة تشغيل */
