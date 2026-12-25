@@ -11,6 +11,7 @@
 - StreamPay يعيد الإرسال وممكن يلخبط الترتيب ← كل حدث مرة وحدة، والحالات ما ترجع لورا.
 - أحداث الدفع اللي ما عليها metadata.bandly_ad (مثل اشتراكات يوصّلك) نتجاهلها.
 """
+import calendar
 import hashlib
 import hmac
 import json
@@ -28,9 +29,10 @@ REMIND = 3 * DAY
 MAX_BODY = 256_000
 SKEW = 13 * 3600   # أطول إعادة إرسال عندهم ١٢ ساعة
 
-# السعر بالريال. التدشين لأول معلن بس.
+# السعر بالريال (قرار حسن ٢٥ ديسمبر): شهر بـ٩٩ عرض لمدة محدودة، وبعده ٤٩٩. ما فيه أسبوعين.
+# إيقاف العرض: ملف data/ads_offer_until فيه تاريخ الانتهاء بتوقيت الرياض (2027-01-31 = آخر يوم). بدون الملف: العرض شغال.
 PLANS = {
-    "launch": {"price": 299, "days": 30, "name": "إعلان Bandly — شهر (عرض التدشين)"},
+    "offer": {"price": 99, "days": 30, "name": "إعلان Bandly — شهر (عرض لمدة محدودة)"},
     "month": {"price": 499, "days": 30, "name": "إعلان Bandly — شهر"},
 }
 PAID_EVENTS = {"PAYMENT_SUCCEEDED", "PAYMENT_MARKED_AS_PAID"}
@@ -94,23 +96,25 @@ def get(aid: str):
         c.close()
 
 
-def launch_open() -> bool:
-    """عرض التدشين لأول معلن: يتقفل بمجرد ما ينحجز (حتى قبل الدفع) ويرجع لو انلغى"""
-    c = _db()
+def current_plan(now: float | None = None) -> str:
+    """السعر المعمول فيه الحين. السعر يثبت على الطلب وقت قبوله. تاريخ مكتوب غلط ← العرض يوقف (ما نبيع بالغلط بـ٩٩)."""
+    p = DATA / "ads_offer_until"
+    if not p.exists():
+        return "offer"
     try:
-        return not c.execute("select 1 from ad where plan='launch' and status not in ('canceled','refunded')").fetchone()
-    finally:
-        c.close()
+        end = calendar.timegm(time.strptime(p.read_text().strip(), "%Y-%m-%d")) - 3 * 3600 + DAY
+    except ValueError:
+        return "month"
+    return "offer" if (now or time.time()) < end else "month"
 
 
-def create(aid: str, plan: str, ad: dict, now: float | None = None) -> dict:
+def create(aid: str, ad: dict, now: float | None = None) -> dict:
     """بعد موافقة حسن على المحتوى. تكرار نفس الطلب يرجّع الموجود."""
+    plan = current_plan(now)
     p = PLANS[plan]
     old = get(aid)
     if old:
         return old
-    if plan == "launch" and not launch_open():
-        raise ValueError("عرض التدشين انحجز")
     if not (ad.get("name") and ad.get("image_url") and (ad.get("location_url") or ad.get("whatsapp"))):
         raise ValueError("ناقص: الاسم والصورة ورابط أو واتساب")
     with _Tx() as c:
