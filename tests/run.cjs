@@ -193,6 +193,8 @@ const files = [
   'src/drivers/atel/oam.ts',
   'src/drivers/zlt/parse.ts',
   'src/drivers/zlt/index.ts',
+  'src/drivers/zlt/vueParse.ts',
+  'src/drivers/zlt/vue.ts',
   'src/drivers/aurora/parse.ts',
   'src/drivers/aurora/index.ts',
   'src/drivers/tpmr/parse.ts',

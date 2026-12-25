@@ -31,6 +31,7 @@ import { AuroraDriver } from './aurora';
 import { AtelSchdDriver } from './atel';
 import { AtelOamDriver } from './atel/oam';
 import { ZltDriver } from './zlt';
+import { ZltVueDriver } from './zlt/vue';
 import { UnknownDriver } from './unknown';
 import { DeviceDriver } from './device';
 import { DemoDriver } from './demo';
@@ -52,6 +53,8 @@ const factories: (() => RouterDriver)[] = [
   // مبكر (مثل FG360): طلب واحد «/» بمهلة ٣ث يكفي يعرفه. X300A عند عضو علق على «نتعرّف على نوع الراوتر» — كان آخر القائمة
   // وكل درايفر قبله يدق مساراته على راوتر ZLT وينتظر المهلة.
   () => new ZltDriver(),
+  // ZLT بالواجهة الجديدة Vue (S200 «inwi» المغرب · C100A) — نفس http.cgi بأوامر UUID. من كود صفحته (ملفين «مو مدعوم؟»، ٢٥ ديسمبر)، لسا ما انجرّب ميداني
+  () => new ZltVueDriver(),
   // هواوي واي فاي (WiFi BE3 · AX · WS — 192.168.3.1، بدون شريحة): /html/index.html فيها csrf_param + g_userScram + cat_enc.js.
   // قبل هواوي الشريحة عشان ما يحاول عليه. من ملفات «مو مدعوم؟» (٤ ديسمبر). دخول SCRAM + الجهاز + الأجهزة، لسا ما انجرّب ميداني
   () => new HuaweiWifiDriver(),

@@ -330,7 +330,7 @@ export default function ComboScreen() {
   const onSa = cfg?.mode === '08';
 
   /** ZLT (X300A…): قائمة الأوضاع كاملة من صفحة الراوتر (تلقائي = SA+NSA) — بدل خيارين NSA/SA اللي تفترض «تلقائي = 4G + 5G» */
-  const fullModes = info?.driverId === 'zlt' && (cfg?.modes.length ?? 0) > 2;
+  const fullModes = (info?.driverId === 'zlt' || info?.driverId === 'zlt-vue') && (cfg?.modes.length ?? 0) > 2;
   const applyMode = (target: string, label: string) => {
     if (!info || !cfg || target === cfg.mode) return;
     const orig = cfg.mode;
