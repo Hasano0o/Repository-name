@@ -114,7 +114,7 @@ export function zxBlocked(o: any): ConnectedDevice[] {
   const on = !!o?.MAC?.Filter_Enable && !!o?.MAC?.Restrict;
   if (!on) return [];
   const l: any[] = Array.isArray(o?.whitelist) ? o.whitelist : [];
-  return l.filter(x => x.List_Enable && x.MACAddress).map(x => ({ mac: String(x.MACAddress).toUpperCase(), name: x.HostName && x.HostName !== 'unknown' ? String(x.HostName) : undefined, blocked: true }));
+  return l.filter(x => x.List_Enable && x.MACAddress).map(x => ({ mac: String(x.MACAddress).toUpperCase(), name: x.HostName && !/^unknown(-[0-9A-F]{4})?$/i.test(String(x.HostName)) ? String(x.HostName) : undefined, blocked: true }));
 }
 /** PUT للحظر/الفك — نفس صيغة applyHandler: أول عنصر الإعداد العام، بعده ADD / EDIT / DELE بالـ Index (يبدأ من 1) */
 export function zxBlockPayload(o: any, mac: string, block: boolean, name?: string): unknown[] | null {
@@ -125,7 +125,10 @@ export function zxBlockPayload(o: any, mac: string, block: boolean, name?: strin
   if (block) {
     if (i >= 0 && l[i].List_Enable && o?.MAC?.Filter_Enable && o?.MAC?.Restrict) return null;
     if (i >= 0) return [head, { Action: 'EDIT', Index: i + 1, HostName: l[i].HostName || 'unknown', MACAddress: m, List_Enable: true }];
-    return [head, { Action: 'ADD', Index: 0, List_Enable: true, HostName: (name || 'unknown').slice(0, 31), MACAddress: m }];
+    // الراوتر يرفض اسمين متشابهين («MACAddrHostName is duplicate.» — عضو NR5103E، جهازين بدون اسم) ← نميّزه بآخر الماك
+    let host = (name || 'unknown').slice(0, 31);
+    if (l.some(x => String(x.HostName ?? '').toLowerCase() === host.toLowerCase())) host = `${host.slice(0, 26)}-${m.replace(/[^0-9A-F]/g, '').slice(-4)}`;
+    return [head, { Action: 'ADD', Index: 0, List_Enable: true, HostName: host, MACAddress: m }];
   }
   if (i < 0) return null;
   return [head, { Action: 'DELE', Index: i + 1 }];

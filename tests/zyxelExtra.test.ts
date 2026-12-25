@@ -222,3 +222,10 @@ test('زيكسل (درايفر): تغيير القناة — يتأكد بالق
   await assert.rejects(d2.setWifiChannel('2.4', '6'), (e: any) => e.noChange === true);
   assert.equal(st2.puts.length, 0);
 });
+
+test('الحظر: اسم مكرر ينضاف له آخر الماك (كان الراوتر يرفض MACAddrHostName is duplicate)', () => {
+  const o = { MAC: { Filter_Enable: true, Restrict: true }, whitelist: [{ List_Enable: true, HostName: 'unknown', MACAddress: 'AA:00:00:00:00:01' }] };
+  const p = X.zxBlockPayload(o, 'AA:00:00:00:00:02', true)!;
+  assert.equal(p[1].HostName, 'unknown-0002');
+  assert.equal(X.zxBlocked({ ...o, whitelist: [{ ...o.whitelist[0], HostName: 'unknown-0002' }] })[0].name, undefined);
+});
