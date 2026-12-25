@@ -34,7 +34,7 @@ const TECH_SOFT: Record<Tech, string> = isDark
   ? { LTE: '#22314f', NR: '#2c2850' }
   : { LTE: '#eaf1ff', NR: '#f0ecff' };
 
-const STATUS: Record<Level, string> = {
+export const STATUS: Record<Level, string> = {
   excellent: 'إشارة ممتازة', good: 'إشارة جيدة', fair: 'إشارة متوسطة', poor: 'إشارة ضعيفة', unknown: 'ما فيه قراءة',
 };
 

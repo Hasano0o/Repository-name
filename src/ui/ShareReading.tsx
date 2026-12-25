@@ -8,6 +8,7 @@ import { Modal, Share, View as RNView, ActivityIndicator } from 'react-native';
 import { View, Text, Pressable } from '../i18n/rn';
 import { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
+import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Signal } from '../drivers/types';
 import { shareRows, shareText } from '../utils/shareReading';
@@ -18,7 +19,7 @@ import { sheet } from '../i18n';
 const LVL = ['#f87171', '#fbbf24', '#34d399', '#22d3ee'];
 const SITE = 'bandly.store';
 
-export function ShareReadingButton({ signal, carrier }: { signal?: Signal | null; carrier?: string | null }) {
+export function ShareReadingButton({ signal, carrier, neo }: { signal?: Signal | null; carrier?: string | null; /** زر التصميم الجديد (NeoReading) */ neo?: boolean }) {
   const rows = shareRows(signal);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -45,9 +46,18 @@ export function ShareReadingButton({ signal, carrier }: { signal?: Signal | null
 
   return (
     <>
-      <Pressable style={({ pressed }) => [s.btn, pressed && { opacity: 0.7 }]} onPress={() => setOpen(true)} accessibilityRole="button">
-        <Text style={s.btnTxt}>📤 شارك قراءتي</Text>
-      </Pressable>
+      {neo ? (
+        <Pressable style={({ pressed }) => [s.neo, pressed && { opacity: 0.8 }]} onPress={() => setOpen(true)} accessibilityRole="button">
+          <Svg width={20} height={21} viewBox="0 0 24 25" fill="none">
+            <Path d="M8 9.5H5.5a2 2 0 0 0-2 2V21a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-9.5a2 2 0 0 0-2-2H16M12 15.5V2.5M7.5 6.5L12 2l4.5 4.5" stroke="#2a1fb8" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
+          </Svg>
+          <Text style={s.neoTxt} maxFontSizeMultiplier={1.15}>شارك قراءتي</Text>
+        </Pressable>
+      ) : (
+        <Pressable style={({ pressed }) => [s.btn, pressed && { opacity: 0.7 }]} onPress={() => setOpen(true)} accessibilityRole="button">
+          <Text style={s.btnTxt}>📤 شارك قراءتي</Text>
+        </Pressable>
+      )}
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)} statusBarTranslucent>
         <Pressable style={s.backdrop} onPress={() => setOpen(false)} />
         <View style={[s.sheet, { paddingBottom: insets.bottom + 16 }]}>
@@ -87,6 +97,8 @@ export function ShareReadingButton({ signal, carrier }: { signal?: Signal | null
 }
 
 const s = sheet({
+  neo: { flexDirection: 'row-reverse', alignSelf: 'center', alignItems: 'center', justifyContent: 'center', gap: 11, backgroundColor: '#e2e2ff', borderRadius: 22, height: 40, minWidth: 192, paddingHorizontal: 24, borderWidth: 1, borderColor: '#ffffff' },
+  neoTxt: { color: '#111a4d', fontFamily: FONT.semibold, fontSize: 15.5, lineHeight: 25 },
   btn: { alignSelf: 'center', marginTop: 8, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.55)', borderWidth: 1, borderColor: C.cardBorder },
   btnTxt: { color: C.text, fontSize: 13, fontWeight: '800' },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' },

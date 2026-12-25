@@ -1807,6 +1807,16 @@ export const EN: Record<string, string> = {
   'إدارة الراوتر': 'Manage',
   'تعديل بيانات الراوتر أو حذفه': 'Edit or delete this router',
   'تعديل': 'Edit',
+  'بدون إنترنت': 'No internet',
+  'ترددين': '2 bands',
+  'تردد واحد': 'One band',
+  'التصميم القديم': 'Old design',
+  'التصميم الجديد': 'New design',
+  'عرض النطاق': 'Width',
+  'القناة': 'Channel',
+  'تحسين الألعاب': 'Gaming',
+  'صفحة قراءة جديدة': 'New readings page',
+  'شكل جديد لـ 4G و5G. تبي القديم؟ زر «التصميم القديم» تحت «كل المزايا»': 'A new look for 4G and 5G. Prefer the old one? Tap “Old design” under “All features”',
   'رتّب صفحتي': 'Arrange my page',
   'الشرايح الثانية': 'Other SIMs',
   'أزرق': 'Blue',
@@ -4032,6 +4042,8 @@ export const EN: Record<string, string> = {
 };
 
 export const EN_PATTERNS: Record<string, string> = {
+  'وقت التحميل {0}': '{0} while loading',
+  '{0} ترددات': '{0} bands',
   'شيل {0}': 'Remove {0}',
   'انقل {0}': 'Move {0}',
   'لون {0}': '{0} color',
