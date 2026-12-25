@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07182f">
+<title>أعلن في Bandly — الأرقام قبل ما تدفع</title>
+<meta name="description" content="إعلانك لحاله داخل تطبيق Bandly لمدة شهر. شوف عدد الأعضاء وضغطات الإعلانات السابقة قبل ما تدفع.">
+<meta property="og:title" content="أعلن في Bandly">
+<meta property="og:description" content="شوف أرقام التطبيق وضغطات الإعلانات السابقة قبل ما تدفع.">
+<meta property="og:image" content="https://bandly.store/promo/banner-month.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#07182f;--card:#0f2445;--line:#1e3a68;--text:#f1f5ff;--sub:#a9b9d9;--blue:#5b8cff;--green:#20d98a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--text);font:400 16px/1.75 'IBM Plex Sans Arabic',system-ui,sans-serif;padding:0 16px calc(104px + env(safe-area-inset-bottom))}
+main{max-width:560px;margin:0 auto}
+h1,h2,p{margin:0}
+h1{font-size:31px;line-height:1.4;font-weight:700;text-wrap:balance}
+h2{font-size:20px;margin:40px 0 12px}
+.brand{padding:18px 0 26px;font-weight:700;direction:ltr;text-align:right}
+.lead{color:var(--sub);margin-top:12px}
+.num{font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate}
+.big{display:flex;align-items:baseline;gap:12px;margin-top:26px;flex-wrap:wrap}
+.big .num{font-size:62px;line-height:1.05;font-weight:700;color:var(--green)}
+.big span:last-child{font-size:17px;font-weight:600}
+.row{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--line);margin-top:20px}
+.row div{padding:14px 0;border-bottom:1px solid var(--line)}
+.row b{display:block;text-align:right;font-size:24px;line-height:1.3}
+.row small,.note{color:var(--sub);font-size:13.5px}
+.note{margin-top:10px}
+.clicks{display:grid;gap:10px}
+.click{display:flex;align-items:center;justify-content:space-between;background:var(--card);border-radius:16px;padding:12px 16px}
+.dg{display:flex;gap:4px;direction:ltr}
+.dg i{font-style:normal;font-weight:700;font-size:22px;line-height:1;background:#06101f;border:1px solid #4d5fd0;border-radius:7px;padding:8px 7px;min-width:30px;text-align:center}
+.dg i.z{opacity:.35}
+.phone{background:#e9eef6;color:#0f1f45;border-radius:26px;padding:16px;margin-top:4px}
+.phone .sk{height:12px;border-radius:6px;background:#cfd9e8;margin-bottom:10px}
+.phone .hd{display:flex;justify-content:space-between;font-size:13px;font-weight:700;color:#6a45ec;margin:18px 2px 8px}
+.phone .im{aspect-ratio:1200/500;border-radius:18px;display:grid;place-content:center;text-align:center;background:#1b2a6b;color:#fff;font-weight:700;font-size:19px;line-height:1.5}
+.phone .im small{font-weight:400;font-size:13px;opacity:.85}
+ul,ol{margin:0;padding:0;list-style:none}
+li{padding:13px 0;border-bottom:1px solid var(--line)}
+li:last-child{border:0}
+li b{display:block}
+li span{color:var(--sub);font-size:15px}
+ol{counter-reset:s}
+ol li{counter-increment:s;padding-inline-start:44px;position:relative}
+ol li:before{content:counter(s);position:absolute;inset-inline-start:0;top:15px;width:30px;height:30px;border-radius:50%;background:var(--card);color:var(--blue);display:grid;place-items:center;font-weight:700}
+.price{background:var(--card);border-radius:22px;padding:22px 20px;margin-top:40px}
+.price .p{font-size:46px;font-weight:700;line-height:1.2}
+.price .p small{font-size:18px;font-weight:600}
+.price s{color:var(--sub);font-size:17px;margin-inline-start:10px}
+.tag{color:var(--green);font-weight:600}
+.bar{position:fixed;inset:auto 0 0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:rgba(7,24,47,.96);border-top:1px solid var(--line)}
+.cta{display:block;max-width:560px;margin:0 auto;text-align:center;text-decoration:none;color:#fff;background:#2f6bff;border-radius:16px;padding:14px;font-weight:700;font-size:17px}
+.cta:active{background:#2558d8}
+.cta:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.hide{display:none}
+</style>
+</head>
+<body>
+<main>
+  <div class="brand">Bandly</div>
+  <h1>إعلانك قدام ناس تفتح التطبيق كل يوم</h1>
+  <p class="lead">Bandly تطبيق يقوّي إشارة الإنترنت المنزلي 4G و5G. وهذي أرقامه قدامك قبل ما تدفع ريال.</p>
+
+  <div class="big"><span class="num" id="week">3,059</span><span>جهاز فتح التطبيق خلال ٧ أيام</span></div>
+  <div class="row">
+    <div><b class="num" id="total">12,249</b><small>جهاز استخدم التطبيق</small></div>
+    <div id="dayBox" class="hide"><b class="num" id="day"></b><small>جهاز فتحه أمس</small></div>
+    <div id="saBox" class="hide"><b class="num" id="sa"></b><small>منهم من السعودية</small></div>
+    <div id="iosBox" class="hide"><b class="num" id="ios"></b><small>آيفون، والباقي أندرويد</small></div>
+  </div>
+  <p class="note hide" id="cities"></p>
+  <p class="note" id="stamp">أرقام ٢٥ ديسمبر ٢٠٢٦</p>
+
+  <h2>كم واحد ضغط الإعلانات اللي قبلك؟</h2>
+  <div class="clicks" id="clicks"></div>
+  <p class="note">كل رقم = أعضاء مختلفين. اللي يضغط مرتين ينحسب مرة وحدة.</p>
+
+  <h2>وين يطلع إعلانك؟</h2>
+  <div class="phone" aria-hidden="true">
+    <div class="sk" style="width:55%"></div><div class="sk"></div><div class="sk" style="width:80%;margin:0"></div>
+    <div class="hd"><span>✨ إعلان مميز</span><span>👑 مدفوع</span></div>
+    <div class="im">صورة إعلانك هنا<small>عرضية، والأفضل 1200×500</small></div>
+  </div>
+  <p class="note">أسفل صفحة الراوتر، وهي الصفحة اللي يشوف منها العضو قوة إشارته.</p>
+
+  <h2>وش تاخذ؟</h2>
+  <ul>
+    <li><b>المكان لك لحالك</b><span>إعلان واحد بس في التطبيق كله، ما أحد يزاحمك.</span></li>
+    <li><b>العميل يوصلك مباشرة</b><span>الضغطة تفتح موقعك، أو محادثة الواتساب معك.</span></li>
+    <li><b>عدّاد تشوفه بعينك</b><span>عدد اللي ضغطوا يطلع تحت إعلانك داخل التطبيق.</span></li>
+    <li><b>شهرك كامل</b><span>المدة تبدأ من ظهور الإعلان، مو من يوم الدفع.</span></li>
+    <li><b>فلوسك محفوظة</b><span>لو ما انقبل إعلانك يرجع لك المبلغ كامل.</span></li>
+  </ul>
+
+  <div class="price">
+    <div class="p"><span class="num" id="price">99</span> <small>ريال لمدة شهر</small><s id="full" class="hide"></s></div>
+    <p class="tag" id="offer">عرض لمدة محدودة</p>
+    <p class="note hide" id="starts"></p>
+  </div>
+
+  <h2>كيف تبدأ؟</h2>
+  <ol>
+    <li><b>عبّي الطلب</b><span>اسم المحل ورقم الواتساب وصورة الإعلان، من بوت Bandly في تليجرام.</span></li>
+    <li><b id="s2">ادفع</b><span id="s2t">يوصلك رابط الدفع على طول.</span></li>
+    <li><b>نراجع وننشر</b><span>يوصلك تنبيه أول ما يظهر إعلانك.</span></li>
+  </ol>
+  <p class="note" style="margin-top:22px">ما نوعدك بعدد ضغطات محدد. الأرقام فوق هي اللي صارت فعلاً، والنتيجة تفرق حسب الإعلان وصورته.</p>
+</main>
+<div class="bar"><a class="cta" href="https://t.me/NetGuide1_bot?start=ad">اطلب إعلانك</a></div>
+<script>
+const $ = i => document.getElementById(i), n = x => Number(x).toLocaleString('en-US'), show = i => $(i).classList.remove('hide');
+const day = t => new Date(t).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long' });
+function clicks(list, live) {
+  $('clicks').replaceChildren(...list.map((c, i) => {
+    const r = document.createElement('div'), t = document.createElement('span'), d = document.createElement('span'), s = String(c).padStart(4, '0');
+    r.className = 'click'; d.className = 'dg'; t.textContent = (live && ['آخر إعلان', 'اللي قبله', 'واللي قبلهم'][i]) || 'إعلان سابق';
+    const lead = s.search(/[1-9]/);
+    [...s].forEach((x, k) => { const e = document.createElement('i'); e.textContent = x; if (lead < 0 || k < lead) e.className = 'z'; d.append(e); });
+    d.setAttribute('role', 'text'); d.setAttribute('aria-label', c + ' ضغطة'); r.append(t, d); return r;
+  }));
+}
+clicks([266, 216, 119]);   // أرقام ٢٥ ديسمبر — تتبدل بالحيّة تحت
+fetch('https://has-host.com/live-api/promo', { cache: 'no-store' }).then(r => r.ok ? r.json() : Promise.reject()).then(d => {
+  if (d.week) {
+    $('week').textContent = n(d.week); $('total').textContent = n(d.total); $('stamp').textContent = 'أرقام حيّة من التطبيق، تتحدث كل نص ساعة';
+    if (d.day) { $('day').textContent = n(d.day); show('dayBox'); }
+    if (d.sa) { $('sa').textContent = d.sa + '%'; show('saBox'); }
+    if (d.ios) { $('ios').textContent = d.ios + '%'; show('iosBox'); }
+    if ((d.cities || []).length > 2) { $('cities').textContent = 'أكثر المدن: ' + d.cities.join('، '); show('cities'); }
+  }
+  if ((d.clicks || []).length) clicks(d.clicks, true);
+  $('price').textContent = n(d.price);
+  $('offer').classList.toggle('hide', !d.offer);
+  if (d.offer && d.until) { $('offer').textContent = 'العرض لين ' + day(d.until + 'T12:00:00+03:00'); $('full').textContent = 'بعده ' + n(d.full); $('full').style.textDecoration = 'none'; show('full'); }
+  if (d.starts) { $('starts').textContent = 'فيه إعلان شغّال الحين. لو دفعت اليوم يبدأ إعلانك تقريباً ' + day(d.starts * 1000) + '، ومدتك كاملة من وقتها.'; show('starts'); }
+  if (!d.pay) { $('s2').textContent = 'نتواصل معك'; $('s2t').textContent = 'نأكد معك التفاصيل والدفع على الواتساب.'; }
+}).catch(() => {});
+</script>
+</body>
+</html>

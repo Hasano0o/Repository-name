@@ -24,7 +24,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 from starlette.concurrency import run_in_threadpool
 
 DATA = Path(__file__).resolve().parent / "data"
@@ -42,7 +42,7 @@ PLANS = {
 }
 PAID_EVENTS = {"PAYMENT_SUCCEEDED", "PAYMENT_MARKED_AS_PAID"}
 
-router = APIRouter(prefix="/live-api/ads")
+router = APIRouter(prefix="/live-api")
 
 
 API = "https://stream-app-service.streampay.sa/api/v2"
@@ -54,6 +54,9 @@ def _http(method: str, url: str, body=None, headers=None, timeout=15):
                                  headers={"Content-Type": "application/json", **(headers or {})})
     with urllib.request.urlopen(req, timeout=timeout) as x:
         return json.load(x)
+
+
+PROMO = "https://bandly.store/promo/"
 
 
 class Store:
@@ -70,6 +73,26 @@ class Store:
         except urllib.error.HTTPError as e:
             if e.code != 404:      # محذوف من اللوحة = طافي أصلاً
                 raise
+
+
+    def current(self) -> int:
+        """رقم الإعلان الظاهر الحين (0 = المكان فاضي)"""
+        r = _http("GET", STORES + "/active")
+        return int(r[0]["id"]) if r else 0
+
+    def house(self, sid: int, image: str) -> int:
+        """بنر «أعلن هنا» في القائمة وهو طافي — يحدّث الموجود أو يضيف واحد"""
+        b = {"name": "أعلن في Bandly", "image_url": image, "location_url": PROMO, "whatsapp": "", "active": False}
+        if sid:
+            try:
+                return int(_http("PUT", f"{STORES}/{sid}", b)["id"])
+            except urllib.error.HTTPError as e:
+                if e.code != 404:
+                    raise
+        return int(_http("POST", STORES + "/", b)["id"])
+
+    def activate(self, sid: int) -> None:
+        _http("POST", f"{STORES}/{sid}/activate", {})
 
 
 store = Store()
@@ -253,6 +276,36 @@ def link_body(ad: dict, product_id: str) -> dict:
             "custom_metadata": {"bandly_ad": ad["id"]}}
 
 
+def house_id() -> int:
+    try:
+        return int(json.loads(_read("ads_house.json") or "{}").get("id") or 0)
+    except ValueError:
+        return 0
+
+
+def house(force: bool = False, now: float | None = None) -> bool:
+    """بنر «أعلن هنا»: يطلع لما المكان فاضي بس، وما يشيل إعلان أحد (إلا force = أمر حسن).
+    الصورة تتبع السعر: بنر الـ٩٩ يختفي لما ينتهي العرض."""
+    f = DATA / "ads_house.json"
+    if not f.exists():
+        return False
+    c = _db()
+    try:
+        if c.execute("select 1 from ad where status in ('active','approved')").fetchone():
+            return False            # إعلان مدفوع — ما ينلمس حتى مع force
+    finally:
+        c.close()
+    h, plan, cur = json.loads(f.read_text() or "{}"), current_plan(now), store.current()
+    if cur and cur != h.get("id") and not force:
+        return False
+    if cur == h.get("id") and cur and h.get("plan") == plan:
+        return True
+    sid = store.house(h.get("id") or 0, f"{PROMO}banner-{plan}.jpg")
+    f.write_text(json.dumps({"id": sid, "plan": plan}))
+    store.activate(sid)
+    return True
+
+
 def tick(now: float | None = None) -> list[str]:
     """ينهي المنتهي، ويطلّع التالي في الطابور. آمن لو انطلب كل دقيقة."""
     now = int(now or time.time())
@@ -303,6 +356,10 @@ def tick(now: float | None = None) -> list[str]:
                 c.execute("update ad set carded=1 where id=?", (aid,))
     for aid in links:
         send_link(aid)
+    try:
+        house(now=now)
+    except Exception as e:
+        print(f"[ads] house: {type(e).__name__}", flush=True)
     return owner
 
 
@@ -372,7 +429,7 @@ def on_event(e: dict, now: float | None = None) -> str:
     return res
 
 
-@router.post("/hook")
+@router.post("/ads/hook")
 async def hook(req: Request):
     secret = _read("ads_hook_secret")
     if not secret:
@@ -391,7 +448,7 @@ async def hook(req: Request):
     return {"ok": True, "result": await run_in_threadpool(on_event, e)}
 
 
-@router.get("/price")
+@router.get("/ads/price")
 def price():
     if not enabled():
         return {"on": False}
@@ -401,10 +458,65 @@ def price():
             "starts": at if at > time.time() + 3600 else 0}
 
 
+_promo = {"at": 0.0, "d": {}}
+
+
+def ad_clicks_last(n: int = 3) -> list[int]:
+    """ضغطات آخر n إعلانات (أجهزة مختلفة) — بدون بنر «أعلن هنا» نفسه"""
+    from community import _ad_db
+    c = _ad_db()
+    try:
+        return [x[0] for x in c.execute("select count(*) from adclicks where ad<>? group by ad order by ad desc limit ?", (house_id(), n))]
+    finally:
+        c.close()
+
+
+def numbers() -> dict:
+    """أرقام التطبيق للمعلن: مجاميع بس. «اليوم» ناقص لين آخر الليل ← نعرض أمس"""
+    import stats
+    day = stats._history(stats._today(), {}, 1)
+    s = stats.build_summary(day[0]["day"] if day else None)
+    act = s["active_today"] or 1
+    return {"week": s["active_7d"], "day": s["active_today"], "total": s["total_devices"],
+            "sa": round(100 * dict(s["countries"]).get("السعودية", 0) / act), "ios": round(100 * s["os"]["ios"] / act),
+            "cities": [k for k, v in s["cities"] if k != "غير محدد" and v >= 5][:6]}
+
+
+def promo_data() -> dict:
+    if time.time() - _promo["at"] > 1800:
+        d = {}
+        for f in (numbers, lambda: {"clicks": ad_clicks_last()}):
+            try:
+                d.update(f())
+            except Exception as e:
+                print(f"[ads] promo: {type(e).__name__}: {e}", flush=True)
+        _promo.update(at=time.time(), d=d)
+    return _promo["d"]
+
+
+@router.get("/promo")
+async def promo(resp: Response):
+    """صفحة bandly.store/promo/ (نطاق ثاني ← CORS). الاسم مو «ads» عشان مانع الإعلانات"""
+    resp.headers["Access-Control-Allow-Origin"] = "*"
+    k = current_plan()
+    return {**await run_in_threadpool(promo_data), "price": PLANS[k]["price"], "days": PLANS[k]["days"], "offer": k == "offer",
+            "until": _read("ads_offer_until"), "full": PLANS["month"]["price"], "pay": enabled(),
+            "starts": at if (at := free_at()) > time.time() + 3600 else 0}
+
+
 if __name__ == "__main__":
     import sys
     if "--products" in sys.argv:
         print("✓ منتجات StreamPay:", ", ".join(f"{PLANS[k]['price']} ريال" for k in make_products() if k in PLANS))
+    elif "--house" in sys.argv:
+        (DATA / "ads_house.json").exists() or (DATA / "ads_house.json").write_text("{}")
+        ok, cur = house(force="now" in sys.argv), store.current()
+        print("✓ البنر ظاهر في التطبيق" if ok and cur == house_id() else f"✓ البنر جاهز، ويطلع لحاله لما يفضى المكان (الظاهر الحين إعلان رقم {cur})")
+    elif "--house-off" in sys.argv:
+        if house_id():
+            store.hide(house_id())
+        (DATA / "ads_house.json").unlink(missing_ok=True)
+        print("✓ انطفى البنر")
     else:
         con = _db()
         for x in con.execute("select * from ad order by created desc limit 20"):

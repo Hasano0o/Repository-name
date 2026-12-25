@@ -11,6 +11,9 @@ own, usr = [], []
 
 class Fake(B.Store):
     def __init__(s): s.on, s.n, s.down = None, 0, False
+    def current(s): return s.on or 0
+    def house(s, sid, img): s.img = img; return sid or 900
+    def activate(s, i): s.on = i
     def show(s, ad):
         if s.down: raise OSError
         s.n += 1; s.on = s.n; return s.n
@@ -98,6 +101,18 @@ B.sp = fake; B.make_products(); B.make_products(); assert len(calls) == 2 and ca
 up[0] = False; B.create("L", AD, T); assert B.send_link("L") == ""; up[0] = True; k = len(usr)
 B.tick(T + 120); assert B.get("L")["link_url"] and len(usr) == k + 1 and calls[-1][2]["items"][0]["product_id"] == "prod1"
 assert B.send_link("L") and len(usr) == k + 1
+
+# بنر «أعلن هنا»
+F.on = 12; assert not B.house(True) and not (B.DATA / "ads_house.json").exists()      # ما ينشغل بدون أمر
+(B.DATA / "ads_house.json").write_text("{}"); L = T + 63 * D
+assert st("E") == "active" and not B.house(True, L) and F.on == 12                       # مدفوع ← ما ينلمس حتى بالأمر
+F.on = 5; B.tick(T + 93 * D); assert st("E") == "expired" and F.on == 5; F.on = 12       # إعلان مجاني يدوي ← يبقى
+B.tick(T + 94 * D); assert F.on == 12
+assert B.house(True, T + 94 * D) and F.on == 900 and "offer" in F.img and B.house_id() == 900
+F.on = None; (B.DATA / "ads_offer_until").write_text("2027-01-31"); B.tick(E + D); assert F.on == 900 and "month" in F.img   # انتهى العرض ← بنر بدون سعر
+(B.DATA / "ads_offer_until").unlink()
+B.create("Q", AD, T); B.on_event(ev("Q"), T + 95 * D); yes("Q", T + 95 * D); assert F.on not in (900, None) and st("Q") == "active"
+B.tick(T + 125 * D); assert st("Q") == "expired" and F.on == 900                         # يرجع بعد المدفوع
 
 # التوقيع عبر HTTP
 app = FastAPI(); app.include_router(B.router); c = TestClient(app)

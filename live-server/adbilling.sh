@@ -3,17 +3,24 @@
 #   bash adbilling.sh          ← تركيب/تحديث، ويسألك عن سر الـ webhook أول مرة
 #   bash adbilling.sh --list   ← آخر الطلبات والحالة
 #   bash adbilling.sh --until 2027-01-31  ← آخر يوم لعرض الـ٩٩ (بعده ٤٩٩) · --until off = مفتوح
+#   bash adbilling.sh --house [now]  ← بنر «أعلن هنا»: يطلع لما يفضى المكان · now = الحين بدل الإعلان المجاني الظاهر
+#   bash adbilling.sh --house off    ← يطفيه
 #   bash adbilling.sh --off    ← يوقف الطلبات الجديدة (المدفوع يكمل مدته) · --on يرجّعها
 #   bash adbilling.sh --undo   ← يرجّع ملفات ما قبل التركيب
 # ما ينسخ app.py فوق الحي: يدمج تعديل الإعلان بس، لأن الحي فيه تعديلات مو في المستودع.
 set -e
 R=${BANDLY_ROOT:-/root}; D=$R/bandly-live; W=${BANDLY_WEB:-/var/www/has-host.com/bandly-app}/index.html
+P=${BANDLY_PROMO:-/var/www/bandly-site/promo}; N=$R/netguide
 BK=$R/bandly-backups; ENVF=$R/mandoubbot/.env; HOST=${BANDLY_HOST:-https://has-host.com}; URL=$HOST/live-api/ads/hook
 SRC=$(cd "$(dirname "$0")" && pwd); BASE=30cea37; PY=$D/venv/bin/python
 restart() { systemctl restart bandly-live; for i in $(seq 15); do sleep 1; curl -fsS "$HOST/live-api/health" >/dev/null 2>&1 && return 0; done; return 1; }
 restore() { cp -p "$1/app.py" $D/app.py; cp -p "$1/index.html" "$W"; if [ -f "$1/adbilling.py" ]; then cp -p "$1/adbilling.py" $D/; fi; }
+hubrestore() { [ ! -f "$1/hub.py" ] || { cp -p "$1/hub.py" $N/hub.py; systemctl restart netguide; }; }
 case "$1" in
   --list) cd $D && exec $PY adbilling.py;;
+  --house)
+    curl -fsS -o /dev/null "${BANDLY_PROMO_URL:-https://bandly.store/promo/}" || { echo "✗ الصفحة ما فتحت — ركّب أول: bash adbilling.sh"; exit 1; }
+    cd $D; case "$2" in off) exec $PY adbilling.py --house-off;; *) exec $PY adbilling.py --house $2;; esac;;
   --off) touch $D/data/ads_off; echo "✓ وقفت الطلبات الجديدة (المدفوع يكمل مدته)"; exit;;
   --on) rm -f $D/data/ads_off; echo "✓ رجعت"; exit;;
   --until)
@@ -24,7 +31,8 @@ case "$1" in
     B=$(ls -d $BK/adbilling-* 2>/dev/null | head -1); [ -n "$B" ] || { echo "✗ ما فيه نسخة"; exit 1; }
     # أي تعديل ثاني صار بعد التركيب يضيع — نحفظ الحالي قبل
     mkdir -p $BK/before-undo; cp -p $D/app.py "$W" $BK/before-undo/
-    restore "$B"; restart && echo "✓ رجع اللي قبل الفوترة ($B) — البيانات باقية"; exit;;
+    (cd $D && $PY adbilling.py --house-off) || true
+    restore "$B"; H=$(ls $BK/adbilling-*/hub.py 2>/dev/null | head -1); [ -z "$H" ] || hubrestore "$(dirname "$H")"; rm -rf "$P"; restart && echo "✓ رجع اللي قبل الفوترة ($B) — البيانات باقية"; exit;;
 esac
 
 [ -x "$PY" ] || { echo "✗ ما لقيت $PY"; exit 1; }
@@ -43,6 +51,18 @@ fi
 B=$BK/adbilling-$(date +%y%m%d-%H%M%S); mkdir -p "$B"; cp -p $D/app.py "$B/"; cp -p "$W" "$B/index.html"; [ ! -f $D/adbilling.py ] || cp -p $D/adbilling.py "$B/"
 cp $T/adbilling.py $D/; cat $T/app.py > $D/app.py; cat $T/index.html > "$W"
 chmod 644 "$W"
+# صفحة bandly.store/promo/ والبنر
+(umask 022; mkdir -p "$P"; cp "$SRC"/../site/promo/{index.html,banner-offer.jpg,banner-month.jpg} "$P/"); chmod 755 "$P"; chmod 644 "$P"/*
+# زر «اطلب إعلانك» من الصفحة يفتح النموذج مباشرة (تعارض = نتركه، والقائمة العادية فيها نفس الزر)
+if [ -f $N/hub.py ]; then
+  cp $N/hub.py $T/hub.py; git -C "$SRC" show $BASE:miniapp/netguide_hub.py > $T/base_hub.py
+  if git merge-file -q $T/hub.py $T/base_hub.py "$SRC/../miniapp/netguide_hub.py" && $PY -m py_compile $T/hub.py; then
+    if ! cmp -s $T/hub.py $N/hub.py; then
+      cp -p $N/hub.py "$B/"; cat $T/hub.py > $N/hub.py; systemctl restart netguide; sleep 4
+      if systemctl is-active -q netguide; then echo "✓ البوت"; else hubrestore "$B"; echo "⚠ رجّعت ملف البوت القديم — الباقي مركّب"; fi
+    fi
+  else echo "⚠ ملف البوت مختلف — تركته مثل ما هو"; fi
+fi
 (cd $D && $PY adbilling.py --products) || echo "⚠ منتجات StreamPay ما انشأت — الفوترة تبقى طافية. أعد الأمر بعد شوي"
 
 if [ ! -s $D/data/ads_hook_secret ] && [ -t 0 ]; then

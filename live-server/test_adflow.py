@@ -45,4 +45,15 @@ assert B.store.on["whatsapp"] == "966501112222" and B.store.on["image_url"].ends
 assert not decide(rid, "no")["ok"]
 rid = submit().json()["id"]; paid(rid); r = decide(rid, "no"); assert r["ok"] and "ترجّع" in r["msg"] and B.get(rid)["status"] == "rejected"
 assert json.loads((T / "data/hub" / f"{rid}.json").read_text())["type"] == "ad"
+# أرقام الصفحة: مجاميع بس، وبنر «أعلن هنا» ما ينحسب
+import community as C, stats as S
+from datetime import datetime, timedelta
+y = (datetime.now(S.RIYADH) - timedelta(days=1)).strftime("%Y-%m-%d"); S.DAYS.mkdir(parents=True, exist_ok=True)
+(S.DAYS / f"{y}.json").write_text(json.dumps({f"d{i}": {"os": "ios" if i < 6 else "android", "country": "السعودية", "city": "جدة", "brand": "x"} for i in range(10)}))
+S.DEVICES.write_text(json.dumps({f"d{i}": {"first": y} for i in range(40)}))
+with C._ad_db() as k: k.executemany("insert into adclicks values(?,?,1)", [(a, f"x{i}") for a, m in ((10, 5), (11, 7), (12, 3), (99, 50)) for i in range(m)])
+(T / "data/ads_house.json").write_text('{"id": 99}')
+r = c.get("/live-api/promo"); j = r.json(); assert r.headers["access-control-allow-origin"] == "*"
+assert (j["week"], j["day"], j["total"], j["sa"], j["ios"], j["cities"], j["clicks"]) == (10, 10, 40, 100, 60, ["جدة"], [3, 7, 5]) and j["price"] == 99 and j["pay"], j
+assert not any(w in r.text for w in ("d1", "966", "محل"))
 print("✓ adflow")
