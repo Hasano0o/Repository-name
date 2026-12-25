@@ -154,7 +154,11 @@ export interface ModemSignal {
 }
 
 /** قراءة الفايبر الضوئية (هواوي ONT) */
-export interface OpticReading { rx?: number; tx?: number; tempC?: number; voltageMv?: number; biasMa?: number; linkOk: boolean }
+export interface OpticReading {
+  rx?: number; tx?: number; tempC?: number; voltageMv?: number; biasMa?: number; linkOk: boolean;
+  /** الراوتر نفسه يقول إن النت داخل له من كيبل إيثرنت ← ما فيه قراءة ضوء أصلاً */
+  viaEthernet?: boolean;
+}
 
 export interface DeviceDetails {
   model?: string; imei?: string; software?: string; hardware?: string;

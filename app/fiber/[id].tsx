@@ -10,7 +10,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getRouter } from '../../src/store/routers';
 import { withSession } from '../../src/store/sessions';
 import type { OpticReading } from '../../src/drivers/types';
-import { adviseFiber, addFiberSample, usualRx, FiberAdvice, FiberSample } from '../../src/utils/fiberAdvice';
+import { adviseFiber, ETH_UPLINK, addFiberSample, usualRx, FiberAdvice, FiberSample } from '../../src/utils/fiberAdvice';
 import { LEVEL_COLOR, LEVEL_LABEL } from '../../src/utils/signal';
 import { C } from '../../src/ui/theme';
 import { sheet } from '../../src/i18n';
@@ -44,7 +44,7 @@ export default function FiberAdvisor() {
       // النصيحة تقارن بالمعتاد قبل هالقراءة
       setOptic(o);
       setHist(h);
-      setAdv(adviseFiber(o?.rx, o?.tx, o?.rx !== undefined ? h.slice(0, -1) : h));
+      setAdv(o?.viaEthernet ? ETH_UPLINK : adviseFiber(o?.rx, o?.tx, o?.rx !== undefined ? h.slice(0, -1) : h));
     } catch (e: any) {
       setError(e?.message ?? String(e));
     } finally {

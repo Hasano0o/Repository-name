@@ -12,7 +12,7 @@ import { P } from './Pro';
 import { Icon } from './Icon';
 import { tBd, tBg } from './theme';
 import type { OpticReading } from '../drivers/types';
-import { adviseFiber, fiberLevel, FiberSample } from '../utils/fiberAdvice';
+import { adviseFiber, ETH_UPLINK, fiberLevel, FiberSample } from '../utils/fiberAdvice';
 import { FIBER_ZONES, FIBER_MIN, FIBER_MAX, fiberPos, fiberAgo } from '../utils/fiberBar';
 import { fmtMbps } from '../utils/speedLive';
 
@@ -133,7 +133,7 @@ export function FiberHero({ routerId, name, mode, online, optic, opticSupported,
           </>
         ) : (
           <Text style={f.none}>
-            {opticSupported ? 'ما وصلتنا قراءة الضوء — يا إما الكيبل مفصول، أو النت داخل له من كابل إيثرنت.' : 'راوترك ما يعرض قوة الضوء للحين — نضيفها أول ما توصلنا ملفات صفحته.'}
+            {optic?.viaEthernet ? ETH_UPLINK.why : opticSupported ? 'ما وصلتنا قراءة الضوء — يا إما الكيبل مفصول، أو النت داخل له من كابل إيثرنت.' : 'راوترك ما يعرض قوة الضوء للحين — نضيفها أول ما توصلنا ملفات صفحته.'}
           </Text>
         )}
       </Pressable>}

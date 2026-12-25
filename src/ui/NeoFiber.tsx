@@ -12,7 +12,7 @@ import { Icon } from './Icon';
 import { FONT } from './fonts';
 import { LV, MiniBars, NeoHead, NeoHeadProps, NeoTab, NeoTabs, neoS } from './NeoReading';
 import type { OpticReading } from '../drivers/types';
-import { adviseFiber, usualRx, FiberSample } from '../utils/fiberAdvice';
+import { adviseFiber, ETH_UPLINK, usualRx, FiberSample } from '../utils/fiberAdvice';
 import { FIBER_MAX, FIBER_MIN, FIBER_ZONES, fiberAgo, fiberLine, fiberPos } from '../utils/fiberBar';
 
 const FS = 1.08;
@@ -106,8 +106,8 @@ export function NeoFiber(p: NeoFiberProps) {
       <View style={[neoS.pad, { marginTop: -10, gap: 13 }]}>
         {rx === undefined ? (
           <View style={neoS.state}>
-            <Text style={neoS.stateT}>{p.supported ? 'ما وصلتنا قراءة الضوء' : 'قراءة الضوء لسا ما انضافت لراوترك'}</Text>
-            <Text style={neoS.stateS}>{p.supported ? 'يا إما كيبل الفايبر مفصول، أو النت داخل للراوتر من كيبل إيثرنت.' : 'نضيفها أول ما توصلنا ملفات صفحته.'}</Text>
+            <Text style={neoS.stateT}>{p.optic?.viaEthernet ? ETH_UPLINK.title : p.supported ? 'ما وصلتنا قراءة الضوء' : 'قراءة الضوء لسا ما انضافت لراوترك'}</Text>
+            <Text style={neoS.stateS}>{p.optic?.viaEthernet ? ETH_UPLINK.why : p.supported ? 'يا إما كيبل الفايبر مفصول، أو النت داخل للراوتر من كيبل إيثرنت.' : 'نضيفها أول ما توصلنا ملفات صفحته.'}</Text>
           </View>
         ) : (
           <Pressable onPress={p.onStatus} accessibilityRole="button" accessibilityLabel="حالة الفايبر" style={({ pressed }) => [pressed && neoS.press]}>

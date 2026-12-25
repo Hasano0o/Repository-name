@@ -278,11 +278,17 @@ export class HuaweiOntDriver implements RouterDriver {
     return { model: info.model || this.name, software: info.software, hardware: info.hardware, imei: info.serial };
   }
 
-  /** الإشارة الضوئية — opticinfo.asp (موبايلي فايبر HG8245X6 ١٤ نوفمبر). على GE (DG8245V) الصفحة ما ترد ← null */
+  /** الإشارة الضوئية — opticinfo.asp (موبايلي فايبر HG8245X6 ١٤ نوفمبر). على كيبل إيثرنت (DG8245V · LG8245X6) الصفحة ما ترد ← viaEthernet */
   async getOptic(): Promise<OpticReading | null> {
     const r = await this.fetchAuthPage('/html/amp/opticinfo/opticinfo.asp');
-    if (!r.ok) return null;
-    return opticInfo(r.text);
+    const o = r.ok ? opticInfo(r.text) : null;
+    if (o?.rx !== undefined) return o;
+    // ما فيه قراءة ← نسأل الراوتر من وين داخل النت (LG8245X6 على كيبل إيثرنت: صفحة الضوء 404)
+    try {
+      const u = uplinkState((await this.fetchAuthPage('/html/bbsp/common/ontstate.asp')).text);
+      if (u?.viaEthernet) return { linkOk: false, viaEthernet: true };
+    } catch {}
+    return o;
   }
 
   /** الأجهزة المتصلة (Online بس) — GetLanUserDevInfo.asp (قراءة بس؛ الحظر ما شفنا أمره) */

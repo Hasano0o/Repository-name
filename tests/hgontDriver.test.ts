@@ -142,10 +142,21 @@ test('DG8245V بعد الدخول: معلومات الجهاز والأجهزة 
 
 test('DG8245V: نوع الوصلة من ontstate.asp (PonMode ge + إيثرنت Up)', () => {
   const h = `var OntState = "OFFLINE";\nvar ethLinkStatus = new Array(new stLinkStatus("InternetGatewayDevice.WANDevice.1.WANEthernetInterfaceConfig","Up"),null);\nvar GponOntStateInfo = new Array(null);\nvar PonMode = 'ge';`;
-  assert.deepEqual(P.uplinkState(h), { pon: 'ge', online: true, mode: 'كابل إيثرنت (GE)' });
+  assert.deepEqual(P.uplinkState(h), { pon: 'ge', online: true, mode: 'كابل إيثرنت (GE)', viaEthernet: true });
   const g = h.replace("'ge'", "'gpon'").replace('"Up"', '"Down"');
-  assert.deepEqual(P.uplinkState(g), { pon: 'gpon', online: false, mode: 'فايبر GPON' });
+  assert.deepEqual(P.uplinkState(g), { pon: 'gpon', online: false, mode: 'فايبر GPON', viaEthernet: false });
   assert.equal(P.uplinkState('<html>Waiting</html>'), null);
+});
+
+test('LG8245X6: PonMode فاضي + CurrentUpMode 3 + منفذ الإيثرنت شغال ← النت من كيبل (صفحة الضوء 404)', () => {
+  const h = `var ethLinkStatus = new Array(new stLinkStatus("InternetGatewayDevice.WANDevice.3.WANEthernetInterfaceConfig","Up"),null);
+var CurrentUpMode = '3';
+var GponOntStateInfo = new Array(null);
+var PonMode = '';`;
+  assert.deepEqual(P.uplinkState(h), { pon: '', online: true, mode: 'كابل إيثرنت', viaEthernet: true });
+  // غير مؤكد ← ما نقول إيثرنت
+  assert.equal(P.uplinkState(h.replace("'3'", "'1'"))!.viaEthernet, false);
+  assert.equal(P.uplinkState(h.replace('"Up"', '"Down"'))!.viaEthernet, false);
 });
 
 test('موبايلي فايبر: الإشارة الضوئية من opticinfo.asp (سطر حقيقي ١٤ نوفمبر)', () => {

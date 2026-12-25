@@ -38,6 +38,13 @@ export function addFiberSample(hist: FiberSample[], rx: number, now = Date.now()
   return [...hist, { t: now, rx }].slice(-200);
 }
 
+/** النت داخل للراوتر من كيبل إيثرنت (مو فايبر) — الراوتر نفسه يقولها (OpticReading.viaEthernet) */
+export const ETH_UPLINK: FiberAdvice = {
+  level: 'unknown', title: 'النت واصل بكيبل إيثرنت',
+  why: 'راوترك ياخذ النت بكيبل عادي من جهاز ثاني، فما عنده قراءة ضوء. القراءة في علبة الفايبر اللي يطلع منها الكيبل.',
+  steps: ['أضف علبة الفايبر في Bandly لو لها صفحة دخول، ونقرأ الضوء منها', 'لو لمبة LOS في علبة الفايبر حمراء: الخط مقطوع، بلّغ شركتك'],
+};
+
 export function adviseFiber(rx: number | undefined, tx: number | undefined, hist: FiberSample[] = [], now = Date.now()): FiberAdvice {
   const level = fiberLevel(rx);
   const usual = usualRx(hist, now);

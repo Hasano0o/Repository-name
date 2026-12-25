@@ -577,6 +577,12 @@ export const EN: Record<string, string> = {
   'فايبر': 'Fiber',
   'متصل الحين': 'connected now',
   'كابل إيثرنت (GE)': 'Ethernet cable (GE)',
+  'كابل إيثرنت': 'Ethernet cable',
+  'النت واصل بكيبل إيثرنت': 'Internet comes in over Ethernet',
+  'راوترك ياخذ النت بكيبل عادي من جهاز ثاني، فما عنده قراءة ضوء. القراءة في علبة الفايبر اللي يطلع منها الكيبل.': 'Your router gets its internet over a regular cable from another device, so it has no light reading. The reading is on the fiber box that cable comes from.',
+  'أضف علبة الفايبر في Bandly لو لها صفحة دخول، ونقرأ الضوء منها': 'Add the fiber box to Bandly if it has a login page, and we will read the light from it',
+  'لو لمبة LOS في علبة الفايبر حمراء: الخط مقطوع، بلّغ شركتك': 'If the LOS light on the fiber box is red, the line is cut. Report it to your provider',
+  'لو النت داخل لراوترك بكيبل إيثرنت نقولها لك، ونوضّح وين قراءة الضوء': 'If your router gets its internet over Ethernet, we say so and explain where the light reading is',
   'الخط متذبذب الحين': 'The line is unstable right now',
   'وصّل جهاز اللعب بكيبل، وأعد تشغيل الراوتر لو استمر — ولو يتكرر كل يوم كلّم مزوّد الخدمة': 'Plug your gaming device in with a cable and restart the router if it continues — if it happens every day, call your provider',
   // ═══ عام ═══

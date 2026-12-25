@@ -150,9 +150,12 @@ export function userDevices(html: string): OntUserDev[] {
     }));
 }
 
-export interface OntUplink { pon: string; online: boolean; mode: string }
+export interface OntUplink { pon: string; online: boolean; mode: string; viaEthernet: boolean }
 
-/** ontstate.asp — نوع الوصلة للإنترنت: PonMode 'ge' = كابل إيثرنت (المنفذ الضوئي مو مستخدم) · gpon/epon = فايبر */
+/**
+ * ontstate.asp — نوع الوصلة للإنترنت: PonMode 'ge' = كابل إيثرنت (المنفذ الضوئي مو مستخدم) · gpon/epon = فايبر.
+ * LG8245X6 (-10 موبايلي و-8N-30 STC): PonMode فاضي + CurrentUpMode '3' + منفذ WANEthernet «Up» ← إيثرنت، وصفحة الضوء 404 (الفايبر الحقيقي: 'gpon' و O5)
+ */
 export function uplinkState(html: string): OntUplink | null {
   const pm = html.match(/var\s+PonMode\s*=\s*['"]([^'"]*)['"]/);
   if (!pm) return null;
@@ -160,8 +163,9 @@ export function uplinkState(html: string): OntUplink | null {
   const eth = ctorArgs(html, 'stLinkStatus').some(a => /up/i.test(a[1] ?? ''));
   const gpon = ctorArgs(html, 'stGponOntStateInfo').concat(ctorArgs(html, 'stOntState')).some(a => a.some(x => /^O5/i.test(x)));
   const online = /OntState\s*=\s*["']ONLINE["']\s*;\s*$/m.test(html) || eth || gpon;
-  const mode = pon === 'ge' ? 'كابل إيثرنت (GE)' : pon ? `فايبر ${pon.toUpperCase()}` : 'فايبر';
-  return { pon, online, mode };
+  const viaEthernet = pon === 'ge' || (!pon && eth && !gpon && /var\s+CurrentUpMode\s*=\s*['"]3['"]/.test(html));
+  const mode = pon === 'ge' ? 'كابل إيثرنت (GE)' : viaEthernet ? 'كابل إيثرنت' : pon ? `فايبر ${pon.toUpperCase()}` : 'فايبر';
+  return { pon, online, mode, viaEthernet };
 }
 
 export interface OntOptic {
