@@ -315,6 +315,8 @@ import sys as _sys  # noqa: E402
 import techprofile  # noqa: E402 — ملف الفني: الصور والأعمال والتعليقات (١٩ ديسمبر)
 techprofile.init(_sys.modules[__name__])
 app.include_router(techprofile.router)
+import adbilling  # noqa: E402 — فوترة الإعلان المميز (٢٥ ديسمبر)
+app.include_router(adbilling.router)
 
 
 def _prune_stale_dumps(now: float, max_age: float = 3 * 3600) -> int:
@@ -349,6 +351,7 @@ async def _janitor():
             _prune_stale_dumps(now)
     asyncio.create_task(loop())
     asyncio.create_task(stats_daily())
+    asyncio.create_task(adbilling.loop())
 
 
 @app.get("/live-api/config")
@@ -1021,11 +1024,23 @@ async def hub_submit(req: Request):
         name = f"{rid}-{i}{ext}"
         (HUB_IMG / name).write_bytes(data)
         images.append({"file": name, "url": f"{HUB_IMG_URL}/{name}", "ext": ext})
+    billing = kind == "ad" and adbilling.enabled()
+    if billing and not any(im["ext"] != ".txt" for im in images):
+        raise HTTPException(400, "أضف صورة الإعلان")
     rec = {
         "id": rid, "type": kind, "at": int(time.time()), "status": "new", "fields": fields, "images": images,
         "user": {"id": user.get("id"), "name": " ".join(x for x in (user.get("first_name"), user.get("last_name")) if x),
                  "username": user.get("username")},
     }
+    if billing:   # الدفع أول، وبطاقة الموافقة توصل حسن بعد الدفع (_ad_card)
+        try:
+            o = adbilling.create(rid, {"name": fields.get("shop", ""), "location_url": fields.get("location", ""),
+                                       "whatsapp": fields.get("whatsapp", ""), "advertiser": user.get("id")})
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        fields["plan"] = f"{o['days']} يوم · {o['price']} ريال"
+        (HUB / f"{rid}.json").write_text(json.dumps(rec, ensure_ascii=False, indent=1), "utf-8")
+        return {"ok": True, "id": rid, "price": o["price"], "pay_url": await asyncio.to_thread(adbilling.send_link, rid)}
     (HUB / f"{rid}.json").write_text(json.dumps(rec, ensure_ascii=False, indent=1), "utf-8")
 
     # إشعار المالك في البوت مع أزرار القرار
@@ -1060,6 +1075,56 @@ async def hub_submit(req: Request):
     return {"ok": True, "id": rid}
 
 
+def _ad_card(rid: str) -> bool:
+    """إعلان مدفوع ← بطاقته لحسن بأزرار القبول والرفض. False = ما وصلت ونعيد"""
+    try:
+        rec = json.loads((HUB / f"{Path(rid).name}.json").read_text("utf-8"))
+    except (OSError, ValueError):
+        return False
+    u, owner = rec["user"], _owner()
+    lines = ["💵 <b>إعلان مدفوع — ينتظر موافقتك</b>", f'من: <a href="tg://user?id={u["id"]}">{_esc(u.get("name") or "مستخدم")}</a>', ""]
+    lines += [f"• <b>{FIELD_AR[k]}:</b> {_esc(v)}" for k, v in rec["fields"].items() if k in FIELD_AR]
+    kb = {"inline_keyboard": [[{"text": "✅ قبول", "callback_data": f"hub:ok:{rid}"}, {"text": "❌ رفض", "callback_data": f"hub:no:{rid}"}]]}
+    for im in rec.get("images") or []:
+        f = HUB_IMG / Path(im["file"]).name
+        if im["ext"] != ".txt" and f.is_file():
+            _tg("sendPhoto", {"chat_id": owner, "caption": f"📎 {rid}"}, {"photo": (f.name, f.read_bytes())})
+    return bool(owner and _tg("sendMessage", {"chat_id": owner, "text": "\n".join(lines)[:3900], "parse_mode": "HTML", "reply_markup": kb,
+                                              "disable_web_page_preview": True}).get("ok"))
+
+
+def _ad_user(uid, text: str, url: str = ""):
+    if uid:
+        _tg("sendMessage", {"chat_id": uid, "text": text, "disable_web_page_preview": True,
+                            **({"reply_markup": {"inline_keyboard": [[{"text": "💳 ادفع الحين", "url": url}]]}} if url else {})})
+
+
+def _ad_owner(text: str):
+    if _owner():
+        _tg("sendMessage", {"chat_id": _owner(), "text": text})
+
+
+def _ad_clicks(store_id) -> int:
+    from community import ad_count
+    return ad_count(store_id)
+
+
+adbilling.install(_ad_owner, _ad_user, _ad_clicks, _ad_card)
+
+
+def _ad_publish_images(rec: dict) -> str:
+    """صور الطلب تنسخ لمجلد عام (مجلد hub مقفول) — يرجّع رابط أول صورة"""
+    ads_dir, first = HUB_IMG.parent / "ads", ""
+    ads_dir.mkdir(parents=True, exist_ok=True)
+    for im in rec.get("images") or []:
+        src = HUB_IMG / Path(str(im.get("file", ""))).name
+        if im.get("ext") != ".txt" and src.is_file():
+            shutil.copy2(src, ads_dir / src.name)
+            im["url"] = f"{HUB_IMG_URL.rsplit('/', 1)[0]}/ads/{src.name}"
+            first = first or im["url"]
+    return first
+
+
 def _hub_auth(req: Request):
     sec = _secret("hub_secret")
     if not sec or not secrets.compare_digest(req.headers.get("x-hub-secret", ""), sec):
@@ -1091,7 +1156,15 @@ async def hub_decide(rid: str, req: Request):
     uid = rec["user"].get("id")
     from_app = rec.get("source") == "app"
     out = {"ok": True, "rec": rec}
-    if rec["type"] in ("techphoto", "techreview"):
+    if rec["type"] == "ad" and action in ("ok", "no") and adbilling.get(rid):
+        img = _ad_publish_images(rec) if action == "ok" else ""
+        ok, out["msg"] = await asyncio.to_thread(adbilling.decide, rid, action == "ok", img)
+        if not ok:
+            return {"ok": False, "msg": out["msg"], "rec": rec}
+        rec["status"] = action
+        # البوت يضيف أي طلب نوعه "ad" للقائمة بنفسه — هذا أضفناه نحن وفعّلناه
+        out["rec"] = {**rec, "type": "ad_paid"}
+    elif rec["type"] in ("techphoto", "techreview"):
         out["msg"] = techprofile.decide(rec, action)
     elif action == "no":
         rec["status"] = "no"

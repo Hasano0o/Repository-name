@@ -181,9 +181,10 @@ textarea{min-height:96px;resize:vertical}
       <label>نوع النشاط</label><input name="activity" maxlength="60" placeholder="مثال: جوالات وإكسسوارات">
       <label>رقم الواتساب <i>*</i></label><input name="whatsapp" required inputmode="tel" maxlength="20" placeholder="05xxxxxxxx">
       <label>رابط الموقع على الخريطة</label><input name="location" inputmode="url" maxlength="300" placeholder="https://maps.app.goo.gl/...">
-      <label>مدة الإعلان <i>*</i></label>
-      <div class="pills" data-name="plan" data-required><button type="button" class="pill">أسبوع</button><button type="button" class="pill">شهر</button><button type="button" class="pill">٣ شهور</button></div>
-      <label>صورة / شعار الإعلان <i>*</i></label>
+      <div id="adPlanOld"><label>مدة الإعلان <i>*</i></label>
+      <div class="pills" data-name="plan" data-required><button type="button" class="pill">أسبوع</button><button type="button" class="pill">شهر</button><button type="button" class="pill">٣ شهور</button></div></div>
+      <div class="warn hide" id="adPrice" style="background:#e4edff;color:#1b3f9c;font-weight:600"></div>
+      <label>صورة الإعلان (عرضية — الأفضل 1200×500) <i>*</i></label>
       <div class="files" data-max="1" data-required></div>
       <label>معاينة</label>
       <div class="adprev"><div class="im" id="adImg">🏪</div><div><b id="adName">اسم المحل</b><span id="adAct">إعلان</span></div><span class="wa">واتساب</span></div>
@@ -249,6 +250,7 @@ textarea{min-height:96px;resize:vertical}
 <section id="p-done" class="hide">
   <div class="card done">
     <div class="em" id="doneEm">✅</div><h2 id="doneT">وصل طلبك!</h2><p id="doneP"></p>
+    <button class="btn hide" id="payBtn" style="margin-bottom:10px">💳 ادفع الحين</button>
     <button class="btn" id="doneHome">الرجوع للرئيسية</button>
   </div>
 </section>
@@ -367,6 +369,19 @@ const upd = () => {
 };
 adForm.addEventListener('input', upd); adForm.querySelector('.files').addEventListener('change', upd);
 
+// ═══ سعر الإعلان (الفوترة شغالة؟ شهر بسعر ثابت بدل اختيار المدة) ═══
+fetch('/live-api/ads/price', { cache: 'no-store' }).then(r => r.json()).then(p => {
+  if (!p.on) return;
+  $('adPlanOld').remove();
+  const day = t => new Date(t).toLocaleDateString('ar-SA-u-ca-gregory', { day: 'numeric', month: 'long' });
+  const until = p.offer && p.until ? ` لين ${esc(day(p.until + 'T12:00:00+03:00'))}` : '';
+  $('adPrice').innerHTML = `💳 <b>${+p.price} ريال لمدة شهر</b>${p.offer ? ` — عرض لمدة محدودة${until}` : ''}<br>`
+    + (p.starts ? `فيه إعلان قبلك، وإعلانك يبدأ تقريباً ${esc(day(p.starts * 1000))} ومدتك كاملة من وقتها.<br>` : '')
+    + 'تدفع أول، وبعدها نراجع الإعلان وننشره. لو ما انقبل يرجع لك المبلغ كامل.';
+  $('adPrice').classList.remove('hide');
+  adForm.querySelector('.btn').textContent = 'إرسال ومتابعة الدفع';
+}).catch(() => {});
+
 // ═══ الإرسال ═══
 const DONE = {
   tech: ['🎉', 'وصل طلبك!', 'بنراجع طلبك ويوصلك الرد هنا في البوت. إذا انقبلت يوصلك مفتاح وضع الفني مباشرة.'],
@@ -376,7 +391,7 @@ const DONE = {
 };
 document.querySelectorAll('form[data-type]').forEach(form => form.onsubmit = async e => {
   e.preventDefault();
-  const err = form.querySelector('.err'), btn = form.querySelector('.btn'); err.textContent = '';
+  const err = form.querySelector('.err'), btn = form.querySelector('.btn'), btnText = btn.textContent; err.textContent = '';
   const type = form.dataset.type, fd = new FormData();
   fd.append('initData', (tg && tg.initData) || ''); fd.append('type', type);
   for (const el of form.querySelectorAll('input[name],textarea[name]')) {
@@ -401,10 +416,13 @@ document.querySelectorAll('form[data-type]').forEach(form => form.onsubmit = asy
     if (!r.ok) throw new Error(j.detail || 'ما انرسل، جرّب مرة ثانية');
     haptic('heavy');
     const [em, t, p] = DONE[type]; $('doneEm').textContent = em; $('doneT').textContent = t; $('doneP').textContent = p;
+    $('payBtn').classList.toggle('hide', !j.pay_url);
+    if (j.price) { $('doneT').textContent = 'باقي الدفع'; $('doneP').textContent = j.pay_url ? 'ادفع من الزر، ورابط الدفع وصلك في البوت كمان. نراجع إعلانك أول ما يوصل الدفع.' : 'رابط الدفع يوصلك هنا في البوت خلال دقايق.'; }
+    if (j.pay_url) $('payBtn').onclick = () => { haptic('medium'); tg.openLink(j.pay_url); };
     form.reset(); form.querySelectorAll('.pill.on').forEach(x => x.classList.remove('on'));
     go('done');
   } catch (x) { err.textContent = x.message; }
-  finally { btn.disabled = false; btn.textContent = type === 'device' || type === 'feedback' ? 'إرسال' : 'إرسال الطلب'; }
+  finally { btn.disabled = false; btn.textContent = btnText; }
 });
 $('doneHome').onclick = () => go('home');
 

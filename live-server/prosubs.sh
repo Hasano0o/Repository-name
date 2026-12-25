@@ -11,7 +11,7 @@ case "$1" in
   --off) rm -f "$S"; echo "✓ وقفت تنبيهات الاشتراكات (احذف الـ Webhook من RevenueCat بعد)"; exit 0;;
 esac
 B=/root/bandly-backups/prosubs-$(date +%y%m%d-%H%M%S); mkdir -p "$B"; cp -p $D/*.py "$B/"
-cp "$SRC"/{app,community,stats,esim_report,labfix,towerloc,towerdb,reportstore,techprofile,prosubs}.py $D/
+cp "$SRC"/{app,community,stats,esim_report,labfix,towerloc,towerdb,reportstore,techprofile,prosubs,adbilling}.py $D/
 [ -s "$S" ] || (umask 077; python3 -c "import secrets;print('Bearer '+secrets.token_urlsafe(32))" > "$S")
 systemctl restart bandly-live
 for i in 1 2 3 4 5 6 7 8 9 10; do sleep 1; curl -fsS https://has-host.com/live-api/health >/dev/null 2>&1 && break; done
