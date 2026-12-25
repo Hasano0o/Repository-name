@@ -49,4 +49,9 @@ r = c.post("/live-api/app/tech/forgot", json={"phone": "+966553333333"})
 assert r.status_code == 200 and "T11112222" not in r.text
 assert any(p.get("chat_id") == 77 and "T11112222" in p["text"] for p in sent)
 assert c.post("/live-api/app/tech/forgot", json={"phone": "12"}).status_code == 400
+
+# أرقام خارج السعودية (٢٥ ديسمبر)
+assert [A.norm_phone(v) for v in ("0512345678", "+966 51 234 5678", "٠٥١٢٣٤٥٦٧٨", "00966512345678")] == ["0512345678"] * 4
+assert A.norm_phone("218910000000") == A.norm_phone("00218910000000") == "+218910000000"
+assert [A.norm_phone(v) for v in ("0910000000", "9661234567", "1234567890", "", "²²²")] == [None] * 5
 print("ok")

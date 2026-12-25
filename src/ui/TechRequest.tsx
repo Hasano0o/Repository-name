@@ -10,10 +10,10 @@ import { sheet } from '../i18n';
 import { requestTech, Tech, waNumber } from '../services/techs';
 import { noteContact } from '../services/techContact';
 import { addOrder, TechOrder } from '../store/techOrders';
+import { normPhone } from '../utils/phone';
 import { D } from './TechDir';
 
 const NEEDS = ['تركيب أنتينا', 'توجيه الأنتينا', 'تمديد كيبل', 'فحص الإشارة', 'إضافة أسلاك أنتنا للراوتر', 'صيانة راوتر', 'ضبط الراوتر', 'تحسين الأداء'];
-const digits = (v: string) => v.replace(/[٠-٩]/g, c => String('٠١٢٣٤٥٦٧٨٩'.indexOf(c))).replace(/[^\d+]/g, '');
 
 export interface ReqInit { city: string; to?: Tech }
 export function TechRequest({ init, onClose, onOrder }: { init: ReqInit | null; onClose: () => void; onOrder?: (l: TechOrder[]) => void }) {
@@ -38,9 +38,9 @@ export function TechRequest({ init, onClose, onOrder }: { init: ReqInit | null; 
       noteContact(to, city.trim(), what).then(l => onOrder?.(l)).catch(() => {});
       return;
     }
-    const p = digits(phone);
+    const p = normPhone(phone);
     if (!city.trim()) { Alert.alert('المدينة', 'اكتب مدينتك عشان يوصل الطلب لفنيينها.'); return; }
-    if (!/^(\+?966|0)?5\d{8}$/.test(p)) { Alert.alert('رقم الجوال', 'اكتب رقم جوال صحيح عشان الفني يتواصل معك.'); return; }
+    if (!p) { Alert.alert('رقم الجوال', 'اكتب الرقم كامل. لو أنت خارج السعودية ابدأ بمفتاح دولتك (مثل 218 لليبيا).'); return; }
     setBusy(true);
     try {
       const n = await requestTech({ city: city.trim(), phone: p, name: name.trim(), note: what });

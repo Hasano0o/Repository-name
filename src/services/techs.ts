@@ -56,7 +56,7 @@ export async function fetchTechs(): Promise<Tech[]> {
 
 /** ٠٥xxxxxxxx أو ٥xxxxxxxx أو +٩٦٦… → 9665xxxxxxxx للواتساب */
 export function waNumber(phone: string): string | null {
-  const d = (phone || '').replace(/[٠-٩]/g, c => String('٠١٢٣٤٥٦٧٨٩'.indexOf(c))).replace(/\D/g, '');
+  const d = (phone || '').replace(/[٠-٩]/g, c => String('٠١٢٣٤٥٦٧٨٩'.indexOf(c))).replace(/\D/g, '').replace(/^00/, '');
   if (/^9665\d{8}$/.test(d)) return d;
   if (/^05\d{8}$/.test(d)) return '966' + d.slice(1);
   if (/^5\d{8}$/.test(d)) return '966' + d;

@@ -62,6 +62,7 @@ const files = [
   'src/utils/wifiBoost.ts',
   'src/utils/pciTarget.ts',
   'src/utils/lagLiveCore.ts',
+  'src/utils/phone.ts',
   'src/utils/fiberBar.ts',
   'src/utils/speedCore.ts',
   'src/utils/accelCore.ts',

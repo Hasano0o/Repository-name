@@ -4,6 +4,7 @@
  * ٦ ديسمبر: الفني يعدّل بياناته أو يخفيها أو يحذفها بنفسه بمفتاح الفني (وفني البوت القديم يدخل بمفتاحه)،
  * ويلغي تسجيله لو لسا عند المراجعة — كل تغيير يوصل المالك خبر (live-server: /live-api/app/tech/*).
  */
+import { normPhone } from '../src/utils/phone';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, AppState, Linking, RefreshControl, Modal, Alert, Image, KeyboardAvoidingView, Platform, Share, View as RNView } from 'react-native';
 import { ScrollView, View, Text, Pressable, TextInput } from '../src/i18n/rn';
@@ -203,9 +204,9 @@ export default function Techs() {
 
   const sendJoin = async () => {
     if (!join) return;
-    const phone = join.phone.replace(/[٠-٩]/g, c => String('٠١٢٣٤٥٦٧٨٩'.indexOf(c))).replace(/[^\d+]/g, '');
+    const phone = normPhone(join.phone);
     if (join.name.trim().length < 2) { Alert.alert('الاسم', 'اكتب اسمك اللي يطلع للعملاء.'); return; }
-    if (!/^(\+?966|0)?5\d{8}$/.test(phone)) { Alert.alert('رقم الجوال', 'اكتب رقم جوال صحيح — العملاء يتواصلون معك عليه.'); return; }
+    if (!phone) { Alert.alert('رقم الجوال', 'اكتب الرقم كامل. لو أنت خارج السعودية ابدأ بمفتاح دولتك (مثل 218 لليبيا).'); return; }
     if (!join.city.trim()) { Alert.alert('المدينة', 'اكتب مدينتك.'); return; }
     if (!join.kinds.length) { Alert.alert('التخصص', 'اختر تخصصك: فني أنتنا أو صيانة أجهزة أو الاثنين.'); return; }
     setJoining(true);

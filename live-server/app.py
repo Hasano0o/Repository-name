@@ -1384,6 +1384,23 @@ def _same_city(a: str, b: str) -> bool:
 SIGNUP_HITS: dict[str, list[float]] = {}
 
 
+ARAB_CC = ("966", "971", "965", "973", "974", "968", "967", "962", "963", "964", "961", "970", "218", "216", "213", "212", "249", "222", "252", "253", "269", "20")
+
+
+def norm_phone(raw: str) -> str | None:
+    """السعودي بأي كتابة ← 05xxxxxxxx · باقي الدول بمفتاح الدولة ← +… · غيره None (نفس src/utils/phone.ts)."""
+    t = str(raw or "").strip()
+    intl = t.startswith(("+", "00"))
+    d = "".join(str(int(c)) for c in t if c.isdecimal())
+    d = d[2:] if d.startswith("00") else d
+    m = re.fullmatch(r"(?:9660?|0)?(5[0-9]{8})", d)
+    if m:
+        return "0" + m.group(1)
+    if d.startswith("966") or not re.fullmatch(r"[1-9][0-9]{9,14}", d):
+        return None
+    return "+" + d if intl or d.startswith(ARAB_CC) else None
+
+
 @app.post("/live-api/app/techsignup")
 async def app_tech_signup(req: Request):
     ip = req.headers.get("x-real-ip") or (req.client.host if req.client else "?")
@@ -1396,8 +1413,8 @@ async def app_tech_signup(req: Request):
     name, phone, city = _cl(b.get("name"), 40), _cl(b.get("phone"), 20), _cl(b.get("city"), 30)
     areas, services, years = _cl(b.get("areas"), 200), _cl(b.get("services"), 400), _cl(b.get("years"), 20)
     kinds = [k for k in (b.get("kinds") or []) if k in TECH_KINDS][:2]
-    digits = re.sub(r"\D", "", phone)
-    if len(name) < 2 or not city or not re.fullmatch(r"(966|0)?5\d{8}", digits):
+    phone = norm_phone(phone)
+    if len(name) < 2 or not city or not phone:
         raise HTTPException(400, "الاسم والمدينة ورقم جوال صحيح مطلوبة")
     if not kinds:
         raise HTTPException(400, "اختر تخصصك")
@@ -1472,8 +1489,8 @@ async def app_tech_update(req: Request):
     all_t, t = _tech_by_key(req, b.get("key"))
     key = t["key"]
     name, phone, city = _cl(b.get("name"), 40), _cl(b.get("phone"), 20), _cl(b.get("city"), 30)
-    digits = re.sub(r"\D", "", phone)
-    if len(name) < 2 or not city or not re.fullmatch(r"(966|0)?5\d{8}", digits):
+    phone = norm_phone(phone)
+    if len(name) < 2 or not city or not phone:
         raise HTTPException(400, "الاسم والمدينة ورقم جوال صحيح مطلوبة")
     kinds = [k for k in (b.get("kinds") or []) if k in TECH_KINDS][:2]
     if not kinds:
@@ -1524,9 +1541,9 @@ async def app_tech_forgot(req: Request):
     if not _limit(TECH_ME_HITS, "forgot:" + ip, 3, 3600):
         raise HTTPException(429, "محاولات كثيرة — جرّب بعد ساعة")
     b = await req.json()
-    digits = re.sub(r"\D", "", _cl(b.get("phone"), 20))
-    if not re.fullmatch(r"(966|0)?5\d{8}", digits):
-        raise HTTPException(400, "اكتب رقم جوال صحيح")
+    digits = re.sub(r"\D", "", norm_phone(_cl(b.get("phone"), 20)) or "")
+    if not digits:
+        raise HTTPException(400, "اكتب الرقم كامل. لو أنت خارج السعودية ابدأ بمفتاح دولتك (مثل 218 لليبيا).")
     tail = digits[-9:]
     hit = [(k, t) for k, t in techs().items() if re.sub(r"\D", "", str(t.get("phone", "")))[-9:] == tail]
     sent = False
@@ -1580,6 +1597,7 @@ async def tech_request(req: Request):
     with REQ_LOG.open("a", encoding="utf-8") as f:
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")
     digits = re.sub(r"\D", "", phone)
+    digits = digits[2:] if digits.startswith("00") else digits
     wa = ("966" + digits[1:]) if digits.startswith("05") else digits
     text = ("🛰️ <b>طلب فني جديد من تطبيق Bandly</b>\n"
             f"📍 المدينة: {_esc(city)}\n"
