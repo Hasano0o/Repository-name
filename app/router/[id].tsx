@@ -906,9 +906,9 @@ export default function RouterDashboard() {
   };
 
   // ═══ تصميم القراءة: الجديد (NeoReading) أو القديم — زر التبديل جنب «رتّب صفحتي» ═══
-  const design = useReadingDesign();
   /** راوتر ألياف (مو واي فاي ولا مودم DSL) ← لوحة الضوء (NeoFiber) */
   const isFiber = !feat.cellular && (feat.optic || info?.driverId === 'ztont');
+  const design = useReadingDesign(isFiber);
   const neoFiber = design === 'neo' && !loading && !!info && isFiber;
   const neo = design === 'neo' && !loading && !!info && feat.cellular;
   const { width: winW } = useWindowDimensions();
