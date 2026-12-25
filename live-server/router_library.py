@@ -178,6 +178,7 @@ CMD_RX = [
     # صفحات حديثة (React/Vue — D-Link/Tenda/TP-Link…): روابط الطلبات نفسها
     ("endpoint", re.compile(r"[\"'`](/(?:api|cgi-bin|goform|action|boaform|web|webapi|rest|jrd|login|reqproc|cgi)/[\w/\-.]{2,60})[\"'`?]")),
     ("endpoint", re.compile(r"(?:url|fetch|post|get|ajax)\s*[:(]\s*[\"'`](/[\w/\-.]{3,60})[\"'`?]")),
+    ("dal", re.compile(r"DAL\?oid=([A-Za-z0-9_]{3,})")),  # زيكسل
     ("jsonrpc", re.compile(r"[\"']method[\"']\s*:\s*[\"']([A-Za-z][\w.]{3,50})[\"']")),
 ]
 
@@ -198,7 +199,8 @@ HINT_RX = [(h, re.compile(rx.lower(), re.A)) for h, rx in HINTS]
 # مكتبات معروفة (jquery/echarts/crypto/vendor…) — كبيرة وما فيها شي يخص الراوتر: نتخطاها في الفحص (تنحفظ عادي)
 LIBLIKE = re.compile(r"(^|/)(lib|libs|vendor|vendors|node_modules)/|jquery|echarts|bootstrap|crypto-js|forge|polyfill|"
                      r"chunk-vendors|vue(\.runtime)?(\.min)?\.js$|react(-dom)?|lodash|moment|knockout|require\.js|i18n", re.I)
-MAX_SCAN = 1_500_000
+MAX_SCAN = 4_000_000  # app.js زيكسل ٢.٥ ميقا
+SCAN_VER = 2  # زِدها لو تغيّرت الأنماط فوق ← كل الملفات تنفحص من جديد لحالها (بدون حذف شي)
 
 
 def scan_file(rel: str, data: bytes, h: str, cache: dict) -> dict:
@@ -407,6 +409,8 @@ def build(rebuild=False):
     idx = load_json(LIB / "index.json", {"models": {}, "files": {}})
     seen = load_json(LIB / "seen.json", {})
     cache = load_json(LIB / "scan.json", {})
+    if seen.get("__v") != SCAN_VER:
+        seen, cache = {"__v": SCAN_VER}, {}
     added = 0
     for z in zips():
         sig = f"{z.stat().st_size}:{int(z.stat().st_mtime)}"
