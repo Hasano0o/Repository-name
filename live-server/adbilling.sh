@@ -32,12 +32,15 @@ case "$1" in
     # أي تعديل ثاني صار بعد التركيب يضيع — نحفظ الحالي قبل
     mkdir -p $BK/before-undo; cp -p $D/app.py "$W" $BK/before-undo/
     (cd $D && $PY adbilling.py --house-off) || true
-    restore "$B"; H=$(ls $BK/adbilling-*/hub.py 2>/dev/null | head -1); [ -z "$H" ] || hubrestore "$(dirname "$H")"; rm -rf "$P"; restart && echo "✓ رجع اللي قبل الفوترة ($B) — البيانات باقية"; exit;;
+    restore "$B"; H=$(ls $BK/adbilling-*/hub.py 2>/dev/null | head -1); [ -z "$H" ] || hubrestore "$(dirname "$H")"; rm -rf "$P" $D/data/adbase; restart && echo "✓ رجع اللي قبل الفوترة ($B) — البيانات باقية"; exit;;
 esac
 
 [ -x "$PY" ] || { echo "✗ ما لقيت $PY"; exit 1; }
 T=$(mktemp -d); trap 'rm -rf $T' EXIT
-git -C "$SRC" show $BASE:live-server/app.py > $T/base.py; git -C "$SRC" show $BASE:miniapp/index.html > $T/base.html
+# الأصل اللي ندمج عليه = آخر نسخة ركّبناها (محفوظة)، وإلا حسب علامة الفوترة في الملف الحي
+SB=$D/data/adbase
+base() { if [ -s "$SB/$1" ]; then cat "$SB/$1"; elif grep -q "$4" "$3"; then git -C "$SRC" show 650b7b8:"$2"; else git -C "$SRC" show $BASE:"$2"; fi; }
+base app.py live-server/app.py $D/app.py 'adbilling.router' > $T/base.py; base index.html miniapp/index.html "$W" 'adPrice' > $T/base.html
 cp $D/app.py $T/app.py; cp "$W" $T/index.html
 git merge-file -q $T/app.py $T/base.py "$SRC/app.py" || { echo "✗ app.py الحي يتعارض مع التعديل — ما غيّرت شي. ارجع لـ Claude"; exit 1; }
 git merge-file -q $T/index.html $T/base.html "$SRC/../miniapp/index.html" || { echo "✗ التطبيق المصغر يتعارض — ما غيّرت شي. ارجع لـ Claude"; exit 1; }
@@ -55,7 +58,7 @@ chmod 644 "$W"
 (umask 022; mkdir -p "$P"; cp "$SRC"/../site/promo/{index.html,banner-offer.jpg,banner-month.jpg} "$P/"); chmod 755 "$P"; chmod 644 "$P"/*
 # زر «اطلب إعلانك» من الصفحة يفتح النموذج مباشرة (تعارض = نتركه، والقائمة العادية فيها نفس الزر)
 if [ -f $N/hub.py ]; then
-  cp $N/hub.py $T/hub.py; git -C "$SRC" show $BASE:miniapp/netguide_hub.py > $T/base_hub.py
+  cp $N/hub.py $T/hub.py; base hub.py miniapp/netguide_hub.py $N/hub.py '"ad": (' > $T/base_hub.py
   if git merge-file -q $T/hub.py $T/base_hub.py "$SRC/../miniapp/netguide_hub.py" && $PY -m py_compile $T/hub.py; then
     if ! cmp -s $T/hub.py $N/hub.py; then
       cp -p $N/hub.py "$B/"; cat $T/hub.py > $N/hub.py; systemctl restart netguide; sleep 4
@@ -77,5 +80,8 @@ if restart; then
   C=$(curl -s -o /dev/null -w '%{http_code}' -X POST -d '{}' "$URL" || true)
   if [ -s $D/data/ads_hook_secret ]; then [ "$C" = 403 ] && OK=1; else [ "$C" = 503 ] && OK=1; fi
 fi
-if [ $OK = 1 ]; then echo "✓ الخدمة سليمة"; (cd $D && $PY adbilling.py | tail -1)
+if [ $OK = 1 ]; then
+  mkdir -p $SB; cp "$SRC/app.py" $SB/app.py; cp "$SRC/../miniapp/index.html" $SB/index.html
+  if [ -f $N/hub.py ] && grep -q '"ad": (' $N/hub.py; then cp "$SRC/../miniapp/netguide_hub.py" $SB/hub.py; fi
+  echo "✓ الخدمة سليمة"; (cd $D && $PY adbilling.py | tail -1)
 else echo "✗ ما اشتغل (الرد: ${C:-ما فيه}) — أرجّع النسخة القديمة"; restore "$B"; rm -rf "$B"; restart || true; exit 1; fi

@@ -14,6 +14,9 @@
 body{margin:0;background:var(--bg);color:var(--text);font-family:'IBM Plex Sans Arabic',system-ui,sans-serif;padding:14px 14px calc(28px + env(safe-area-inset-bottom))}
 .wrap{max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
 .hide{display:none!important}
+.adonly #p-ad .back{display:none}
+.adcost{border-radius:16px;padding:12px 14px;background:#e4edff;color:#1b3f9c;margin-bottom:4px}.adcost b{display:block;font-size:20px}.adcost #adNote{display:block;font-size:13px;line-height:1.7}
+.files.adfile .fbox{width:100%;height:auto;aspect-ratio:1200/500;border-radius:18px;font-size:15px;font-weight:600}.files.adfile .fbox img{width:100%;height:100%;object-fit:cover}
 .hero{border-radius:28px;padding:22px 18px 20px;color:#fff;background:linear-gradient(135deg,#2f6bff,#6a45ec);position:relative;overflow:hidden;text-align:center}
 .hero:before,.hero:after{content:"";position:absolute;border-radius:50%;background:#fff;opacity:.08}
 .hero:before{width:200px;height:200px;top:-80px;left:-60px}.hero:after{width:160px;height:160px;bottom:-70px;right:-40px}
@@ -129,7 +132,7 @@ textarea{min-height:96px;resize:vertical}
 
   <div class="navs">
     <button class="nav" data-go="tech"><div class="e">🛠️</div><b>سجّل كفني</b><span>انضم لدليل الفنيين</span></button>
-    <button class="nav" data-go="ad"><div class="e">📢</div><b>اطلب إعلان</b><span>إعلانك داخل التطبيق</span></button>
+    <button class="nav" data-go="ad"><div class="e">📢</div><b>أضف إعلانك</b><span>إعلانك داخل التطبيق</span></button>
     <button class="nav" data-go="device"><div class="e">🔌</div><b>أضف جهازك</b><span>ساعدنا ندعم راوترك</span></button>
     <button class="nav" data-go="feedback"><div class="e">💬</div><b>ملاحظاتك</b><span>مشكلة أو اقتراح</span></button>
     <button class="nav" data-go="techs"><div class="e">👷</div><b>الفنيين</b><span>فنيين معتمدين قريبين</span></button>
@@ -173,23 +176,18 @@ textarea{min-height:96px;resize:vertical}
 
 <!-- ═══════════ اطلب إعلان ═══════════ -->
 <section id="p-ad" class="hide">
-  <div class="top"><button class="back">→</button><h1>📢 اطلب إعلان</h1></div>
+  <div class="top"><button class="back">→</button><h1>📢 أضف إعلانك</h1></div>
   <div class="card" style="margin-top:14px">
-    <p class="s">إعلانك يطلع لمستخدمي Bandly أسفل شاشة الراوتر، مع زر واتساب وزر موقع.</p>
+    <div class="adcost"><b><span id="adCost">99</span> ريال لمدة شهر</b><span id="adNote">إعلانك لحاله أسفل صفحة الراوتر في تطبيق Bandly.</span></div>
     <form data-type="ad">
-      <label>اسم المحل / النشاط <i>*</i></label><input name="shop" required maxlength="40">
-      <label>نوع النشاط</label><input name="activity" maxlength="60" placeholder="مثال: جوالات وإكسسوارات">
+      <input type="hidden" name="plan" value="شهر">
+      <label>صورة الإعلان <i>*</i></label>
+      <div class="files adfile" data-max="1" data-required></div>
+      <label>اسم المحل <i>*</i></label><input name="shop" required maxlength="40">
       <label>رقم الواتساب <i>*</i></label><input name="whatsapp" required inputmode="tel" maxlength="20" placeholder="05xxxxxxxx">
-      <label>رابط الموقع على الخريطة</label><input name="location" inputmode="url" maxlength="300" placeholder="https://maps.app.goo.gl/...">
-      <div id="adPlanOld"><label>مدة الإعلان <i>*</i></label>
-      <div class="pills" data-name="plan" data-required><button type="button" class="pill">أسبوع</button><button type="button" class="pill">شهر</button><button type="button" class="pill">٣ شهور</button></div></div>
-      <div class="warn hide" id="adPrice" style="background:#e4edff;color:#1b3f9c;font-weight:600"></div>
-      <label>صورة الإعلان (عرضية — الأفضل 1200×500) <i>*</i></label>
-      <div class="files" data-max="1" data-required></div>
-      <label>معاينة</label>
-      <div class="adprev"><div class="im" id="adImg">🏪</div><div><b id="adName">اسم المحل</b><span id="adAct">إعلان</span></div><span class="wa">واتساب</span></div>
-      <label>ملاحظات (اختياري)</label><textarea name="notes" maxlength="500"></textarea>
-      <button class="btn">إرسال الطلب</button><div class="err"></div>
+      <label>رابط يفتحه الإعلان (اختياري)</label><input name="location" inputmode="url" maxlength="300" dir="ltr" style="text-align:left" placeholder="https://">
+      <p class="s" style="margin:8px 0 0">متجرك أو موقعك أو انستقرام. لو تركته فاضي يفتح الواتساب.</p>
+      <button class="btn">أرسل الإعلان</button><div class="err"></div>
     </form>
   </div>
 </section>
@@ -270,20 +268,25 @@ const haptic = t => { try { tg.HapticFeedback.impactOccurred(t || 'light'); } ca
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // ═══ التنقل (يدعم فتح قسم مباشرة من زر البوت: …/bandly-app/#tech) ═══
+const HASH0 = location.hash; let AD_ONLY = false;
 const PAGES = ['home', 'tech', 'ad', 'device', 'feedback', 'techs', 'done'];
 function go(p, push = true) {
   if (!PAGES.includes(p)) p = 'home';
   PAGES.forEach(x => $('p-' + x).classList.toggle('hide', x !== p));
   if (push) history.pushState({ p }, '', p === 'home' ? location.pathname : '#' + p);
   window.scrollTo(0, 0);
-  if (tg && tg.BackButton) { p === 'home' ? tg.BackButton.hide() : tg.BackButton.show(); }
+  if (tg && tg.BackButton) { p === 'home' || AD_ONLY ? tg.BackButton.hide() : tg.BackButton.show(); }
   if (p === 'techs') loadTechs();
 }
-window.onpopstate = e => go((e.state && e.state.p) || location.hash.slice(1) || 'home', false);
+window.onpopstate = e => go((e.state && e.state.p) || pageOf(location.hash) || (AD_ONLY ? 'ad' : 'home'), false);
 if (tg && tg.BackButton) tg.BackButton.onClick(() => history.length > 1 ? history.back() : go('home'));
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { haptic(); go(b.dataset.go); });
 document.querySelectorAll('.back').forEach(b => b.onclick = () => history.length > 1 ? history.back() : go('home'));
-const start = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || location.hash.slice(1);
+// تليجرام يلصق بياناته بعد الـ # (‎#ad&tgWebAppData=…) — ناخذ اسم الصفحة بس
+const pageOf = h => (/^#?([a-z]+)(?=$|[^a-zA-Z])/.exec(h || '') || [])[1] || '';
+const start = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || pageOf(HASH0);
+// جاي من رابط الإعلان ← صفحة الإعلان لحالها بدون القائمة
+if (start === 'ad') { AD_ONLY = true; document.body.classList.add('adonly'); }
 go(PAGES.includes(start) ? start : 'home', false);
 
 // ═══ التحميل والمتاجر ═══
@@ -347,7 +350,7 @@ document.querySelectorAll('.files').forEach(box => {
       d.appendChild(x); box.appendChild(d);
     });
     if (box._files.length < max) {
-      const add = document.createElement('label'); add.className = 'fbox'; add.style.margin = '0'; add.textContent = '＋';
+      const add = document.createElement('label'); add.className = 'fbox'; add.style.margin = '0'; add.textContent = box.classList.contains('adfile') ? '＋ اختر صورة عرضية' : '＋';
       const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.hidden = true; if (max > 1) inp.multiple = true;
       inp.onchange = async () => {
         for (const f of [...inp.files].slice(0, max - box._files.length)) box._files.push(await shrink(f));
@@ -359,27 +362,14 @@ document.querySelectorAll('.files').forEach(box => {
   render();
 });
 
-// ═══ معاينة الإعلان ═══
+// ═══ سعر الإعلان (شهر بس) ═══
 const adForm = document.querySelector('form[data-type="ad"]');
-const upd = () => {
-  $('adName').textContent = adForm.shop.value || 'اسم المحل';
-  $('adAct').textContent = adForm.activity.value || 'إعلان';
-  const f = adForm.querySelector('.files')._files[0];
-  $('adImg').innerHTML = f ? `<img src="${URL.createObjectURL(f)}">` : '🏪';
-};
-adForm.addEventListener('input', upd); adForm.querySelector('.files').addEventListener('change', upd);
-
-// ═══ سعر الإعلان (الفوترة شغالة؟ شهر بسعر ثابت بدل اختيار المدة) ═══
-fetch('/live-api/ads/price', { cache: 'no-store' }).then(r => r.json()).then(p => {
-  if (!p.on) return;
-  $('adPlanOld').remove();
-  const day = t => new Date(t).toLocaleDateString('ar-SA-u-ca-gregory', { day: 'numeric', month: 'long' });
-  const until = p.offer && p.until ? ` لين ${esc(day(p.until + 'T12:00:00+03:00'))}` : '';
-  $('adPrice').innerHTML = `💳 <b>${+p.price} ريال لمدة شهر</b>${p.offer ? ` — عرض لمدة محدودة${until}` : ''}<br>`
-    + (p.starts ? `فيه إعلان قبلك، وإعلانك يبدأ تقريباً ${esc(day(p.starts * 1000))} ومدتك كاملة من وقتها.<br>` : '')
-    + 'تدفع أول، وبعدها نراجع الإعلان وننشره. لو ما انقبل يرجع لك المبلغ كامل.';
-  $('adPrice').classList.remove('hide');
-  adForm.querySelector('.btn').textContent = 'إرسال ومتابعة الدفع';
+adForm.elements.location.onchange = e => { const v = e.target.value.trim(); if (v) e.target.value = 'https://' + v.replace(/^https?:\/\//i, ''); };
+fetch('/live-api/promo', { cache: 'no-store' }).then(r => r.ok ? r.json() : Promise.reject()).then(p => {
+  $('adCost').textContent = +p.price;
+  adForm.plan.value = adForm.plan.defaultValue = `شهر · ${+p.price} ريال`;
+  const from = p.starts ? ` فيه إعلان قبلك، وإعلانك يبدأ تقريباً ${new Date(p.starts * 1000).toLocaleDateString('ar-SA-u-ca-gregory', { day: 'numeric', month: 'long' })} ومدتك كاملة من وقتها.` : '';
+  $('adNote').textContent = (p.offer ? 'عرض لمدة محدودة. ' : '') + (p.pay ? 'تدفع بعد الإرسال، وبعدها نراجع إعلانك وننشره. لو ما انقبل يرجع لك المبلغ كامل.' : 'بعد الإرسال نتواصل معك على الواتساب للدفع والنشر.') + from;
 }).catch(() => {});
 
 // ═══ الإرسال ═══
@@ -424,7 +414,8 @@ document.querySelectorAll('form[data-type]').forEach(form => form.onsubmit = asy
   } catch (x) { err.textContent = x.message; }
   finally { btn.disabled = false; btn.textContent = btnText; }
 });
-$('doneHome').onclick = () => go('home');
+if (AD_ONLY) $('doneHome').textContent = 'إغلاق';
+$('doneHome').onclick = () => AD_ONLY && tg && tg.close ? tg.close() : go('home');
 
 // ═══ دليل الفنيين ═══
 let TECHS = null;
