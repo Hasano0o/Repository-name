@@ -1,7 +1,7 @@
 /** شريط الإشارة الضوئية في صفحة الفايبر */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fiberPos, fiberAgo, FIBER_ZONES, FIBER_MIN, FIBER_MAX } from '../src/utils/fiberBar';
+import { fiberLine, fiberPos, fiberAgo, FIBER_ZONES, FIBER_MIN, FIBER_MAX } from '../src/utils/fiberBar';
 
 test('الشريط: المناطق متصلة من البداية للنهاية، والمؤشر محصور', () => {
   assert.equal(FIBER_ZONES[0].from, FIBER_MIN);
@@ -19,4 +19,12 @@ test('آخر تحديث', () => {
   assert.equal(fiberAgo(now - 60_000, now), 'منذ دقيقة');
   assert.equal(fiberAgo(now - 5 * 60_000, now), 'منذ 5 دقيقة');
   assert.equal(fiberAgo(now - 2 * 3600_000, now), 'منذ ساعتين');
+});
+
+test('خط القراءات: تذبذب بسيط ما يبان نزول، والمعتاد داخل المدى', () => {
+  assert.equal(fiberLine([-20]), null);
+  const a = fiberLine([-20, -20.1, -20], -20)!;
+  assert.ok(a.max - a.min >= 3 - 1e-9 && a.pts.every(p => Math.abs(p.y - 0.5) < 0.05));
+  const b = fiberLine([-19, -19, -25], -19)!;
+  assert.equal(b.pts[2].y, 1); assert.equal(b.usualY, 0); assert.equal(b.pts[2].x, 1);
 });

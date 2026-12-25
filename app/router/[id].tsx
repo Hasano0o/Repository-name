@@ -5,6 +5,7 @@ import { ActivityIndicator, Alert, LayoutAnimation, RefreshControl, AppState, us
 import type { ScrollView as RNScrollView } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { NeoReading } from '../../src/ui/NeoReading';
+import { NeoFiber } from '../../src/ui/NeoFiber';
 import { setReadingDesign, useReadingDesign } from '../../src/store/readingDesign';
 import { ScrollView, View, Text, Pressable } from '../../src/i18n/rn';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -906,6 +907,9 @@ export default function RouterDashboard() {
 
   // ═══ تصميم القراءة: الجديد (NeoReading) أو القديم — زر التبديل جنب «رتّب صفحتي» ═══
   const design = useReadingDesign();
+  /** راوتر ألياف (مو واي فاي ولا مودم DSL) ← لوحة الضوء (NeoFiber) */
+  const isFiber = !feat.cellular && (feat.optic || info?.driverId === 'ztont');
+  const neoFiber = design === 'neo' && !loading && !!info && isFiber;
   const neo = design === 'neo' && !loading && !!info && feat.cellular;
   const { width: winW } = useWindowDimensions();
   const pageScroll = useRef<RNScrollView>(null);
@@ -967,7 +971,7 @@ export default function RouterDashboard() {
     >
       <Stack.Screen options={{ title: tr(info?.name ?? 'الراوتر') }} />
 
-      {neo && focused && overPanel && <StatusBar style="light" />}
+      {(neo || neoFiber) && focused && overPanel && <StatusBar style="light" />}
       <ScrollView
         ref={pageScroll as any} scrollEventThrottle={64}
         onScroll={e => { const o = e.nativeEvent.contentOffset.y < panelH.current - insets.top; if (o !== overPanel) setOverPanel(o); }}
@@ -1016,8 +1020,22 @@ export default function RouterDashboard() {
           </View>
         )}
 
+        {neoFiber && info && (
+          <View style={{ marginHorizontal: -13, marginTop: -(insets.top + 8) }} onLayout={e => { panelH.current = e.nativeEvent.layout.height; }}>
+            <NeoFiber
+              topInset={insets.top} width={winW} art={routerArtKind(info.driverId)}
+              name={details?.model && !/^hgont-|^ztont-/.test(details.model) ? details.model : info.name}
+              ok={online !== false} optic={optic} supported={feat.optic} hist={fiberHist} updatedAt={fiberAt}
+              onSettings={() => router.push(`/add-router?id=${info.id}` as Href)}
+              onBack={() => (router.canGoBack() ? router.back() : router.replace('/' as Href))}
+              onStatus={() => router.push(`/fiber/${info.id}` as Href)} onSpeed={() => router.push(`/speed/${info.id}` as Href)}
+              onRooms={() => router.push(`/rooms/${info.id}` as Href)} onTop={() => pageScroll.current?.scrollTo({ y: 0, animated: true })}
+            />
+          </View>
+        )}
+
         {/* بدون الشريط العلوي: لو الترويسة ما طلعت (تحميل/فايبر) زر رجوع لحاله */}
-        {!(!loading && info && feat.cellular) && (
+        {!neoFiber && !(!loading && info && feat.cellular) && (
           <View style={{ alignSelf: 'flex-start' }}>
             <BackBtn onPress={() => (router.canGoBack() ? router.back() : router.replace('/' as Href))} />
           </View>
@@ -1144,7 +1162,7 @@ export default function RouterDashboard() {
 
         {!loading && info && !feat.cellular && (
           // فايبر/كابل (ما فيه إشارة جوال): صفحة الفايبر (تصميم حسن ١٥ نوفمبر) بدل عداد الإشارة والبرج والترددات
-          <FiberHero
+          <FiberHero bare={neoFiber}
             routerId={info.id} name={details?.model && !/^hgont-|^ztont-|^ztlua-/.test(details.model) ? details.model : info.name}
             mode={mode} online={online ?? null} optic={optic} opticSupported={feat.optic}
             devices={feat.devices ? devices.length : undefined} updatedAt={fiberAt} hist={fiberHist}
@@ -1345,11 +1363,11 @@ export default function RouterDashboard() {
               <Icon name="sliders" size={15} color={C.blue} />
               <Text style={s.arrangeTxt}>رتّب صفحتي</Text>
             </Pressable>
-            {feat.cellular && (
-              <Pressable onPress={() => { setReadingDesign(neo ? 'old' : 'neo'); pageScroll.current?.scrollTo({ y: 0, animated: true }); }} accessibilityRole="button" hitSlop={6}
+            {(feat.cellular || isFiber) && (
+              <Pressable onPress={() => { setReadingDesign(neo || neoFiber ? 'old' : 'neo'); pageScroll.current?.scrollTo({ y: 0, animated: true }); }} accessibilityRole="button" hitSlop={6}
                 style={({ pressed }) => [s.arrange, pressed && { opacity: 0.7 }]}>
                 <Icon name="refresh" size={15} color={C.blue} />
-                <Text style={s.arrangeTxt}>{neo ? 'التصميم القديم' : 'التصميم الجديد'}</Text>
+                <Text style={s.arrangeTxt}>{neo || neoFiber ? 'التصميم القديم' : 'التصميم الجديد'}</Text>
               </Pressable>
             )}
             </View>

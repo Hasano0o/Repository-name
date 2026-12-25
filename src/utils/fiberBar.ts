@@ -27,3 +27,16 @@ export function fiberAgo(at: number | undefined, now = Date.now()): string {
   const d = Math.round(h / 24);
   return d === 1 ? 'منذ يوم' : d === 2 ? 'منذ يومين' : `منذ ${d} أيام`;
 }
+
+/**
+ * نقاط خط «آخر القراءات» ٠–١ (x = الترتيب، y = ٠ فوق/أقوى). المدى ٣ dB على الأقل عشان تذبذب عُشر ما يبان نزول،
+ * والمعتاد داخل المدى. أقل من قراءتين ← null.
+ */
+export function fiberLine(rx: number[], usual?: number): { pts: { x: number; y: number }[]; usualY?: number; min: number; max: number } | null {
+  if (rx.length < 2) return null;
+  const all = usual === undefined ? rx : [...rx, usual];
+  let min = Math.min(...all), max = Math.max(...all);
+  if (max - min < 3) { const c = (max + min) / 2; min = c - 1.5; max = c + 1.5; }
+  const y = (v: number) => (max - v) / (max - min);
+  return { pts: rx.map((v, i) => ({ x: i / (rx.length - 1), y: y(v) })), usualY: usual === undefined ? undefined : y(usual), min, max };
+}

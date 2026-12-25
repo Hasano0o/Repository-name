@@ -33,7 +33,7 @@ function fiberSub(mode?: string, uptime?: string): string {
 interface SpeedPoint { down: number; up: number; ping: number; at: number }
 
 export function FiberHero({ routerId, name, mode, online, optic, opticSupported, devices, uptime, updatedAt, hist,
-  onAdvisor, onSpeed, onDevices, onWifiCh, wifiOnly, uplink }: {
+  onAdvisor, onSpeed, onDevices, onWifiCh, wifiOnly, uplink, bare }: {
   routerId: string; name: string; mode?: string; online: boolean | null; optic: OpticReading | null; opticSupported: boolean;
   devices?: number; uptime?: string; updatedAt?: number; hist?: FiberSample[];
   onAdvisor: () => void; onSpeed: () => void; onDevices?: () => void;
@@ -43,6 +43,8 @@ export function FiberHero({ routerId, name, mode, online, optic, opticSupported,
   wifiOnly?: boolean;
   /** مكان بطاقة الضوء لراوتر الواي فاي: «النت جاي من…» (UplinkCard) */
   uplink?: React.ReactNode;
+  /** الترويسة والضوء فوق في اللوحة الجديدة (NeoFiber) ← الباقي بس */
+  bare?: boolean;
 }) {
   const [speed, setSpeed] = useState<SpeedPoint | null>(null);
   const [plan, setPlan] = useState(0);
@@ -69,7 +71,7 @@ export function FiberHero({ routerId, name, mode, online, optic, opticSupported,
   return (
     <View style={{ gap: 12 }}>
       {/* الهوية */}
-      <View style={[f.id, { backgroundColor: tBg('#e3f6f1'), borderColor: tBd('#9fdccd') }]}>
+      {!bare && <View style={[f.id, { backgroundColor: tBg('#e3f6f1'), borderColor: tBd('#9fdccd') }]}>
         <View style={[f.idIcon, { backgroundColor: TEAL }]}><Icon name="globe" size={22} color="#ffffff" stroke={2.2} /></View>
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={f.idName} numberOfLines={1} adjustsFontSizeToFit>{name}</Text>
@@ -79,11 +81,11 @@ export function FiberHero({ routerId, name, mode, online, optic, opticSupported,
           <View style={[f.pillDot, { backgroundColor: off ? P.red : P.green }]} />
           <Text style={[f.pillTxt, { color: off ? P.red : P.green }]}>{off ? 'مقطوع' : 'متصل'}</Text>
         </View>
-      </View>
+      </View>}
 
       {/* الإشارة الضوئية */}
       {wifiOnly && uplink}
-      {!wifiOnly && <Pressable onPress={onAdvisor} style={[f.card, { borderColor: tBd('#dbe5f3') }]}>
+      {!wifiOnly && !bare && <Pressable onPress={onAdvisor} style={[f.card, { borderColor: tBd('#dbe5f3') }]}>
         <View style={f.row}>
           <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 6 }}>
             <Icon name="sun" size={18} color={LEVEL_COL[lv]} stroke={2.2} />

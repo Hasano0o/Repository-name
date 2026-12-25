@@ -22,7 +22,7 @@ import type { Signal } from '../drivers/types';
 const MIFI = require('../../assets/images/router-mifi.png');
 const FS = 1.08; // الرسم مقاسه ثابت — تكبير خط الجوال محدود هنا
 const ltr = (x: string) => '\u2066' + x + '\u2069';
-const LV: Record<Level, { c: string; bg: string }> = {
+export const LV: Record<Level, { c: string; bg: string }> = {
   excellent: { c: '#22e06b', bg: '#0b5a2c' }, good: { c: '#22e06b', bg: '#0b5a2c' },
   fair: { c: '#ffc53d', bg: '#5c430a' }, poor: { c: '#ff6b78', bg: '#5e1622' }, unknown: { c: '#a9b7d6', bg: '#26365c' },
 };
@@ -34,7 +34,7 @@ const SEG = ['#ff2f5e', '#ff4560', '#ff7a55', '#ffb020', '#f5dc1e', '#b9ee2f', '
 const num = (b?: string) => { const m = (b ?? '').match(/\d+/); return m ? parseInt(m[0], 10) : undefined; };
 const f1 = (v?: number) => (v === undefined ? '—' : String(Math.round(v * 10) / 10));
 
-function Check({ size = 14 }: { size?: number }) {
+export function Check({ size = 14 }: { size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 16 16">
       <Circle cx={8} cy={8} r={8} fill="#12b84a" />
@@ -42,7 +42,7 @@ function Check({ size = 14 }: { size?: number }) {
     </Svg>
   );
 }
-function MiniBars({ color, size, on = 4 }: { color: string; size: number; on?: number }) {
+export function MiniBars({ color, size, on = 4 }: { color: string; size: number; on?: number }) {
   return (
     <Svg width={size} height={size * 0.86} viewBox="0 0 28 24">
       {[8, 13, 18, 23].map((h, i) => <Rect key={i} x={1 + i * 7} y={24 - h} width={4.8} height={h} rx={2} fill={color} opacity={i < on ? 1 : 0.38} />)}
@@ -208,14 +208,73 @@ export interface NeoProps {
   onDetails: () => void; onTowers: () => void; onSpeed: () => void; onGames: () => void; onTop: () => void;
 }
 
+export interface NeoTab { icon: ReactNode; label: string; on?: boolean; go: () => void }
+export type NeoHeadProps = Pick<NeoProps, 'width' | 'name' | 'ok' | 'statusText' | 'statusColor' | 'art' | 'badge' | 'onSettings' | 'onBack'>;
+
+/** ترويسة الراوتر بتوهج — مشتركة مع شاشة الألياف (NeoFiber) */
+export function NeoHead(p: NeoHeadProps) {
+  const W = p.width;
+  const okc = p.ok ? '#3be477' : p.statusColor;
+  return (
+    <LinearGradient colors={['#0c2f74', '#04133c', '#062a6b']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.head}>
+      <Pressable onPress={p.onSettings} hitSlop={6} accessibilityRole="button" accessibilityLabel="تعديل الراوتر" style={({ pressed }) => [s.round, pressed && s.press]}>
+        <Icon name="settings" size={19} color="#fff" stroke={2.2} />
+      </Pressable>
+      <View style={s.headMid}>
+        <View style={s.nameRow}>
+          {p.ok && <Check size={18} />}
+          <Text style={s.name} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} maxFontSizeMultiplier={FS}>{p.name}</Text>
+        </View>
+        <View style={s.stRow}>
+          <View style={[s.stat, { borderColor: okc + '99', backgroundColor: okc + '33' }]}>
+            <View style={[s.dot, { backgroundColor: okc }]} />
+            <Text style={s.statTxt} maxFontSizeMultiplier={FS}>{p.statusText}</Text>
+          </View>
+          {p.badge}
+        </View>
+      </View>
+      <View style={[s.artBox, W < 372 && s.artSm]}>
+        <Svg width={116} height={86} viewBox="0 0 250 186" style={{ position: 'absolute', left: 0, bottom: 0 }}>
+          <Defs><RadialGradient id="nDisc" cx="0" cy="0" r="100" fx="0" fy="0" gradientUnits="userSpaceOnUse"><Stop offset="0" stopColor="#36b6ff" stopOpacity={0.9} /><Stop offset="1" stopColor="#0b56d8" stopOpacity={0.12} /></RadialGradient></Defs>
+          <G transform="translate(125 160) scale(1.22 0.22)"><Circle cx={0} cy={0} r={100} fill="url(#nDisc)" /></G>
+          <Ellipse cx={125} cy={160} rx={121} ry={22} stroke="#2fb4ff" strokeWidth={3} fill="none" />
+          <Ellipse cx={125} cy={160} rx={94} ry={14} stroke="#6fdcff" strokeWidth={2} opacity={0.8} fill="none" />
+          <Path d="M142 26a62 62 0 0 1 86 0" stroke="#1ea2ff" strokeWidth={8} strokeLinecap="round" fill="none" />
+          <Path d="M157 42a41 41 0 0 1 56 0" stroke="#36b6ff" strokeWidth={8} strokeLinecap="round" fill="none" />
+          <Path d="M171 57a21 21 0 0 1 28 0" stroke="#7fdcff" strokeWidth={8} strokeLinecap="round" fill="none" />
+        </Svg>
+        {p.art === 'mifi' ? <Image source={MIFI} style={s.photo} resizeMode="contain" /> : <View style={s.photoSvg}>{p.art === 'cpe' ? <CpeArt width={78} height={59} /> : <BoxArt width={82} height={62} />}</View>}
+      </View>
+      <Pressable onPress={p.onBack} hitSlop={6} accessibilityRole="button" accessibilityLabel="رجوع" style={({ pressed }) => [s.round, pressed && s.press]}>
+        <Icon name="back" size={19} color="#fff" stroke={2.8} />
+      </Pressable>
+    </LinearGradient>
+  );
+}
+/** الأزرار الأربعة تحت اللوحة */
+export function NeoTabs({ tabs }: { tabs: NeoTab[] }) {
+  return (
+    <View style={s.tabs}>
+      {tabs.map(t => (
+        <Pressable key={t.label} onPress={t.go} accessibilityRole="button" accessibilityLabel={t.label} accessibilityState={{ selected: !!t.on }} style={({ pressed }) => [s.tabWrap, pressed && s.press]}>
+          <LinearGradient colors={t.on ? ['#0a3f9e', '#1390ff'] : ['#17305f', '#0d2047']} style={[s.tab, t.on && s.tabOn]}>
+            {t.icon}
+            <Text style={s.tabTxt} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1}>{t.label}</Text>
+          </LinearGradient>
+          {t.on && <View style={s.tabMark} />}
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
 export function NeoReading(p: NeoProps) {
   const W = p.width, PAD = 8, GAP = 8;
   const rows = p.state ? [] : techRows(p.signal);
   // 5G يمين و4G يسار (LTR ثابت مثل الصورة)
   const list = rows.slice(0, 2);
   const cw = list.length > 1 ? Math.floor((W - PAD * 2 - GAP) / 2) : W - PAD * 2;
-  const okc = p.ok ? '#3be477' : p.statusColor;
-  const tabs: { icon: ReactNode; label: string; on?: boolean; go: () => void }[] = [
+  const tabs: NeoTab[] = [
     { icon: <Icon name="layers" size={25} color="#fff" stroke={2.2} />, label: 'القراءات', on: true, go: p.onTop },
     { icon: <Icon name="speed" size={25} color="#fff" stroke={2.2} />, label: 'اختبار السرعة', go: p.onSpeed },
     { icon: <TowerIcon color="#fff" size={25} />, label: 'الأبراج', go: p.onTowers },
@@ -225,39 +284,7 @@ export function NeoReading(p: NeoProps) {
     <LinearGradient colors={['#031033', '#051a4c', '#030f34', '#071b4d']} locations={[0, 0.22, 0.6, 1]} style={[s.panel, { width: W, paddingTop: p.topInset + 6 }]}>
       {/* الترويسة */}
       <View style={s.pad}>
-        <LinearGradient colors={['#0c2f74', '#04133c', '#062a6b']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.head}>
-          <Pressable onPress={p.onSettings} hitSlop={6} accessibilityRole="button" accessibilityLabel="تعديل الراوتر" style={({ pressed }) => [s.round, pressed && s.press]}>
-            <Icon name="settings" size={19} color="#fff" stroke={2.2} />
-          </Pressable>
-          <View style={s.headMid}>
-            <View style={s.nameRow}>
-              {p.ok && <Check size={18} />}
-              <Text style={s.name} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} maxFontSizeMultiplier={FS}>{p.name}</Text>
-            </View>
-            <View style={s.stRow}>
-              <View style={[s.stat, { borderColor: okc + '99', backgroundColor: okc + '33' }]}>
-                <View style={[s.dot, { backgroundColor: okc }]} />
-                <Text style={s.statTxt} maxFontSizeMultiplier={FS}>{p.statusText}</Text>
-              </View>
-              {p.badge}
-            </View>
-          </View>
-          <View style={[s.artBox, W < 372 && s.artSm]}>
-            <Svg width={116} height={86} viewBox="0 0 250 186" style={{ position: 'absolute', left: 0, bottom: 0 }}>
-              <Defs><RadialGradient id="nDisc" cx="0" cy="0" r="100" fx="0" fy="0" gradientUnits="userSpaceOnUse"><Stop offset="0" stopColor="#36b6ff" stopOpacity={0.9} /><Stop offset="1" stopColor="#0b56d8" stopOpacity={0.12} /></RadialGradient></Defs>
-              <G transform="translate(125 160) scale(1.22 0.22)"><Circle cx={0} cy={0} r={100} fill="url(#nDisc)" /></G>
-              <Ellipse cx={125} cy={160} rx={121} ry={22} stroke="#2fb4ff" strokeWidth={3} fill="none" />
-              <Ellipse cx={125} cy={160} rx={94} ry={14} stroke="#6fdcff" strokeWidth={2} opacity={0.8} fill="none" />
-              <Path d="M142 26a62 62 0 0 1 86 0" stroke="#1ea2ff" strokeWidth={8} strokeLinecap="round" fill="none" />
-              <Path d="M157 42a41 41 0 0 1 56 0" stroke="#36b6ff" strokeWidth={8} strokeLinecap="round" fill="none" />
-              <Path d="M171 57a21 21 0 0 1 28 0" stroke="#7fdcff" strokeWidth={8} strokeLinecap="round" fill="none" />
-            </Svg>
-            {p.art === 'mifi' ? <Image source={MIFI} style={s.photo} resizeMode="contain" /> : <View style={s.photoSvg}>{p.art === 'cpe' ? <CpeArt width={78} height={59} /> : <BoxArt width={82} height={62} />}</View>}
-          </View>
-          <Pressable onPress={p.onBack} hitSlop={6} accessibilityRole="button" accessibilityLabel="رجوع" style={({ pressed }) => [s.round, pressed && s.press]}>
-            <Icon name="back" size={19} color="#fff" stroke={2.8} />
-          </Pressable>
-        </LinearGradient>
+        <NeoHead {...p} />
         {!!p.lock && (
           <LinearGradient colors={['#15396f', '#0c2350']} style={s.lock}>
             <View style={s.lockTxtBox}>
@@ -331,17 +358,7 @@ export function NeoReading(p: NeoProps) {
           </Pressable>
         )}
         {!p.state && p.share}
-        <View style={s.tabs}>
-          {tabs.map(t => (
-            <Pressable key={t.label} onPress={t.go} accessibilityRole="button" accessibilityLabel={t.label} accessibilityState={{ selected: !!t.on }} style={({ pressed }) => [s.tabWrap, pressed && s.press]}>
-              <LinearGradient colors={t.on ? ['#0a3f9e', '#1390ff'] : ['#17305f', '#0d2047']} style={[s.tab, t.on && s.tabOn]}>
-                {t.icon}
-                <Text style={s.tabTxt} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1}>{t.label}</Text>
-              </LinearGradient>
-              {t.on && <View style={s.tabMark} />}
-            </Pressable>
-          ))}
-        </View>
+        <NeoTabs tabs={tabs} />
         {!!p.extra?.length && (
           <View style={s.extra}>
             {p.extra.map(x => (
@@ -357,7 +374,7 @@ export function NeoReading(p: NeoProps) {
   );
 }
 
-const s = sheet({
+export const neoS = sheet({
   panel: { paddingBottom: 18, borderBottomLeftRadius: 30, borderBottomRightRadius: 30, overflow: 'hidden' },
   pad: { paddingHorizontal: 8, gap: 11 },
   press: { opacity: 0.75 },
@@ -410,3 +427,4 @@ const s = sheet({
   exLbl: { color: '#a9c3ee', fontFamily: FONT.medium, fontSize: 10.5, lineHeight: 16 },
   exVal: { color: '#ffffff', fontFamily: FONT.semibold, fontSize: 11, lineHeight: 18, textAlign: 'center' },
 });
+const s = neoS;
