@@ -171,6 +171,11 @@ export class LuciDriver implements RouterDriver {
         this.getLabs = () => this.salamLabs();
         this.runLab = (id, value) => this.salamRunLab(id, value);
       }
+      // Pro7: صفحة TTL موجودة في قائمته ← «مزايا تجريبية»
+      if (!this.salamUi && !this.modern && !isWisPage(t) && /\/admin\/ttl\/ttl["']/.test(t)) {
+        this.getLabs = () => this.ttlLabs();
+        this.runLab = (id, value) => this.ttlRunLab(id, value);
+      }
       if (isWisPage(t)) {
         this.wis = true;
         this.reboot = () => this.wisReboot();
@@ -943,10 +948,10 @@ export class LuciDriver implements RouterDriver {
 
   // ═══════════ الكتابة: نماذج CBI في admin/modem/{band,network,cell} (pro7lock.ts) ═══════════
 
-  private async page(name: 'band' | 'network' | 'cell'): Promise<CbiForm> {
+  private async page(name: PageName): Promise<CbiForm> {
     let t = '';
     try {
-      const r = await http(`${this.base()}${this.root()}/admin/modem/${name}`, {}, 15000);
+      const r = await http(`${this.base()}${this.root()}/${PAGE_AT[name]}`, {}, 15000);
       t = await r.text();
     } catch (e) {
       throw noChange(`ما قدرنا نقرأ صفحة ${PAGE_AR[name]} من الراوتر — ما غيّرنا شي. (${(e as any)?.message ?? e})`);
@@ -959,22 +964,22 @@ export class LuciDriver implements RouterDriver {
   }
 
   /** يرسل النموذج بالتغييرات (لو فيه فرق) وينتظر ويقرأ ويتأكد. يرجّع false لو ما احتاج يرسل */
-  private async submit(name: 'band' | 'network' | 'cell', form: CbiForm, ch: Partial<CbiState>): Promise<boolean> {
+  private async submit(name: PageName, form: CbiForm, ch: Partial<CbiState>): Promise<boolean> {
     if (!cbiDiff(cbiState(form), ch).length) return false;
     let pairs: [string, string][];
     try { pairs = cbiPairs(cbiApply(form, ch)); } catch (e) {
       throw noChange(`صفحة ${PAGE_AR[name]} في راوترك مختلفة عن اللي نعرفه — ما غيّرنا شي. (${(e as any)?.message ?? e})`);
     }
-    const action = /^\//.test(form.action) ? form.action : `${this.root()}/admin/modem/${name}`;
+    const action = /^\//.test(form.action) ? form.action : `${this.root()}/${PAGE_AT[name]}`;
     const { body, type } = multipart(pairs);
     const r = await http(`${this.base()}${action}`, {
       method: 'POST',
-      headers: { 'Content-Type': type, Referer: `${this.base()}${this.root()}/admin/modem/${name}` },
+      headers: { 'Content-Type': type, Referer: `${this.base()}${this.root()}/${PAGE_AT[name]}` },
       body,
     }, 30000);
     const t = await r.text().catch(() => '');
     if (/name=["']?luci_password/i.test(t)) throw new Error(`انتهت الجلسة وقت حفظ ${PAGE_AR[name]} — ادخل مرة ثانية`);
-    if (/cbi-section-error|cbi-value-error/.test(t)) throw new Error(`الراوتر رفض قيم ${PAGE_AR[name]} (POST admin/modem/${name})`);
+    if (/cbi-section-error|cbi-value-error/.test(t)) throw new Error(`الراوتر رفض قيم ${PAGE_AR[name]} (POST ${PAGE_AT[name]})`);
     // LuCI يحفظ ويطبّق (uci commit + reload) — نعطيه وقت وبعدين نقرأ الصفحة ونقارن
     let bad: string[] = [];
     for (const wait of [4000, 4000]) {
@@ -983,6 +988,33 @@ export class LuciDriver implements RouterDriver {
       if (!bad.length) return true;
     }
     throw new Error(`الراوتر قبل أمر ${PAGE_AR[name]} بس القراءة بعده مختلفة (${bad.join(', ')})`);
+  }
+
+  // ═══════════ TTL (Pro7) — نفس نموذج صفحته ═══════════
+  private ttlNow(f: CbiForm): { on: boolean; val: string } | null {
+    const st = cbiState(f);
+    return TTL_ON in st.flags && TTL_VAL in st.vals ? { on: st.flags[TTL_ON], val: st.vals[TTL_VAL] } : null;
+  }
+  private async ttlLabs(): Promise<LabItem[]> {
+    const c = this.ttlNow(await this.page('ttl'));
+    if (!c) return [];
+    const nums = [...new Set(['64', '65', '128', ...(/^\d{1,3}$/.test(c.val) ? [c.val] : [])])].sort((a, b) => Number(a) - Number(b));
+    return [{
+      id: 'ttl', group: 'الشبكة', kind: 'choice', title: 'قيمة TTL',
+      desc: 'من صفحة TTL في راوترك: يوحّد قيمة TTL لكل الأجهزة اللي وراه. لو ما تعرف وش تختار خلّه «مطفي».',
+      value: c.on ? c.val : 'off', options: [{ value: 'off', label: 'مطفي' }, ...nums.map(n => ({ value: n, label: n }))],
+      cmd: 'admin/ttl/ttl',
+    }];
+  }
+  private async ttlRunLab(id: string, value?: string): Promise<string | void> {
+    if (id !== 'ttl') throw noChange('ميزة غير معروفة — ما غيّرنا شي.');
+    const off = value === 'off';
+    if (!off && !(/^\d{1,3}$/.test(String(value)) && Number(value) >= 1 && Number(value) <= 255)) throw noChange('قيمة TTL لازم تكون من 1 إلى 255 — ما غيّرنا شي.');
+    const f = await this.page('ttl');
+    if (!this.ttlNow(f)) throw noChange('صفحة TTL في راوترك مختلفة عن اللي نعرفها — ما غيّرنا شي.');
+    // الإطفاء يخلي الرقم المكتوب كما هو
+    const sent = await this.submit('ttl', f, off ? { flags: { [TTL_ON]: false } } : { flags: { [TTL_ON]: true }, vals: { [TTL_VAL]: String(value) } });
+    return !sent ? 'هو كذا أصلاً ✓' : off ? 'طفّينا TTL ✓' : `صار TTL ${value} ✓`;
   }
 
   // ═══════════ QModem (LuCI الحديث) — الكتابة من config_advanced.js ═══════════
@@ -1404,7 +1436,11 @@ export class LuciDriver implements RouterDriver {
 }
 
 interface Pro7LockData { band: CbiState; network: CbiState; cell: CbiState }
-const PAGE_AR = { band: 'الترددات', network: 'وضع الشبكة', cell: 'تثبيت البرج' } as const;
+const PAGE_AR = { band: 'الترددات', network: 'وضع الشبكة', cell: 'تثبيت البرج', ttl: 'TTL' } as const;
+type PageName = keyof typeof PAGE_AR;
+const PAGE_AT: Record<PageName, string> = { band: 'admin/modem/band', network: 'admin/modem/network', cell: 'admin/modem/cell', ttl: 'admin/ttl/ttl' };
+/** Pro7 «TTL Setting» (AUTH ٢٣ ديسمبر): مربع Enable + TTL Value (صفحتهم تقبل 1–255) */
+const TTL_ON = 'cbid.ttl.ttl.enabled', TTL_VAL = 'cbid.ttl.ttl.ttl_value';
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 function cellsOf(s: Signal): CellTower[] {

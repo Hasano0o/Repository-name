@@ -4094,6 +4094,14 @@ export const EN: Record<string, string> = {
   "اطلب زيارة فني معتمد إلى موقعك": "Book a certified technician visit to your location",
   " فني معتمد": " certified technicians",
   "في مدينتك": "In your city",
+  // Pro7 — TTL (٢٦ ديسمبر)
+  "Pro7: تغيير قيمة TTL من «مزايا تجريبية»": "Pro7: change the TTL value from Experimental features",
+  "قيمة TTL": "TTL value",
+  "من صفحة TTL في راوترك: يوحّد قيمة TTL لكل الأجهزة اللي وراه. لو ما تعرف وش تختار خلّه «مطفي».": "From your router's TTL page: sets one TTL value for every device behind it. If you're not sure, leave it off.",
+  "هو كذا أصلاً ✓": "Already set ✓",
+  "طفّينا TTL ✓": "TTL turned off ✓",
+  "قيمة TTL لازم تكون من 1 إلى 255 — ما غيّرنا شي.": "TTL must be from 1 to 255. We didn't change anything.",
+  "صفحة TTL في راوترك مختلفة عن اللي نعرفها — ما غيّرنا شي.": "Your router's TTL page is different from the one we know. We didn't change anything.",
   // زين SRT858M — كل الصفحات (٢٦ ديسمبر)
   "مضخّم الإشارة": "Power amplifier",
   "NoobWRT: الإشارة والأبراج والترددات وتثبيت الخلية (تجريبي)": "NoobWRT: signal, towers, bands and cell lock (experimental)",
@@ -4256,6 +4264,7 @@ export const EN: Record<string, string> = {
 };
 
 export const EN_PATTERNS: Record<string, string> = {
+  "صار TTL {0} ✓": "TTL is now {0} ✓",
   "المودم رفض: {0}": "The modem refused: {0}",
   "راوترك ما يسمح بتثبيت خلية {0} — ما غيّرنا شي.": "Your router doesn't allow locking a {0} cell. We didn't change anything.",
   "الراوتر رفض التغيير (رمز {0}) — اضغط «أرسل الخطأ للمطوّر»": "The router refused the change (code {0}) — tap “Send error to developer”",
