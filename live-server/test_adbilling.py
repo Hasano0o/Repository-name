@@ -28,12 +28,16 @@ def ev(aid, kind="PAYMENT_SUCCEEDED", ref=None, key=None):
 st = lambda a: B.get(a)["status"]
 
 # الإنشاء والتسعير
-a = B.create("A", "launch", AD, T); assert (a["price"], a["days"], a["status"]) == (299, 30, "pending")
-assert B.create("A", "month", AD, T)["plan"] == "launch"               # تكرار القبول
-for bad in (lambda: B.create("Z", "launch", AD, T), lambda: B.create("Z", "month", {"name": "x"}, T)):
-    try: bad(); assert 0
-    except ValueError: pass
-B.create("B", "month", AD, T); B.create("C", "month", AD, T); assert B.get("B")["price"] == 499
+a = B.create("A", AD, T); assert (a["price"], a["days"], a["status"]) == (99, 30, "pending")
+(B.DATA / "ads_offer_until").write_text("2027-01-31\n")
+E = 1801429200                                                         # ٣١ يناير ٢٠٢٧ نهاية اليوم بالرياض
+assert B.current_plan(E - 1) == "offer" and B.current_plan(E) == "month"
+assert B.create("A", AD, E)["price"] == 99                              # السعر ثابت على الطلب
+B.create("B", AD, E); assert B.get("B")["price"] == 499
+(B.DATA / "ads_offer_until").write_text("خطأ"); assert B.current_plan(T) == "month"
+(B.DATA / "ads_offer_until").unlink(); B.create("C", AD, T)
+try: B.create("Z", {"name": "x"}, T); assert 0
+except ValueError: pass
 b = B.link_body(B.get("B"), "pid"); assert b["max_number_of_payments"] == 1 and b["custom_metadata"] == {"bandly_ad": "B"}
 
 # الدفع: نجاح · تكرار · فشل · مو لنا
@@ -61,10 +65,10 @@ assert B.on_event(ev("C", "PAYMENT_REFUNDED"), T + 32 * D) == "refunded" and st(
 assert B.on_event(ev("C"), T + 33 * D) in ("duplicate", "extra") and st("C") == "refunded"     # حدث متأخر ما يرجّعه
 
 # انطفى المخزن وقت الدفع ← الدفعة محفوظة ويشتغل بعدها
-B.create("E", "month", AD, T); B.tick(T + 62 * D); F.down = True
+B.create("E", AD, T); B.tick(T + 62 * D); F.down = True
 assert B.on_event(ev("E"), T + 62 * D) == "paid" and st("E") == "paid"
 F.down = False; B.tick(T + 63 * D); assert st("E") == "active" and B.get("E")["paid_until"] == T + 93 * D
-B.create("G", "month", AD, T); assert B.cancel("G") and not B.cancel("G") and not B.cancel("E")
+B.create("G", AD, T); assert B.cancel("G") and not B.cancel("G") and not B.cancel("E")
 
 # التوقيع عبر HTTP
 app = FastAPI(); app.include_router(B.router); c = TestClient(app)
@@ -72,7 +76,7 @@ def post(body, sec="s3", t=None, sig=None):
     raw = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode(); t = str(t or int(time.time()))
     v = hmac.new(sec.encode(), t.encode() + b"." + raw, hashlib.sha256).hexdigest()
     return c.post("/live-api/ads/hook", content=raw, headers={"X-Webhook-Signature": sig if sig is not None else f"t={t},v1={v}"})
-B.create("H", "month", AD)
+B.create("H", AD)
 assert post(ev("H")).status_code == 503                                 # بدون سر = مقفل
 (B.DATA / "ads_hook_secret").write_text("s3\n")
 for kw in ({"sec": "bad"}, {"sig": ""}, {"sig": "t=x,v1=y"}, {"sig": "zzz"}, {"t": 1000}):
