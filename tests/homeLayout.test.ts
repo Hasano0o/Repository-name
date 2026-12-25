@@ -1,0 +1,33 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { CARDS, CARD_COLORS, CardId, DEFAULT_LAYOUT, cleanLayout, isDefault, layoutRows, moveCard, sameOrder } from '../src/utils/homeLayoutCore';
+
+test('الترتيب المحفوظ: الغريب والمكرر ينشال، والناقص يرجع مكانه', () => {
+  for (const bad of [null, {}, 'x', { order: 5 }, { order: ['zzz'] }]) assert.ok(isDefault(cleanLayout(bad)), JSON.stringify(bad));
+  const l = cleanLayout({ order: ['all', 'games', 'games', 'zzz', 'combo'], hidden: ['temp', 'all', 'x'], colors: { games: '#7c3aed', temp: 'red', zzz: '#7c3aed' } });
+  assert.equal(l.order.length, CARDS.length);
+  assert.equal(new Set(l.order).size, CARDS.length);
+  assert.equal(l.order[0], 'all');
+  assert.equal(l.order[l.order.indexOf('combo') + 1], 'best');
+  assert.deepEqual(l.hidden, ['temp'], '«كل المزايا» ما تنخفي');
+  assert.deepEqual(l.colors, { games: '#7c3aed' });
+});
+test('النقل: بطاقة ما يدعمها الراوتر ما تتحرك من مكانها', () => {
+  const o = DEFAULT_LAYOUT.order, shown: CardId[] = o.filter(x => x !== 'best' && x !== 'quick');
+  const n = moveCard(o, shown, shown.indexOf('games'), 0);
+  assert.equal(n[0], 'games');
+  assert.equal(n.indexOf('best'), o.indexOf('best'));
+  assert.equal(n.indexOf('quick'), o.indexOf('quick'));
+  assert.equal(new Set(n).size, o.length);
+  assert.deepEqual(moveCard(n, n.filter(x => shown.includes(x)), 0, shown.indexOf('games')), o, 'ذهاب ورجعة');
+  assert.deepEqual(moveCard(o, shown, -1, 3), o);
+  assert.equal(sameOrder({ ...DEFAULT_LAYOUT, order: n }), false);
+});
+test('البلاطات المتجاورة في شبكة وحدة، والكاملة لحالها', () => {
+  assert.deepEqual(layoutRows(['hunt', 'towers', 'combo', 'games', 'all']), [['hunt', 'towers'], ['combo'], ['games'], ['all']]);
+  assert.deepEqual(layoutRows([]), []);
+});
+test('ألوان البطاقات: الأبيض فوقها مقروء', () => {
+  const f = (h: string) => { const v = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(x => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+  for (const c of CARD_COLORS) assert.ok(1.05 / (f(c.hex) + 0.05) >= 4.5, c.hex);
+});

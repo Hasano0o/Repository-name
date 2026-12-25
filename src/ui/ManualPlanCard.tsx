@@ -3,6 +3,7 @@
  * من عدّاد الراوتر (سجل الاستهلاك اليومي) — كم استهلك، كم باقي، كم يوم للتجديد، ومتى تخلص بمعدله.
  * المنطق: src/utils/manualPlan.ts · التخزين: src/store/manualPlan.ts · التنبيهات بالخلفية: src/tasks/monitor.ts
  */
+import { tintEdge } from './cardTint';
 import { useCallback, useState } from 'react';
 import { Alert } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -205,7 +206,7 @@ const s = sheet({
  * صفحة الراوتر (اقتراح عضو ٢٢ نوفمبر): بدل بطاقة «باقتي» كاملة — سطر الاستهلاك بس، والضغط يفتح «باقتي».
  * بدون باقة ما يطلع شي (الإضافة صارت في كل المزايا ← الأجهزة والباقة).
  */
-export function PlanUsageStrip({ routerId, refresh }: { routerId: string; refresh?: unknown }) {
+export function PlanUsageStrip({ routerId, refresh, tint }: { routerId: string; refresh?: unknown; tint?: string }) {
   const [plan, setPlan] = useState<ManualPlan | null>(null);
   const [st, setSt] = useState<PlanStatus | null>(null);
   useFocusEffect(useCallback(() => {
@@ -221,7 +222,7 @@ export function PlanUsageStrip({ routerId, refresh }: { routerId: string; refres
   const col = st.pct >= 95 ? tFg('#dc2626') : st.pct >= 80 ? tFg('#ea580c') : tFg('#16a34a');
   return (
     <Pressable onPress={() => router.push(`/plan/${routerId}` as Href)} accessibilityRole="button" accessibilityLabel="باقتي"
-      style={({ pressed }) => [u.card, pressed && { opacity: 0.85 }]}>
+      style={({ pressed }) => [u.card, tintEdge(tint), pressed && { opacity: 0.85 }]}>
       <View style={u.top}>
         <Text style={u.icon}>📦</Text>
         <Text style={u.title}>استهلاك الباقة</Text>

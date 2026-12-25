@@ -1,3 +1,4 @@
+import { tintEdge, tintGrad } from './cardTint';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator } from 'react-native';
 import { View, Text, Pressable } from '../i18n/rn';
@@ -49,7 +50,7 @@ function TotalBars() {
 }
 const TOTAL_FG = isDark ? '#4bf08a' : '#12a150';
 
-export function ComboCard({ r }: { r: SavedRouter }) {
+export function ComboCard({ r, tint }: { r: SavedRouter; tint?: string }) {
   const [list, setList] = useState<Carrier[] | null>(null);
   /** ثانويات جهّزها البرج بس نايمة الحين (الراوتر نفسه يقولها) */
   const [idle, setIdle] = useState<Carrier[]>([]);
@@ -148,11 +149,11 @@ export function ComboCard({ r }: { r: SavedRouter }) {
   return (
     <Pressable
       onPress={() => router.push(`/combo/${r.id}` as Href)}
-      style={({ pressed }) => [s.card, pressed && { opacity: 0.9 }]}
+      style={({ pressed }) => [s.card, tintEdge(tint), pressed && { opacity: 0.9 }]}
     >
       {/* الرأس */}
       <View style={s.head}>
-        <LinearGradient colors={GRAD.LTE} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.icon}>
+        <LinearGradient colors={tintGrad(tint, GRAD.LTE)} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.icon}>
           <Icon name="layers" size={21} color="#ffffff" />
         </LinearGradient>
         <View style={{ flex: 1, alignItems: 'flex-end' }}>

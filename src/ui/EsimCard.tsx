@@ -4,6 +4,7 @@
  * - غيره ← «أبغاها»: نسجّل الطلب مع موديل الراوتر (community/esim) ونعرف كم عضو يبيها وعلى أي راوترات
  * تنقفل بـ ✕ (لكل راوتر). ما فيه أي أمر للراوتر من هنا.
  */
+import { tintEdge, tintGrad } from './cardTint';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator } from 'react-native';
 import { View, Text, Pressable } from '../i18n/rn';
@@ -30,7 +31,7 @@ function SimIcon() {
   );
 }
 
-export function EsimCard({ r, model }: { r: SavedRouter; model?: string }) {
+export function EsimCard({ r, model, tint }: { r: SavedRouter; model?: string; tint?: string }) {
   const [state, setState] = useState<{ probe: string | null; want: boolean; hide: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -73,9 +74,9 @@ export function EsimCard({ r, model }: { r: SavedRouter; model?: string }) {
       : 'تبي تضيف شريحة بالباركود بدل ما تشيلها وتركّبها كل مرة؟';
 
   return (
-    <LinearGradient colors={isDark ? ['#1f2c3f', '#262742'] : ['#eef4ff', '#efeaff']} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={s.card}>
+    <LinearGradient colors={isDark ? ['#1f2c3f', '#262742'] : ['#eef4ff', '#efeaff']} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={[s.card, tintEdge(tint)]}>
       <View style={s.row}>
-        <LinearGradient colors={['#4f46e5', '#0ea5e9']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.icon}>
+        <LinearGradient colors={tintGrad(tint, ['#4f46e5', '#0ea5e9'])} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.icon}>
           <SimIcon />
         </LinearGradient>
         <View style={s.txt}>

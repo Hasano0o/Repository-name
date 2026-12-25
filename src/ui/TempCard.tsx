@@ -3,6 +3,7 @@
  * تتحدّث كل ٣٠ ثانية وهي ظاهرة. فوق ٧٠° = حار (تنبيه)، فوق ٨٠° = خطر.
  * الحر يخلي الراوتر يخفّض السرعة لحاله أو يطيّح 5G أو يعيد التشغيل — وكثير يحسبونها مشكلة برج.
  */
+import { tintEdge } from './cardTint';
 import { useCallback, useRef, useState } from 'react';
 import { View, Text } from '../i18n/rn';
 import { useFocusEffect } from 'expo-router';
@@ -38,7 +39,7 @@ function ThermoIcon() {
 /** لون البطارية: أحمر ≤١٥ · برتقالي ≤٣٠ (إلا لو يشحن) · أخضر */
 const batCol = (b: BatteryInfo) => (b.charging || b.plugged ? COL.ok : b.percent <= 15 ? COL.danger : b.percent <= 30 ? COL.warm : COL.ok);
 
-export function TempCard({ r }: { r: SavedRouter }) {
+export function TempCard({ r, tint }: { r: SavedRouter; tint?: string }) {
   const [list, setList] = useState<DeviceTemp[] | null>(null);
   // البطارية (راوترات البطارية مثل ZTE MU5252) — تنعرض في نفس البطاقة
   const [bat, setBat] = useState<BatteryInfo | null>(null);
@@ -69,7 +70,7 @@ export function TempCard({ r }: { r: SavedRouter }) {
     : 'الحرارة ممتازة';
 
   return (
-    <LinearGradient colors={isDark ? ['#3a2424', '#2c2230'] : ['#fff1ec', '#ffe4dc']} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={s.card}>
+    <LinearGradient colors={isDark ? ['#3a2424', '#2c2230'] : ['#fff1ec', '#ffe4dc']} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={[s.card, tintEdge(tint)]}>
       {/* سطر واحد: العنوان والحالة يمين، والقراءات جنبها — والنصيحة بس لو حار */}
       <View style={s.row}>
         {/* مقياس حرارة أحمر ثابت — يعرّف البطاقة من أول نظرة */}

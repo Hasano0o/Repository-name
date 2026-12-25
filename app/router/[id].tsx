@@ -1,5 +1,5 @@
 import { sendAfterLoginPagesFor, fullDumpNeeded, sendFullRouterFiles } from '../../src/services/authDump';
-import { useCallback, useEffect, useMemo, useRef, useState, ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, ReactNode, Fragment } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ActivityIndicator, Alert, LayoutAnimation, RefreshControl, AppState } from 'react-native';
 import { ScrollView, View, Text, Pressable } from '../../src/i18n/rn';
@@ -34,7 +34,9 @@ import { RadarPoint } from '../../src/ui/SignalRadar';
 import { MetricRings, RingSpec } from '../../src/ui/MetricRing';
 import { Icon, IconName } from '../../src/ui/Icon';
 import { buildFeatureGroups, FAMILY_DRIVERS } from '../../src/ui/featureGroups';
-import { HeroCard, MetricCard, Section, TileGrid, ToolTile, GroupTitle } from '../../src/ui/Cards';
+import { HeroCard, MetricCard, Section, TileGrid, ToolTile, GroupTitle, shade } from '../../src/ui/Cards';
+import { useHomeLayout } from '../../src/store/homeLayout';
+import { CARDS, CardId, cardInfo, layoutRows, sameOrder } from '../../src/utils/homeLayoutCore';
 import { buildAdvice } from '../../src/utils/advice';
 import { linkHealth } from '../../src/utils/linkHealth';
 import { LinkHealthCard } from '../../src/ui/LinkHealth';
@@ -94,6 +96,8 @@ interface Features {
   /** العائلة: إيقاف النت عن جهاز أو حجب التطبيقات */
   family?: boolean;
 }
+/** بلاطات «الضبط التلقائي» — الباقي تحت «حسّن اتصالك» */
+const AUTO_TILES: CardId[] = ['autopilot', 'family', 'quick'];
 const NO_FEATURES: Features = {
   bands: false, sms: false, ussd: false, block: false, reboot: false, devices: false, cells: false, details: false, plan: false, network: false, carriers: false, antenna: false, cellular: true, optic: false,
 };
@@ -214,6 +218,7 @@ export default function RouterDashboard() {
   const closeTour = () => { setTour(false); try { router.setParams({ welcome: undefined }); } catch {} };
   // الأوامر السريعة — ظاهر للكل (٥ ضغطات على «نسخة التطبيق» تخفيه على نفس الجهاز)
   const assistantOn = useAssistantUnlocked();
+  const layout = useHomeLayout();
   const insets = useSafeAreaInsets();
   const [info, setInfo] = useState<SavedRouter | null>(null);
   /** صفحات بعد الدخول يحتاجها المطوّر (FiberHome الجديد) — كرت «ساعدنا نفتح التغيير» */
@@ -846,6 +851,67 @@ export default function RouterDashboard() {
   // التنبيه يطلع بس لراوتر يدعم 5G ومقفول على 4G — راوتر 4G فقط ما نزعجه
   const fourGOnly = mode === '03' && has5g !== false;
 
+  // ═══ «رتّب صفحتي»: البطاقات اللي يدعمها هالراوتر، وكل بطاقة بلون العضو لو اختار ═══
+  const familyOn = !!info && (!!feat.family || FAMILY_DRIVERS.includes(info.driverId));
+  const haveCards = useMemo<CardId[]>(() => CARDS.map(c => c.id).filter(c => {
+    switch (c) {
+      case 'combo': return feat.bands;
+      case 'autopilot': return feat.cellular && feat.bands;
+      case 'family': return feat.cellular && familyOn;
+      case 'quick': return feat.cellular && !familyOn && assistantOn;
+      case 'best': case 'ports': case 'esim': case 'hunt': case 'towers': case 'finder': return feat.cellular;
+      case 'usage': return !!usage;
+      default: return true;
+    }
+  }), [feat.bands, feat.cellular, familyOn, assistantOn, usage]);
+  const titled = sameOrder(layout);
+  const homeCard = (c: CardId, r: SavedRouter): ReactNode => {
+    const tint = layout.colors[c];
+    const go = (path: string) => () => router.push(`/${path}/${r.id}` as Href);
+    switch (c) {
+      case 'combo': return <ComboCard r={r} tint={tint} />;
+      case 'best': return <BestLocksEntry r={r} onApplied={() => loadAll(r)} tint={tint} />;
+      case 'modems': return <ModemsCard r={r} tint={tint} />;
+      case 'temp': return <TempCard r={r} tint={tint} />;
+      case 'ports': return <AntennaPortsCard r={r} tint={tint} />;
+      case 'esim': return <EsimCard r={r} model={details?.model} tint={tint} />;
+      case 'autopilot': return <ToolTile key={c} wide icon="spark" color={tint ?? tFg('#7c5cff')} title="الضبط الشامل" sub="تردد · برج · قناة" onPress={go('autopilot')} />;
+      case 'family': return <ToolTile key={c} wide icon="clock" color={tint ?? tFg('#db2777')} title="العائلة" sub="وقت النت والحجب" onPress={go('family')} />;
+      case 'quick': return <ToolTile key={c} wide icon="mic" color={tint ?? tFg('#0e7d93')} title="الأوامر السريعة" sub="بالصوت أو بالأزرار" onPress={go('assistant')} />;
+      case 'hunt': return <ToolTile key={c} wide icon="aim" color={tint ?? tFg('#2f6bff')} title="صيد الإشارة" sub="البوصلة تدلك على أقوى اتجاه" onPress={go('hunt')} />;
+      case 'towers': return <ToolTile key={c} wide icon="tower" color={tint ?? tFg('#12b76a')} title="الأبراج" sub="النواقل والدمج" onPress={go('towers')} />;
+      case 'finder': return <ToolTile key={c} wide icon="spark" color={tint ?? tFg('#f97316')} title="أفضل إعداد" sub="سرعة · ألعاب · ثبات" onPress={go('finder')} />;
+      case 'games': return <ToolTile key={c} wide icon="game" color={tint ?? tFg('#ec4899')} title="مُحسّن الألعاب" sub="أقل بنق للعبتك" onPress={go('ping')} />;
+      // اقتراح عضو ٢٢ نوفمبر: «باقتي» انتقلت لكل المزايا — هنا الاستهلاك بس (لو فيه باقة)
+      case 'usage': return <PlanUsageStrip routerId={r.id} refresh={usage} tint={tint} />;
+      // «كل المزايا» (١٦ نوفمبر — طلب حسن): باقي الأدوات بأيقونات في صفحة لحالها
+      case 'all': return (
+            <Pressable onPress={() => router.push(`/features/${r.id}` as Href)} accessibilityRole="button" accessibilityLabel="كل المزايا" hitSlop={4}
+              style={({ pressed }) => [s.allBtnWrap, pressed && { opacity: 0.88, transform: [{ scale: 0.98 }] }]}>
+              <LinearGradient colors={tint ? [tint, shade(tint)] : ['#4f46e5', '#6d4dff']} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={s.allBtn}>
+                <View style={s.allTop}>
+                  <View style={s.allIcon}><Icon name="layers" size={22} color="#fff" stroke={2.2} /></View>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={s.allTitle} numberOfLines={1}>كل المزايا</Text>
+                    <Text style={s.allSub} numberOfLines={1}>{allSummary.sub}</Text>
+                  </View>
+                  <View style={s.allOpen}>
+                    <Text style={[s.allOpenTxt, tint ? { color: tint } : null]}>افتح</Text>
+                    <View style={{ transform: [{ rotate: '180deg' }] }}><Icon name="chevron" size={14} color={tint ?? '#3c3489'} stroke={2.8} /></View>
+                  </View>
+                </View>
+                <View style={s.allChips}>
+                  {allSummary.sample.map(t => (
+                    <View key={t} style={s.allChip}><Text style={s.allChipTxt} numberOfLines={1}>{t}</Text></View>
+                  ))}
+                  {allSummary.rest > 0 && <View style={s.allChip}><Text style={s.allChipTxt}>+{allSummary.rest}</Text></View>}
+                </View>
+              </LinearGradient>
+            </Pressable>
+      );
+    }
+  };
+
   return (
     <LinearGradient
       colors={error || disconnected ? [C.dangerTop, C.dangerBottom] : PAGE_BG[noService ? 'poor' : level].map(tBg) as [string, string, string]}
@@ -1208,68 +1274,23 @@ export default function RouterDashboard() {
         {!loading && info && (
           <>
             {pair && info && <CodePairCard r={info} title={pair.title} hint={pair.hint} onDone={() => { setPair(null); loadAll(info); }} />}
-            {feat.bands && <ComboCard r={info} />}
-            {feat.cellular && <BestLocksEntry r={info} onApplied={() => loadAll(info)} />}
-            <ModemsCard r={info} />
-            <TempCard r={info} />
-            {feat.cellular && <AntennaPortsCard r={info} />}
+            {/* تنبيه للعضو ← فوق دايماً مع التنبيهات */}
             <LabFixedCard r={info} />
-            {feat.cellular && <EsimCard r={info} model={details?.model} />}
-            {/* رجعت بطلب حسن (١٦ نوفمبر): المجموعتين و«باقتي» تبقى هنا، والباقي في «كل المزايا» */}
-            {feat.cellular && (<>
-            <GroupTitle title="الضبط التلقائي" color={tFg('#7c5cff')} />
-            <TileGrid>
-              {feat.bands && (
-                <ToolTile wide icon="spark" color={tFg('#7c5cff')} title="الضبط الشامل" sub="تردد · برج · قناة"
-                  onPress={() => router.push(`/autopilot/${info.id}` as Href)} />
-              )}
-              {/* مكان المساعد القديم (حسن ١٩ ديسمبر) — «الأوامر السريعة» انتقلت لكل المزايا */}
-              {feat.family || FAMILY_DRIVERS.includes(info.driverId) ? (
-                <ToolTile wide icon="clock" color={tFg('#db2777')} title="العائلة" sub="وقت النت والحجب"
-                  onPress={() => router.push(`/family/${info.id}` as Href)} />
-              ) : assistantOn && (
-                <ToolTile wide icon="mic" color={tFg('#0e7d93')} title="الأوامر السريعة" sub="بالصوت أو بالأزرار"
-                  onPress={() => router.push(`/assistant/${info.id}` as Href)} />
-              )}
-            </TileGrid>
-            </>)}
-            <GroupTitle title="حسّن اتصالك" color={tFg('#2f6bff')} />
-            <TileGrid>
-              {feat.cellular && (<>
-              <ToolTile wide icon="aim" color={tFg('#2f6bff')} title="صيد الإشارة" sub="البوصلة تدلك على أقوى اتجاه"
-                onPress={() => router.push(`/hunt/${info.id}` as Href)} />
-              <ToolTile wide icon="tower" color={tFg('#12b76a')} title="الأبراج" sub="النواقل والدمج"
-                onPress={() => router.push(`/towers/${info.id}` as Href)} />
-              <ToolTile wide icon="spark" color={tFg('#f97316')} title="أفضل إعداد" sub="سرعة · ألعاب · ثبات"
-                onPress={() => router.push(`/finder/${info.id}` as Href)} />
-              </>)}
-              <ToolTile wide icon="game" color={tFg('#ec4899')} title="مُحسّن الألعاب" sub="أقل بنق للعبتك"
-                onPress={() => router.push(`/ping/${info.id}` as Href)} />
-            </TileGrid>
-            {/* اقتراح عضو ٢٢ نوفمبر: «باقتي» انتقلت لكل المزايا — هنا الاستهلاك بس (لو فيه باقة) */}
-            {!!usage && <PlanUsageStrip routerId={info.id} refresh={usage} />}
-            {/* «كل المزايا» (١٦ نوفمبر — طلب حسن): باقي الأدوات بأيقونات في صفحة لحالها */}
-            <Pressable onPress={() => router.push(`/features/${info.id}` as Href)} accessibilityRole="button" accessibilityLabel="كل المزايا" hitSlop={4}
-              style={({ pressed }) => [s.allBtnWrap, pressed && { opacity: 0.88, transform: [{ scale: 0.98 }] }]}>
-              <LinearGradient colors={['#4f46e5', '#6d4dff']} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={s.allBtn}>
-                <View style={s.allTop}>
-                  <View style={s.allIcon}><Icon name="layers" size={22} color="#fff" stroke={2.2} /></View>
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Text style={s.allTitle} numberOfLines={1}>كل المزايا</Text>
-                    <Text style={s.allSub} numberOfLines={1}>{allSummary.sub}</Text>
-                  </View>
-                  <View style={s.allOpen}>
-                    <Text style={s.allOpenTxt}>افتح</Text>
-                    <View style={{ transform: [{ rotate: '180deg' }] }}><Icon name="chevron" size={14} color="#3c3489" stroke={2.8} /></View>
-                  </View>
-                </View>
-                <View style={s.allChips}>
-                  {allSummary.sample.map(t => (
-                    <View key={t} style={s.allChip}><Text style={s.allChipTxt} numberOfLines={1}>{t}</Text></View>
-                  ))}
-                  {allSummary.rest > 0 && <View style={s.allChip}><Text style={s.allChipTxt}>+{allSummary.rest}</Text></View>}
-                </View>
-              </LinearGradient>
+            {/* البطاقات حسب ترتيب العضو — «رتّب صفحتي» (app/arrange). العناوين تبقى لين يغيّر الترتيب */}
+            {layoutRows(layout.order.filter(c => haveCards.includes(c) && !layout.hidden.includes(c))).map(row => {
+              if (!cardInfo(row[0]).tile) return <Fragment key={row[0]}>{homeCard(row[0], info)}</Fragment>;
+              const auto = row.filter(c => AUTO_TILES.includes(c)), rest = row.filter(c => !AUTO_TILES.includes(c));
+              return titled ? (
+                <Fragment key={row[0]}>
+                  {!!auto.length && <><GroupTitle title="الضبط التلقائي" color={tFg('#7c5cff')} /><TileGrid>{auto.map(c => homeCard(c, info))}</TileGrid></>}
+                  {!!rest.length && <><GroupTitle title="حسّن اتصالك" color={tFg('#2f6bff')} /><TileGrid>{rest.map(c => homeCard(c, info))}</TileGrid></>}
+                </Fragment>
+              ) : <TileGrid key={row[0]}>{row.map(c => homeCard(c, info))}</TileGrid>;
+            })}
+            <Pressable onPress={() => router.push(`/arrange/${info.id}?have=${haveCards.join(',')}` as Href)} accessibilityRole="button" accessibilityLabel="رتّب صفحتي" hitSlop={6}
+              style={({ pressed }) => [s.arrange, pressed && { opacity: 0.7 }]}>
+              <Icon name="sliders" size={15} color={C.blue} />
+              <Text style={s.arrangeTxt}>رتّب صفحتي</Text>
             </Pressable>
           </>
         )}
@@ -1363,6 +1384,8 @@ export default function RouterDashboard() {
 }
 
 const s = sheet({
+  arrange: { flexDirection: 'row-reverse', alignSelf: 'center', alignItems: 'center', gap: 6, paddingHorizontal: 16, paddingVertical: 9, borderRadius: 999, borderWidth: 1, borderColor: C.line, backgroundColor: C.card },
+  arrangeTxt: { color: C.blue, fontFamily: FONT.semibold, fontSize: 13 },
   allBtnWrap: { borderRadius: 22, shadowColor: '#2f6bff', shadowOpacity: 0.25, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
   allBtn: { borderRadius: 22, paddingVertical: 14, paddingHorizontal: 16 },
   allTop: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12 },

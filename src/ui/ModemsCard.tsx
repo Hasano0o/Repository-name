@@ -3,6 +3,7 @@
  * قراءة بس: إشارة كل شريحة (التردد، RSRP، النقاء، الجودة، البرج). تطلع بس لو الدرايفر يرجّع مودمات.
  * التحكم (الترددات/الأبراج/المحسّن) للشريحة الأساسية بس — نقولها بصراحة تحت.
  */
+import { tintEdge } from './cardTint';
 import { useCallback, useRef, useState } from 'react';
 import { View, Text, Pressable } from '../i18n/rn';
 import { Alert, ActivityIndicator } from 'react-native';
@@ -18,7 +19,7 @@ import { sheet } from '../i18n';
 const lv = (rsrp?: number) => rsrp === undefined ? null : rsrp >= -80 ? 'ممتازة' : rsrp >= -90 ? 'جيدة' : rsrp >= -100 ? 'متوسطة' : 'ضعيفة';
 const col = (rsrp?: number) => rsrp === undefined ? C.sub : rsrp >= -80 ? '#12b76a' : rsrp >= -90 ? '#2f6bff' : rsrp >= -100 ? '#f59e0b' : '#e5484d';
 
-export function ModemsCard({ r }: { r: SavedRouter }) {
+export function ModemsCard({ r, tint }: { r: SavedRouter; tint?: string }) {
   const [list, setList] = useState<ModemSignal[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState('');
@@ -64,7 +65,7 @@ export function ModemsCard({ r }: { r: SavedRouter }) {
   };
 
   return (
-    <View style={s.card}>
+    <View style={[s.card, tintEdge(tint)]}>
       <View style={s.head}>
         <Text style={s.title}>الشرايح الثانية</Text>
         <Text style={s.sub}>راوترك يدمجها مع الأساسية</Text>

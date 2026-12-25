@@ -3,6 +3,7 @@
  * تطلع بس لو الدرايفر يعطي getAntennas وفيه منفذين أو أكثر. تتحدّث كل ١٥ ثانية وهي ظاهرة.
  * منفذ أضعف بوضوح من الباقي = كيبل مفصول/بقتيل خربان/منفذ بدون أنتنا.
  */
+import { tintEdge, tintGrad } from './cardTint';
 import { useCallback, useRef, useState } from 'react';
 import { View, Text } from '../i18n/rn';
 import { useFocusEffect } from 'expo-router';
@@ -32,7 +33,7 @@ const COL: Record<PortState, string> = { ok: '#12b76a', low: '#f59e0b', weak: '#
 /** طول الشريط: ‎-125 فاضي · ‎-65 مليان */
 const fill = (v?: number) => (v === undefined ? 0.04 : Math.max(0.08, Math.min(1, (v + 125) / 60)));
 
-export function AntennaPortsCard({ r }: { r: SavedRouter }) {
+export function AntennaPortsCard({ r, tint }: { r: SavedRouter; tint?: string }) {
   const [sets, setSets] = useState<AntennaVerdict[] | null>(null);
   const [plugs, setPlugs] = useState<Plug[] | null>(null);
   const alive = useRef(true);
@@ -61,9 +62,9 @@ export function AntennaPortsCard({ r }: { r: SavedRouter }) {
     : all.some(v => v.worst === 'low') || pv?.state === 'low' ? 'low' : 'ok';
 
   return (
-    <View style={s.card}>
+    <View style={[s.card, tintEdge(tint)]}>
       <View style={s.head}>
-        <LinearGradient colors={['#0ea5b7', '#2f6bff']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.icon}>
+        <LinearGradient colors={tintGrad(tint, ['#0ea5b7', '#2f6bff'])} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.icon}>
           <Icon name="antenna" size={18} color="#ffffff" />
         </LinearGradient>
         <View style={{ flex: 1, alignItems: 'flex-end' }}>

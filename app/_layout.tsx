@@ -65,6 +65,7 @@ const SCREENS: [string, string][] = [
   ['settings', 'الإعدادات'],
   ['plan/[id]', 'باقتي'],
   ['features/[id]', 'كل المزايا'],
+  ['arrange/[id]', 'رتّب صفحتي'],
   ['hwtools/[id]', 'الأنتنا والباقة'],
   ['labs/[id]', 'مزايا تجريبية'],
   ['aim/[id]', 'توجيه الأنتنا'],

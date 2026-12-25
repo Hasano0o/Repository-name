@@ -3,6 +3,7 @@
  * تنحفظ لحالها (services/bestLocks)، والعضو يرجّعها بضغطة «رجّعه» — نكتبها ونقرأ الراوتر بعدها ونتأكد.
  * قبل أول حفظ تطلع سطر تعريف صغير (١٣ ديسمبر).
  */
+import { tintEdge } from './cardTint';
 import { useCallback, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, AppState, Switch } from 'react-native';
 import { View, Text, Pressable, TextInput } from '../i18n/rn';
@@ -70,7 +71,7 @@ function useBestWatch(r: SavedRouter, load: () => Promise<void>, onApplied?: () 
 }
 
 /** ٢١ ديسمبر (حسن: «ما أبغاها في الصفحة الرئيسية، زر فقط يحول لها»): سطر صغير في صفحة الراوتر يفتح شاشة الإعدادات */
-export function BestLocksEntry({ r, onApplied }: { r: SavedRouter; onApplied?: () => void }) {
+export function BestLocksEntry({ r, onApplied, tint }: { r: SavedRouter; onApplied?: () => void; tint?: string }) {
   const [n, setN] = useState(0);
   const [found, setFound] = useState<BestFound | null>(null);
   const load = useCallback(async () => {
@@ -82,7 +83,7 @@ export function BestLocksEntry({ r, onApplied }: { r: SavedRouter; onApplied?: (
   if (!canSaveBest(r)) return null;
   const sub = found ? (found.grade === 'excellent' ? `لقينا لك تردد ممتاز: ${found.key}` : `لقينا لك تردد جيد: ${found.key}`) : n ? `${n} محفوظ — رجّعه بضغطة` : 'احفظ التثبيت اللي يعجبك وترجّعه بعدين';
   return (
-    <Pressable onPress={() => router.push(`/best/${r.id}` as Href)} accessibilityRole="button" style={[s.entry, { backgroundColor: C.card, borderColor: found ? tBd('#7fd6ae') : C.cardBorder }]}>
+    <Pressable onPress={() => router.push(`/best/${r.id}` as Href)} accessibilityRole="button" style={[s.entry, { backgroundColor: C.card, borderColor: found ? tBd('#7fd6ae') : C.cardBorder }, !found && tintEdge(tint)]}>
       <Text style={s.emptyIcon}>⭐</Text>
       <View style={s.info}>
         <Text style={s.label}>إعداداتي الممتازة</Text>

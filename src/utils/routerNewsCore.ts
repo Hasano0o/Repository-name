@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings' | 'pro';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-25', drivers: '*', title: 'رتّب صفحتك على كيفك', icon: '🎨', go: 'router', text: 'من «رتّب صفحتي»: اسحب البطاقات، غيّر ألوانها، واخفِ اللي ما تبيه' },
   { at: '2026-12-25', drivers: '*', title: '«نشّط الدمج»: بدون قطع زايد', icon: '⚡', go: 'router', text: 'لو 4G و5G شغالين مع بعض، ما نطلب منك إعادة اتصال ولا تشغيل' },
   { at: '2026-12-25', drivers: ['tplink-su'], text: 'دعم جديد: TP-Link Archer بالواجهة الجديدة — الدخول والأجهزة المتصلة' },
   { at: '2026-12-25', drivers: ['tplink-mr'], text: 'راوترات TP-Link الواي فاي: رسالة أوضح لو راوترك بدون شريحة' },
