@@ -422,12 +422,14 @@ export class SrtDriver implements RouterDriver {
     return { b, d };
   }
   private driftChecked = false;
+  /** نكتب ترددات الحين: القراءة اللي تتأكد من الكتابة تختلف عن آخر محفوظ — هذا تغييرنا مو drift (٢٦ ديسمبر: ٤١ تقرير غلط من ١٠٠) */
+  private bandWriting = false;
   private async checkDrift(b: SrtBands): Promise<void> {
-    if (this.driftChecked) return;
+    if (this.driftChecked || this.bandWriting) return;
     try {
       const AS = require('@react-native-async-storage/async-storage').default;
       const raw = await AS.getItem(LAST_SET_KEY(this.base()));
-      if (!raw) return;
+      if (!raw || this.bandWriting) return;
       const w = JSON.parse(raw) as LastSet;
       const same = (a: number[], c: number[]) => a.length === c.length && a.every(x => c.includes(x));
       const l4 = srtNums(b.lock4), l5 = srtNums(b.lock5);
@@ -493,6 +495,14 @@ export class SrtDriver implements RouterDriver {
     }
     const same = (a: number[], c: number[]) => a.length === c.length && a.every(x => c.includes(x));
     if (same(w4, srtNums(b.lock4)) && same(w5, srtNums(b.lock5))) { await this.noteSet(srtNums(b.lock4), srtNums(b.lock5)); return; }
+    this.bandWriting = true;
+    try { await this.sendBands(b, w4, w5, same); } catch (e) {
+      // ما نعرف وش استقر عليه الراوتر ← المحفوظ القديم ما عاد ينفع للمقارنة
+      try { await require('@react-native-async-storage/async-storage').default.removeItem(LAST_SET_KEY(this.base())); } catch {}
+      throw e;
+    } finally { this.bandWriting = false; }
+  }
+  private async sendBands(b: SrtBands, w4: number[], w5: number[], same: (a: number[], c: number[]) => boolean): Promise<void> {
     const body = srtBandBody(b, w4, w5);
     const r = await this.write('/action/mnet_set_band_lock_switch', JSON.stringify(body));
     diag(`[srt] band_lock ${body.mnet_band_lock_type} ${body.mnet_band_lock_info || '(فك)'} → retcode ${r?.retcode ?? r?.__status ?? '؟'}`);

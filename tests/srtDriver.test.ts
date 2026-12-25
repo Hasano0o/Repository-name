@@ -8,9 +8,10 @@ declare const require: any;
 declare const process: any;
 const Module = require('module');
 const origLoad = Module._load;
+const asStore = new Map<string, string>();
 Module._load = function (req: string, ...rest: unknown[]) {
   if (req === '@react-native-async-storage/async-storage') {
-    const m = new Map<string, string>();
+    const m = asStore; // نفس التخزين لكل require (زي الجوال)
     return { __esModule: true, default: { getItem: async (k: string) => m.get(k) ?? null, setItem: async (k: string, v: string) => { m.set(k, v); }, removeItem: async (k: string) => { m.delete(k); } } };
   }
   if (/^@noble\//.test(req)) return origLoad.call(this, require.resolve(req, { paths: [process.cwd()] }), ...rest);
@@ -306,6 +307,8 @@ test('SRT858M: تثبيت ترددات + وضع الشبكة + تثبيت الخ
   (globalThis as any).setTimeout = (fn: any) => realSet(fn, 0);
   try {
     const d = new SrtDriver();
+    const drifts: string[] = [];
+    (d as any).report = (fn: string, m: string) => { if (fn === 'drift') drifts.push(m); };
     await d.login('192.168.8.1', 'admin', 'x');
     let c = await d.getBandConfig();
     assert.deepEqual(c.supported, [1, 3, 8, 28]); assert.deepEqual(c.nrSupported, [41, 78]); assert.equal(c.mode, 'nsa');
@@ -316,6 +319,12 @@ test('SRT858M: تثبيت ترددات + وضع الشبكة + تثبيت الخ
     assert.deepEqual(c.locked, [1, 3]); assert.deepEqual(c.nrLocked, [78]);
     await d.setBand('keep', []);
     assert.equal(data.mnet_band_lock_type, 'lock,unlock'); assert.equal(data.mnet_band_lock_info, 'lte:1,3');
+    // تغيير ورا تغيير من التطبيق مو drift — والراوتر لو غيّرها لحاله ينكتب
+    await new Promise(r => realSet(r, 5));
+    assert.deepEqual(drifts, []);
+    data.mnet_band_lock_info = 'lte:8';
+    await d.getBandConfig(); await new Promise(r => realSet(r, 5));
+    assert.equal(drifts.length, 1); assert.match(drifts[0], /B1\+B3.*B8/);
     await d.restoreLockState(snap);
     assert.equal(data.mnet_band_lock_type, 'unlock,unlock');
     await assert.rejects(d.setBand([66]), (e: any) => e.noChange === true);
