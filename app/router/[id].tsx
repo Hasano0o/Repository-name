@@ -36,7 +36,7 @@ import { Icon, IconName } from '../../src/ui/Icon';
 import { buildFeatureGroups, FAMILY_DRIVERS } from '../../src/ui/featureGroups';
 import { HeroCard, MetricCard, Section, TileGrid, ToolTile, GroupTitle, shade } from '../../src/ui/Cards';
 import { useHomeLayout } from '../../src/store/homeLayout';
-import { CARDS, CardId, cardInfo, layoutRows, sameOrder } from '../../src/utils/homeLayoutCore';
+import { CARDS, CardId, cardInfo, featKey, isFeat, layoutRows, sameOrder } from '../../src/utils/homeLayoutCore';
 import { buildAdvice } from '../../src/utils/advice';
 import { linkHealth } from '../../src/utils/linkHealth';
 import { LinkHealthCard } from '../../src/ui/LinkHealth';
@@ -853,6 +853,10 @@ export default function RouterDashboard() {
 
   // ═══ «رتّب صفحتي»: البطاقات اللي يدعمها هالراوتر، وكل بطاقة بلون العضو لو اختار ═══
   const familyOn = !!info && (!!feat.family || FAMILY_DRIVERS.includes(info.driverId));
+  // ميزات ضافها العضو من «كل المزايا» — نفس شروط ظهورها هناك
+  const rebootRef = useRef(onReboot); rebootRef.current = onReboot;
+  const featItems = useMemo(() => new Map(!info ? [] : buildFeatureGroups(info, { ...feat, usage: hasUsage, quick: assistantOn },
+    p => () => router.push(p as Href), () => rebootRef.current()).flatMap(g => g.items).map(i => [i.key, i] as const)), [info, feat, hasUsage, assistantOn]);
   const haveCards = useMemo<CardId[]>(() => CARDS.map(c => c.id).filter(c => {
     switch (c) {
       case 'combo': return feat.bands;
@@ -865,8 +869,14 @@ export default function RouterDashboard() {
     }
   }), [feat.bands, feat.cellular, familyOn, assistantOn, usage]);
   const titled = sameOrder(layout);
+  /** «العائلة/الأوامر السريعة» ممكن تكون بطاقة أصلية هنا ← ما نكررها */
+  const canShow = (c: CardId) => !layout.hidden.includes(c) && (isFeat(c) ? featItems.has(featKey(c)) && !haveCards.includes(featKey(c) as CardId) : haveCards.includes(c));
   const homeCard = (c: CardId, r: SavedRouter): ReactNode => {
     const tint = layout.colors[c];
+    if (isFeat(c)) {
+      const it = featItems.get(featKey(c));
+      return it ? <ToolTile key={c} wide icon={it.icon} color={tint ?? it.color} title={it.title} onPress={it.onPress} /> : null;
+    }
     const go = (path: string) => () => router.push(`/${path}/${r.id}` as Href);
     switch (c) {
       case 'combo': return <ComboCard r={r} tint={tint} />;
@@ -1277,7 +1287,7 @@ export default function RouterDashboard() {
             {/* تنبيه للعضو ← فوق دايماً مع التنبيهات */}
             <LabFixedCard r={info} />
             {/* البطاقات حسب ترتيب العضو — «رتّب صفحتي» (app/arrange). العناوين تبقى لين يغيّر الترتيب */}
-            {layoutRows(layout.order.filter(c => haveCards.includes(c) && !layout.hidden.includes(c))).map(row => {
+            {layoutRows(layout.order.filter(canShow)).map(row => {
               if (!cardInfo(row[0]).tile) return <Fragment key={row[0]}>{homeCard(row[0], info)}</Fragment>;
               const auto = row.filter(c => AUTO_TILES.includes(c)), rest = row.filter(c => !AUTO_TILES.includes(c));
               return titled ? (

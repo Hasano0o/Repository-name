@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CARDS, CARD_COLORS, CardId, DEFAULT_LAYOUT, cleanLayout, isDefault, layoutRows, moveCard, sameOrder } from '../src/utils/homeLayoutCore';
+import { addFeat, removeFeat, CARDS, CARD_COLORS, CardId, DEFAULT_LAYOUT, cleanLayout, isDefault, layoutRows, moveCard, sameOrder } from '../src/utils/homeLayoutCore';
 
 test('الترتيب المحفوظ: الغريب والمكرر ينشال، والناقص يرجع مكانه', () => {
   for (const bad of [null, {}, 'x', { order: 5 }, { order: ['zzz'] }]) assert.ok(isDefault(cleanLayout(bad)), JSON.stringify(bad));
@@ -30,4 +30,19 @@ test('البلاطات المتجاورة في شبكة وحدة، والكام�
 test('ألوان البطاقات: الأبيض فوقها مقروء', () => {
   const f = (h: string) => { const v = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(x => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
   for (const c of CARD_COLORS) assert.ok(1.05 / (f(c.hex) + 0.05) >= 4.5, c.hex);
+});
+test('ميزة من «كل المزايا»: تنضاف جنب البلاطات، تنحفظ، وتنشال بلونها', () => {
+  let l = addFeat(addFeat(DEFAULT_LAYOUT, 'f:speed'), 'f:newip');
+  assert.deepEqual(l.order.slice(l.order.indexOf('games')), ['games', 'f:speed', 'f:newip', 'usage', 'all']);
+  assert.equal(addFeat(l, 'f:speed'), l, 'ما تتكرر');
+  assert.equal(sameOrder(l), true, 'العناوين تبقى');
+  assert.equal(isDefault(l), false);
+  l = { ...l, colors: { 'f:speed': '#047857' } };
+  assert.deepEqual(cleanLayout(JSON.parse(JSON.stringify(l))), l);
+  const top = { ...l, order: moveCard(l.order, l.order, l.order.indexOf('f:speed'), 0) };
+  assert.equal(top.order[0], 'f:speed');
+  assert.equal(sameOrder(top), false);
+  assert.deepEqual(layoutRows(['f:speed', 'hunt', 'combo']), [['f:speed', 'hunt'], ['combo']]);
+  assert.ok(isDefault(removeFeat(removeFeat(l, 'f:speed'), 'f:newip')));
+  assert.equal(cleanLayout({ order: ['f:../x', 'f:', 'f:speed'] }).order.filter(i => i.startsWith('f:')).join(), 'f:speed');
 });

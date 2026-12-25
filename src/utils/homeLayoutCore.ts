@@ -3,12 +3,17 @@
  * ترتيب واحد لكل الرواترات: البطاقة اللي ما يدعمها الراوتر تنتخطى بدون ما يضيع مكانها.
  * ثابت دايماً (مو هنا): ترويسة الراوتر والإشارة والتنبيهات فوق، و«تعديل الراوتر» ولوحة الإعلانات تحت (قرار حسن).
  */
-export type CardId =
+export type BaseId =
   | 'combo' | 'best' | 'modems' | 'temp' | 'ports' | 'esim'
   | 'autopilot' | 'family' | 'quick' | 'hunt' | 'towers' | 'finder' | 'games'
   | 'usage' | 'all';
+/** ميزة ضافها العضو من «كل المزايا» — «f:» + مفتاحها في featureGroups (اسمها وأيقونتها ولونها منه وقت العرض) */
+export type FeatId = `f:${string}`;
+export type CardId = BaseId | FeatId;
+export const isFeat = (id: string): id is FeatId => /^f:[a-z0-9]{1,24}$/i.test(id);
+export const featKey = (id: FeatId) => id.slice(2);
 
-export interface CardInfo { id: CardId; title: string; icon: string; color: string; /** بلاطة نص عرض */ tile?: boolean; /** تطلع بس لو الراوتر يعطيها */ maybe?: boolean; /** ما تنخفي */ keep?: boolean }
+export interface CardInfo { id: BaseId; title: string; icon: string; color: string; /** بلاطة نص عرض */ tile?: boolean; /** تطلع بس لو الراوتر يعطيها */ maybe?: boolean; /** ما تنخفي */ keep?: boolean }
 
 /** الترتيب الأصلي */
 export const CARDS: CardInfo[] = [
@@ -29,7 +34,8 @@ export const CARDS: CardInfo[] = [
   { id: 'all', title: 'كل المزايا', icon: 'grid', color: '#4f46e5', keep: true },
 ];
 const INFO = new Map(CARDS.map(c => [c.id, c]));
-export const cardInfo = (id: CardId): CardInfo => INFO.get(id)!;
+export const cardInfo = (id: CardId): Omit<CardInfo, 'id'> =>
+  isFeat(id) ? { title: featKey(id), icon: 'grid', color: '#2563eb', tile: true } : INFO.get(id)!;
 
 /** ألوان جاهزة: نص أبيض فوقها مقروء (≥ 4.5) في الفاتح والداكن. الأحمر مو منها — محجوز للتنبيهات */
 export const CARD_COLORS: { hex: string; name: string }[] = [
@@ -42,24 +48,43 @@ export const DEFAULT_LAYOUT: HomeLayout = { order: CARDS.map(c => c.id), hidden:
 
 /** المحفوظ ممكن يكون من نسخة قديمة/خربان: نشيل الغريب والمكرر، والبطاقة الجديدة تنضاف بعد جارتها في الترتيب الأصلي */
 export function cleanLayout(x: any): HomeLayout {
-  const known = (l: any): CardId[] => (Array.isArray(l) ? [...new Set(l)] : []).filter((i): i is CardId => INFO.has(i as CardId));
+  const known = (l: any): CardId[] => (Array.isArray(l) ? [...new Set(l)] : []).filter((i): i is CardId => typeof i === 'string' && (INFO.has(i as BaseId) || isFeat(i)));
   const order = known(x?.order);
-  if (!order.length) order.push(...DEFAULT_LAYOUT.order);
+  if (!order.some(i => !isFeat(i))) order.unshift(...DEFAULT_LAYOUT.order);
   CARDS.forEach((c, i) => {
     if (order.includes(c.id)) return;
     const prev = i ? order.indexOf(CARDS[i - 1].id) : -1;
     order.splice(prev + 1, 0, c.id);
   });
   const colors: HomeLayout['colors'] = {};
-  for (const c of CARDS) {
-    const v = x?.colors?.[c.id];
-    if (CARD_COLORS.some(p => p.hex === v)) colors[c.id] = v;
+  for (const id of order) {
+    const v = x?.colors?.[id];
+    if (CARD_COLORS.some(p => p.hex === v)) colors[id] = v;
   }
-  return { order, hidden: known(x?.hidden).filter(i => !cardInfo(i).keep), colors };
+  return { order, hidden: known(x?.hidden).filter(i => !isFeat(i) && !cardInfo(i).keep), colors };
 }
 
-export const sameOrder = (l: HomeLayout) => l.order.every((id, i) => id === CARDS[i].id);
-export const isDefault = (l: HomeLayout) => sameOrder(l) && !l.hidden.length && !Object.keys(l.colors).length;
+/** الترتيب الأصلي، والمضاف (لو فيه) بعد «مُحسّن الألعاب» على طول ← عناوين المجموعات تبقى صحيحة */
+export const sameOrder = (l: HomeLayout) => {
+  const f = l.order.filter(isFeat), at = l.order.indexOf('games') + 1;
+  return l.order.filter(i => !isFeat(i)).every((id, i) => id === CARDS[i].id) && f.every((id, i) => l.order[at + i] === id);
+};
+export const isDefault = (l: HomeLayout) => sameOrder(l) && !l.order.some(isFeat) && !l.hidden.length && !Object.keys(l.colors).length;
+
+/** إضافة ميزة: بعد آخر بلاطة (جنب أخواتها) — يسحبها بعدها وين ما يبي */
+export function addFeat(l: HomeLayout, id: FeatId): HomeLayout {
+  if (l.order.includes(id)) return l;
+  let at = -1;
+  l.order.forEach((x, i) => { if (cardInfo(x).tile) at = i; });
+  const order = l.order.slice();
+  order.splice(at + 1, 0, id);
+  return { ...l, order };
+}
+export function removeFeat(l: HomeLayout, id: FeatId): HomeLayout {
+  const colors = { ...l.colors };
+  delete colors[id];
+  return { ...l, order: l.order.filter(x => x !== id), colors };
+}
 
 /** نقل بطاقة ضمن الظاهر في شاشة الترتيب (shown) — اللي ما يدعمها الراوتر تبقى مكانها في الترتيب الكامل */
 export function moveCard(order: CardId[], shown: CardId[], from: number, to: number): CardId[] {

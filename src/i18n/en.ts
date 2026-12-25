@@ -1801,6 +1801,9 @@ export const EN: Record<string, string> = {
   'ثابت فوق: الإشارة والتنبيهات': 'Fixed on top: signal and alerts',
   'ثابت تحت: تعديل الراوتر ولوحة الإعلانات': 'Fixed at the bottom: edit router and the ads board',
   'لونها الأصلي': 'Original color',
+  'أضف ميزة من «كل المزايا»': 'Add from “All features”',
+  'اختر ميزة تطلع في صفحتك': 'Pick a feature for your page',
+  'افتح صفحة راوترك لين تتحمّل، وارجع هنا.': 'Open your router page until it loads, then come back here.',
   'رتّب صفحتي': 'Arrange my page',
   'الشرايح الثانية': 'Other SIMs',
   'أزرق': 'Blue',
@@ -1812,7 +1815,7 @@ export const EN: Record<string, string> = {
   'تركوازي': 'Teal',
   'رمادي': 'Gray',
   'رتّب صفحتك على كيفك': 'Arrange your page your way',
-  'من «رتّب صفحتي»: اسحب البطاقات، غيّر ألوانها، واخفِ اللي ما تبيه': 'In “Arrange my page”: drag cards, change colors and hide what you don’t need',
+  'من «رتّب صفحتي»: اسحب البطاقات، لوّنها، وأضف أي ميزة تبيها': 'In “Arrange my page”: drag cards, color them and add any feature you want',
   'الدمج ما رجع بالتحميل': 'CA did not come back with the download',
   'أعد الاتصال': 'Reconnect',
   'تنشيط الدمج': 'Activate CA',
@@ -4026,6 +4029,7 @@ export const EN: Record<string, string> = {
 };
 
 export const EN_PATTERNS: Record<string, string> = {
+  'شيل {0}': 'Remove {0}',
   'انقل {0}': 'Move {0}',
   'لون {0}': '{0} color',
   'إظهار {0}': 'Show {0}',

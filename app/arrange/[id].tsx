@@ -1,5 +1,6 @@
 /**
  * «رتّب صفحتي» (٢٥ ديسمبر ٢٠٢٦): يسحب البطاقات من المقبض، يخفي، ويختار لونها. الحفظ فوري.
+ * ويضيف أي ميزة من «كل المزايا» كبطاقة (طلب حسن) — نفس شروط ظهورها لراوتره.
  * PanResponder + reanimated (موجودين في كل النسخ) ← يوصل بالتحديث عن بُعد. الصفوف بارتفاع ثابت H عشان حساب السحب.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -15,7 +16,11 @@ import { C } from '../../src/ui/theme';
 import { FONT } from '../../src/ui/fonts';
 import { haptic } from '../../src/utils/haptic';
 import { setHomeLayout, useHomeLayout } from '../../src/store/homeLayout';
-import { CARDS, CARD_COLORS, CardId, DEFAULT_LAYOUT, cardInfo, isDefault, moveCard } from '../../src/utils/homeLayoutCore';
+import { getRouter, SavedRouter } from '../../src/store/routers';
+import { getFeatCache } from '../../src/store/featCache';
+import { useAssistantUnlocked } from '../../src/assistant/store';
+import { buildFeatureGroups, FeatItem } from '../../src/ui/featureGroups';
+import { CARDS, CARD_COLORS, CardId, DEFAULT_LAYOUT, FeatId, addFeat, cardInfo, featKey, isDefault, isFeat, moveCard, removeFeat } from '../../src/utils/homeLayoutCore';
 
 const H = 66;
 /** قرب الطرف بهالمسافة وقت السحب ← الصفحة تنزل/تطلع لحالها */
@@ -23,14 +28,15 @@ const EDGE = 110;
 const SPRING = { damping: 22, stiffness: 260 };
 
 interface RowProps {
-  id: CardId; index: number; count: number; hidden: boolean; color?: string; active: boolean;
+  id: CardId; item?: FeatItem; index: number; count: number; hidden: boolean; color?: string; active: boolean;
   onGrab: (id: CardId) => void; onDrag: (dy: number, pageY: number) => void; onDrop: () => void;
   onStep: (id: CardId, by: number) => void; onHide: (id: CardId) => void; onColor: (id: CardId) => void;
   dragY: { value: number };
 }
 
 function Row(p: RowProps) {
-  const info = cardInfo(p.id);
+  const base = cardInfo(p.id);
+  const info = p.item ? { ...base, title: p.item.title, icon: p.item.icon, color: p.item.color } : base;
   const live = useRef(p); live.current = p;
   const y = useSharedValue(p.index * H);
   const lift = useSharedValue(0);
@@ -77,7 +83,11 @@ function Row(p: RowProps) {
         <Pressable onPress={() => p.onColor(p.id)} hitSlop={4} accessibilityRole="button" accessibilityLabel={`لون ${info.title}`} style={s.btn}>
           <View style={[s.dot, { backgroundColor: col }]} />
         </Pressable>
-        {info.keep ? <View style={s.btn}><Icon name="lock" size={17} color={C.muted} /></View> : (
+        {p.item ? (
+          <Pressable onPress={() => p.onHide(p.id)} hitSlop={4} accessibilityRole="button" accessibilityLabel={`شيل ${info.title}`} style={s.btn}>
+            <Icon name="trash" size={19} color={C.red} />
+          </Pressable>
+        ) : info.keep ? <View style={s.btn}><Icon name="lock" size={17} color={C.muted} /></View> : (
           <Pressable onPress={() => p.onHide(p.id)} hitSlop={4} accessibilityRole="switch" accessibilityState={{ checked: !p.hidden }}
             accessibilityLabel={`إظهار ${info.title}`} style={s.btn}>
             <Icon name={p.hidden ? 'eye-off' : 'eye'} size={20} color={p.hidden ? C.muted : C.blue} />
@@ -98,7 +108,7 @@ function Fixed({ text }: { text: string }) {
 }
 
 export default function Arrange() {
-  const { have } = useLocalSearchParams<{ have?: string }>();
+  const { id: rid, have } = useLocalSearchParams<{ id: string; have?: string }>();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const layout = useHomeLayout();
@@ -108,7 +118,30 @@ export default function Arrange() {
     const ok = CARDS.map(c => c.id).filter(id => l.includes(id));
     return new Set<CardId>(ok.length ? ok : CARDS.map(c => c.id));
   }, [have]);
-  const shown = layout.order.filter(id => can.has(id));
+  // «كل المزايا» لهالراوتر — اللي هي أصلاً بطاقة في صفحته ما تتكرر
+  const [router, setRouter] = useState<SavedRouter | null>(null);
+  const quick = useAssistantUnlocked();
+  useEffect(() => { if (rid) getRouter(rid).then(setRouter).catch(() => {}); }, [rid]);
+  const groups = useMemo(() => !router ? [] : buildFeatureGroups(router, { ...getFeatCache(router.id), quick }, () => () => {}, () => {})
+    .map(g => ({ ...g, items: g.items.filter(i => !can.has(i.key as CardId)) })).filter(g => g.items.length), [router, quick, can]);
+  const items = useMemo(() => new Map(groups.flatMap(g => g.items).map(i => [i.key, i] as const)), [groups]);
+  const onPage = (id: CardId) => (isFeat(id) ? items.has(featKey(id)) : can.has(id));
+  const shown = layout.order.filter(onPage);
+  const [adding, setAdding] = useState(false);
+  const added = useRef<FeatId | null>(null);
+  const toggle = (key: string) => {
+    const id: FeatId = `f:${key}`, has = layout.order.includes(id);
+    added.current = has ? null : id;
+    haptic.tick();
+    setHomeLayout(has ? removeFeat(layout, id) : addFeat(layout, id));
+  };
+  /** بعد الإضافة ننزل للي انضاف عشان يسحبه */
+  const doneAdding = () => {
+    setAdding(false);
+    const i = added.current ? shown.indexOf(added.current) : -1;
+    added.current = null;
+    if (i >= 0) setTimeout(() => scroller.current?.scrollTo({ y: Math.max(0, i * H - viewH.current / 3), animated: true }), 450); // بعد ما تنقفل النافذة
+  };
 
   const [drag, setDrag] = useState<CardId | null>(null);
   const [pick, setPick] = useState<CardId | null>(null);
@@ -129,7 +162,7 @@ export default function Arrange() {
     if (to !== t.at) {
       const order = moveCard(L.layout.order, L.shown, t.at, to);
       t.at = to;
-      live.current = { layout: { ...L.layout, order }, shown: order.filter(id => can.has(id)) };
+      live.current = { layout: { ...L.layout, order }, shown: order.filter(onPage) };
       setHomeLayout(live.current.layout);
       haptic.tick();
     }
@@ -163,6 +196,7 @@ export default function Arrange() {
     setHomeLayout({ ...layout, order: moveCard(layout.order, shown, i, i + by) });
   };
   const onHide = (id: CardId) => {
+    if (isFeat(id)) { setHomeLayout(removeFeat(layout, id)); return; }
     const hidden = layout.hidden.includes(id) ? layout.hidden.filter(x => x !== id) : [...layout.hidden, id];
     setHomeLayout({ ...layout, hidden });
   };
@@ -186,12 +220,16 @@ export default function Arrange() {
         onContentSizeChange={(_w, h) => { maxScroll.current = Math.max(0, h - viewH.current); }}
         contentContainerStyle={{ padding: 14, paddingBottom: insets.bottom + 32, gap: 10 }}>
         <Text style={s.hint}>اسحب من ☰ عشان ترتّب، واضغط الدائرة تغيّر اللون، والعين تخفي. ينحفظ لحاله لكل راوتراتك.</Text>
+        <Pressable onPress={() => setAdding(true)} accessibilityRole="button" style={({ pressed }) => [s.add, pressed && { opacity: 0.85 }]}>
+          <Icon name="plus" size={18} color="#ffffff" stroke={2.6} />
+          <Text style={s.addTxt}>أضف ميزة من «كل المزايا»</Text>
+        </Pressable>
         <Fixed text="ثابت فوق: الإشارة والتنبيهات" />
         <View style={{ height: shown.length * H }}>
           {/* ترتيب العناصر ثابت (CARDS) والمكان بالحركة — لو تبدّل ترتيبها بالشجرة ينقطع السحب */}
-          {CARDS.filter(c => can.has(c.id)).map(c => (
-            <Row key={c.id} id={c.id} index={shown.indexOf(c.id)} count={shown.length} active={drag === c.id} dragY={dragY}
-              hidden={layout.hidden.includes(c.id)} color={layout.colors[c.id]}
+          {[...CARDS.map(c => c.id as CardId).filter(id => can.has(id)), ...shown.filter(isFeat).sort()].map(id => (
+            <Row key={id} id={id} item={isFeat(id) ? items.get(featKey(id)) : undefined} index={shown.indexOf(id)} count={shown.length} active={drag === id} dragY={dragY}
+              hidden={layout.hidden.includes(id)} color={layout.colors[id]}
               onGrab={onGrab} onDrag={onDrag} onDrop={onDrop} onStep={onStep} onHide={onHide} onColor={setPick} />
           ))}
         </View>
@@ -204,10 +242,43 @@ export default function Arrange() {
         )}
       </ScrollView>
 
+      <Modal visible={adding} transparent animationType="slide" onRequestClose={doneAdding}>
+        <View style={s.back}>
+          <Pressable style={{ flex: 1 }} onPress={doneAdding} accessibilityLabel="إغلاق" />
+          <View style={[s.sheet, { maxHeight: height * 0.8, paddingBottom: insets.bottom + 14 }]}>
+            <Text style={s.sheetTitle}>اختر ميزة تطلع في صفحتك</Text>
+            <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ gap: 14 }}>
+              {!groups.length && <Text style={s.hint}>افتح صفحة راوترك لين تتحمّل، وارجع هنا.</Text>}
+              {groups.map(g => (
+                <View key={g.key} style={{ gap: 8 }}>
+                  <Text style={s.grp}>{g.title}</Text>
+                  <View style={s.pal}>
+                    {g.items.map(it => {
+                      const on = layout.order.includes(`f:${it.key}`);
+                      return (
+                        <Pressable key={it.key} onPress={() => toggle(it.key)} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={it.title}
+                          style={({ pressed }) => [s.palCell, pressed && { opacity: 0.7 }]}>
+                          <View style={[s.pickIc, { backgroundColor: it.color }, on && s.palOn]}>
+                            <Icon name={it.icon} size={21} color="#ffffff" stroke={2.2} />
+                            {on && <View style={s.badge}><Icon name="check" size={12} color="#ffffff" stroke={3.4} /></View>}
+                          </View>
+                          <Text style={s.pickTxt} numberOfLines={2}>{it.title}</Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+              ))}
+            </ScrollView>
+            <Pressable onPress={doneAdding} accessibilityRole="button" style={({ pressed }) => [s.add, pressed && { opacity: 0.85 }]}><Text style={s.addTxt}>تم</Text></Pressable>
+          </View>
+        </View>
+      </Modal>
+
       <Modal visible={!!pick} transparent animationType="fade" onRequestClose={() => setPick(null)}>
         <Pressable style={s.back} onPress={() => setPick(null)} accessibilityLabel="إغلاق">
           <Pressable style={[s.sheet, { paddingBottom: insets.bottom + 18 }]} onPress={() => {}}>
-            <Text style={s.sheetTitle}>{pick ? `لون ${tr(cardInfo(pick).title)}` : ''}</Text>
+            <Text style={s.sheetTitle}>{pick ? `لون ${tr((isFeat(pick) ? items.get(featKey(pick)) : undefined)?.title ?? cardInfo(pick).title)}` : ''}</Text>
             <View style={s.pal}>
               {CARD_COLORS.map(c => {
                 const on = !!pick && layout.colors[pick] === c.hex;
@@ -228,6 +299,12 @@ export default function Arrange() {
 }
 
 const s = sheet({
+  add: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 16, paddingVertical: 13, backgroundColor: '#2563eb' },
+  addTxt: { color: '#ffffff', fontFamily: FONT.bold, fontSize: 14.5 },
+  grp: { color: C.text, fontFamily: FONT.bold, fontSize: 14, textAlign: 'right' },
+  pickIc: { width: 50, height: 50, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  badge: { position: 'absolute', top: -7, right: -7, width: 22, height: 22, borderRadius: 11, backgroundColor: '#047857', alignItems: 'center', justifyContent: 'center' },
+  pickTxt: { color: C.text, fontFamily: FONT.medium, fontSize: 11.5, textAlign: 'center', paddingHorizontal: 2 },
   hint: { color: C.sub, fontFamily: FONT.medium, fontSize: 13, lineHeight: 21, textAlign: 'right' },
   fixed: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8, borderRadius: 14, borderWidth: 1, borderStyle: 'dashed', borderColor: C.line, paddingHorizontal: 14, paddingVertical: 11 },
   fixedTxt: { color: C.sub, fontFamily: FONT.semibold, fontSize: 13, textAlign: 'right', flex: 1 },
