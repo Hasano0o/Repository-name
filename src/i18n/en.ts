@@ -5479,4 +5479,13 @@ export const EN_PATTERNS: Record<string, string> = {
   "الراوتر قفل الدخول بعد محاولات غلط — انتظر {0} دقيقة وجرّب مرة وحدة.": "The router locked sign-in after wrong attempts. Wait {0} min and try once.",
   "اسم المستخدم أو الكلمة غلط{0}. جرّب admin / admin، أو اللي على ملصق الراوتر.": "Wrong username or password{0}. Try admin / admin, or the one on the router's sticker.",
   " (باقي {0} محاولات قبل ما ينقفل)": " ({0} attempts left before it locks)",
+  "وقّف الانتظار": "Stop waiting",
+  "نوقف أول ما يخلص الأمر الحالي...": "Stopping as soon as the current command finishes...",
+  "وقفت العملية قبل ما نرسل شي للراوتر": "Stopped before anything was sent to the router",
+  "الراوتر ما قبل يفك التثبيت": "The router refused to unlock",
+  "«رجّع الإشارة» أسرع": "Faster \"Restore signal\"",
+  "انتظار أقل بعد إعادة التشغيل، وزر «وقّف الانتظار» لو ما تبي تنتظر": "Less waiting after a restart, plus a \"Stop waiting\" button",
+  "الراوتر لسا مثبّت على الخلية {0} ورفض يفك التثبيت، عشان كذا ما يلقط برج ثاني، وإعادة التشغيل ما تفكه. قرّبه من المكان اللي ثبّتّه فيه عشان ترجع الخدمة. ولو ما رجعت، اللي يفكه هو ضبط المصنع من الراوتر نفسه.": "The router is still locked to cell {0} and refused to unlock, so it can't pick another tower, and restarting doesn't unlock it.\n\nMove it back to where you locked it to get service. If it doesn't return, a factory reset on the router itself unlocks it.",
+  "الراوتر مشغول": "Router is busy",
+  "وقفنا قبل ما نتأكد من الفك — شيّك على الإشارة من صفحة الراوتر.": "Stopped before we could confirm the unlock. Check the signal on the router page.",
 };

@@ -9,6 +9,9 @@
  * - الحجز ما يفك بمهلة: يبقى لين العملية (أو الوعد المحجوز) يخلص فعلاً.
  * - علامة محفوظة (تتجدد) عشان تشغيل ثاني للتطبيق (مهمة خلفية) يعرف إن الراوتر محجوز؛
  *   تنتهي لحالها لو التطبيق انقفل في النص.
+ * - ٢٧ ديسمبر (حسن، MU5001): العلامة كانت تعيش ٣ دقايق بعد ما ينقفل التطبيق، فيفتحه وكل زر يقول
+ *   «فيه عملية ثانية شغالة» وما فيه شي شغال. الحين عمرها ٢٠ث، ولو لقيناها نراقبها: تتجدد = شغالة فعلاً،
+ *   ما تتجدد = من تطبيق انقفل ← نكمّل.
  */
 
 /** عملية تعديل شغالة على راوتر */
@@ -40,11 +43,14 @@ export function createRouterLocks(store: BusyStore, o: {
   ttlMs?: number;
   /** كل كم نجدد العلامة وقت الحجز */
   beatMs?: number;
+  /** علامة من تشغيل ثاني: كم نراقبها قبل ما نحكم إنها ميتة (لازم أطول من beat مرتين) */
+  probeMs?: number;
   now?: () => number;
   log?: (s: string) => void;
 } = {}) {
-  const ttl = o.ttlMs ?? 3 * 60_000;
-  const beat = o.beatMs ?? 60_000;
+  const ttl = o.ttlMs ?? 20_000;
+  const beat = o.beatMs ?? 5_000;
+  const probe = o.probeMs ?? beat * 2 + 1000;
   const now = o.now ?? (() => Date.now());
   const log = o.log ?? (() => {});
   const holds = new Map<string, number>();
@@ -92,13 +98,30 @@ export function createRouterLocks(store: BusyStore, o: {
     }
   }
 
+  /** علامة محفوظة مو منا: true = صاحبها حي (جددها وإحنا نراقب) · false = انشالت أو انتهت أو ما تجددت */
+  async function markAlive(k: string): Promise<boolean> {
+    const read = async () => { try { return await store.get(BUSY_PREFIX + k); } catch { return null; } };
+    const first = await read();
+    const end = Date.now() + probe;
+    while (Date.now() < end) {
+      await new Promise(r => setTimeout(r, Math.min(1000, Math.ceil(probe / 5))));
+      if (isBusy(k)) return true;
+      const v = await read();
+      const n = Number(v);
+      if (!v || !Number.isFinite(n) || n <= now()) return false;
+      if (v !== first) return true;
+    }
+    log('[op] علامة حجز قديمة (التطبيق انقفل في النص) — تجاهلناها');
+    return false;
+  }
+
   async function withLock<T>(k: string, fn: (op: RouterOp) => Promise<T>, opts: { op?: RouterOp; label?: string } = {}): Promise<T> {
     if (opts.op) {
       if (opts.op.key !== k) throw new Error('عملية لراوتر ثاني');
       return fn(opts.op);
     }
     // علامة من تشغيل ثاني للتطبيق — الفحص هذا فيه انتظار، فيجي قبل الفحص اللحظي
-    if (!isBusy(k) && (await isBusyAnywhere(k))) throw routerBusyError();
+    if (!isBusy(k) && (await isBusyAnywhere(k)) && (await markAlive(k))) throw routerBusyError(active.get(k)?.label);
     // الفحص والحجز بنفس اللحظة (بدون await بينهم) — ما تدخل عملية ثانية في النص
     if (isBusy(k)) throw routerBusyError(active.get(k)?.label);
     const op: RouterOp = { key: k, label: opts.label ?? '' };

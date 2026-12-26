@@ -87,9 +87,11 @@ test('الحجز ينفك حتى لو العملية فشلت', async () => {
 
 test('العلامة المحفوظة: تشغيل ثاني للتطبيق يشوف الحجز، وتنتهي لحالها', async () => {
   const st = fakeStore();
-  let t = 1_000_000;
-  const A = createRouterLocks(st, { now: () => t, ttlMs: 60_000 });
-  const B = createRouterLocks(st, { now: () => t, ttlMs: 60_000 }); // مهمة خلفية بذاكرة منفصلة
+  let t = 0;
+  const now = () => Date.now() + t;
+  const o = { now, ttlMs: 60_000, beatMs: 10, probeMs: 200 };
+  const A = createRouterLocks(st, o);
+  const B = createRouterLocks(st, o); // مهمة خلفية بذاكرة منفصلة
   let release!: () => void;
   const p = A.withLock('a', () => new Promise<void>(r => { release = r; }));
   await tick();
@@ -101,7 +103,7 @@ test('العلامة المحفوظة: تشغيل ثاني للتطبيق يشو
   assert.equal(st.m.has(BUSY_PREFIX + 'a'), false);
   assert.equal(await B.isBusyAnywhere('a'), false);
   // علامة قديمة من تطبيق انقفل في النص: تنتهي بعد عمرها
-  st.m.set(BUSY_PREFIX + 'a', String(t + 60_000));
+  st.m.set(BUSY_PREFIX + 'a', String(now() + 60_000));
   assert.equal(await B.isBusyAnywhere('a'), true);
   t += 61_000;
   assert.equal(await B.isBusyAnywhere('a'), false);
@@ -117,4 +119,24 @@ test('خطأ «مشغول» معلّم إنه ما غيّر شي', async () => {
   assert.equal(e.reverted, false);
   release();
   await p;
+});
+
+test('التطبيق انقفل في النص وانفتح: العلامة القديمة ما تمنع العملية الجديدة (حسن ٢٧ ديسمبر)', async () => {
+  const st = fakeStore();
+  const L = createRouterLocks(st, { ttlMs: 60_000, beatMs: 10, probeMs: 100 });
+  st.m.set(BUSY_PREFIX + 'a', String(Date.now() + 60_000)); // محد يجددها
+  let ran = 0;
+  await L.withLock('a', async () => { ran++; });
+  assert.equal(ran, 1);
+});
+
+test('عمليتين مع بعض وهم يراقبون علامة قديمة: وحدة بس تشتغل', async () => {
+  const st = fakeStore();
+  const L = createRouterLocks(st, { ttlMs: 60_000, beatMs: 10, probeMs: 100 });
+  st.m.set(BUSY_PREFIX + 'a', String(Date.now() + 60_000));
+  let ran = 0;
+  const op = () => caught(L.withLock('a', async () => { ran++; await new Promise(r => setTimeout(r, 150)); }));
+  const res = await Promise.all([op(), op()]);
+  assert.equal(ran, 1);
+  assert.equal(res.filter(isRouterBusyError).length, 1);
 });

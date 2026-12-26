@@ -13,7 +13,7 @@ import { Stack, useLocalSearchParams, useFocusEffect, router, Href } from 'expo-
 import { SavedRouter, getRouter, deleteRouter, updateRouter } from '../../src/store/routers';
 import { detectDriver } from '../../src/drivers/registry';
 import { diag } from '../../src/services/diag';
-import { withSession, dropSession, routerWrite } from '../../src/store/sessions';
+import { withSession, dropSession, routerWrite, isRouterBusyError } from '../../src/store/sessions';
 import { sendPageChunkOnce, harvestPagesOnce } from '../../src/services/pageChunkProbe';
 import { discoverFeatures } from '../../src/services/autoprog';
 import { discoverySummary, writeLabels } from '../../src/utils/autoprogCore';
@@ -76,7 +76,7 @@ import { TempCard } from '../../src/ui/TempCard';
 import { AntennaPortsCard } from '../../src/ui/AntennaPortsCard';
 import { setFeatCache } from '../../src/store/featCache';
 import { ModemsCard } from '../../src/ui/ModemsCard';
-import { canRescue, rescueRouter, freeRelease, restoreSavedSettings } from '../../src/utils/safeLock';
+import { canRescue, rescueRouter, freeRelease, restoreSavedSettings, stuckCell } from '../../src/utils/safeLock';
 import { getReleaseSnap, clearReleaseSnap } from '../../src/store/lockSnap';
 import type { LockSnapshot } from '../../src/drivers/lockSnapshot';
 import { rememberOperator, learnOperatorBands } from '../../src/store/operator';
@@ -664,11 +664,19 @@ export default function RouterDashboard() {
           paused.current = true;
           setRescueStep('نبدأ...');
           let back = false;
-          try { back = await freeRelease(info, st => setRescueStep(st)); } catch {}
+          let err: any = null;
+          let cell: string | null = null;
+          try {
+            back = await freeRelease(info, st => setRescueStep(st));
+            if (!back) cell = await stuckCell(info);
+          } catch (e) { err = e ?? new Error('—'); }
           paused.current = false;
           setRescueStep('');
           setBusy(false);
           await loadAll(info).catch(() => {});
+          // كنا نبلع الخطأ ونقول «فكّينا التثبيتات» وإحنا ما سوينا شي
+          if (err) { Alert.alert(isRouterBusyError(err) ? 'الراوتر مشغول' : 'ما تم', err?.message ?? String(err)); return; }
+          if (cell) { Alert.alert('الراوتر ما قبل يفك التثبيت', `الراوتر لسا مثبّت على الخلية ${cell} ورفض يفك التثبيت، عشان كذا ما يلقط برج ثاني، وإعادة التشغيل ما تفكه.\n\nقرّبه من المكان اللي ثبّتّه فيه عشان ترجع الخدمة. ولو ما رجعت، اللي يفكه هو ضبط المصنع من الراوتر نفسه.`); return; }
           Alert.alert(
             back ? '✅ رجعت الإشارة' : 'ما رجعت الشبكة للحين',
             back
@@ -734,8 +742,10 @@ export default function RouterDashboard() {
             setRescueStep('نبدأ...');
             try {
               const back = await rescueRouter(info, st => setRescueStep(st));
+              const cell = back ? null : await stuckCell(info);
               setError('');
               await loadAll(info).catch(() => {});
+              if (cell) { Alert.alert('الراوتر ما قبل يفك التثبيت', `الراوتر لسا مثبّت على الخلية ${cell} ورفض يفك التثبيت، عشان كذا ما يلقط برج ثاني، وإعادة التشغيل ما تفكه.\n\nقرّبه من المكان اللي ثبّتّه فيه عشان ترجع الخدمة. ولو ما رجعت، اللي يفكه هو ضبط المصنع من الراوتر نفسه.`); return; }
               Alert.alert(
                 back ? '✅ رجع الراوتر' : 'خلصنا — بس ما رجعت الخدمة للحين',
                 back
@@ -743,7 +753,8 @@ export default function RouterDashboard() {
                   : 'رجّعنا الإعدادات الأصلية والراوتر أعاد التشغيل، بس الشبكة ما رجعت للحين. انتظر دقيقة وتأكد من الشريحة والتغطية. لو بقي «No Service» جرّب تطفيه وتشغّله من الزر.',
               );
             } catch (e: any) {
-              Alert.alert('ما قدرنا نوصل للراوتر', `${e?.message ?? String(e)}\n\nتأكد إن جوالك متصل بواي فاي الراوتر نفسه وجرّب مرة ثانية.`);
+              if (isRouterBusyError(e)) Alert.alert('الراوتر مشغول', e.message);
+              else Alert.alert('ما قدرنا نوصل للراوتر', `${e?.message ?? String(e)}\n\nتأكد إن جوالك متصل بواي فاي الراوتر نفسه وجرّب مرة ثانية.`);
             } finally {
               paused.current = false;
               setRescueStep('');

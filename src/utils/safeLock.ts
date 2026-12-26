@@ -258,11 +258,11 @@ export function canRescue(r: SavedRouter | null | undefined): boolean {
  * يفك كل الأقفال ويرجع الإعدادات الأصلية ويعيد التشغيل، وينتظر الراوتر يرجع.
  * يعيد المحاولة لو الراوتر كان في نص إعادة تشغيل. يرجع true لو رجع الاتصال.
  */
-async function rescueRouterImpl(r: SavedRouter, say: (s: string) => void): Promise<boolean> {
+async function rescueRouterImpl(r: SavedRouter, say: (s: string) => void, stopped: () => boolean): Promise<boolean> {
   const baseline = await getBaseline(r.id);
   let lastErr: unknown;
   let sent = false;
-  for (let i = 0; i < 5 && !sent; i++) {
+  for (let i = 0; i < 5 && !sent && !stopped(); i++) {
     if (i) { say('الراوتر ما رد — نعيد المحاولة...'); await sleep(15000); }
     try {
       // نعيد تسجيل الدخول بس بعد فشل — كل دخول زيادة يقرّب الراوتر من قفل الدخول
@@ -281,11 +281,34 @@ async function rescueRouterImpl(r: SavedRouter, say: (s: string) => void): Promi
       if (await waitIfLocked(e, say)) i--; // القفل ما يحسب محاولة
     }
   }
-  if (!sent) throw lastErr ?? new Error('ما قدرنا نوصل للراوتر');
+  if (!sent) throw lastErr ?? new Error('وقفت العملية قبل ما نرسل شي للراوتر');
   dropSession(r.id);
   say('الراوتر يعيد التشغيل — ننتظره يرجع (دقيقتين تقريباً)...');
-  await sleep(25000);
-  return waitOnline(r, 180000, () => false);
+  return waitAfterBoot(r, stopped);
+}
+
+/** بعد إعادة التشغيل: كم نصبر من أول ما الراوتر يرد وهو بدون خدمة */
+export const AFTER_BOOT_MS = 90_000;
+/**
+ * انتظار الرجوع بعد إعادة التشغيل. قبل (٢٧ ديسمبر، تسجيل حسن): ٢٥ث + ٣ دقايق (ولين ٥:٣٠ لو الواي فاي غاب)
+ * حتى لو الراوتر رجع يرد من زمان وهو بدون خدمة. الحين المهلة الطويلة لرجوع الراوتر نفسه بس؛
+ * رد وبقى بدون خدمة AFTER_BOOT_MS ← ما فيه فايدة من الانتظار.
+ */
+async function waitAfterBoot(r: SavedRouter, stopped: () => boolean): Promise<boolean> {
+  const nap = Date.now() + 25_000;
+  while (Date.now() < nap && !stopped()) await sleep(1000);
+  let first = 0;
+  return waitOnline(r, 180_000, () => stopped() || (first > 0 && Date.now() - first > AFTER_BOOT_MS),
+    undefined, () => { first = first || Date.now(); });
+}
+
+/** الراوتر لسا مثبّت على خلية؟ (بعد ما حاولنا نفك) — رقمها، أو null لو ما فيه أو ما قدرنا نقرأ */
+export async function stuckCell(r: SavedRouter): Promise<string | null> {
+  try {
+    const got = await withTimeout(withSession(r, async d => (d.getCellLocks ? d.getCellLocks() : []), false), 15_000);
+    if (got === STEP_TIMEOUT || !got.length) return null;
+    return got.map(c => c.pci).filter(Boolean).join('، ') || '؟';
+  } catch { return null; }
 }
 
 /**
@@ -294,7 +317,7 @@ async function rescueRouterImpl(r: SavedRouter, say: (s: string) => void): Promi
  * ١. فك تثبيت الأبراج + الترددات على التلقائي (بدون إعادة تشغيل — أسرع)
  * ٢. ما رجع؟ الإنقاذ الكامل (الإعدادات الأصلية + إعادة تشغيل) أو إعادة تشغيل عادية
  */
-async function freeReleaseImpl(r: SavedRouter, say: (s: string) => void, keep?: LockSnapshot): Promise<boolean> {
+async function freeReleaseImpl(r: SavedRouter, say: (s: string) => void, keep?: LockSnapshot, stopped: () => boolean = () => false): Promise<boolean> {
   // قبل ما نفك أي شي: نحفظ الإعداد عشان يقدر يرجّعه بضغطة من صفحة الراوتر
   await rememberBeforeRelease(r, keep);
   say('نفك كل التثبيتات عشان الراوتر يلقط أقوى برج...');
@@ -302,7 +325,9 @@ async function freeReleaseImpl(r: SavedRouter, say: (s: string) => void, keep?: 
   // «لا قفل = لا أمر»: الكتابة على راوتر نظيف (حتى بنفس القيم) ممكن تطيّحه «بدون خدمة» على ZTE —
   // نكتب بس اللي فعلاً مقفول، ونعرف هل غيّرنا شي عشان نقرر كم ننتظر.
   let wrote = false;
-  for (let i = 0; i < 3 && !released; i++) {
+  // الراوتر رفض يفك الخلية (MU5001): انتظار دقيقة ونص «يلقط أقوى برج» ما له معنى وهو لسا مثبّت
+  let stuck = false;
+  for (let i = 0; i < 3 && !released && !stopped(); i++) {
     if (i) await sleep(8000);
     try {
       if (i) dropSession(r.id);
@@ -313,7 +338,11 @@ async function freeReleaseImpl(r: SavedRouter, say: (s: string) => void, keep?: 
         const kinds = cfg0?.lockKinds;
         const cellLocked = cells === null || cells.length > 0 || (!!kinds && (kinds.lte !== 'none' || kinds.nr !== 'none'));
         if (d.unlockCell && cellLocked) {
-          try { await d.unlockCell(); wrote = true; } catch {}
+          try { await d.unlockCell(); wrote = true; stuck = false; } catch (e) {
+            const left = d.getCellLocks ? await d.getCellLocks().catch(() => null) : null;
+            stuck = !!left?.length;
+            diag(`[release] unlock failed: ${String((e as any)?.message ?? e).slice(0, 60)}${stuck ? ' — لسا مثبّت' : ''}`);
+          }
         }
         if (d.setBand && (!cfg0 || bandLocked(cfg0))) {
           try { await d.setBand([], []); wrote = true; } catch {}
@@ -345,21 +374,23 @@ async function freeReleaseImpl(r: SavedRouter, say: (s: string) => void, keep?: 
       if (await waitIfLocked(e, say)) i--;
     }
   }
+  if (!released && stopped()) throw new Error('وقفنا قبل ما نتأكد من الفك — شيّك على الإشارة من صفحة الراوتر.');
   const knownBoot = await releaseNeedsReboot(r.id);
   if (released) {
     // كم ننتظر قبل إعادة التشغيل (يرجع أول ما تعود الخدمة):
     // - ما غيّرنا شي (الراوتر نظيف) ← ٢٠ ثانية بس: الانتظار ما بيغيّر شي، والإعادة هي الحل
     // - تعلّمنا إن هالراوتر يحتاج إعادة ← ٣٥ ثانية
     // - غير كذا ← دقيقة ونص عشان المودم يمسح الأبراج
-    const waitMs = !wrote ? 20_000 : knownBoot ? 35_000 : 90_000;
+    const waitMs = !wrote || stuck ? 20_000 : knownBoot ? 35_000 : 90_000;
     say(wrote ? 'ننتظر الراوتر يلقط أقوى برج...' : 'ما فيه تثبيت على الراوتر — نتأكد من الإشارة...');
     diag(`[release] wrote=${wrote} knownBoot=${knownBoot} wait=${waitMs / 1000}s`);
-    if (await waitOnline(r, waitMs, () => false)) {
+    if (await waitOnline(r, waitMs, stopped)) {
       // رجع بدون إعادة تشغيل بعد ما غيّرنا = هالراوتر ما يحتاجها
       if (wrote && knownBoot) await setReleaseNeedsReboot(r.id, false);
       return true;
     }
   }
+  if (stopped()) { diag('[release] العضو وقف الانتظار'); return false; }
   // التثبيتات انفكّت والراوتر بعده «بدون خدمة» — بعض الموديلات (ZTE MU5001) ما تطلع من هالحالة
   // إلا بإعادة تشغيل. الإعادة ما تغيّر أي إعداد (عكس «الإعدادات الأصلية» اللي تبقى زر يدوي).
   // قبل ١٧ أكتوبر كنا نسويها تلقائي، وشلناها بالغلط — فصار الراوتر يعلق بدون خدمة.
@@ -373,8 +404,7 @@ async function freeReleaseImpl(r: SavedRouter, say: (s: string) => void, keep?: 
     }
   }
   dropSession(r.id);
-  await sleep(25000);
-  const back = await waitOnline(r, 180000, () => false);
+  const back = await waitAfterBoot(r, stopped);
   // الإعادة هي اللي رجّعته ← المرة الجاية ما ننتظر دقيقة ونص قبلها
   if (back && released && !knownBoot) await setReleaseNeedsReboot(r.id, true);
   return back;
@@ -395,12 +425,17 @@ function tracked(t: Tracker, say: (s: string) => void, map: [RegExp, number | st
   };
 }
 
+/** زر الخروج من الانتظار — الأمر اللي انرسل يكمّل، بس ما نحبس العضو في النافذة */
+const STOP_LABEL = 'وقّف الانتظار';
+
 /** الإنقاذ: الإعدادات الأصلية + إعادة تشغيل — مع نافذة التقدّم */
 export async function rescueRouter(r: SavedRouter, say: (s: string) => void = () => {}, op?: RouterOp): Promise<boolean> {
   return withRouterLock(r, async () => {
+    let stop = false;
     const t = progress.start('نرجّع إعدادات الراوتر الأصلية', ['نفك الأقفال ونرجّع الإعدادات', 'الراوتر يعيد التشغيل ويرجع'], 200);
+    t.action({ label: STOP_LABEL, onPress: () => { stop = true; t.action(null); t.note('نوقف أول ما يخلص الأمر الحالي...'); } });
     try {
-      return await rescueRouterImpl(r, tracked(t, say, [[/نفك كل الأقفال/, 0], [/يعيد التشغيل/, 1]]));
+      return await rescueRouterImpl(r, tracked(t, say, [[/نفك كل الأقفال/, 0], [/يعيد التشغيل/, 1]]), () => stop);
     } finally {
       t.end();
     }
@@ -431,10 +466,12 @@ async function rememberBeforeRelease(r: SavedRouter, keep?: LockSnapshot) {
 export async function freeRelease(r: SavedRouter, say: (s: string) => void = () => {}, keep?: LockSnapshot, op?: RouterOp): Promise<boolean> {
   return withRouterLock(r, async () => {
     const t = progress.start('نرجّع الإشارة', ['نفك تثبيت الأبراج والترددات', 'ننتظر الراوتر يلقط أقوى برج'], 100);
+    let stop = false;
+    t.action({ label: STOP_LABEL, onPress: () => { stop = true; t.action(null); t.note('نوقف أول ما يخلص الأمر الحالي...'); } });
     try {
       return await freeReleaseImpl(r, tracked(t, say, [
         [/نفك كل التثبيتات/, 0], [/يلقط أقوى برج\.\.\.|نتأكد من الإشارة/, 1], [/نعيد تشغيل الراوتر/, 'نعيد تشغيل الراوتر'],
-      ]), keep);
+      ]), keep, () => stop);
     } finally {
       t.end();
     }
