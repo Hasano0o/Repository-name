@@ -20,6 +20,8 @@ export interface HeaderChip { text: string; tone?: 'blue' | 'violet' | 'red' | '
 export interface HomeHeaderProps {
   /** ٠–١ */
   score: number;
+  /** علامة بدل الرقم (راوتر بدون شريحة: ✓ / !) */
+  mark?: string;
   tone: HeaderTone;
   loading: boolean;
   /** «اتصالك» */
@@ -71,7 +73,7 @@ export function HomeHeader(p: HomeHeaderProps) {
   // نقطة في طرف القوس — يبدأ عند ١٣٥° ويمشي باتجاه عقارب الساعة
   const ang = ((135 + 270 * score) * Math.PI) / 180;
   const dot = { x: 48 + R * Math.cos(ang), y: 48 + R * Math.sin(ang) };
-  const num = p.loading && !score ? '' : String(Math.round(score * 100));
+  const num = p.mark ? p.mark : p.loading && !score ? '' : String(Math.round(score * 100));
 
   return (
     <Hero style={s.card}>
@@ -90,7 +92,7 @@ export function HomeHeader(p: HomeHeaderProps) {
         {!!num && (
           <View style={s.ringTxt} pointerEvents="none">
             <Text style={s.num}>{num}</Text>
-            <Text style={s.of}>من 100</Text>
+            {!p.mark && <Text style={s.of}>من 100</Text>}
           </View>
         )}
         {p.loading && !num && <ActivityIndicator style={StyleSheet.absoluteFill} color="#ffffff" />}

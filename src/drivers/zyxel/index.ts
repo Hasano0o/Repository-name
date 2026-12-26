@@ -347,11 +347,12 @@ export class ZyxelDriver implements RouterDriver {
    * EX3301-T0 (تشخيص عضو ٢٦ ديسمبر): كل قراءة ٢٫٥–٤ ث لحالها، ومع بعض وصلت ١٥ ث وطاحت بالمهلة ← الشاشة تعلّق.
    * بدون شريحة: طلب واحد في نفس الوقت، والمهلة تبدأ من دوره. راوترات الشريحة مثل ما هي.
    */
-  private line: Promise<unknown> = Promise.resolve();
+  private static lines = new Map<string, Promise<unknown>>(); // لكل عنوان — شاشة «إضافة راوتر» لها نسخة ثانية من الدرايفر
   private gate<T>(f: () => Promise<T>): Promise<T> {
     if (!this.noModem) return f();
-    const p = this.line.then(f, f);
-    this.line = p.catch(() => {});
+    const k = this.base();
+    const p = (ZyxelDriver.lines.get(k) ?? Promise.resolve()).then(f, f);
+    ZyxelDriver.lines.set(k, p.catch(() => {}));
     return p;
   }
   private wait(ms: number): number { return this.noModem ? 25000 : ms; }

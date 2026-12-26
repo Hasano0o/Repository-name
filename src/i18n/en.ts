@@ -4098,6 +4098,7 @@ export const EN: Record<string, string> = {
   "طفّينا TTL ✓": "TTL turned off ✓",
   "قيمة TTL لازم تكون من 1 إلى 255 — ما غيّرنا شي.": "TTL must be from 1 to 255. We didn't change anything.",
   "صفحة TTL في راوترك مختلفة عن اللي نعرفها — ما غيّرنا شي.": "Your router's TTL page is different from the one we know. We didn't change anything.",
+  'ادخل وشيك خط الإنترنت': 'Open it and check the internet line',
   // زيكسل EX3301-T0 — خط الإنترنت (٢٦ ديسمبر)
   'راوترك ما فيه شريحة، فما فيه إشارة أحسّنها. لو النت مقطوع شيك «خط الإنترنت» في صفحة الراوتر، ولو بطيء جرّب «الواي فاي بالغرف».': 'Your router has no SIM, so there’s no signal to improve. If the internet is down, check “Internet line” on the router page; if it’s slow, try “Wi-Fi by room”.',
   'EX3301-T0: حالة خط النت، اسم وكلمة الواي فاي، الضيوف، وحظر الأجهزة': 'EX3301-T0: internet line status, Wi-Fi name/password, guest, blocking',

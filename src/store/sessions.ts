@@ -55,7 +55,7 @@ async function doConnect(r: SavedRouter, force = false): Promise<RouterDriver> {
   assertLanHost(r.host);
   // ═══ قبل تسجيل الدخول: هل الراوتر أصلاً موجود على الشبكة؟
   // بدونها لو المستخدم على راوتر ثاني، الدخول يجرّب طرق كثيرة وكل وحدة تنتظر مهلتها — دقايق «يتصل…»
-  if (r.host !== 'device' && r.host !== 'demo' && !(await reachable(r.host))) {
+  if (r.host !== 'device' && r.host !== 'demo' && !(await reachable(r.host, r.driverId === 'zyxel' ? 12000 : 5000))) {
     throw new Error('الراوتر ما رد — تأكد إنك متصل بشبكته');
   }
   const pw = (await getPassword(r.id)) ?? '';
@@ -302,9 +302,9 @@ export function dropSession(id: string) {
 }
 
 /** أي رد من الراوتر (حتى 404) يعني إنه موجود. نجرب http و https مع بعض، بمهلة قصيرة */
-async function reachable(host: string): Promise<boolean> {
+async function reachable(host: string, ms: number): Promise<boolean> {
   const h = host.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
-  const tryUrl = (u: string) => http(u, { method: 'GET' }, 5000).then(() => true);
+  const tryUrl = (u: string) => http(u, { method: 'GET' }, ms).then(() => true);
   const urls = /^https:/i.test(host) ? [`https://${h}/`] : [`http://${h}/`, `https://${h}/`];
   return new Promise<boolean>(resolve => {
     let left = urls.length;

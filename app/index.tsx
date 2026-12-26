@@ -38,6 +38,8 @@ interface Status {
   loading: boolean;
   online?: boolean;
   signal?: Signal | null;
+  /** راوتر بدون شريحة (فايبر/كيبل) — ما فيه إشارة جوال أصلاً، فغيابها مو «تعذّر الوصول» (عضو EX3301-T0 ٢٦ ديسمبر) */
+  noCell?: boolean;
   operator?: string;
   mode?: string;
   at?: number;
@@ -65,16 +67,23 @@ export default function RoutersList() {
     if (r.driverId === 'device' || r.driverId === 'demo') hasPw = true;
     else try { hasPw = !!(await getPassword(r.id)); } catch {}
     try {
-      const [sig, net] = await withSession(r, async d => Promise.all([
-        d.getSignal ? d.getSignal().catch(() => null) : Promise.resolve(null),
-        d.getNetworkInfo ? d.getNetworkInfo().catch(() => null) : Promise.resolve(null),
-      ]));
+      let noCell = false;
+      const [sig, net] = await withSession(r, async d => {
+        noCell = !d.getSignal;
+        // دخلنا والراوتر رد — زر «دخول» يشتغل على طول، وما ننتظر قراءة خط النت (٤ ث على زيكسل EX)
+        if (noCell && alive.current) setStatus(s => ({ ...s, [r.id]: { ...(s[r.id] ?? {}), loading: false, error: undefined, noCell: true, signal: null, hasPw, at: Date.now() } }));
+        return Promise.all([
+          d.getSignal ? d.getSignal().catch(() => null) : Promise.resolve(null),
+          d.getNetworkInfo ? d.getNetworkInfo().catch(() => null) : Promise.resolve(null),
+        ]);
+      });
       if (!alive.current) return;
       setStatus(s => ({
         ...s,
         [r.id]: {
           loading: false,
           signal: sig,
+          noCell,
           online: net?.connected ?? true,
           operator: net?.operator,
           mode: net?.mode,
@@ -239,7 +248,7 @@ export default function RoutersList() {
   // ملخص الترويسة: دائرة جودة أفضل راوتر + الحالة
   const statuses = items.map(i => status[i.id]);
   const anyLoading = statuses.some(x => !x || x.loading);
-  const down = statuses.filter(x => x && !x.loading && !x.error && isNoService(x.signal, x.online, x.mode)).length;
+  const down = statuses.filter(x => x && !x.loading && !x.error && !x.noCell && isNoService(x.signal, x.online, x.mode)).length;
   const live = statuses.filter(x => x?.signal && !x.error && !isNoService(x.signal, x.online, x.mode));
   const best = live.reduce<Status | undefined>((b, x) => (!b || connScore(x.signal) > connScore(b.signal) ? x : b), undefined);
   const header = (() => {
@@ -262,6 +271,12 @@ export default function RoutersList() {
       return { score, tone: lvl as HeaderTone, loading: false, lead: 'اتصالك', word: LEVEL_LABEL[lvl], chips, bands };
     }
     if (down) return { score: 0, tone: 'down' as HeaderTone, loading: false, lead: 'الراوتر', word: 'بلا شبكة', chips: [{ text: 'الأبراج منقطعة', tone: 'red' as const }] };
+    const wired = statuses.filter(x => x?.noCell && !x.loading && !x.error);
+    if (wired.length) {
+      return wired.some(x => x!.online !== false)
+        ? { score: 1, mark: '✓', tone: 'excellent' as HeaderTone, loading: false, lead: 'الراوتر', word: 'متصل', chips }
+        : { score: 0, mark: '!', tone: 'down' as HeaderTone, loading: false, lead: '', word: 'النت مقطوع', chips: [{ text: 'ادخل وشيك خط الإنترنت' }] };
+    }
     if (anyLoading) return { score: 0, tone: 'unknown' as HeaderTone, loading: true, lead: '', word: 'نقرأ الإشارة…', chips };
     const said = items.map(r => status[r.id]?.error).find(e => e && routerSaid(e));
     if (said) return { score: 0, tone: 'unknown' as HeaderTone, loading: false, lead: 'الراوتر', word: 'رفض الدخول', chips: [{ text: 'اضغط الراوتر وصحّح الكلمة' }] };
@@ -306,18 +321,19 @@ export default function RoutersList() {
 
           // بطاقة مختصرة: الترويسة فوق فيها الدرجة والترددات، وصفحة الراوتر فيها القراءات كاملة —
           // هنا بس: مين الراوتر + حالته بسطر + الإعدادات. البطاقة كلها تنضغط وتفتح الراوتر.
-          const noService = !st?.error && !loading && isNoService(sig, st?.online, st?.mode);
+          const wired = !!st?.noCell && !st.error && !loading;
+          const noService = !st?.error && !loading && !wired && isNoService(sig, st?.online, st?.mode);
           const tone = loading && !sig ? P.sub : st?.error || noService ? P.red : sig ? color : P.sub;
           const tech = noService ? undefined : hasNr ? '5G' : sig ? (sig.network?.match(/\b[2-5]G\b/)?.[0] ?? '4G') : undefined;
           // الراوتر رد بس رفض (كلمة غلط/قفل/رمز خطأ) — نعرض سببه الحقيقي بدل «تعذّر الوصول» اللي يوهم إنه مو متصل
           const line = st?.error ? (routerSaid(st.error) ? st.error : 'تعذّر الوصول — تأكد إنك على واي فاي الراوتر')
             : noService ? 'بلا شبكة — اضغط ورجّع الإشارة'
             : sig ? ['متصل', tech].filter(Boolean).join(' · ')
-            : loading ? 'نقرأ الإشارة…' : '—';
+            : loading ? 'نقرأ الإشارة…' : wired ? (st?.online === false ? 'النت مقطوع' : 'متصل') : '—';
           // تصميم حسن ٢٢ نوفمبر: البطاقة كلها تدخل (بدون زر «دخول») · الترس والحذف في ⋯ · «متصل» أخضر دايماً،
           // ولون المستوى على رقم الإشارة بس (كان الأحمر على «متصل» يلخبط)
-          const ok = !st?.error && !noService && !!sig;
-          const stateCol = st?.error || noService ? P.red : ok ? P.green : P.sub;
+          const ok = !st?.error && !noService && (!!sig || (wired && st?.online !== false));
+          const stateCol = st?.error || noService || (wired && st?.online === false) ? P.red : ok ? P.green : P.sub;
           // نفس قراءة «اتصالك» (5G لو شغال) — عشان الرقم والكلمة يطابقون صفحة الراوتر
           const rsrp = connReading(sig)?.rsrp ?? sig?.rsrp;
           const goIn = () => (hasPw && !/\(1080\d\d\)|كلمة/.test(st?.error ?? '') ? open(item.id) : edit(item.id));
@@ -358,7 +374,7 @@ export default function RoutersList() {
                   )}
                 </View>
               )}
-              {!ok && <Text style={s.metaTxt} numberOfLines={1}>{hostLabel(item.host)}</Text>}
+              {(!ok || wired) && <Text style={s.metaTxt} numberOfLines={1}>{hostLabel(item.host)}</Text>}
             </Pressable>
             {/* زر الدخول رجع (حسن ٢٢ نوفمبر: «لازم زر دخول») — أنحف من القديم */}
             <PrimaryBtn
