@@ -248,7 +248,7 @@ export default function Settings() {
 
       {(desktop || Platform.OS !== 'web') && (
         <Section title="عن التطبيق">
-          <Pressable style={s.embed} delayLongPress={3000} onLongPress={() => { toggleZteDns().then(on => Alert.alert('وضع التجربة', on ? 'تفعّل: DNS لراوتر ZTE MU5001 في هالجهاز بس. اقفل التطبيق وافتحه، ثم كل المزايا ← الشبكة.' : 'انطفى وضع التجربة.')); }}><VersionRow /></Pressable>
+          <Pressable style={s.embed} delayLongPress={3000} onLongPress={() => { toggleZteDns().then(on => Alert.alert('وضع التجربة', on ? 'تفعّل لراوتر ZTE MU5001 في هالجهاز بس. «تجربة أمر فك الخلية» في كل المزايا ← مزايا تجريبية، وDNS في كل المزايا ← الشبكة.' : 'انطفى وضع التجربة.')); }}><VersionRow /></Pressable>
         </Section>
       )}
 

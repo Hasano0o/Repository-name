@@ -24,7 +24,9 @@ import { buildSnapshot } from '../../utils/snapshot';
 import { noChange, markNoChange } from '../noChange';
 import { diag } from '../../services/diag';
 import { APN_FIELDS, DNS_PROFILE, MAX_APN, ZteApn, ZteApnState, readApnState, dnsOf, saveBody, defaultBody, deleteBody } from './apnDns';
-import { devLab } from '../../utils/devLab';
+import { devLab, UNLOCK_TEST_ID } from '../../utils/devLab';
+import { runUnlockTest } from './cellUnlockTest';
+import { isNoService } from '../../utils/signal';
 import { classifyZteWrite, WRITE_ALLOWED_WHEN_UNVERIFIED } from './writeResult';
 import { zteSimState } from './simState';
 
@@ -1653,9 +1655,9 @@ export class ZteDriver implements RouterDriver {
     const out: CellLockState[] = [];
     const pci = (r.lte_pci_lock || '').trim();
     const ear = (r.lte_earfcn_lock || '').trim();
-    if (pci && ear && ear !== '0') out.push({ tech: 'LTE', pci, arfcn: ear, band: lteBandOf(num(ear)) });
+    if (pci && ear && ear !== '0' && !(pci === '1' && ear === '1')) out.push({ tech: 'LTE', pci, arfcn: ear, band: lteBandOf(num(ear)) });
     const nr = (r.nr5g_cell_lock || '').split(',').map(x => x.trim());
-    if (nr.length >= 2 && nr[1] && nr[1] !== '0') out.push({ tech: 'NR', pci: nr[0], arfcn: nr[1], band: bandNum(nr[2]) });
+    if (nr.length >= 2 && nr[1] && nr[1] !== '0' && !nr.every(x => x === '1')) out.push({ tech: 'NR', pci: nr[0], arfcn: nr[1], band: bandNum(nr[2]) });
     return out;
   }
 
@@ -2275,6 +2277,14 @@ export class ZteDriver implements RouterDriver {
     await this.ensure();
     const list = await this.lab().list();
     if (this.profile?.g5cPage) list.push(...await g5cLabs(this.io(), () => this.getDevices()));
+    if (devLab.zteDns && this.profile?.id === 'mu5001') {
+      list.unshift({
+        id: UNLOCK_TEST_ID, group: 'تجربة المطوّر', kind: 'action', cmd: 'LTE_LOCK_CELL_SET 1/1',
+        title: 'تجربة أمر فك الخلية',
+        desc: 'نثبّت على خليتك الحالية، ونرسل أمر الفك الرسمي، ونتأكد إنه انفك. تاخذ ٥ إلى ١٠ دقايق، والراوتر يعيد التشغيل مرتين.',
+        confirm: 'النت بينقطع ٥ إلى ١٠ دقايق. خل جوالك على واي فاي الراوتر والتطبيق مفتوح.\n\nلو فشل الأمر ممكن يحتاج الراوتر ضبط مصنع. خل كلمة الملصق وإعدادات الشبكة (APN) عندك. نكمل؟',
+      });
+    }
     if (this.profile?.cellTrial) {
       const on = this.trial.on;
       list.push({
@@ -2288,6 +2298,22 @@ export class ZteDriver implements RouterDriver {
   }
   async runLab(id: string, value?: string, prefer?: string) {
     await this.ensure();
+    if (id === UNLOCK_TEST_ID) {
+      if (!devLab.zteDns || this.profile?.id !== 'mu5001') throw noChange('التجربة لراوتر MU5001 على جوال المطوّر بس.');
+      const x = await runUnlockTest({
+        get: f => this.get(f), act: b => this.act(b), reboot: () => this.rebootAndWait(),
+        now: async () => {
+          const s = await this.getSignal();
+          return {
+            up: s.rsrp !== undefined && !isNoService(s),
+            pci: String(parsePci(s.pci) ?? s.pci ?? '').trim(), earfcn: String(s.earfcn ?? '').trim(),
+          };
+        },
+        bandsOf: m => bandsFromMask(m), maskOf: b => maskFromBands(b), bandOfEarfcn: e => lteBandOf(num(e)),
+        sleep: async ms => { await sleep(ms); }, clock: () => Date.now(), log: s => diag(s),
+      }, i => devLab.onStep?.(i));
+      return `${x.msg}\n${x.trace}`;
+    }
     if (id === 'cell-trial' && this.profile?.cellTrial) return this.setTrial(value === '1');
     if (this.profile?.g5cPage) { const m = await g5cRunLab(this.io(), () => this.getDevices(), id, value); if (m) return m; }
     await this.g5Guard(id);

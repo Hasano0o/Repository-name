@@ -36,11 +36,14 @@ export const nrBands = (d: ZteLockData) => nrList(pick(d, 'nr5g_nsa_band_lock', 
 export function lteCell(d: ZteLockData): string {
   const ear = (d.lte_earfcn_lock ?? '').trim();
   const pci = (d.lte_pci_lock ?? '').trim();
+  // 1/1 = زر «فك الخلية» في صفحة ZTE نفسها (hide/network_debug.js) — ومركز تردد حقيقي ما يصير 1
+  if (pci === '1' && ear === '1') return 'off';
   return ear && ear !== '0' ? `${pci}/${ear}` : 'off';
 }
 /** قفل برج 5G: «pci/arfcn/band» أو off */
 export function nrCell(d: ZteLockData): string {
   const f = (d.nr5g_cell_lock ?? '').split(',').map(x => x.trim());
+  if (f.length >= 2 && f.every(x => x === '1')) return 'off';
   return f.length >= 2 && f[1] && f[1] !== '0' ? f.slice(0, 3).join('/') : 'off';
 }
 

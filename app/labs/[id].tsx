@@ -10,7 +10,10 @@ import { ScrollView, View, Text, Pressable } from '../../src/i18n/rn';
 import { useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { SavedRouter, getRouter } from '../../src/store/routers';
 import { withSession, routerWrite } from '../../src/store/sessions';
-import { reportError } from '../../src/services/errors';
+import { reportError, sendSupportReport, diagText } from '../../src/services/errors';
+import { devLab, UNLOCK_TEST_ID } from '../../src/utils/devLab';
+import { UNLOCK_STEPS } from '../../src/drivers/zte/cellUnlockTest';
+import { progress } from '../../src/ui/Progress';
 import type { LabItem } from '../../src/drivers/types';
 import type { ModInfo } from '../../src/drivers/mods';
 import { ModCard } from '../../src/ui/ModCard';
@@ -67,6 +70,18 @@ export default function LabsScreen() {
     const go = async () => {
       setBusy(it.id);
       setNote(n => ({ ...n, [it.id]: { ok: true, msg: 'نطبّق…' } }));
+      // تجربة المطوّر الطويلة: نافذة خطوات (الشاشة ما تنطفي) + تقرير كامل بالنتيجة
+      const test = it.id === UNLOCK_TEST_ID;
+      const track = test ? progress.start(it.title, UNLOCK_STEPS, 420) : null;
+      if (track) devLab.onStep = i => track.step(i);
+      const finish = (msg: string) => {
+        if (!track) return;
+        devLab.onStep = undefined;
+        track.end();
+        Alert.alert(it.title, msg.split('\n')[0]);
+        sendSupportReport(UNLOCK_TEST_ID, diagText(`${UNLOCK_TEST_ID}: ${msg}`, info), info)
+          .then(sent => { if (!sent) reportError(UNLOCK_TEST_ID, new Error(msg), info); }).catch(() => {});
+      };
       try {
         // الصيغة اللي نجحت عند أعضاء بنفس الراوتر أول (الإصلاح الذاتي — live-server/labfix.py)
         const prefer = (await fixesFor(info.driverId, model))[it.id.split(':')[0]];
@@ -78,8 +93,10 @@ export default function LabsScreen() {
         if ('variant' in r && r.variant) reportVariant(info.driverId, model, it.id, r.variant);
         markOk(info.id, info.driverId, it.id);
         setNote(n => ({ ...n, [it.id]: { ok: true, msg: r.msg || 'تم' } }));
+        finish(r.msg || 'تم');
       } catch (e: any) {
         const m = String(e?.message ?? e);
+        finish(m);
         setNote(n => ({ ...n, [it.id]: { ok: false, msg: m + ' — وصلنا الخطأ ونصلحه' } }));
         markFail(info.id, info.driverId, it.id);
         reportError(`lab-${it.id.split(':')[0]}`, new Error(`${it.cmd ?? it.id}${value !== undefined ? '=' + value : ''} · ${m}`), info);

@@ -5500,4 +5500,12 @@ export const EN_PATTERNS: Record<string, string> = {
   "بجرّب أقوى {0} أبراج حولك وأقيس البنق. كل برج عنده ٢٠ ثانية يتصل، وإلا أتركه وأرجّعك. النت بينقطع أثناءها.": "I'll try the {0} strongest towers around you and measure ping. Each gets 20 seconds to connect, otherwise I skip it and return you. Internet drops during the test.",
   "قرار البرج خلال ٢٠ ثانية": "Tower decision in 20 seconds",
   "البرج اللي ما يتصل بسرعة نتركه ونرجّعك، مع عداد واضح قدامك": "Towers that don't connect quickly are skipped, with a clear countdown",
+  "تجربة المطوّر": "Developer test",
+  "تجربة أمر فك الخلية": "Cell unlock command test",
+  "نتأكد من وضع الراوتر": "Checking the router",
+  "نثبّت على خليتك الحالية ونعيد التشغيل": "Locking to your current cell and restarting",
+  "نرسل أمر الفك ونعيد التشغيل": "Sending the unlock command and restarting",
+  "نثبت إنه انفك": "Proving it is unlocked",
+  "نرجّع ترددات 4G مثل ما كانت": "Restoring your 4G bands",
+  "تفعّل لراوتر ZTE MU5001 في هالجهاز بس. «تجربة أمر فك الخلية» في كل المزايا ← مزايا تجريبية، وDNS في كل المزايا ← الشبكة.": "Enabled for the ZTE MU5001 on this phone only. \"Cell unlock command test\" is in All features → Experimental, and DNS is in All features → Network.",
 };
