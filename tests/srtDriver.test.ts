@@ -459,12 +459,22 @@ function srtModem(o: { at: boolean; follow?: boolean }) {
 }
 const fast = async (job: () => Promise<void>) => { const real = globalThis.setTimeout; (globalThis as any).setTimeout = (fn: any) => real(fn, 0); try { await job(); } finally { (globalThis as any).setTimeout = real; } };
 
+test('SRT858M: «أفضل برج» ينفتح للمودم اللي يقبل — الدوال على المتصل مو على الخام', () => fast(async () => {
+  srtModem({ at: true });
+  const d = new SrtDriver();
+  assert.ok(!d.lockCell);
+  await d.login('192.168.8.1', 'admin', 'x');
+  assert.ok(d.lockCell && typeof d.readLockState === 'function' && typeof d.restoreLockState === 'function');
+  assert.equal(d.cellLockNote, undefined);
+}));
+
 test('SRT858M: مودم ما يقبل AT ← ما فيه تثبيت خلية، وما ينرسل أي أمر كتابة', () => fast(async () => {
   const st = srtModem({ at: false });
   const d = new SrtDriver();
   assert.equal(d.lockCell, undefined);
   await d.login('192.168.8.1', 'admin', 'x');
   assert.equal(d.lockCell, undefined); assert.equal(d.unlockCell, undefined);
+  assert.match(d.cellLockNote!, /ما تسمح بتثبيت البرج/);
   assert.deepEqual((await d.getCells()).map((c: any) => c.tech + c.pci), ['LTE303', 'NR114']);
   assert.deepEqual(st.cmds, ['AT^CELLLOCK?']);
 }));

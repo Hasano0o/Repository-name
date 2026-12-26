@@ -4099,6 +4099,8 @@ export const EN: Record<string, string> = {
   "قيمة TTL لازم تكون من 1 إلى 255 — ما غيّرنا شي.": "TTL must be from 1 to 255. We didn't change anything.",
   "صفحة TTL في راوترك مختلفة عن اللي نعرفها — ما غيّرنا شي.": "Your router's TTL page is different from the one we know. We didn't change anything.",
   // مساعد Bandly (٢٦ ديسمبر)
+  '«أفضل برج» في الضبط الشامل صار يشتغل لو مودم راوترك يقبله': 'Best tower in Full Tune now works if your router modem accepts it',
+  'نسخة نظام راوترك ما تسمح بتثبيت البرج — جرّب «أفضل تردد»': "Your router's firmware version doesn't allow tower locking — try Best band",
   "لو طاحت الإشارة، أفك التثبيت بنفسي والراوتر يلقط أقوى برج لحاله.": "If the signal drops, I release the lock myself and the router picks the strongest tower.",
   "ما ضبطت": "Didn't work",
   "المساعد يوقف حتى لو قفلت التطبيق أو أعدت تشغيل الجوال — لين تضغط «شغّل المساعد».\n\nباقي Bandly يشتغل عادي، وبيانات الراوتر ما تنلمس.": "The assistant stays off even if you close the app or restart your phone, until you tap \"Turn on the assistant\".\n\nThe rest of Bandly works normally, and router data isn't touched.",

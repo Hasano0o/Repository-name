@@ -12,7 +12,7 @@
 import { SavedRouter } from '../store/routers';
 import { withSession, withSessionPatient, withRouterLock, RouterOp } from '../store/sessions';
 import { driverById } from '../drivers/registry';
-import type { CellTower, CellLockState, BandConfig, Signal, WifiRadio } from '../drivers/types';
+import type { RouterDriver, CellTower, CellLockState, BandConfig, Signal, WifiRadio } from '../drivers/types';
 import type { LockSnapshot } from '../drivers/lockSnapshot';
 import { readSnapOrStop, safeApply, waitOnline, snapshot, restoreOrFree } from '../utils/safeLock';
 import { savePending, clearPending } from '../store/pendingRestore';
@@ -171,6 +171,16 @@ function towerTargetsFrom(cells: CellTower[], confirmed: Set<string>): PlanTarge
  * المرحلة الأولى: فحص صامت — **قراءة بس**، ما يرسل أي أمر تغيير للراوتر.
  * يرجّع التقرير (وش نقترح نجرّب وليش وكم بينقطع النت) + قياس «قبل» عشان التجارب ما تعيده.
  */
+/**
+ * تثبيت البرج يُسأل عنه الدرايفر المتصل، مو الخام: زين SRT858M و Zyxel تنضاف لهم الدوال بعد الدخول
+ * (الراوتر نفسه يقول يدعم أو لا) — كنا نشيك الخام فتطلع «غير متاح» حتى للي راوتره يقبلها.
+ */
+export interface TowerPin { ok: boolean; note?: string }
+const pinOf = (d: RouterDriver): TowerPin => ({ ok: !!(d.lockCell && d.readLockState), note: d.cellLockNote });
+export async function towerPin(r: SavedRouter): Promise<TowerPin | null> {
+  return withSession(r, async d => pinOf(d), false).catch(() => null);
+}
+
 export async function scanPlan(r: SavedRouter, onStatus?: (s: string) => void): Promise<{ plan: PilotPlan; before: Measure; tower: TowerRef | null; consent: 'on' | 'off' | null; towerAsk: 'on' | 'off' | null }> {
   const proto = driverById(r.driverId);
   onStatus?.('قراءة الإشارة وقياس البنق…');
@@ -186,7 +196,7 @@ export async function scanPlan(r: SavedRouter, onStatus?: (s: string) => void): 
     const dev = d.getDeviceDetails ? await d.getDeviceDetails().catch(() => null) : null;
     // ZTE: الموديل ينعرف بعد الدخول — MU5001 يقبل تثبيت خلية 4G، فما نحكم من الدرايفر الخام
     const locks = d.getCellLocks ? await d.getCellLocks().catch(() => [] as CellLockState[]) : [];
-    return { sig, cfg, cells, carriers, net, dev, locks, risk: d.cellLockRisk };
+    return { sig, cfg, cells, carriers, net, dev, locks, risk: d.cellLockRisk, pin: pinOf(d) };
   }, false);
   // البرج = رقم الموقع (eNodeB) أو رقم الخلية — نفس مفتاح «مجتمع Bandly»
   const tw = rd.sig?.enodebId || rd.sig?.cellId;
@@ -221,7 +231,8 @@ export async function scanPlan(r: SavedRouter, onStatus?: (s: string) => void): 
     trials,
     caps: {
       band: !!(proto?.setBand && proto.readLockState && proto.restoreLockState),
-      tower: !!(proto?.lockCell && proto.readLockState),
+      tower: rd.pin.ok,
+      towerNote: rd.pin.note,
       towerRisk: ask ? undefined : proto?.cellLockRisk,
       towerAsk: ask ? (asked ? 'on' : 'off') : undefined,
       wifi: !!(proto?.getWifiRadios && proto.setWifiChannel) && !local,
@@ -431,13 +442,13 @@ export async function runAutopilot(r: SavedRouter, o: PilotOpts): Promise<PilotR
     else if (proto?.cellLockRisk && !(await getTowerTry(r.id) && await withSession(r, async d => { await d.getSignal?.(); return !d.cellLockRisk; }, false).catch(() => false))) {
       set('tower', 'skip', 'نوع راوترك يطيح لو ثبّتناه على برج — تخطيناها لسلامتك');
     }
-    else if (!proto?.lockCell || !proto.readLockState) set('tower', 'skip', 'راوترك ما يدعم التثبيت على برج');
+    else if (!(await towerPin(r))?.ok) set('tower', 'skip', 'راوترك ما يدعم التثبيت على برج');
     else {
       set('tower', 'run');
       try {
         o.onStatus('فحص الأبراج حولك…');
         /** راوتر ممكن يرفض الفك (انفتحت بموافقة العضو): خلايا 4G واضحة بس، والرجوع = خليته الأصلية */
-        const gated = !!proto.cellLockRisk;
+        const gated = !!proto?.cellLockRisk;
         const [cells, prev, cfg, sig0] = await withSession(r, async d => Promise.all([
           d.getCells ? d.getCells().catch(() => [] as CellTower[]) : Promise.resolve([] as CellTower[]),
           d.getCellLocks ? d.getCellLocks().catch(() => [] as CellLockState[]) : Promise.resolve([] as CellLockState[]),

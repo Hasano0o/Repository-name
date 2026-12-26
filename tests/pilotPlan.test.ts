@@ -25,6 +25,10 @@ const base = (over: Partial<PlanInput> = {}): PlanInput => ({
   ...over,
 });
 
+test('سبب الراوتر نفسه يطلع لو ما فيه تثبيت برج', () => {
+  const p = buildPlan(base({ caps: { band: true, tower: false, towerNote: 'سبب', wifi: true } }));
+  assert.equal(p.skipped.find(x => x.key === 'tower')?.why, 'سبب');
+});
 test('المرشحين: اللي له برج حولك أول (الأقوى)، وبعدها ترددات الشبكة', () => {
   const b = bandCandidates(base().cells, [1, 3, 8, 20, 28], [1, 3, 8, 20]);
   assert.deepEqual(b, [20, 1, 3, 8]);

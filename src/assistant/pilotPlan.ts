@@ -41,7 +41,7 @@ export interface PlanInput {
   /** تجارب سابقة محفوظة (safeLock) */
   trials: { key: string; verdict: string; at: number }[];
   /** towerAsk: الراوتر يثبّت الخلية بس ممكن يرفض الفك ← تنفتح بموافقة العضو ('on' = فتحها) */
-  caps: { band: boolean; tower: boolean; towerRisk?: string; towerAsk?: 'on' | 'off'; wifi: boolean };
+  caps: { band: boolean; tower: boolean; towerRisk?: string; towerNote?: string; towerAsk?: 'on' | 'off'; wifi: boolean };
   /** الراوتر مثبّت على خلية 4G بهالتردد ← كل توليفة لازم يكون فيها */
   anchor?: number;
   /** الأبراج المرشحة (من groupTowers — الشاشة/المحرك يحسبها) */
@@ -302,7 +302,7 @@ export function buildPlan(p: PlanInput): PilotPlan {
   // ═══ الأبراج ═══
   if (p.caps.towerAsk === 'off') skipped.push({ key: 'tower', title: 'أفضل برج', why: 'مقفولة على راوترك — تقدر تفتحها من المفتاح تحت' });
   else if (p.caps.towerRisk) skipped.push({ key: 'tower', title: 'أفضل برج', why: 'نوع راوترك يطيح لو ثبّتناه على برج — ما نجرّبها لسلامتك' });
-  else if (!p.caps.tower) skipped.push({ key: 'tower', title: 'أفضل برج', why: 'راوترك ما يدعم التثبيت على برج' });
+  else if (!p.caps.tower) skipped.push({ key: 'tower', title: 'أفضل برج', why: p.caps.towerNote ?? 'راوترك ما يدعم التثبيت على برج' });
   else if (!p.towerTargets.length) skipped.push({ key: 'tower', title: 'أفضل برج', why: 'الراوتر ما يشوف أبراج ثانية حولك — برجك الحالي هو المتاح' });
   else {
     const ask = p.caps.towerAsk === 'on';

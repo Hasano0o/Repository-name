@@ -13,7 +13,7 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useAutoStart } from '../../src/assistant/auto';
 import { SavedRouter, getRouter } from '../../src/store/routers';
 import { driverById } from '../../src/drivers/registry';
-import { runAutopilot, freshSteps, PilotStep, Measure, StepStatus, scanPlan, choiceFromPlan, revertPilot, PilotReport } from '../../src/assistant/autopilot';
+import { runAutopilot, freshSteps, PilotStep, Measure, StepStatus, scanPlan, choiceFromPlan, revertPilot, PilotReport, towerPin, TowerPin } from '../../src/assistant/autopilot';
 import { PilotPlan, PlanKey, planDuration } from '../../src/assistant/pilotPlan';
 import { setTowerTry } from '../../src/store/towerTry';
 import { setConsent } from '../../src/services/community';
@@ -220,11 +220,20 @@ export default function AutopilotScreen() {
   useAutoStart(!!info && !running && !scanning, scan);
 
   const proto = info ? driverById(info.driverId) : undefined;
+  // تثبيت البرج: نسأل الراوتر المتصل (بعض الأنواع ما ينعرف إلا بعد الدخول) — لين يرد ما نقول «غير متاح»
+  const [pin, setPin] = useState<TowerPin | null>(null);
+  const [pinAsked, setPinAsked] = useState(false);
+  useEffect(() => {
+    if (!info) return;
+    let on = true;
+    towerPin(info).then(p => { if (on) { setPin(p); setPinAsked(true); } });
+    return () => { on = false; };
+  }, [info, plan]);
   const local = !!info && (info.host === 'demo' || info.host === 'device');
   const cap: Record<PlanKey, boolean> = {
     // قبل ما ينقرا الراوتر ما نقول «غير متاح» (وميض كاذب)
     band: !info || !!(proto?.setBand && proto.readLockState && proto.restoreLockState),
-    tower: !info || (!!(proto?.lockCell && proto.readLockState) && (!proto?.cellLockRisk || towerAsk === 'on')),
+    tower: !info || ((pin ? pin.ok : !pinAsked || !!(proto?.lockCell && proto.readLockState)) && (!proto?.cellLockRisk || towerAsk === 'on')),
     wifi: !info || (!!(proto?.getWifiRadios && proto.setWifiChannel) && !local),
   };
   const [open, setOpen] = useState<PlanKey | null>(null);
@@ -243,7 +252,7 @@ export default function AutopilotScreen() {
     const sk = plan?.skipped.find(i => i.key === k);
     if (it) return { word: isOn(k) ? 'ننصح' : 'ما ننصح', tone: isOn(k) ? 'green' : 'grey', check: isOn(k), desc: ROW_DESC[k], expandable: true };
     if (sk) return { word: 'غير متاح', tone: 'grey', desc: sk.why, expandable: false };
-    if (!cap[k]) return { word: 'غير متاح', tone: 'grey', desc: 'راوترك ما يدعمها من التطبيق', expandable: false };
+    if (!cap[k]) return { word: 'غير متاح', tone: 'grey', desc: (k === 'tower' && pin?.note) || 'راوترك ما يدعمها من التطبيق', expandable: false };
     return { word: '', tone: 'grey', desc: ROW_DESC[k], expandable: false };
   };
 

@@ -63,6 +63,7 @@ export class SrtDriver implements RouterDriver {
   /** بس في الواجهة المعدّلة (hololnet_health) */
   getTemps?: () => Promise<DeviceTemp[]>;
   private atOk: boolean | null = null;
+  cellLockNote?: string;
   private modded: boolean | null = null;
 
   private base(host = this.host) { return 'http://' + host.replace(/^https?:\/\//, '').replace(/\/+$/, ''); }
@@ -773,7 +774,7 @@ export class SrtDriver implements RouterDriver {
       diag(`[srt] AT^CELLLOCK? → ${msg}`);
       // نعرف من الرسيفر هل الفيرموير الأصلي يقبلها
       try { void require('../../services/errors').reportStat('srt-at:' + (st ? 'ok' : 'no'), msg, 'زين SRT858M'); } catch {}
-      if (!st) return;
+      if (!st) { this.cellLockNote = 'نسخة نظام راوترك ما تسمح بتثبيت البرج — جرّب «أفضل تردد»'; return; }
       this.lockCell = t => this.guard('lockCell', () => this.doLock(t));
       this.unlockCell = tech => this.guard('unlockCell', () => this.doUnlock(tech));
       this.getCellLocks = async () => at.srtLockOut(await this.lockState());
