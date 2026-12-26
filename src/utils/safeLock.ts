@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Carrier, RouterDriver, Signal } from '../drivers/types';
 import { SavedRouter } from '../store/routers';
 import { withSession, withSessionPatient, withRouterLock, dropSession, RouterOp, isRouterBusyAnywhere } from '../store/sessions';
-import { reportError } from '../services/errors';
+import { reportError, reportStat } from '../services/errors';
 import { diag } from '../services/diag';
 import { getBaseline } from '../store/baseline';
 import { driverById } from '../drivers/registry';
@@ -22,6 +22,10 @@ import { excellentWhy, isAutoSummary } from './bestLocksCore';
 import { netWatch } from './saTrial';
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+/** إحصائية تثبيت البرج: lock-cell:ok / lock-cell:back — النوع والتقنية بس */
+export function cellLockStat(r: SavedRouter, tech: 'LTE' | 'NR', how: 'ok' | 'back', note: string) {
+  void reportStat(`lock-cell:${how}`, `${tech === 'NR' ? '5G' : '4G'} · ${note}`, r.driverName);
+}
 /** يرجّع undefined لو الخطوة طوّلت أكثر من المسموح (بدل ما يعلق المستخدم ٤٠ دقيقة) */
 const STEP_TIMEOUT = Symbol('timeout');
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | typeof STEP_TIMEOUT> {
@@ -867,6 +871,9 @@ async function safeApplyInner(o: SafeApplyOpts, track: Tracker = progress.none):
     ...(verdict === 'noconn' ? { reason: 'nosignal' as const } : {}),
   };
   await record(o.r.id, o.key, o.label, res);
+  // نعرف مين نجح معه تثبيت البرج (كنا نسجّل الفشل بس) — بدون رقم الخلية
+  const cell = /^cell:(LTE|NR):(\d+)/.exec(o.key);
+  if (cell) cellLockStat(o.r, cell[1] as 'LTE' | 'NR', kept ? 'ok' : 'back', kept && cell[1] === 'LTE' && after?.pci && after.pci !== cell[2] ? verdict + ' · other cell' : verdict);
   return res;
 }
 

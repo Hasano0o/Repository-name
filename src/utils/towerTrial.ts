@@ -12,7 +12,7 @@ import { SavedRouter } from '../store/routers';
 import { withSession, withRouterLock, RouterOp } from '../store/sessions';
 import { CellLockState, Signal } from '../drivers/types';
 import { isNoChange } from '../drivers/noChange';
-import { waitOnline, freeRelease, readSnapOrStop, undoPin } from './safeLock';
+import { cellLockStat, waitOnline, freeRelease, readSnapOrStop, undoPin } from './safeLock';
 import { savePending, clearPending } from '../store/pendingRestore';
 import type { LockSnapshot } from '../drivers/lockSnapshot';
 import { settleMsFor } from '../drivers/lockSnapshot';
@@ -207,5 +207,6 @@ export async function runTowerTrials(r: SavedRouter, targets: TrialTarget[], pre
       if (restored) await clearPending(r.id);
     }
   }, { op: o.op, label: 'فحص الأبراج' });
+  for (const tech of ['LTE', 'NR'] as const) if (rows.some(x => x.t.tech === tech && x.outcome === 'measured')) cellLockStat(r, tech, 'ok', 'trial');
   return { rows, restored, freed, cancelled: cancelled(), exact, notRestored };
 }

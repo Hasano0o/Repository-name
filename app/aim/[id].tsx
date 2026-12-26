@@ -1,6 +1,6 @@
 import { diag } from '../../src/services/diag';
 import type { LockSnapshot } from '../../src/drivers/lockSnapshot';
-import { readSnapOrStop, undoPin } from '../../src/utils/safeLock';
+import { cellLockStat, readSnapOrStop, undoPin } from '../../src/utils/safeLock';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Share, Vibration, Platform, Linking } from 'react-native';
 import { ScrollView, View, Text, Pressable } from '../../src/i18n/rn';
@@ -580,12 +580,13 @@ export default function AimScreen() {
           return lockLanded({ tech, pci: target.pci }, sg, conn);
         }, false);
         hits = v === 'no' ? 0 : hits + 1;
-        if (hits >= 2) return true;
+        if (hits >= 2) { cellLockStat(r, tech, 'ok', 'aim'); return true; }
       } catch { hits = 0; }
     }
     diag(`[aim] التثبيت ما شبك على ${target.pci} (${last}) — نرجّع الإعداد`);
     // ما اتصل: نرجّع إعدادك اللي كان قبل هالتثبيت بالضبط (أو نفك تقنيته بس للماركات بدون لقطة)
     try { await undoPin(r, snap, target.tech === 'NR' ? 'NR' : 'LTE'); } catch {}
+    cellLockStat(r, tech, 'back', 'aim');
     return false;
   };
 
