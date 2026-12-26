@@ -14,7 +14,7 @@ export interface FeatGroup {
 export interface FeatFlags { usage?: boolean; cellular?: boolean; optic?: boolean; reboot?: boolean; network?: boolean; ussd?: boolean; sms?: boolean; antenna?: boolean; control?: boolean; family?: boolean; /** «الأوامر السريعة» ظاهرة */ quick?: boolean }
 
 /** درايفرات فيها «مزايا تجريبية» (getLabs) — ٢٨ نوفمبر */
-export const LAB_DRIVERS = ['huawei-lte', 'zte', 'greenpacket', 'zyxel', 'luci', 'srt', 'inseego', 'netgear'];
+export const LAB_DRIVERS = ['huawei-lte', 'zte', 'greenpacket', 'zyxel', 'luci', 'srt', 'inseego', 'netgear', 'tplink-deco'];
 
 /** راوترات صفحتها فيها فلتر مواقع (urlBlocks) — الشاشة نفسها تتأكد من الموديل */
 export const FAMILY_DRIVERS = ['huawei-lte', 'zte', 'srt', 'oppo', 'greenpacket', 'dlink', 'netgear', 'zte-reqproc', 'demo'];

@@ -4098,6 +4098,18 @@ export const EN: Record<string, string> = {
   "طفّينا TTL ✓": "TTL turned off ✓",
   "قيمة TTL لازم تكون من 1 إلى 255 — ما غيّرنا شي.": "TTL must be from 1 to 255. We didn't change anything.",
   "صفحة TTL في راوترك مختلفة عن اللي نعرفها — ما غيّرنا شي.": "Your router's TTL page is different from the one we know. We didn't change anything.",
+  // TP-Link Deco (٢٦ ديسمبر)
+  "Deco بشريحة — قراءة بس للحين: الإشارة والأجهزة ووحدات الديكو.": "Deco with a SIM. Read-only for now: signal, devices and Deco units.",
+  "راوتر واي فاي بدون شريحة — ما فيه إشارة ولا ترددات نقرأها. المتاح للحين: الأجهزة المتصلة والسرعة ووحدات الديكو.": "A Wi-Fi router with no SIM, so there's no signal or bands to read. Available for now: connected devices, speed and Deco units.",
+  "العنوان لازم يكون محلي (192.168 / 10 / 172)": "The address must be local (192.168 / 10 / 172)",
+  "اكتب كلمة حساب TP-Link (نفس اللي تدخل فيها تطبيق Deco) — مو كلمة الواي فاي.": "Enter your TP-Link account password (the one you use in the Deco app), not the Wi-Fi password.",
+  "كلمة المرور المحفوظة رفضها الراوتر قبل — ما جرّبناها مرة ثانية عشان ما ينقفل. عدّلها من إعدادات الراوتر.": "The router already rejected the saved password, so we didn't try it again to avoid a lockout. Change it in the router's settings.",
+  "الراوتر ما أعطى مفتاح الدخول — اضغط «أرسل الخطأ للمطوّر»": "The router didn't return a login key. Tap “Send error to developer”.",
+  "دخلنا الراوتر بس ما قدرنا نقرأ منه — اضغط «أرسل الخطأ للمطوّر»": "Signed in, but couldn't read from the router. Tap “Send error to developer”.",
+  "(فاضي)": "(empty)",
+  "وحدات الديكو": "Deco units",
+  "· الأساسي": "· main",
+  "دعم جديد: TP-Link Deco — الأجهزة والسرعة ووحدات الميش (تجريبي)": "New: TP-Link Deco support — devices, speed and mesh units (experimental)",
   // زيكسل FWA505 — تثبيت الخلية (٢٦ ديسمبر)
   "ما قدرنا نقرأ إعداد تثبيت الخلية من راوترك — ما غيّرنا شي.": "Couldn't read the cell lock setting from your router. Nothing was changed.",
   "زيكسل يثبّت خلية 5G بس وأنت على «5G فقط (SA)» — غيّر وضع الشبكة أول. ما غيّرنا شي.": "Zyxel can lock a 5G cell only in “5G only (SA)” mode. Change the network mode first. Nothing was changed.",
@@ -4285,6 +4297,12 @@ export const EN: Record<string, string> = {
 };
 
 export const EN_PATTERNS: Record<string, string> = {
+  "كلمة المرور غلط — اكتب كلمة حساب TP-Link (نفس اللي تدخل فيها تطبيق Deco)، مو كلمة الواي فاي{0}": "Wrong password. Enter your TP-Link account password (the one you use in the Deco app), not the Wi-Fi password{0}",
+  "· باقي {0} محاولات": "· {0} attempts left",
+  "الراوتر رفض الدخول (رمز {0}) — سكّر صفحة الراوتر وتطبيق Deco وجرّب، ولو تكرر اضغط «أرسل الخطأ للمطوّر»": "The router refused the sign-in (code {0}). Close the router's page and the Deco app, then try again. If it keeps happening, tap “Send error to developer”.",
+  "وحدات الديكو ({0})": "Deco units ({0})",
+  "{0} · الأساسي": "{0} · main",
+  "متصل · الإشارة {0}": "Connected · signal {0}",
   "راوترك ما يدعم تثبيت خلية {0}. ما غيّرنا شي.": "Your router doesn't support {0} cell lock. Nothing was changed.",
   "أرسلنا فك تثبيت {0} بس الراوتر ما أكّده — شيك «الأبراج».": "We sent the {0} unlock but the router didn't confirm it. Check Towers.",
   "صار TTL {0} ✓": "TTL is now {0} ✓",
