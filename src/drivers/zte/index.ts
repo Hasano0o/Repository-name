@@ -171,6 +171,12 @@ export const SAFE_CELL_MODELS = new Set<string>(['mu5001']);
  * فما كنا نعرف إنه قفل، ونحسب «5» كلمة غلط ونوقف الدخول حتى بعد ما ينفتح القفل.
  */
 const LOGIN_LOCK_UNTIL = new Map<string, number>();
+/** «جلسة وهمية» (ghost): آخر مرة سوينا دخول بسببها — مرة بالدقيقة بالكثير، عشان ما نتطارد مع جهاز ثاني على نفس الراوتر */
+const GHOST_AT = new Map<string, number>();
+/** راوترات تبقى حقول الفحص فاضية عندها حتى بعد دخول ناجح (أسماء حقول ثانية) ← ما نعتمد على الفحص فيها */
+const GHOST_BLIND = new Set<string>();
+/** حقول ما تنقرا إلا بجلسة حقيقية — network_type وmodem_main_state مو منها (ممكن تطلع بدون دخول) */
+const GHOST_FIELDS = ['net_select', 'lte_band_lock', 'lte_pci', 'lte_rsrp', 'rsrp', 'lte_rssi', 'rssi', 'Z5g_rsrp', 'nr5g_rsrp'];
 /** الخلية الأصلية لكل راوتر (العنوان ← pci/earfcn) — تنحفظ وقت اللقطة قبل أي تثبيت */
 const HOME_CELL = new Map<string, { pci: string; earfcn: string }>();
 export function _resetZteHomeCells() { HOME_CELL.clear(); }
@@ -568,7 +574,14 @@ export class ZteDriver implements RouterDriver {
 
     // ═══ لو جلستنا شغالة أصلاً ما نصرف أي محاولة ═══
     // إلا لو المستخدم كتب الكلمة بنفسه (fresh): وقتها «داخل» ما تثبت إن الكلمة صح — لازم نجرّبها
-    if (!fresh && !lastTry && await this.verifyLogin()) { this.log('login: already ok'); return; }
+    // ولا إذا الراوتر يقول «داخل» وهو ما يعطينا شي (الكوكيز راحت مع قفل التطبيق) — نكمّل دخول حقيقي
+    let ghost = false;
+    if (!fresh && !lastTry && await this.verifyLogin()) {
+      ghost = !!password && await this.isGhost();
+      if (!ghost) { this.log('login: already ok'); return; }
+      GHOST_AT.set(host, Date.now());
+      diag('[zte] loginfo=ok بس القراءات فاضية ← دخول من جديد');
+    }
 
     // ═══ هل الراوتر قافل الدخول بسبب محاولات غلط؟ ═══
     const lockMsg = await this.lockState();
@@ -674,6 +687,7 @@ export class ZteDriver implements RouterDriver {
         await saveFormula(host, c.name);
         await markBadPassword(host, null);
         await new Promise(r => setTimeout(r, 400));
+        if (ghost && await this.protectedEmpty()) { GHOST_BLIND.add(host); diag('[zte] القراءات فاضية حتى بعد الدخول'); }
         return;
       }
       // رد «failure» بدل رقم = الراوتر ما يعرف أمر LOGIN (ما نقص العدّاد) ← نشوف صفحته: دخول باسم مستخدم؟
@@ -755,6 +769,26 @@ export class ZteDriver implements RouterDriver {
       this.log('verifyLogin: error', (e as any)?.message ?? String(e));
       return false;
     }
+  }
+
+  /** كل الحقول المحمية فاضية؟ (الطلب فشل أو المودم لسا يقلع = لا) */
+  private async protectedEmpty(): Promise<boolean> {
+    try {
+      const r = await this.get([...GHOST_FIELDS, 'modem_main_state']);
+      if (r.modem_main_state && r.modem_main_state !== 'modem_init_complete') return false;
+      return GHOST_FIELDS.every(k => !r[k]);
+    } catch { return false; }
+  }
+
+  /**
+   * «جلسة وهمية»: loginfo = "ok" والقراءات كلها فاضية (MC801A آيفون، ٢٦ ديسمبر — فيديو عضو + nsacombo-1226-161245).
+   * بعد قفل التطبيق تروح الكوكيز والراوتر لسا يقول «داخل» ← كنا نتخطى الدخول فيطلع «متصل، بس ما عطانا قراءة»
+   * والعضو يحذف الراوتر ويضيفه من جديد كل مرة (الإضافة تسوي دخول حقيقي).
+   */
+  private async isGhost(): Promise<boolean> {
+    if (GHOST_BLIND.has(this.host) || Date.now() - (GHOST_AT.get(this.host) ?? 0) < 60_000) return false;
+    if (await this.isU30()) return false;   // أسماء حقوله غير
+    return this.protectedEmpty();
   }
 
   /**
@@ -860,7 +894,7 @@ export class ZteDriver implements RouterDriver {
     const un = await this.u30Net();
     const us = un && u30Signal(un);
     if (us) return us;
-    const r = await this.get([
+    const read = () => this.get([
       'network_type', 'lte_band', 'wan_active_band', 'lte_pci', 'cell_id',
       'lte_rsrp', 'rsrp', 'lte_rsrq', 'rsrq', 'lte_snr', 'rssi', 'lte_rssi',
       'wan_lte_ca', 'lte_ca_pcell_bandwidth', 'lte_ca_pcell_freq', 'wan_active_channel',
@@ -884,6 +918,12 @@ export class ZteDriver implements RouterDriver {
       // رقم المنطقة (TAC) — نفس اسم صفحة ZTE (service.js: network_lac_code) — للمسافة الحقيقية للبرج (٢٨ نوفمبر)
       'network_lac_code', 'lac_code',
     ]);
+    let r = await read();
+    // ولا قراءة وحدة؟ ممكن الجلسة راحت والراوتر لسا يقول «داخل» — login يفحص، ولو وهمية يدخل من جديد (دخول واحد مشترك)
+    if (this.password && !GHOST_BLIND.has(this.host) && !pick(r, 'lte_rsrp', 'rsrp', 'lte_rssi', 'rssi', 'lte_pci', 'Z5g_rsrp', 'nr5g_rsrp')) {
+      await this.login(this.host, '', this.password);
+      r = await read();
+    }
     // نأخذ أول قيمة غير فاضية من قائمة بدائل (5G SA يسمي الحقول بشكل مختلف)
     const pickAny = (...keys: string[]): string | undefined => pick(r, ...keys);
     const nrRsrpVal = pickAny('Z5g_rsrp', 'nr5g_rsrp', 'nr5g_sa_rsrp');

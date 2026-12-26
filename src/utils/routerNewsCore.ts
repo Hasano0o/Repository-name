@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings' | 'pro';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-26', drivers: ['zte'], text: 'ما عاد تحتاج تضيف راوترك من جديد كل ما قفلت التطبيق وفتحته' },
   { at: '2026-12-26', drivers: '*', icon: '🛡️', title: 'ثبات أفضل على أندرويد', text: 'خففنا استهلاك الذاكرة في فحص السرعة عشان ما يقفل التطبيق فجأة' },
   { at: '2026-12-26', drivers: ['zyxel'], text: 'EX3301-T0: حالة خط النت، اسم وكلمة الواي فاي، الضيوف، وحظر الأجهزة' },
   { at: '2026-12-26', drivers: ['zyxel'], text: 'زيكسل بدون شريحة (EX وDX): ما عاد يطلع «الأبراج طايحة»' },
