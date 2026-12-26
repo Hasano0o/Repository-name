@@ -250,7 +250,7 @@ export class AtelSchdDriver implements RouterDriver {
     const model = this.info?.model ? `سلام ${this.info.model}` : this.name;
     let wanIp: string | undefined;
     try { const { j } = await this.json(`/rest/1.0/CellularDataConnectionStatus/?random=${Date.now()}`); wanIp = str(j?.CurrentExternalIPv4Address); } catch {}
-    return { model, imei: this.info?.imei, operator: op, wanIp, software: `${this.info?.fw ?? 'schd'}|atel-pages-5` };
+    return { model, imei: this.info?.imei, operator: op, wanIp, software: `${this.info?.fw ?? 'schd'}|atel-pages-6` };
   }
 
   /** صفحات القائمة الحقيقية (من /schd/json/menu*.json) — تتعبّى في prepareAfterLogin */
@@ -289,7 +289,8 @@ export class AtelSchdDriver implements RouterDriver {
    */
   afterLoginPages(): string[] {
     // أوامر الصفحة الحقيقية (addRequest في script.js — FULL ٢١ نوفمبر) أول، وبعدها المحتملة
-    const rest = ['CellularServiceStatus', 'CellularServiceSettings', 'CellularDataConnectionStatus', 'SimStatus', 'RouterSettings',
+    // DeviceLteRadioInfo: من about/radio_info.js (EARFCN/PCI/النواقل الثانوية) — ما كنا نطلبها (٢٦ ديسمبر)
+    const rest = ['DeviceLteRadioInfo', 'CellularServiceStatus', 'CellularServiceSettings', 'CellularDataConnectionStatus', 'SimStatus', 'RouterSettings',
       'DataUsageStatisticsGetAll', 'ConnectedDevicesStatus', 'AccountInfo', 'Notification', 'DisplayFormatSettings',
       'WebHeader', 'AccessControl', 'DeviceInfo', 'BoardInfo', 'SMSStatus', 'NetworkInfo', 'WWANStatus', 'WANStatus', 'WANInfo',
       'ModemInfo', 'ModemStatus', 'SignalInfo', 'RadioInfo', 'CellInfo', 'LTEInfo', 'NRInfo', 'BandInfo', 'BandLock', 'CellLock', 'NetworkMode',
