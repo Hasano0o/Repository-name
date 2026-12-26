@@ -4,6 +4,32 @@
  * نص ما له ترجمة يطلع عربي — فزيد هنا بأي وقت.
  */
 export const EN: Record<string, string> = {
+  'ممكن البرج طافي أو الإشارة تغيّرت. لو نتك تعبان، فك التثبيت وخل الراوتر يختار بنفسه.': 'The tower may be down or the signal changed. If your internet is struggling, unlock and let the router choose.',
+  'جرّبها': 'Try it',
+  'بس ترددها بعيد المدى، فممكن السرعة تقل.': 'It is a long-range band though, so speed may drop.',
+  'جرّبها بأمان': 'Try it safely',
+  'فيه برج أحسن حولك': 'There is a better tower nearby',
+  'راوترك ما يسمح نثبّت عليه من التطبيق، بس تقدر تحرّك الراوتر أو توجّه الأنتنا لين ينتقل له.': 'Your router does not allow locking to it from the app, but you can move the router or aim the antenna until it switches.',
+  'إشارتك ضعيفة في هالمكان': 'Your signal is weak in this spot',
+  'ما لقينا خلية أقوى، فتغيير المكان ينفعك أكثر من الإعدادات. قرّب الراوتر من الشباك أو وجّه الأنتنا.': 'We found no stronger cell, so changing the spot helps more than settings. Move the router near a window or aim the antenna.',
+  'دوّر أقوى مكان': 'Find the strongest spot',
+  'إشارتك توصل بس فيها تشويش': 'Your signal arrives but has interference',
+  'أبراج ثانية تتداخل مع برجك وتبطّئ النت. لف الراوتر أو الأنتنا شوي شوي لين يرتفع النقاء.': 'Other towers interfere with yours and slow the internet. Turn the router or antenna slowly until SINR rises.',
+  'قلّل التشويش': 'Reduce interference',
+  'شكل برجك مزحوم الحين': 'Your tower looks congested now',
+  'نقدر نقيس الأبراج الثانية ونشوف الأسرع.': 'We can measure the other towers and find the fastest.',
+  'جرّب تردد ثاني.': 'Try another band.',
+  'جرّب بعد وقت الذروة.': 'Try after peak hours.',
+  'قيس الأبراج الثانية': 'Measure other towers',
+  'جرّب تردد ثاني': 'Try another band',
+  'برجك يدعم 5G': 'Your tower supports 5G',
+  'مو شغال الحين، وهذا عادي وأنت ما تحمّل. نقدر نصحّيه ونتأكد إنه يوصلك.': 'It is not active now, which is normal while idle. We can wake it and check that it reaches you.',
+  'تأكد من 5G': 'Check 5G',
+  'وضعك زين، لا تغيّر شي': 'You are good, change nothing',
+  'ما لقينا حولك خلية أحسن بوضوح من خليتك.': 'We found no cell clearly better than yours.',
+  'إشارتك كافية، والراوتر ما يشوف أبراج ثانية نقارن فيها.': 'Your signal is sufficient, and the router sees no other towers to compare.',
+  'وش أسوي؟ في صفحة الأبراج': 'What should I do? on the Towers page',
+  'نقول لك وش أفضل خطوة لإشارتك الحين، بزر واحد': 'We tell you the best next step for your signal, with one button',
   // Bandly Pro (١٣ ديسمبر)
   "القراءات والإشارة": "Readings and signal",
   "الأبراج حولك": "Towers around you",
@@ -4528,6 +4554,12 @@ export const EN: Record<string, string> = {
 };
 
 export const EN_PATTERNS: Record<string, string> = {
+  'مثبّت على خلية {0} وما تظهر الحين': 'Locked to cell {0}, which is not visible now',
+  '{0} أحسن لك في الألعاب': '{0} is better for gaming',
+  'قسناها: بنق {0}ms بدل {1}ms على خليتك الحالية.': 'Measured: {0}ms ping instead of {1}ms on your current cell.',
+  'فيه خلية أحسن: {0}': 'There is a better cell: {0}',
+  'إشارتها وجودتها أعلى ({0}).{1} نقيس قبل وبعد، ولو صار أسوأ نرجّع إعدادك.': 'Its signal and quality are higher ({0}).{1} We measure before and after, and restore your settings if it gets worse.',
+  'إشارتك زينة، فالبطء غالباً من الزحمة مو من راوترك.{0}': 'Your signal is good, so slowness is probably congestion, not your router.{0}',
   '{0}: الأمر انرسل للراوتر وما رجّعناه. ما تأكدنا منه ولا قسنا الفرق لأنك أنهيت الانتظار. لو النت مو مثل ما تبي: من صفحة الراوتر اضغط «رجّع إعدادي السابق».': '{0}: the command was sent and kept. We did not confirm it or measure the difference because you ended the wait. If the internet is not what you want, tap "Restore my settings" on the router page.',
   'يحتاج شريحة {0}': 'Needs a {0} SIM',
   '{0} يوم {1} س': '{0}d {1}h',

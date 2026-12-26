@@ -20,7 +20,7 @@ import { CongestionCard } from '../../src/ui/Congestion';
 import { TowerMapLink } from '../../src/ui/TowerMapLink';
 import { TowerMembersCard } from '../../src/ui/TowerMembers';
 import { trafficBurst, collectNr, mb } from '../../src/utils/nrprobe';
-import { safeApply, lastTrial, trialNote, trialMessage, loadTrials } from '../../src/utils/safeLock';
+import { safeApply, lastTrial, trialNote, trialMessage, loadTrials, Trial } from '../../src/utils/safeLock';
 import { driverById } from '../../src/drivers/registry';
 import { SeenCell, rememberSeen, seenKey, listSeen } from '../../src/store/seenCells';
 import { ManualLock, ManualTarget } from '../../src/ui/ManualLock';
@@ -41,6 +41,9 @@ import { towerDistance, dirName, WHY_TEXT } from '../../src/services/towerLoc';
 import { carrierOf } from '../../src/utils/recharge';
 import { SaCarrier } from '../../src/utils/towerMap';
 import { OperatorBadge } from '../../src/ui/OperatorBadge';
+import { TowerAdvice } from '../../src/ui/TowerAdvice';
+import { towerAdvice, AdviceAction } from '../../src/utils/towerAdvice';
+import { estimateLoad } from '../../src/utils/congestion';
 import { RealTowers } from '../../src/ui/RealTowers';
 import { contributeTowers } from '../../src/services/towerDb';
 import { decideRoaming, roamingLine, RoamingInfo } from '../../src/utils/roaming';
@@ -312,7 +315,8 @@ export default function TowersScreen() {
   const [canChannel, setCanChannel] = useState(false);
   const [lockRisk, setLockRisk] = useState('');
   const [bandCfg, setBandCfg] = useState<BandConfig | null>(null);
-  const [trialCount, setTrialCount] = useState(0);
+  const [trials, setTrials] = useState<Trial[]>([]);
+  const trialCount = trials.length;
   const [seen, setSeen] = useState<SeenCell[]>([]);
   const [pings, setPings] = useState<Record<string, TowerPing>>({});
   const [scan, setScan] = useState<{ i: number; n: number; name: string; step: string } | null>(null);
@@ -345,7 +349,7 @@ export default function TowersScreen() {
     seenBefore.current = null;
     setInfo(null); setCells([]); setSeen([]); setConfirmed(new Set()); setLocks([]);
     setScanRes(null); setScanDone([]); setNrFound(null); setOpenCell(null); setPrefill(null);
-    setCarrier(null); setRoam(null); setRealDist(null); setSigNow(null); setPings({});
+    setCarrier(null); setRoam(null); setRealDist(null); setSigNow(null); setPings({}); setTrials([]);
     setStatus(''); setError(''); setLoading(true);
   }, [id]);
 
@@ -385,7 +389,7 @@ export default function TowersScreen() {
       setCanChannel(chan && !!cfg?.bandRoles);
       setLockRisk(risk);
       setBandCfg(cfg);
-      setTrialCount((await loadTrials(r.id)).length);
+      setTrials(await loadTrials(r.id));
     } catch (e: any) {
       setError(e?.message ?? String(e));
     }
@@ -839,16 +843,12 @@ export default function TowersScreen() {
   const others = groups.filter(g => !g.inUse && !lockOf(g));
   // تثبيت على برج ما ظهر في القراءة الحالية
   const orphanLocks = locks.filter(l => !groups.some(g => lockOf(g) === l));
-  const bestOther = others[0];
-  const currentScore = primary ? rankScore(primary.best) : 0;
-  const worthIt = !!bestOther && bestOther.score > currentScore + 0.08;
-  const lowCand = !!bestOther && isLowBand(bestOther.best);
   const canPin = canLock || !!bandCfg;
   const isPinned = (g: TowerGroup) => !!lockOf(g);
 
   // فتحها المساعد («أفضل برج») ← نفس تأكيد زر «قيس بنق الأبراج»، أو نوضح ليش ما يصير
   const scanCands = others.filter(g => g.pci && g.cells.some(c => c.arfcn)).slice(0, 5);
-  useAutoStart(!loading && !busy, () => {
+  const askScan = () => {
     if (!canLock) {
       Alert.alert('أفضل برج', lockRisk || 'راوترك ما يسمح بالتثبيت على برج من التطبيق. تقدر تشوف الأبراج وقوتها هنا، أو جرّب «أفضل إعداد».');
       return;
@@ -861,7 +861,25 @@ export default function TowersScreen() {
       { text: 'لا', style: 'cancel' },
       { text: 'ابدأ', onPress: () => scanPings(scanCands) },
     ]);
+  };
+  useAutoStart(!loading && !busy, askScan);
+
+  const advice = loading || error ? null : towerAdvice({
+    primary, others, orphanLocks, canPin, pingOf, trials, now: Date.now(),
+    canScan: canLock && scanCands.length > 0,
+    canBands: !!bandCfg,
+    // تحميلك أنت يرفع الرقم — ما نحكم بالزحمة وقتها (نفس بطاقة الزحمة)
+    load: sigNow && (downNow ?? 0) <= 150_000 ? estimateLoad(sigNow.rsrq, sigNow.sinr) : undefined,
+    nrAvailable: !!nrAvail, nrActive: !!nrNow || nrFound !== null,
   });
+  const onAdvice = (a: AdviceAction) => {
+    if (!info) return;
+    if (a.kind === 'lock') { const g = groups.find(x => x.key === a.key); if (g) onLock(g); }
+    else if (a.kind === 'unlock') onUnlock(a.tech);
+    else if (a.kind === 'scan') askScan();
+    else if (a.kind === 'nr') revealNr();
+    else router.push(`/${a.kind}/${info.id}` as Href);
+  };
 
   return (
     <LinearGradient colors={[C.bgTop, C.bgBottom]} style={{ flex: 1 }}>
@@ -895,14 +913,13 @@ export default function TowersScreen() {
           </View>
         )}
 
+        {!!advice && <TowerAdvice advice={advice} busy={busy || !!cellScan || !!nrScan} onAction={onAdvice} />}
+
         {!loading && primary && (
           <TowersHero
             primary={primary} op={carrier}
             anchor={inUse.find(g => g.tech !== primary.tech) ?? pinnedGroups.find(g => g.inUse && g.tech !== primary.tech)}
             ping={pingOf(primary)}
-            verdict={!canPin ? null : worthIt && bestOther
-              ? { ok: false, title: `فيه خلية أحسن من خليتك: ${bestOther.pci}`, sub: 'تفاصيلها وزر التجربة تحت ↓' }
-              : { ok: true, title: 'أنت على أفضل برج متاح', sub: 'حسب القوة والجودة معاً — التثبيت على غيره ما بيحسّن شي' }}
           />
         )}
 
@@ -961,31 +978,6 @@ export default function TowersScreen() {
           <View style={{ backgroundColor: C.card, borderColor: C.cardBorder, borderWidth: 1.5, borderRadius: 16, padding: 12, marginBottom: 12 }}>
             <Text style={{ color: C.text, fontSize: 13, fontWeight: '700', lineHeight: 20, textAlign: 'right' }}>🛡️ {lockRisk}</Text>
           </View>
-        )}
-
-        {!loading && (canLock || !!bandCfg) && primary && worthIt && !!bestOther && (
-          <GlassCard title="هل فيه برج أفضل؟" icon="⭐" tint={C.goldSoft} collapsible={false}>
-            {(
-              <>
-                <Text style={s.recName}>
-                  خلية {bestOther.pci} · {bandName(bestOther.best)}
-                </Text>
-                <Text style={s.hint}>
-                  جودته أعلى من برجك الحالي بحسب القوة والجودة معاً.
-                  {lowCand ? ` لكنه على ${bandName(bestOther.best)} — تردد منخفض، فممكن تكون سرعته أقل رغم قوة إشارته.` : ''}
-                  {' '}تذكّر: التثبيت على برج واحد غالباً يوقف الدمج، فجرّب وقارن السرعة.
-                </Text>
-                <Pressable style={[s.recBtn, busy && { opacity: 0.5 }]} onPress={() => onLock(bestOther)} disabled={busy}>
-                  <Text style={s.recBtnText}>📌 جرّب هذا البرج</Text>
-                </Pressable>
-                {info && (
-                  <Pressable onPress={() => router.push(`/bands/${info.id}` as Href)} hitSlop={8}>
-                    <Text style={s.link}>أو قارن الترددات من شاشة الترددات ‹</Text>
-                  </Pressable>
-                )}
-              </>
-            )}
-          </GlassCard>
         )}
 
         {!loading && (
