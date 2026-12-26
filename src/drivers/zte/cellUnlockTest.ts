@@ -21,6 +21,8 @@ export interface UnlockIo {
   bandsOf(mask: string): number[];
   maskOf(bands: number[]): string;
   bandOfEarfcn(e: string): number | undefined;
+  /** ترددات 4G المعروفة للراوتر — للإثبات لو العضو مثبّت على تردد واحد */
+  allBands(): number[];
   sleep(ms: number): Promise<void>;
   clock(): number;
   log(s: string): void;
@@ -44,9 +46,12 @@ export async function runUnlockTest(io: UnlockIo, step: (i: number) => void): Pr
   };
   /** true = فيه خدمة · false = الراوتر يرد وبدون خدمة · null = ما نوصله */
   const up = async (ms: number): Promise<boolean | null> => {
-    let talked = false;
-    for (const end = io.clock() + ms; io.clock() < end;) {
-      try { const s = await io.now(); talked = true; if (s.up) return true; } catch {}
+    let talked = false, waited = false, end = io.clock() + ms;
+    while (io.clock() < end) {
+      try { const s = await io.now(); talked = true; if (s.up) return true; } catch (e) {
+        // تجربة ٢٧ ديسمبر ٠٢:٣٦: بعد إعادة التشغيل LOGIN رد 5 (قفل دخول مؤقت) وحسبناه «ما نوصل الراوتر»
+        if (!waited && /قفل تسجيل الدخول|محاولات كثيرة/.test(String((e as any)?.message ?? e))) { waited = true; end = Math.max(end, io.clock() + 360_000); t('الراوتر قافل الدخول مؤقتاً — ننتظره'); }
+      }
       await io.sleep(3000);
     }
     return talked ? false : null;
@@ -66,15 +71,20 @@ export async function runUnlockTest(io: UnlockIo, step: (i: number) => void): Pr
 
   // ٢. نثبّت (لو مو مثبّت أصلاً)
   step(1);
+  let held = was !== 'off';   // الراوتر نفسه يقول إنه مثبّت بعد إعادة التشغيل
   if (was === 'off') {
     const out = await LTE(hp, he);
     if (!ok(out)) return done('refused', `الراوتر ما قبل التثبيت نفسه (${out.slice(0, 60)})، فما قدرنا نجرّب الفك.`);
-    const l = await lock();
+    let l = await lock();
+    for (let i = 0; i < 5 && l !== `${hp}/${he}`; i++) { await io.sleep(2000); l = await lock(); }
     t(`تثبيت ${hp}/${he} ← يقرا ${l}`);
     await io.reboot();
     const u = await up(60_000);
     t(`بعد التشغيل: ${u === null ? 'ما نوصله' : u ? 'متصل' : 'بدون خدمة'}`);
     if (u === null) return done('lost', `${LOST} الراوتر الحين مثبّت على خليتك ${hp}.`);
+    const l2 = await lock().catch(() => '؟');
+    held = l2 === `${hp}/${he}`;
+    t(`القفل بعد التشغيل: ${l2}`);
   }
 
   // ٣. الفك
@@ -100,7 +110,8 @@ export async function runUnlockTest(io: UnlockIo, step: (i: number) => void): Pr
 
   // ٤. الإثبات: نطفي تردد الخلية ← لو انتقل لخلية ثانية فهو انفك فعلاً
   const hb = io.bandOfEarfcn(he);
-  const others = bands0.filter(b => b !== hb);
+  const own = bands0.filter(b => b !== hb);
+  const others = own.length ? own : io.allBands().filter(b => b !== hb);
   if (!hb || !others.length) return done('likely', 'الخدمة رجعت بعد أمر الفك، بس ما فيه تردد ثاني نتأكد فيه إنه انفك فعلاً.');
   step(3);
   let moved = '';
@@ -127,6 +138,7 @@ export async function runUnlockTest(io: UnlockIo, step: (i: number) => void): Pr
   const u2 = await up(60_000);
   t(`الترددات ${restored ? 'رجعت' : 'ما رجعت'} · ${u2 ? 'متصل' : 'لسا ما اتصل'}`);
   const tail = (restored ? '' : ' ⚠️ ترددات 4G ما رجعت كاملة، رجّعها من شاشة الترددات.') + (u2 ? '' : ' النت لسا ما رجع، انتظر دقيقة.');
+  if (moved && !held) return done('likely', `الراوتر انتقل لخلية ${moved.split('/')[0]} بعد أمر الفك، بس ما شفنا القفل محفوظ قبله، فما نقدر نحسمها.${tail}`);
   if (moved) return done('proven', `✅ نجح أمر الفك: الراوتر ترك خليته ${hp} وانتقل لخلية ${moved.split('/')[0]}.${tail}`);
   if (!ok(cut)) return done('likely', `الخدمة رجعت بعد أمر الفك، بس الراوتر ما قبل تغيير الترددات عشان نتأكد.${tail}`);
   return done('still-locked', `الخدمة شغالة بعد أمر الفك، بس الراوتر ما انتقل لخلية ثانية. يا إنه لسا مثبّت على ${hp}، أو ما فيه غير B${hb} حولك.${tail}`);

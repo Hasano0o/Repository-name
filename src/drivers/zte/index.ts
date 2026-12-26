@@ -2310,6 +2310,7 @@ export class ZteDriver implements RouterDriver {
           };
         },
         bandsOf: m => bandsFromMask(m), maskOf: b => maskFromBands(b), bandOfEarfcn: e => lteBandOf(num(e)),
+        allBands: () => this.baseLte() ?? DEFAULT_LTE,
         sleep: async ms => { await sleep(ms); }, clock: () => Date.now(), log: s => diag(s),
       }, i => devLab.onStep?.(i));
       return `${x.msg}\n${x.trace}`;

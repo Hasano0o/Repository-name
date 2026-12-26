@@ -5,9 +5,9 @@ import { runUnlockTest } from '../src/drivers/zte/cellUnlockTest';
 import { lteCell, nrCell } from '../src/drivers/zte/lockState';
 
 /** sentinel: 1/1 يعني فك · fake: خلية ما لها وجود (بدون خدمة) · sticky: يقرا مفكوك وهو لسا مثبّت */
-function sim(kind: 'sentinel' | 'fake' | 'sticky' | 'refuse', o: { lostAfter?: number } = {}) {
+function sim(kind: 'sentinel' | 'fake' | 'sticky' | 'refuse', o: { lostAfter?: number; bands?: number[]; loginLock?: number; dropsLock?: boolean } = {}) {
   const cells = [{ pci: '426', ear: '1300', band: 3 }, { pci: '77', ear: '500', band: 1 }];
-  const st = { nv: '', live: '', bands: [1, 3, 40], reboots: 0, t: 0, lost: false, sent: [] as string[] };
+  const st = { nv: '', live: '', bands: o.bands ?? [1, 3, 40], reboots: 0, lockedUntil: 0, t: 0, lost: false, sent: [] as string[] };
   const serving = () => {
     const c = cells.filter(x => st.bands.includes(x.band)).sort((a, b) => b.band - a.band);
     return st.live ? c.find(x => `${x.pci}/${x.ear}` === st.live) : c[0];
@@ -28,10 +28,13 @@ function sim(kind: 'sentinel' | 'fake' | 'sticky' | 'refuse', o: { lostAfter?: n
       if (st.nv === '1/1') { if (kind === 'sentinel') st.live = ''; else if (kind === 'fake') st.live = '1/1'; }
       else st.live = st.nv;
       if (o.lostAfter === st.reboots) st.lost = true;
+      if (o.dropsLock) { st.live = ''; st.nv = ''; }
+      if (o.loginLock === st.reboots) st.lockedUntil = st.t + 300_000;
     },
-    now: async () => { if (st.lost) throw new Error('ما رد'); const c = serving(); return { up: !!c, pci: c?.pci ?? '', earfcn: c?.ear ?? '' }; },
+    now: async () => { if (st.t < st.lockedUntil) throw new Error('الراوتر قفل تسجيل الدخول مؤقتاً بسبب محاولات كثيرة'); if (st.lost) throw new Error('ما رد'); const c = serving(); return { up: !!c, pci: c?.pci ?? '', earfcn: c?.ear ?? '' }; },
     bandsOf: (m: string) => m.split(',').map(Number), maskOf: (b: number[]) => b.join(),
     bandOfEarfcn: (e: string) => cells.find(c => c.ear === e)?.band,
+    allBands: () => [1, 3, 40],
     sleep: async (ms: number) => { st.t += ms; }, clock: () => st.t, log: () => {},
   };
   return { st, io };
@@ -73,4 +76,18 @@ test('1/1 تنقرا «مو مثبّت»، والخلية الحقيقية تب�
   assert.equal(lteCell({ lte_pci_lock: '1', lte_earfcn_lock: '1300' }), '1/1300');
   assert.equal(nrCell({ nr5g_cell_lock: '1,1,1,1' }), 'off');
   assert.equal(nrCell({ nr5g_cell_lock: '1,627264,78,30' }), '1/627264/78');
+});
+
+test('مثبّت على تردد واحد (حالة حسن): نجرّب باقي ترددات الراوتر ونرجّع تردده', async () => {
+  const { st, io } = sim('sentinel', { bands: [3] });
+  assert.equal((await runUnlockTest(io, () => {})).verdict, 'proven');
+  assert.deepEqual(st.bands, [3]);
+});
+test('الراوتر قافل الدخول بعد إعادة التشغيل: ننتظره وما نقول «ما نوصله»', async () => {
+  const { io } = sim('sentinel', { loginLock: 2 });
+  assert.equal((await runUnlockTest(io, () => {})).verdict, 'proven');
+});
+test('القفل ما بقى بعد إعادة التشغيل: ما نقول نجح', async () => {
+  const { io } = sim('sentinel', { dropsLock: true });
+  assert.equal((await runUnlockTest(io, () => {})).verdict, 'likely');
 });
