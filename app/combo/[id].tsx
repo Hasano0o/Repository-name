@@ -169,6 +169,7 @@ export default function ComboScreen() {
               key: `combo:${auto ? `${primary}+auto` : lte.join('+')}:${Array.isArray(nr) ? nr.join('+') + (np !== null ? `*${np}` : '') : nr}`,
               label,
               withNr: nr !== 'none',
+              finishable: true,
               onStatus: t => mounted.current && setStatus(t),
               apply: async d => {
                 if (nr === 'none') {
@@ -191,6 +192,7 @@ export default function ComboScreen() {
               Alert.alert(m.title, m.body);
               return;
             }
+            if (res.userFinished) Alert.alert(m.title, m.body);
             // نتأكد: هل البرج فعلاً شغّل الأساسي والثانوي المطلوبين؟
             const list = await readCa(info);
             if (!mounted.current) return;

@@ -687,7 +687,7 @@ export default function RouterDashboard() {
   }, [info, rescueStep]);
   const onRestoreSaved = () => {
     if (!info || !relSnap) return;
-    Alert.alert('رجّع إعدادك السابق', `بنرجّع الراوتر على الإعداد اللي كان قبل فك التثبيتات:\n${relSnap.summary}\n\nونتأكد منه من الراوتر نفسه. ممكن النت ينقطع دقيقة${info.driverId === 'zte' || info.driverId === 'zte-ng' ? ' (وZTE ممكن يعيد التشغيل)' : ''}.`, [
+    Alert.alert('رجّع إعدادك السابق', `بنرجّع الراوتر على الإعداد السابق:\n${relSnap.summary}\n\nونتأكد منه من الراوتر نفسه. ممكن النت ينقطع دقيقة${info.driverId === 'zte' || info.driverId === 'zte-ng' ? ' (وZTE ممكن يعيد التشغيل)' : ''}.`, [
       { text: 'إلغاء', style: 'cancel' },
       {
         text: 'رجّعه', onPress: async () => {
@@ -1090,7 +1090,7 @@ export default function RouterDashboard() {
 
         {!loading && !!relSnap && (
           <View style={[s.rescueCard, { borderColor: C.blue }]}>
-            <Text style={[s.rescueTitle, { color: C.blue }]}>إعدادك قبل فك التثبيتات محفوظ</Text>
+            <Text style={[s.rescueTitle, { color: C.blue }]}>إعدادك السابق محفوظ</Text>
             <Text style={s.rescueText}>{relSnap.summary}</Text>
             {rescueStep ? (
               <View style={s.rescueBusy}>

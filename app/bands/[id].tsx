@@ -203,6 +203,7 @@ export default function BandsScreen() {
           r: info,
           key: `band:LTE:${[...bands].sort((a, b) => a - b).join('+')}`,
           label,
+          finishable: true,
           apply: d => d.setBand!(bands, undefined), // 5G «مثل ما هو» (قفل برج/قناة عليه يبقى)
           revert: d => d.setBand!(prev, nrPrev),
           onStatus: setStatus,
@@ -256,6 +257,7 @@ export default function BandsScreen() {
           r: info,
           key: `band:NR:${[...nr].sort((a, b) => a - b).join('+')}`,
           label,
+          finishable: true,
           withNr: true,
           apply: d => d.setBand!('keep', nr),
           revert: d => d.setBand!('keep', prev),
@@ -302,6 +304,7 @@ export default function BandsScreen() {
         r: info,
         key: `band:mix:${k(lte)}:${nr ? k(nr) : '-'}${rk}`,
         label,
+        finishable: true,
         withNr: !!nr,
         apply: d => d.setBand!(lte, nr, roles),
         revert: d => d.setBand!(prevLte, nr ? prevNr : undefined, prevRoles),

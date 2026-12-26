@@ -232,6 +232,7 @@ export default function NsaCombo() {
               key: `nsa:${best.lte.join('+')}:${best.nr.join('+')}`,
               label,
               withNr: withNr ?? true,
+              finishable: true,
               apply: d => d.setBand!(best.lte, best.nr),
               revert: d => d.setBand!(cfg.locked, cfg.nrLocked),
               onStatus: st => { if (mounted.current) setStatus(st); },

@@ -495,7 +495,7 @@ export default function TowersScreen() {
     setBusy(true);
     setError('');
     try {
-      const res = await safeApply({ ...o, r: info, onStatus: setStatus });
+      const res = await safeApply({ finishable: true, ...o, r: info, onStatus: setStatus });
       const m = trialMessage(res, o.label);
       Alert.alert(m.title, m.body);
       await load(info);

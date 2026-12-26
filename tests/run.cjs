@@ -229,6 +229,7 @@ const files = [
   'src/utils/safeLock.ts',
   'src/utils/applyGuard.ts',
   'src/store/lockSnap.ts',
+  'src/store/sessions.ts',
   'src/store/pendingRestore.ts',
   'src/utils/gameNet.ts',
   'src/utils/heavyNet.ts',

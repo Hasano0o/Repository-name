@@ -247,6 +247,9 @@ const limitedError = (host: string) => new HuaweiError('LIMITED',
 /** أوامر حفظ بطيئة (المودم يعيد الاتصال وهو يطبّقها) — مهلتها أطول */
 const SLOW_POST = /^net\/(lock-freq|net-mode)$/;
 
+/** أمر lock-freq انرسل والراوتر غاب قبل ما نتأكد — بالعنوان مو بالدرايفر: الجلسة تتجدد بعد الانقطاع */
+const unverifiedLock = new Map<string, { bands: number[] | 'keep'; nrBands: number[] | 'keep'; roles?: BandRoles }>();
+
 export class HuaweiDriver implements RouterDriver {
   /** زر «كمّل الإعداد» (إضافة الراوتر): الدخول الجاي لو لقى الراوتر على معالج الإعداد يكمّله بدل ما يوقف — مرة وحدة */
   finishSetupOnce = false;
@@ -613,7 +616,8 @@ export class HuaweiDriver implements RouterDriver {
   }
   /** الراوتر يرد؟ (بعد إعادة اتصال/تشغيل) — SesTokInfo أو webserver/token للفيرموير الجديدة */
   private async answers(): Promise<boolean> {
-    try { if (isHuaweiSessionReply(await (await rawHttp(this.url('webserver/SesTokInfo'), {}, 3000)).text())) return true; } catch {}
+    // ما فيه رد أصلاً ← نفس الشي للرابط الثاني، ما نضيّع ٣ث زيادة عليه
+    try { if (isHuaweiSessionReply(await (await rawHttp(this.url('webserver/SesTokInfo'), {}, 3000)).text())) return true; } catch { return false; }
     try { if (isHuaweiSessionReply(await (await rawHttp(this.url('webserver/token'), {}, 3000)).text())) return true; } catch {}
     return false;
   }
@@ -1864,10 +1868,18 @@ export class HuaweiDriver implements RouterDriver {
   private async waitRouterBack(maxMs = 60_000): Promise<boolean> {
     const until = Date.now() + maxMs;
     while (Date.now() < until) {
-      await new Promise(r => setTimeout(r, 3000));
+      await new Promise(r => setTimeout(r, 1500));
       if (await this.answers()) return true;
     }
     return false;
+  }
+  deferVerify = false;
+  /** يرمي mismatch لو الراوتر ما حفظ القفل؛ أي خطأ ثاني (شبكة/جلسة) يبقي الطلب عشان ينعاد */
+  async verifyLastWrite(): Promise<void> {
+    const w = unverifiedLock.get(this.host);
+    if (!w) return;
+    await this.checkLockFreq(w.bands, w.nrBands, w.roles);
+    unverifiedLock.delete(this.host);
   }
   private async readLockedBands(): Promise<number[]> {
     return (await this.readLockFreq()).lte;
@@ -1893,6 +1905,7 @@ export class HuaweiDriver implements RouterDriver {
     const body = await this.trimByMode(lteSection, nrSection);
     this.log('lock-freq sending', body);
     let noReply = false;
+    unverifiedLock.delete(this.host);
     try {
       await this.post('net/lock-freq', body);
     } catch (e) {
@@ -1901,7 +1914,13 @@ export class HuaweiDriver implements RouterDriver {
       noReply = true;
       this.queue = [];
       this.log('lock-freq: no reply — waiting for router, verifying by read (no resend)');
-      await this.waitRouterBack();
+      // combo-1226-224218 (أندرويد): الواي فاي غاب ٧٦ث+ بعد الأمر، فكنا نقول «رفض» ونرجّع إعداد انحفظ أصلاً.
+      // الحين مع safeApply: ننتظر شوي، ولو لسا غايب نسلّمها له (ينتظر الجوال يرجع، وزر «خلّص») ونتأكد بعدها
+      if (!(await this.waitRouterBack(this.deferVerify ? 6_000 : 60_000)) && this.deferVerify) {
+        diag('[huawei] lock-freq انرسل والراوتر غايب — نتأكد من الحفظ لما يرجع');
+        unverifiedLock.set(this.host, { bands, nrBands, roles });
+        return;
+      }
     }
     await new Promise(r => setTimeout(r, 2500));
     if (noReply) {
@@ -1911,18 +1930,24 @@ export class HuaweiDriver implements RouterDriver {
         throw err;
       }
     }
+    await this.checkLockFreq(bands, nrBands, roles);
+  }
+  /** نقرأ القفل ونتأكد إنه نفس اللي طلبناه */
+  private async checkLockFreq(bands: number[] | 'keep', nrBands: number[] | 'keep', roles?: BandRoles) {
     const after = await this.readLockFreq();
+    // قرينا الراوتر فعلاً: أي خطأ تحت = ما حفظ اللي طلبناه
+    const mismatch = (m: string) => { unverifiedLock.delete(this.host); return Object.assign(new Error(m), { mismatch: true }); };
     this.log('lock-freq readback lte', after.lte.join(',') || 'auto', 'nr', after.nr.join(',') || 'auto');
     const ok = (want: number[], got: number[]) => !want.length || want.every(b => got.includes(b));
     if ((bands !== 'keep' && !ok(bands, after.lte)) || (nrBands !== 'keep' && !ok(nrBands, after.nr))) {
-      throw new Error('الراوتر قبل الطلب لكن ما طبّق القفل');
+      throw mismatch('الراوتر قبل الطلب لكن ما طبّق القفل');
     }
-    if (bands !== 'keep' && !bands.length && after.lte.length) throw new Error('ما قدرنا نرجع الوضع التلقائي');
-    if (nrBands !== 'keep' && !nrBands.length && after.nr.length) throw new Error('ما قدرنا نرجع وضع 5G للتلقائي');
+    if (bands !== 'keep' && !bands.length && after.lte.length) throw mismatch('ما قدرنا نرجع الوضع التلقائي');
+    if (nrBands !== 'keep' && !nrBands.length && after.nr.length) throw mismatch('ما قدرنا نرجع وضع 5G للتلقائي');
     // دور «ثانوي بس»: نتأكد إن الراوتر حفظه (لو ما يدعمه يخليها أساسي+ثانوي — مو خطر بس نبلّغ)
     const sc = (want: number[] | undefined, got: number[]) => !want?.length || want.every(b => got.includes(b));
     if (!sc(roles?.lteScell, after.lteScell) || !sc(roles?.nrScell, after.nrScell)) {
-      throw new Error('الراوتر قفل الترددات بس ما حفظ «ثانوي بس» — كلها صارت تقدر تكون أساسي');
+      throw mismatch('الراوتر قفل الترددات بس ما حفظ «ثانوي بس» — كلها صارت تقدر تكون أساسي');
     }
   }
   async setBand(bands: number[] | 'keep', nrBands?: number[], roles?: BandRoles) {

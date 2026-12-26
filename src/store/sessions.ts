@@ -277,7 +277,7 @@ export async function withSessionPatient<T>(
   for (let i = 0; ; i++) {
     const w = waits[Math.min(i, waits.length - 1)];
     if (i && Date.now() + w > deadline) break;
-    if (w) await new Promise(res => setTimeout(res, w));
+    if (w) await napUntilBack(r, w, last);
     kickedAt.delete(keyOf(r));
     onTry?.(i);
     try {
@@ -299,6 +299,31 @@ export function dropSession(id: string) {
   const k = idKey.get(id) ?? id;
   sessions.get(k)?.d.logout().catch(() => {});
   sessions.delete(k);
+}
+
+/** ننتظر w — ولو السبب «الجوال ما يوصل الراوتر» نكمّل أول ما يرد بدل ما نكمّل النومة (كانت لين ٢٠ث بين المحاولات) */
+async function napUntilBack(r: SavedRouter, w: number, last: unknown): Promise<void> {
+  const end = Date.now() + w;
+  if (!NET_FAIL.test(String((last as any)?.message ?? last)) || r.host === 'device' || r.host === 'demo') {
+    await new Promise(res => setTimeout(res, w));
+    return;
+  }
+  while (Date.now() < end) {
+    await new Promise(res => setTimeout(res, Math.min(2000, Math.max(1, end - Date.now()))));
+    if (await reachable(r.host, 2500)) return;
+  }
+}
+
+/**
+ * الجوال انقطع ورجع على الواي فاي: الاتصالات المحفوظة (keep-alive) قبل القطع ميتة، وكل طلب يركب على وحدة وينتظر مهلته (٨–١٥ث).
+ * ٤ طلبات خفيفة مع بعض تطيّحها مرة وحدة، ولو الراوتر موجود وحدة منها تفتح اتصال جديد وترد.
+ */
+export async function wakeLan(host: string): Promise<boolean> {
+  const h = /^https?:/i.test(host) ? host.replace(/\/+$/, '') : `http://${host}`;
+  const got = await Promise.all([1, 2, 3, 4].map(() => http(`${h}/`, { method: 'GET' }, 2500).then(() => true, () => false)));
+  const ok = got.filter(Boolean).length;
+  if (ok && ok < got.length) diag(`[wait] اتصالات قديمة ميتة: ${got.length - ok} من ${got.length} — تخلصنا منها`);
+  return ok > 0;
 }
 
 /** أي رد من الراوتر (حتى 404) يعني إنه موجود. نجرب http و https مع بعض، بمهلة قصيرة */

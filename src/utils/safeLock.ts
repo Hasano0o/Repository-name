@@ -2,7 +2,7 @@ import { Alert } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Carrier, RouterDriver, Signal } from '../drivers/types';
 import { SavedRouter } from '../store/routers';
-import { withSession, withSessionPatient, withRouterLock, dropSession, RouterOp, isRouterBusyAnywhere, reachable } from '../store/sessions';
+import { withSession, withSessionPatient, withRouterLock, dropSession, RouterOp, isRouterBusyAnywhere, reachable, wakeLan } from '../store/sessions';
 import { reportError, reportStat } from '../services/errors';
 import { diag } from '../services/diag';
 import { getBaseline } from '../store/baseline';
@@ -180,6 +180,7 @@ export async function waitOnline(r: SavedRouter, timeoutMs: number, isCancelled:
   let lostSince = 0;
   let lostTotal = 0;
   let foreign = false;
+  let pings = 0;   // أول جولتين بعد الانقطاع: نتخلص من الاتصالات الميتة (wakeLan)، وبعدها سؤال عادي
   let odd = 0, hits = 0;   // جولات ورا بعض ما فهمنا فيها الراوتر · مرات تأكدنا إنه جهاز ثاني
   const canPing = r.host !== 'device' && r.host !== 'demo';
   while (Date.now() < deadline + gap.lost() && !isCancelled()) {
@@ -191,7 +192,8 @@ export async function waitOnline(r: SavedRouter, timeoutMs: number, isCancelled:
     try {
       // متأكدين إنه جهاز ثاني ← ما ندخل عليه (كلمة مرور الراوتر ما تنرسل لغيره) لين يرجع الراوتر نفسه
       if (hits >= 2 && out?.sig && await isOtherDevice(r, out.sig)) throw Object.assign(new Error('الراوتر ما رد'), { foreign: true });
-      if (lostSince && canPing && !(await reachable(r.host, r.driverId === 'zyxel' ? 8000 : 2500))) throw new Error('الراوتر ما رد');
+      if (!lostSince) pings = 0;
+      else if (canPing && !(await (pings++ < 2 && typeof wakeLan === 'function' ? wakeLan(r.host) : reachable(r.host, r.driverId === 'zyxel' ? 8000 : 2500)))) throw new Error('الراوتر ما رد');
       const ok = await withSession(r, async d => {
         // الإشارة نفسها هي الحكم: لو فيه قراءة برج والمودم ما يقول «خدمة محدودة» = رجعت
         const s = d.getSignal ? await d.getSignal().catch(e => { if (LAN_LOST.test(String(e?.message ?? e))) throw e; return null; }) : null;
@@ -604,6 +606,8 @@ export interface TrialResult {
   reason?: 'offline' | 'nosignal';
   /** الراوتر لقى البرج بس الشبكة ما سمحت له يسجّل (LIMITED_SERVICE) */
   refused?: boolean;
+  /** العضو قال «النت اشتغل عندي — خلّص»: خلّينا الجديد بدون قياس */
+  userFinished?: boolean;
 }
 
 export interface Trial {
@@ -641,6 +645,8 @@ export interface SafeApplyOpts {
   keepSame?: boolean;
   /** مهلة الاتصال بعد التغيير (الافتراضي ٤٥ث) — وضع الشبكة ياخذ أطول (modeWaitMs) */
   onlineMs?: number;
+  /** تغيير طلبه العضو بنفسه: لو طوّل الانتظار يطلع له زر «النت اشتغل عندي — خلّص» (مو للتجارب المتسلسلة ولا «5G فقط») */
+  finishable?: boolean;
 }
 
 /** بوابة Bandly Pro — تنحط من app/_layout (setLockGate) عشان هالملف يبقى بدون react-native للاختبارات */
@@ -679,6 +685,14 @@ async function safeApplyInner(o: SafeApplyOpts, track: Tracker = progress.none):
   const say = (t: string) => { diag(`[${o.key}] ${t}`); say0(t); };
   diag(`[${o.key}] start: ${o.label}`);
   const cancelled = o.isCancelled ?? (() => false);
+  /** «النت اشتغل عندي — خلّص»: نوقف الانتظار والقياس فوراً ونخلي الجديد */
+  let finished = false;
+  let finish: () => void = () => {};
+  const finishP = new Promise<void>(res => { finish = () => { finished = true; res(); }; });
+  const orFinish = <T,>(p: Promise<T>): Promise<T | undefined> => {
+    p.catch(() => {});
+    return o.finishable ? Promise.race([p, finishP.then(() => undefined)]) : p;
+  };
   /** enough = نوقف القياس بدري لو ثبت والنتيجة ما فيها شك (الشك ياخذ القياس الكامل مثل قبل) */
   const measureOnce = async (enough: (s: Snapshot) => boolean) => {
     if (!o.withNr) return snapshot(o.r, false, 3, enough);
@@ -755,6 +769,7 @@ async function safeApplyInner(o: SafeApplyOpts, track: Tracker = progress.none):
    */
   type Restored = { exact: boolean; sent: boolean; items?: string[]; error?: string; online: boolean; freed: boolean };
   const restorePrev = async (): Promise<Restored> => {
+    track.action(null);
     say('نرجّع إعدادك السابق...');
     // الإرجاع + انتظار الخدمة على إعدادك (لين مهلة الموديل) — التقدير القديم كان ناقص
     track.extend(Math.round(settleMs / 1000) + 30);
@@ -845,9 +860,13 @@ async function safeApplyInner(o: SafeApplyOpts, track: Tracker = progress.none):
   if (snap) await savePending(o.r.id, snap, o.key, o.label);
   // لو الأمر طوّل (مثلاً ZTE يعيد التشغيل بعد تثبيت البرج) ننتظره يخلص بدل ما نرجّع ونفك وهو في النص.
   let wrote = false;
+  const applyAt = Date.now();
   const step = await runApply<RouterDriver>({
     session: fn => withSession(o.r, fn, false),
-    apply: d => o.apply(trackWrites(d, () => { wrote = true; })),
+    apply: async d => {
+      if (d.verifyLastWrite) d.deferVerify = true;
+      try { await o.apply(trackWrites(d, () => { wrote = true; })); } finally { if (d.verifyLastWrite) d.deferVerify = false; }
+    },
     changed: () => wrote,
     firstMs: 60_000,
     extraMs: 200_000,
@@ -883,12 +902,24 @@ async function safeApplyInner(o: SafeApplyOpts, track: Tracker = progress.none):
     throw err;
   }
 
+  /** العضو يشوف النت شغال وما يبي ينتظر — إعداده القديم يبقى في «رجّع إعدادي» بصفحة الراوتر */
+  const doneByUser = async (): Promise<TrialResult> => {
+    diag(`[${o.key}] العضو ضغط «خلّص» — خلّينا الجديد بدون قياس`);
+    if (snap) await saveReleaseSnap(o.r.id, snap).catch(() => {});
+    await clearPending(o.r.id);
+    const res: TrialResult = { verdict: 'same', kept: true, before, after: null, userFinished: true, restoreFailed: false };
+    await record(o.r.id, o.key, o.label, res);
+    return res;
+  };
   say('ننتظر الراوتر يتصل...');
+  // الأمر نفسه طوّل (الراوتر غاب وما رد)؟ الزر يطلع على طول
+  if (o.finishable) track.action({ label: 'النت اشتغل عندي — خلّص', onPress: () => finish(), now: Date.now() - applyAt > 15_000 });
   const net = netWatch();
   if (o.onlineMs) track.extend(Math.max(0, Math.round(o.onlineMs / 1000) - 45));
   const seen: { foreign?: boolean; sig?: string | null } = { sig };
-  const online = await waitOnline(o.r, o.onlineMs ?? 45000, () => cancelled() || net.giveUp(),
-    other => { track.extend(Math.round((other ? FOREIGN_GRACE_MS : LAN_GRACE_MS) / 1000)); say(other ? 'جوالك انتقل لواي فاي ثاني — افتح إعدادات الواي فاي وارجع لشبكة راوترك، ونكمّل على طول...' : 'جوالك انفصل عن واي فاي الراوتر (يصير كثير على 5GHz) — ننتظره يرجع، لا تطلع من التطبيق...'); }, net.see, seen);
+  const online = await orFinish(waitOnline(o.r, o.onlineMs ?? 45000, () => finished || cancelled() || net.giveUp(),
+    other => { track.extend(Math.round((other ? FOREIGN_GRACE_MS : LAN_GRACE_MS) / 1000)); say(other ? 'جوالك انتقل لواي فاي ثاني — افتح إعدادات الواي فاي وارجع لشبكة راوترك، ونكمّل على طول...' : 'صفحة الراوتر ما ترد على جوالك للحين — غالباً واي فاي الراوتر يعيد التشغيل. نكمّل أول ما ترد...'); }, net.see, seen));
+  if (finished) return doneByUser();
   if (!online && seen.foreign && snap) {
     // الجوال لسا على شبكة ثانية: الإرجاع والفك ما يوصلون الراوتر أصلاً (كنا نحاول فوق ٥ دقايق على جهاز غلط).
     // إعداده محفوظ (savePending) ويرجع لحاله أول ما يرجع لشبكة راوتره — recoverPending.
@@ -908,11 +939,29 @@ async function safeApplyInner(o: SafeApplyOpts, track: Tracker = progress.none):
   }
 
   say('الراوتر اتصل ✓ — نتأكد من الإشارة...');
-  await settle();
+  // الراوتر غاب وقت الأمر وما قدرنا نتأكد وقتها (verifyLastWrite) — الحين رجع
+  try {
+    await orFinish(withSessionPatient(o.r, async d => { await d.verifyLastWrite?.(); }));
+  } catch (e) {
+    // ما قدرنا نقرأ (شبكة/جلسة) مو دليل إنه ما انحفظ — القياس تحت يحكم
+    if (!(e as any)?.mismatch) diag(`[${o.key}] ما قدرنا نتأكد من الحفظ: ${String((e as any)?.message ?? e).slice(0, 80)}`);
+    else {
+    say('الراوتر ما حفظ التغيير — نرجّع إعدادك...');
+    const rs = await restorePrev();
+    if (rs.online) await clearPending(o.r.id);
+    const err = new Error(`${String((e as any)?.message ?? e)}\n\n${restoreText(rs)}`);
+    (err as any).reverted = rs.exact;
+    throw err;
+    }
+  }
+  await orFinish(settle());
+  if (finished) return doneByUser();
   say('نقيس بعد التغيير...');
   // ما نختصر إلا لو الجديد مو أضعف ولا ناقص دمج/5G — غير كذا القياس الكامل (الدمج و5G ممكن يتأخرون ثواني)
-  const a0 = await measure(s => !before || (s.cap >= before.cap && s.carriers >= before.carriers && (s.nr || !before.nr)));
-  const after = a0 === STEP_TIMEOUT ? null : a0;
+  const a0 = await orFinish(measure(s => !before || (s.cap >= before.cap && s.carriers >= before.carriers && (s.nr || !before.nr))));
+  if (finished) return doneByUser();
+  track.action(null);
+  const after = !a0 || a0 === STEP_TIMEOUT ? null : a0;
 
   const change = before && after && before.cap > 0 ? (after.cap - before.cap) / before.cap : undefined;
   const towerChanged = !!(before?.pci && after?.pci && before.pci !== after.pci);
@@ -1068,6 +1117,7 @@ export function trialMessage(res: TrialResult, label: string): { title: string; 
   const b = `قبل: ${fmtSnap(res.before)}\nبعد: ${fmtSnap(res.after)}`;
   const warn = res.restoreFailed ? '⚠️ ما قدرنا نتأكد إن الراوتر رجع — لو النت مقطوع، افتح الراوتر في التطبيق واضغط «رجّع الإعدادات الأصلية» (بدون إعادة ضبط مصنع).\n\n' : '';
   const tower = res.towerChanged ? '\n\n(لاحظنا تغيّر البرج أثناء القياس — المقارنة تقديرية)' : '';
+  if (res.userFinished) return { title: '✅ خلّينا التغيير', body: `${label}: الأمر انرسل للراوتر وما رجّعناه. ما تأكدنا منه ولا قسنا الفرق لأنك أنهيت الانتظار.\n\nلو النت مو مثل ما تبي: من صفحة الراوتر اضغط «رجّع إعدادي السابق».` };
   switch (res.verdict) {
     case 'better':
       return { title: '✅ صار أفضل', body: `${label} رفع السعة المتوقعة تقريباً ${pct(res.change!)} — خليناه.\n\n${b}${tower}` };

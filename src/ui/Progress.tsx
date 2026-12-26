@@ -9,7 +9,7 @@
  * عمليات متداخلة (رجّع الإشارة داخل التجربة) تكمّل على نفس النافذة.
  */
 import { useEffect, useState } from 'react';
-import { Modal, Alert, ActivityIndicator } from 'react-native';
+import { Modal, Alert, ActivityIndicator, Pressable } from 'react-native';
 import { View, Text } from '../i18n/rn';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { P } from './Pro';
@@ -25,6 +25,7 @@ interface State {
   startedAt: number;
   estSecs: number;
   hidden: boolean;
+  action?: { label: string; onPress: () => void; showAt: number } | null;
 }
 
 let state: State | null = null;
@@ -41,6 +42,8 @@ export interface Tracker {
   hide: (h: boolean) => void;
   /** الخطوة الجاية بتاخذ secs ثانية تقريباً — نمدّ «باقي تقريباً» لو التقدير صار ناقص */
   extend: (secs: number) => void;
+  /** زر تحت النافذة يطلع بعد ACTION_AFTER ثانية (null يشيله) */
+  action: (a: { label: string; onPress: () => void; now?: boolean } | null) => void;
   end: () => void;
 }
 
@@ -51,7 +54,9 @@ function extendBy(secs: number) {
   if (want > state.estSecs) { state.estSecs = want; emit(); }
 }
 
-const noop: Tracker = { step: () => {}, note: () => {}, hide: () => {}, extend: () => {}, end: () => {} };
+const noop: Tracker = { step: () => {}, note: () => {}, hide: () => {}, extend: () => {}, action: () => {}, end: () => {} };
+/** أغلب التغييرات تخلص قبلها — الزر للي طوّل بس */
+const ACTION_AFTER = 10_000;
 
 export const progress = {
   start(title: string, steps: string[], estSecs: number): Tracker {
@@ -68,6 +73,7 @@ export const progress = {
         note: t => { if (state) { state.note = t; emit(); } },
         hide: () => {},
         extend: extendBy,
+        action: () => {},
         end: () => { depth = Math.max(0, depth - 1); },
       };
     }
@@ -79,6 +85,7 @@ export const progress = {
       note: t => { if (state) { state.note = t; emit(); } },
       hide: h => { if (state) { state.hidden = h; emit(); } },
       extend: extendBy,
+      action: a => { if (state) { state.action = a ? { label: a.label, onPress: a.onPress, showAt: Date.now() + (a.now ? 0 : ACTION_AFTER) } : null; emit(); } },
       end: () => {
         depth = 0;
         state = null;
@@ -170,6 +177,12 @@ export function ProgressHost() {
             </View>
           </View>
 
+          {!!s.action && now >= s.action.showAt && (
+            <Pressable style={st.action} onPress={s.action.onPress} accessibilityRole="button">
+              <Text style={st.actionTxt}>{s.action.label}</Text>
+            </Pressable>
+          )}
+
           <View style={st.warn}>
             <Text style={st.warnTxt}>⚠️ لا تطلع من الشاشة — الراوتر في النص، وبنقول لك لما نخلص</Text>
           </View>
@@ -216,6 +229,8 @@ const st = sheet({
   chipLeft: { backgroundColor: tBg('#e8f7f2'), borderColor: tBd('#b9e6d6') },
   chipKey: { fontSize: 11.5, fontWeight: '600' },
   chipVal: { fontSize: 12.5, fontWeight: '800' },
+  action: { backgroundColor: P.blue, borderRadius: 14, minHeight: 48, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
+  actionTxt: { color: tFg('#fff'), fontSize: 15, fontWeight: '800', textAlign: 'center' },
   warn: { backgroundColor: tBg('#fff7ed'), borderColor: tBd('#fed7aa'), borderWidth: 1, borderRadius: 12, padding: 10 },
   warnTxt: { color: tFg('#9a3412'), fontSize: 12.5, fontWeight: '700', textAlign: 'right', lineHeight: 19 },
 });
