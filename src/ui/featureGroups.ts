@@ -34,7 +34,7 @@ export function buildFeatureGroups(info: SavedRouter, f: FeatFlags | undefined, 
     {
       key: 'hot', title: 'الأكثر طلباً', short: 'الأكثر طلباً', chipIcon: 'fire', color: '#f59e0b', band: ['#fde8c8', '#fff7ea'], icon: 'star', hot: true, items: pick([
         notDevice && cell && { key: 'newip', title: 'آي بي جديد', icon: 'refresh', color: ORANGE, onPress: go(`/newip/${rid}`) },
-        !zxWired && (CONTROL_DRIVERS.includes(info.driverId) || !!f?.control) && { key: 'control', title: 'مركز التحكم', icon: 'settings', color: BLUE, onPress: go(`/control/${rid}`) },
+        ((!zxWired && CONTROL_DRIVERS.includes(info.driverId)) || !!f?.control) && { key: 'control', title: 'مركز التحكم', icon: 'settings', color: BLUE, onPress: go(`/control/${rid}`) },
         (FAMILY_DRIVERS.includes(info.driverId) || !!f?.family) && { key: 'family', title: 'العائلة', icon: 'lock', color: PINK, onPress: go(`/family/${rid}`) },
         { key: 'speed', title: 'السرعة', icon: 'speed', color: GREEN, onPress: go(`/speed/${rid}`) },
         !cell && { key: 'planspeed', title: 'سرعتك وباقتك', icon: 'chart', color: TEAL, onPress: go(`/planspeed/${rid}`) },

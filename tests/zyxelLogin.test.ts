@@ -131,7 +131,7 @@ test('زيكسل EX3301-T0: بدون شريحة ← ما فيه إشارة ول�
     const r = router('EX3301-T0', empty);
     const d = await driver();
     await d.login('192.168.1.1', 'admin', PW);
-    for (const k of ['getSignal', 'getSnapshot', 'getNetworkInfo', 'isConnected', 'getBandConfig', 'setBand', 'restoreAll', 'readLockState', 'lockCell', 'listSms', 'setWifiNames', 'blockDevice']) assert.equal(d[k], undefined, k);
+    for (const k of ['getSignal', 'getSnapshot', 'isConnected', 'getBandConfig', 'setBand', 'restoreAll', 'readLockState', 'lockCell', 'listSms', 'setUpnp', 'setDmz', 'getLabs']) assert.equal(d[k], undefined, k);
     assert.equal(typeof d.getDevices, 'function'); assert.equal(typeof d.reboot, 'function');
     assert.ok(Array.isArray(await d.getDevices()));
     assert.ok(!r.log.some((x: string) => /^PUT|Reboot/.test(x)));
@@ -147,4 +147,15 @@ test('زيكسل: مودم USB على EX، أو NR بقراءة فاضية ← �
   router('NR5103E', null);
   const b = await driver(); await b.login('192.168.1.1', 'admin', PW);
   assert.equal(typeof b.getSignal, 'function'); assert.equal(typeof b.setBand, 'function');
+});
+test('زيكسل: الكتابة لـ EX3301-T0 بس — DX يقرأ حالة الخط بدون أوامر حفظ', async () => {
+  router('EX3301-T0', null);
+  const a = await driver(); await a.login('192.168.1.1', 'admin', PW);
+  for (const k of ['getUplink', 'getDeviceDetails', 'getNetworkInfo', 'getExtras', 'setWifiNames', 'setBandOn', 'setGuest', 'blockDevice']) assert.equal(typeof a[k], 'function', k);
+  assert.equal(await a.getUplink(), null);
+  assert.equal(a.afterLoginPages().length, 4);
+  router('DX3301-T0', null);
+  const b = await driver(); await b.login('192.168.1.1', 'admin', PW);
+  assert.equal(typeof b.getUplink, 'function');
+  for (const k of ['getExtras', 'setWifiNames', 'setBandOn', 'setGuest', 'blockDevice']) assert.equal(b[k], undefined, k);
 });

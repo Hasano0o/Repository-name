@@ -224,4 +224,7 @@ Bandly: تطبيق Expo (SDK 57، expo-router، TypeScript strict) يدير را
 
 ## زيكسل بدون شريحة — EX/DX/VMG… (٢٦ ديسمبر ٢٠٢٦)
 - عضو EX3301-T0 (إيثرنت، 192.168.1.1) دخل عادي و`cellwan_*` كلها فاضية ← كانت تطلع «الأبراج طايحة». الحين `checkModem()` بعد الدخول: الموديل من `zxWiredModel` **و** cellwan_status فاضي ← `setNoModem` يخفي دوال الشبكة والكتابة على الجلسة (الصفحة تطلع FiberHero wifiOnly). مودم USB أو أي شك ← يبقى مثل قبل.
-- مخفي للحين: اسم الواي فاي/الضيوف/DMZ/الحظر — ملف app.js حقه موجود (`dumps/router-Zyxel-EX3301-T0-add-error-1226-1437.zip`)، تنضاف بعد مطابقة صيغته.
+- **ميزات EX3301-T0** (`src/drivers/zyxel/wired.ts`، من app.js حقه — ما انجربت على راوتر حقيقي): `oid=status` ← بطاقة «خط الإنترنت» (`LineCard`) + التفاصيل/متصل (لكل EX/DX)؛ والكتابة لـ EX3301-T0 بس (`zxWiredWritable`): الاسم والكلمة، تشغيل كل نطاق، الضيوف (`oid=wlan`)، وإيقاف النت عن جهاز (`oid=lanhosts` ← `Internet_Blocking_Enable`).
+  - فرق صيغة wlan عن NR/FWA: WPA3 = `wpa3sae`/`wpa2pskwpa3sae`، و«شبكة وحدة» ← البيانات في عنصر 5G، وبدون عناصر 2/6. حماية ما نعرفها ← ما نكتب (الصفحة ترسل NoSecurity).
+  - **ما فيه قراءة ضوء (dBm):** بدون منفذ ضوئي ولا `showPON` — الضوء في ONT اللي قبله. لا تعرض رقم.
+  - ناقص: القناة وUPnP وDMZ وفتح المنافذ — كودها في `/static/js/app.{networksetting,security,systemmonitor,maintenance}.js` (ما كانت في الملفات)، `afterLoginPages()` يطلبها بزر «أرسل صفحة الإعدادات». وقطع/وصل PPPoE لآي بي جديد (PUT `oid=status` ‏Disconnect/Connect + `wanpppIdx`) معروف وما انبنى.

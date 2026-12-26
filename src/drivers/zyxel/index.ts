@@ -11,7 +11,7 @@
 import * as Crypto from 'expo-crypto';
 import { sha256 } from '@noble/hashes/sha2';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
-import { RouterDriver, Capability, Signal, Carrier, Usage, NetworkInfo, SignalSnapshot, CellTower, BandConfig, ConnectedDevice, ActiveLock, RouterExtras, SmsMessage, WifiRadio, LabItem, ApnProfile, CellLockTarget, CellLockState } from '../types';
+import { RouterDriver, Capability, Uplink, DeviceDetails, Signal, Carrier, Usage, NetworkInfo, SignalSnapshot, CellTower, BandConfig, ConnectedDevice, ActiveLock, RouterExtras, SmsMessage, WifiRadio, LabItem, ApnProfile, CellLockTarget, CellLockState } from '../types';
 import { zxLabs, zxRunLab, ZxLabIo } from './labs';
 import { zxLockFlags, zxAnyFlag, ZxLockFlags, ZxLockIo, ZxLockSnap, zxLock, zxUnlock, zxLocksOut, zxLockRead, zxLockRestore, zxScanCells, zxLockLabs, zxRunLockLab } from './lock';
 import { zxApns, zxApnPayload } from './ca';
@@ -24,6 +24,7 @@ import { buildSnapshot } from '../../utils/snapshot';
 import { isBadPassword, markBadPassword } from '../zte/formulaStore';
 import { ModelProfile } from '../models';
 import { aesCbcEncrypt, aesCbcDecrypt, b64, unb64, rsaPkcs1Encrypt, utf8, fromUtf8 } from './crypto';
+import { zxStatus, ZxStatus, zxWiredWritable, zxwExtras, zxwWlanPayload, zxwOneSsid, zxwSecured, zxwDevices, zxwBlocked, zxwBlockPayload } from './wired';
 import { zxCells, zxPcc, zxNrMain, zxTac } from './ca';
 
 const num = (v: unknown): number | undefined => {
@@ -42,9 +43,12 @@ const ZX_CELL_METHODS = [
   'getSignal', 'getCarriers', 'getSnapshot', 'getNetworkInfo', 'isConnected', 'getUsage', 'getBandConfig', 'setBand', 'setNetworkMode', 'getActiveLock',
   'readLockState', 'restoreLockState', 'restoreAll', 'cellwanDump', 'getApnProfiles', 'setApn', 'getLabs', 'runLab', 'listSms', 'markSmsRead', 'deleteSms', 'sendSms',
   'getAzimuth', 'getCells', 'lockCell', 'unlockCell', 'getCellLocks',
-  // أوامر كتابة من صفحات NR/FWA — ما تأكدنا إن صيغتها نفسها على EX/DX، فما نرسلها
+  // أوامر كتابة من صفحات NR/FWA — صيغة EX تختلف، فبديلها من wired.ts (attachWired)
   'getExtras', 'setWifiNames', 'setBandOn', 'setUpnp', 'setDmz', 'setGuest', 'getBlockedDevices', 'blockDevice',
 ] as const;
+
+/** اللي تركّبه attachWired بدل دوال NR/FWA — تنشال لو انربط نفس الدرايفر براوتر شريحة */
+const WIRED_METHODS = ['getNetworkInfo', 'getExtras', 'setWifiNames', 'setBandOn', 'setGuest', 'getBlockedDevices', 'blockDevice'] as const;
 
 export class ZyxelDriver implements RouterDriver {
   id = 'zyxel';
@@ -190,17 +194,88 @@ export class ZyxelDriver implements RouterDriver {
     if (!zxWiredModel(model)) { this.modemHost = this.host; return; }
     // بدون إعادة: إحنا وسط الدخول — ensure() هنا ينتظر نفسه
     let st: Record<string, any> | null;
-    try { st = await this.dal('cellwan_status', false); } catch { return; }
+    try { st = await this.dal('cellwan_status', false); } catch { if ((await this.guiFlags()).cellwan !== false) return; st = null; }
     if (st && ['INTF_Status', 'INTF_Current_Access_Technology', 'INTF_Current_Band', 'INTF_RSRP', 'INTF_IMEI'].some(k => str(st![k]) && str(st![k]) !== '0')) return;
     diag(`[zyxel] ${model}: بدون شريحة — نخفي الإشارة والأبراج`);
     this.modemHost = this.host;
     this.setNoModem(true);
+    this.attachWired(model);
   }
   /** نظلّل دوال الشبكة الخلوية على هالجلسة بس — الشاشات تشيك وجود الدالة فتطلع صفحة «راوتر واي فاي» */
   private setNoModem(on: boolean): void {
     this.noModem = on;
+    if (!on) {
+      this.getUplink = undefined; this.getDeviceDetails = undefined;
+      for (const k of WIRED_METHODS) delete (this as any)[k];
+    }
     for (const k of ZX_CELL_METHODS) { if (on) (this as any)[k] = undefined; else if (Object.prototype.hasOwnProperty.call(this, k) && (this as any)[k] === undefined) delete (this as any)[k]; }
     this.capabilities = on ? ['reboot', 'devices'] : ['signal', 'reboot', 'usage', 'devices', 'bandLock', 'sms', 'block'];
+  }
+
+  // ─── زيكسل بدون شريحة: خط النت والواي فاي والضيوف وإيقاف النت عن جهاز (wired.ts — من صفحة EX3301-T0) ───
+  getUplink?: () => Promise<Uplink | null>;
+  getDeviceDetails?: () => Promise<DeviceDetails>;
+  private stP: { at: number; p: Promise<ZxStatus | null> } | null = null;
+  /** الصفحة تقرا الخط والتفاصيل والاتصال مع بعض — طلب واحد يكفيها */
+  private wiredStatus(): Promise<ZxStatus | null> {
+    if (this.stP && Date.now() - this.stP.at < 4000) return this.stP.p;
+    const p = this.dalList('status').then(l => zxStatus(l[0]));
+    this.stP = { at: Date.now(), p };
+    p.catch(() => { if (this.stP?.p === p) this.stP = null; });
+    return p;
+  }
+  private attachWired(model: string): void {
+    const me = this as any;
+    this.stP = null;
+    this.getUplink = async () => (await this.wiredStatus())?.uplink ?? null;
+    me.getNetworkInfo = async (): Promise<NetworkInfo> => ({ connected: (await this.wiredStatus())?.connected });
+    this.getDeviceDetails = async () => { const x = await this.wiredStatus(); return { model: x?.model ?? model, software: x?.software, wanIp: x?.uplink.wanIp, dns: x?.dns }; };
+    if (!zxWiredWritable(model)) return;
+    const n24 = async () => Number((await this.guiFlags()).TOTAL_INTERFACE_24G) || 4;
+    const wlan = async () => { const n = await n24(); return { n, list: await this.dalList('wlan') }; };
+    const save = async (body: unknown[] | null, ok: (l: any[]) => boolean) => {
+      if (!body) throw noChange('حماية شبكتك من نوع ما نعرفه — غيّرها من صفحة الراوتر. ما غيّرنا شي.');
+      await this.dalReq('PUT', 'wlan', body);
+      await this.wlCheck();
+      // جوال العضو ممكن ينفصل عن الواي فاي هنا — ما قدرنا نقرأ = ما نقول فشل
+      const after = await this.dalList('wlan').catch(() => null);
+      if (after?.length && !ok(after)) throw new Error('الراوتر قبل الأمر بس الإعداد ما تغيّر');
+    };
+    me.getExtras = async (): Promise<RouterExtras> => { const { n, list } = await wlan(); return zxwExtras(list, n); };
+    me.setWifiNames = async (names: { index: string; name: string }[], password?: string): Promise<void> => {
+      for (const x of names) { const v = x.name.trim(); if (!v || utf8(v).length > 32) throw noChange('اسم الشبكة لازم يكون من ١ إلى ٣٢ حرف — ما غيّرنا شي.'); }
+      if (password !== undefined && !/^[!-~]{8,32}$/.test(password)) throw noChange('كلمة الواي فاي في راوترك من ٨ إلى ٣٢ حرف إنجليزي أو رقم بدون مسافات — ما غيّرنا شي.');
+      const { n, list } = await wlan();
+      const one = zxwOneSsid(list[0]);
+      if (password && (!zxwSecured(list[n]) || (!one && !zxwSecured(list[0])))) throw noChange('شبكتك مفتوحة بدون حماية — فعّل الحماية من صفحة الراوتر أول. ما غيّرنا شي.');
+      const nm = (i: string) => names.find(x => x.index === i)?.name.trim();
+      const five = { name: one ? nm('1') : nm('5'), pass: password }, two = { name: nm('1'), pass: password };
+      await save(zxwWlanPayload(list, n, { two, five }), l => (!five.name || l[n]?.SSID === five.name) && (one || !two.name || l[0]?.SSID === two.name));
+    };
+    me.setBandOn = async (band: '2.4' | '5', on: boolean): Promise<void> => {
+      const { n, list } = await wlan();
+      const i = band === '2.4' ? 0 : n;
+      if (!!list[i]?.wlEnable === on) return;
+      await save(zxwWlanPayload(list, n, band === '2.4' ? { two: { on } } : { five: { on } }), l => !!l[i]?.wlEnable === on);
+    };
+    me.setGuest = async (on: boolean): Promise<void> => {
+      const { n, list } = await wlan();
+      if (!list[1] || !list[n + 1]) throw noChange('راوترك ما فيه شبكة ضيوف — ما غيّرنا شي.');
+      await save(zxwWlanPayload(list, n, { two: { on }, five: { on } }, true), l => !!l[1]?.wlEnable === on);
+    };
+    me.getBlockedDevices = async (): Promise<ConnectedDevice[]> => zxwBlocked((await this.dalList('lanhosts'))[0]);
+    me.blockDevice = async (mac: string, block: boolean): Promise<void> => {
+      const body = zxwBlockPayload((await this.dalList('lanhosts'))[0], mac, block);
+      if (!body) throw noChange('الجهاز مو في قائمة راوترك الحين — ما غيّرنا شي.');
+      await this.dalReq('PUT', 'lanhosts', body);
+      const after = zxwBlocked((await this.dalList('lanhosts'))[0]).some(d => d.mac === mac.toUpperCase());
+      if (after !== block) throw new Error('الراوتر قبل أمر الحظر بس القائمة ما تغيّرت');
+    };
+    this.capabilities = ['reboot', 'devices', 'block'];
+  }
+  /** صفحات الإعدادات (القناة، UPnP، DMZ، فتح المنافذ) في ملفات منفصلة ما توصلنا مع app.js — أسماؤها من manifest.js */
+  afterLoginPages(): string[] {
+    return this.noModem ? ['networksetting', 'security', 'systemmonitor', 'maintenance'].map(x => `/static/js/app.${x}.js`) : [];
   }
 
   // ─── تثبيت الخلية / فحص الخلايا / eSIM (FWA505 بفيرموير أحدث) — تظهر بس لو أعلام الصفحة تقول مدعومة ───
@@ -422,6 +497,7 @@ export class ZyxelDriver implements RouterDriver {
   // ─── الأجهزة المتصلة (lanhosts) — أسماء الحقول تختلف، نلقط اللي فيه MAC ───
   async getDevices(): Promise<ConnectedDevice[]> {
     const o: any = (await this.dal('lanhosts')) ?? {};
+    if (this.noModem && Array.isArray(o.lanhosts)) return zxwDevices(o);
     const out: ConnectedDevice[] = [];
     const walk = (x: any) => {
       if (Array.isArray(x)) { x.forEach(walk); return; }

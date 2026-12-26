@@ -95,6 +95,8 @@ const files = [
   'src/drivers/stcax/index.ts',
   'src/drivers/zyxel/index.ts',
   'src/drivers/zyxel/extra.ts',
+  'src/drivers/zyxel/wired.ts',
+  'src/utils/lineInfo.ts',
   'src/drivers/zyxel/labs.ts',
   'src/drivers/zyxel/lock.ts',
   'src/drivers/mods.ts',

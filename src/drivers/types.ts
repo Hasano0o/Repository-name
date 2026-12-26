@@ -16,6 +16,19 @@ export interface Uplink {
   upstream?: string;
   /** آي بي الـ WAN (في Bridge = آي بي الشركة) */
   wanIp?: string;
+  /** حالة خط النت نفسه لو الراوتر يعطيها (زيكسل EX) — تطلع بطاقة «خط الإنترنت» */
+  line?: LineInfo;
+}
+/** خط النت الداخل للراوتر: نوع المنفذ وسرعة الكيبل ومدة الاتصال — مو قوة ضوء */
+export interface LineInfo {
+  kind: 'eth' | 'sfp' | 'pon' | 'dsl' | 'usb';
+  /** كيبل منفذ WAN راكب؟ */
+  cable?: boolean;
+  /** سرعة منفذ WAN بالميقا (100 / 1000) */
+  mbps?: number;
+  half?: boolean;
+  upSecs?: number;
+  ppp?: boolean;
 }
 
 export interface Signal {

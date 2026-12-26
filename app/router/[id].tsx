@@ -21,6 +21,7 @@ import { Carrier, Signal, Usage, ConnectedDevice, Traffic, RouterDriver, DeviceD
 import { FiberHero } from '../../src/ui/FiberHero';
 import { UplinkCard } from '../../src/ui/UplinkCard';
 import { DslCard } from '../../src/ui/DslCard';
+import { LineCard } from '../../src/ui/LineCard';
 import { addFiberSample, FiberSample } from '../../src/utils/fiberAdvice';
 import {
   Level, LEVEL_COLOR, LEVEL_LABEL, overallLevel, parseBands, parseNrBands, signalScore,
@@ -123,7 +124,7 @@ const featuresOf = (d: RouterDriver): Features => ({
   antenna: !!d.getAntenna,
   cellular: !!d.getSignal,
   optic: !!d.getOptic, wifiCh: !!d.getWifiRadios,
-  control: (d.id === 'zte-ng' || d.id === 'hgont') && !!d.getExtras, family: (!!d.blockDevice && !!d.getDevices) || !!d.setUrlBlocks,
+  control: (d.id === 'zte-ng' || d.id === 'hgont' || d.id === 'zyxel') && !!d.getExtras, family: (!!d.blockDevice && !!d.getDevices) || !!d.setUrlBlocks,
 });
 
 /** خلفية البطاقة الرئيسية حسب جودة الاتصال */
@@ -425,7 +426,7 @@ export default function RouterDashboard() {
         setFeatCache(r.id, {
           bands: !!d.getBandConfig, sms: !!d.listSms, ussd: !!d.ussd, reboot: !!d.reboot, devices: !!d.getDevices,
           usage: !!d.getUsage, network: !!d.getApnProfiles || !!d.getDns, antenna: !!d.getAntenna,
-          cellular: !!d.getSignal, optic: !!d.getOptic, control: (d.id === 'zte-ng' || d.id === 'hgont') && !!d.getExtras, family: (!!d.blockDevice && !!d.getDevices) || !!d.setUrlBlocks,
+          cellular: !!d.getSignal, optic: !!d.getOptic, control: (d.id === 'zte-ng' || d.id === 'hgont' || d.id === 'zyxel') && !!d.getExtras, family: (!!d.blockDevice && !!d.getDevices) || !!d.setUrlBlocks,
         });
         rememberBands(r.id, !!d.getBandConfig);
         if (d.codePair) { const cp = d.codePair; cp.needed().then(n => setPair(n ? { title: cp.title, hint: cp.hint } : null)).catch(() => {}); } else setPair(null);
@@ -1129,7 +1130,7 @@ export default function RouterDashboard() {
             onDevices={feat.devices ? () => router.push(`/device/${info.id}` as Href) : undefined}
             onWifiCh={feat.wifiCh ? () => router.push(`/wifich/${info.id}` as Href) : undefined}
             wifiOnly={info.driverId === 'hwwifi' || info.driverId === 'tplink-mr' || info.driverId === 'tplink-su' || info.driverId === 'tplink-deco' || info.driverId === 'ztlua' || info.driverId === 'zyxel'}
-            uplink={dsl ? <DslCard dsl={dsl} /> : uplink ? <UplinkCard selfId={info.id} uplink={uplink} /> : undefined}
+            uplink={dsl ? <DslCard dsl={dsl} /> : uplink?.line ? <LineCard selfId={info.id} uplink={uplink} line={uplink.line} /> : uplink ? <UplinkCard selfId={info.id} uplink={uplink} /> : undefined}
           />
         )}
 

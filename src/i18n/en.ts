@@ -4098,6 +4098,24 @@ export const EN: Record<string, string> = {
   "طفّينا TTL ✓": "TTL turned off ✓",
   "قيمة TTL لازم تكون من 1 إلى 255 — ما غيّرنا شي.": "TTL must be from 1 to 255. We didn't change anything.",
   "صفحة TTL في راوترك مختلفة عن اللي نعرفها — ما غيّرنا شي.": "Your router's TTL page is different from the one we know. We didn't change anything.",
+  // زيكسل EX3301-T0 — خط الإنترنت (٢٦ ديسمبر)
+  'EX3301-T0: حالة خط النت، اسم وكلمة الواي فاي، الضيوف، وحظر الأجهزة': 'EX3301-T0: internet line status, Wi-Fi name/password, guest, blocking',
+  'خط الإنترنت': 'Internet line',
+  'سرعة الكيبل (ميقا)': 'Cable speed (Mbps)',
+  'النت شغّال من': 'Online for',
+  'اشتراكك فايبر؟ راوترك ما فيه منفذ ضوئي، فقوة الضوء ما تطلع منه — تطلع من جهاز الفايبر الصغير اللي قبله.': 'On fiber? This router has no optical port, so it can’t show light power — that comes from the small fiber box (ONT) before it.',
+  'افتح صفحة جهاز الفايبر ‹': 'Open the fiber box page ›',
+  'أضف جهاز الفايبر ‹': 'Add the fiber box ›',
+  'كيبل النت مو راكب في منفذ WAN — ركّبه زين أو بدّله.': 'The internet cable isn’t connected to the WAN port — reseat or replace it.',
+  'الكيبل راكب بس النت ما وصل — المشكلة من جهاز الفايبر أو الشركة.': 'The cable is connected but there’s no internet — the problem is the fiber box or your provider.',
+  'النت ما وصل للراوتر.': 'No internet is reaching the router.',
+  'الكيبل ماسك على ١٠٠ ميقا — لو باقتك أعلى بدّله بكيبل Cat5e أو أحسن.': 'The cable linked at 100 Mbps — if your plan is faster, use a Cat5e cable or better.',
+  'الكيبل يشتغل باتجاه واحد (Half) — بدّله.': 'The cable is running half-duplex — replace it.',
+  'الخط سليم.': 'The line is healthy.',
+  'حماية شبكتك من نوع ما نعرفه — غيّرها من صفحة الراوتر. ما غيّرنا شي.': 'Your network uses a security type we don’t know — change it from the router page. Nothing was changed.',
+  'كلمة الواي فاي في راوترك من ٨ إلى ٣٢ حرف إنجليزي أو رقم بدون مسافات — ما غيّرنا شي.': 'Your router’s Wi-Fi password must be 8–32 English characters or digits with no spaces. Nothing was changed.',
+  'الجهاز مو في قائمة راوترك الحين — ما غيّرنا شي.': 'The device isn’t in your router’s list right now. Nothing was changed.',
+  'الراوتر قبل الأمر بس الإعداد ما تغيّر': 'The router accepted the command but the setting didn’t change',
   // مساعد Bandly (٢٦ ديسمبر)
   'زيكسل بدون شريحة (EX وDX): ما عاد يطلع «الأبراج طايحة»': 'Zyxel routers without a SIM (EX, DX): no more false "towers down"',
   'راوتر واي فاي من زيكسل — ما فيه شريحة، فما فيه إشارة ولا أبراج ولا ترددات. المتاح: الأجهزة المتصلة وقناة الواي فاي (عرض) وإعادة التشغيل.': 'Zyxel Wi-Fi router with no SIM, so there is no signal, towers or bands. Available: connected devices, Wi-Fi channel (view only) and restart.',
@@ -4485,6 +4503,9 @@ export const EN: Record<string, string> = {
 };
 
 export const EN_PATTERNS: Record<string, string> = {
+  '{0} يوم {1} س': '{0}d {1}h',
+  '{0} س {1} د': '{0}h {1}m',
+  '{0} د': '{0}m',
   "الخطوة ما كمّلت: {0}": "The step didn't finish: {0}",
   "الخطوة {0} من {1}": "Step {0} of {1}",
   "القوة {0} والصفاء {1}": "strength {0}, quality {1}",
