@@ -41,7 +41,7 @@ function rsaDecrypt(privPem: string, ct: Uint8Array): Uint8Array {
 const PW = 'Secret123';
 const { publicKey, privateKey } = nc.generateKeyPairSync('rsa', { modulusLength: 1024, publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs1', format: 'pem' } });
 
-function router() {
+function router(model = 'NR5103EV2', cell: any = undefined) {
   let valid = '';                       // جلسة وحدة بس
   const keys = new Map<string, Uint8Array>();
   const log: string[] = [];
@@ -53,7 +53,7 @@ function router() {
     const m = init?.method ?? 'GET';
     log.push(`${m} ${u.pathname}`);
     await new Promise(r => setTimeout(r, 5));   // الراوتر ياخذ وقت ← الطلبات تتداخل فعلاً
-    if (u.pathname === '/getBasicInformation') return res(200, { result: 'ZCFG_SUCCESS', ModelName: 'NR5103EV2' });
+    if (u.pathname === '/getBasicInformation') return res(200, { result: 'ZCFG_SUCCESS', ModelName: model });
     if (u.pathname === '/GetInfoNoLogin') return res(200, { result: 'ZCFG_SUCCESS' });
     if (u.pathname === '/getRSAPublickKey') return res(200, { result: 'ZCFG_SUCCESS', RSAPublicKey: publicKey });
     if (u.pathname === '/UserLogin') {
@@ -70,9 +70,9 @@ function router() {
       if (sk !== valid) return res(401, { result: 'Invalid Session' });
       const oid = u.searchParams.get('oid');
       const obj = oid === 'cellwan_status'
-        ? { INTF_Current_Access_Technology: 'NR5G-NSA', INTF_RSRP: -92, INTF_RSRQ: -11, INTF_SINR: 14, INTF_Current_Band: 'LTE_BC3', INTF_Cell_ID: '1234', INTF_PhyCell_ID: 134 }
+        ? cell !== undefined ? cell : { INTF_Current_Access_Technology: 'NR5G-NSA', INTF_RSRP: -92, INTF_RSRQ: -11, INTF_SINR: 14, INTF_Current_Band: 'LTE_BC3', INTF_Cell_ID: '1234', INTF_PhyCell_ID: 134 }
         : oid === 'Traffic_Status' ? { ipIfaceSt: [] } : { lanhosts: [] };
-      return res(200, enc(keys.get(sk)!, { result: 'ZCFG_SUCCESS', Object: [obj] }));
+      return res(200, enc(keys.get(sk)!, { result: 'ZCFG_SUCCESS', Object: obj === null ? [] : [obj] }));
     }
     return res(404, {});
   };
@@ -123,4 +123,28 @@ test('زيكسل: كلمة غلط ← خطأ واضح ومحاولة وحدة ح
   const out = await Promise.all([d.getSignal().catch((e: any) => e), d.getSignal().catch((e: any) => e)]);
   assert.ok(out.every((e: any) => /كلمة المرور/.test(String(e?.message))));
   assert.equal(r.logins(), 1);
+});
+
+// عضو ٢٦ ديسمبر: EX3301-T0 (إيثرنت بدون شريحة) طلع له «الأبراج طايحة — رجّع الإشارة» والراوتر شغّال
+test('زيكسل EX3301-T0: بدون شريحة ← ما فيه إشارة ولا أبراج ولا أوامر شبكة، والأجهزة وإعادة التشغيل باقية', async () => {
+  for (const empty of [null, {}, { INTF_Status: '', INTF_RSRP: 0 }]) {
+    const r = router('EX3301-T0', empty);
+    const d = await driver();
+    await d.login('192.168.1.1', 'admin', PW);
+    for (const k of ['getSignal', 'getSnapshot', 'getNetworkInfo', 'isConnected', 'getBandConfig', 'setBand', 'restoreAll', 'readLockState', 'lockCell', 'listSms', 'setWifiNames', 'blockDevice']) assert.equal(d[k], undefined, k);
+    assert.equal(typeof d.getDevices, 'function'); assert.equal(typeof d.reboot, 'function');
+    assert.ok(Array.isArray(await d.getDevices()));
+    assert.ok(!r.log.some((x: string) => /^PUT|Reboot/.test(x)));
+    // تجديد الجلسة ما يرجّع الدوال
+    d.sessionkey = 'expired-key'; await d.getDevices();
+    assert.equal(d.getSignal, undefined); assert.equal(r.logins(), 2);
+  }
+});
+test('زيكسل: مودم USB على EX، أو NR بقراءة فاضية ← يبقى راوتر شريحة', async () => {
+  router('EX3301-T0', { INTF_Status: 'Up', INTF_Current_Access_Technology: 'LTE' });
+  const a = await driver(); await a.login('192.168.1.1', 'admin', PW);
+  assert.equal(typeof a.getSignal, 'function');
+  router('NR5103E', null);
+  const b = await driver(); await b.login('192.168.1.1', 'admin', PW);
+  assert.equal(typeof b.getSignal, 'function'); assert.equal(typeof b.setBand, 'function');
 });

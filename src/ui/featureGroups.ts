@@ -25,6 +25,8 @@ const ORANGE = '#f97316', BLUE = '#2563eb', GREEN = '#16a34a', PURPLE = '#9333ea
 
 export function buildFeatureGroups(info: SavedRouter, f: FeatFlags | undefined, go: (path: string) => () => void, onReboot: () => void): FeatGroup[] {
   const cell = f?.cellular ?? true;
+  /** زيكسل EX/DX بدون شريحة: صفحاتها مبنية على راوتر الشريحة */
+  const zxWired = info.driverId === 'zyxel' && !cell;
   const rid = info.id;
   const notDevice = info.driverId !== 'device';
   const pick = (xs: (FeatItem | false | undefined)[]) => xs.filter((x): x is FeatItem => !!x);
@@ -32,7 +34,7 @@ export function buildFeatureGroups(info: SavedRouter, f: FeatFlags | undefined, 
     {
       key: 'hot', title: 'الأكثر طلباً', short: 'الأكثر طلباً', chipIcon: 'fire', color: '#f59e0b', band: ['#fde8c8', '#fff7ea'], icon: 'star', hot: true, items: pick([
         notDevice && cell && { key: 'newip', title: 'آي بي جديد', icon: 'refresh', color: ORANGE, onPress: go(`/newip/${rid}`) },
-        (CONTROL_DRIVERS.includes(info.driverId) || !!f?.control) && { key: 'control', title: 'مركز التحكم', icon: 'settings', color: BLUE, onPress: go(`/control/${rid}`) },
+        !zxWired && (CONTROL_DRIVERS.includes(info.driverId) || !!f?.control) && { key: 'control', title: 'مركز التحكم', icon: 'settings', color: BLUE, onPress: go(`/control/${rid}`) },
         (FAMILY_DRIVERS.includes(info.driverId) || !!f?.family) && { key: 'family', title: 'العائلة', icon: 'lock', color: PINK, onPress: go(`/family/${rid}`) },
         { key: 'speed', title: 'السرعة', icon: 'speed', color: GREEN, onPress: go(`/speed/${rid}`) },
         !cell && { key: 'planspeed', title: 'سرعتك وباقتك', icon: 'chart', color: TEAL, onPress: go(`/planspeed/${rid}`) },
@@ -58,7 +60,7 @@ export function buildFeatureGroups(info: SavedRouter, f: FeatFlags | undefined, 
         cell && { key: 'rooms', title: 'الواي فاي بالغرف', icon: 'wifi', color: BLUE, onPress: go(`/rooms/${rid}`) },
         { key: 'lag', title: 'كاشف اللاق', icon: 'target', color: TEAL, onPress: go(`/lag/${rid}`) },
         { key: 'monitor', title: 'المراقبة', icon: 'bell', color: VIOLET, onPress: go('/monitor') },
-        LAB_DRIVERS.includes(info.driverId) && { key: 'labs', title: 'مزايا تجريبية', icon: 'spark', color: AMBER, onPress: go(`/labs/${rid}`) },
+        !zxWired && LAB_DRIVERS.includes(info.driverId) && { key: 'labs', title: 'مزايا تجريبية', icon: 'spark', color: AMBER, onPress: go(`/labs/${rid}`) },
       ]),
     },
     {

@@ -221,3 +221,7 @@ Bandly: تطبيق Expo (SDK 57، expo-router، TypeScript strict) يدير را
 - `src/assistant/guideRun.ts`: الفحص = `scanPlan` (قراءة)، التردد/البرج/القناة = `runAutopilot` بخطوة وحدة، أسوأ ← `revertPilot`، بلا شبكة ← `freeRelease`. ما فيه أمر جديد للراوتر.
 - جملة «أرجّعه بنفسي» ما تطلع إلا لو الدرايفر عنده `restoreLockState` (فيه اختبار).
 - الإحصائيات: `guide` = `<المشكلة>:<الخطوة>:<النتيجة>` (بدون كلام العضو).
+
+## زيكسل بدون شريحة — EX/DX/VMG… (٢٦ ديسمبر ٢٠٢٦)
+- عضو EX3301-T0 (إيثرنت، 192.168.1.1) دخل عادي و`cellwan_*` كلها فاضية ← كانت تطلع «الأبراج طايحة». الحين `checkModem()` بعد الدخول: الموديل من `zxWiredModel` **و** cellwan_status فاضي ← `setNoModem` يخفي دوال الشبكة والكتابة على الجلسة (الصفحة تطلع FiberHero wifiOnly). مودم USB أو أي شك ← يبقى مثل قبل.
+- مخفي للحين: اسم الواي فاي/الضيوف/DMZ/الحظر — ملف app.js حقه موجود (`dumps/router-Zyxel-EX3301-T0-add-error-1226-1437.zip`)، تنضاف بعد مطابقة صيغته.

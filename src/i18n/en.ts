@@ -4099,6 +4099,8 @@ export const EN: Record<string, string> = {
   "قيمة TTL لازم تكون من 1 إلى 255 — ما غيّرنا شي.": "TTL must be from 1 to 255. We didn't change anything.",
   "صفحة TTL في راوترك مختلفة عن اللي نعرفها — ما غيّرنا شي.": "Your router's TTL page is different from the one we know. We didn't change anything.",
   // مساعد Bandly (٢٦ ديسمبر)
+  'زيكسل بدون شريحة (EX وDX): ما عاد يطلع «الأبراج طايحة»': 'Zyxel routers without a SIM (EX, DX): no more false "towers down"',
+  'راوتر واي فاي من زيكسل — ما فيه شريحة، فما فيه إشارة ولا أبراج ولا ترددات. المتاح: الأجهزة المتصلة وقناة الواي فاي (عرض) وإعادة التشغيل.': 'Zyxel Wi-Fi router with no SIM, so there is no signal, towers or bands. Available: connected devices, Wi-Fi channel (view only) and restart.',
   '«أفضل برج» في الضبط الشامل صار يشتغل لو مودم راوترك يقبله': 'Best tower in Full Tune now works if your router modem accepts it',
   'نسخة نظام راوترك ما تسمح بتثبيت البرج — جرّب «أفضل تردد»': "Your router's firmware version doesn't allow tower locking — try Best band",
   "لو طاحت الإشارة، أفك التثبيت بنفسي والراوتر يلقط أقوى برج لحاله.": "If the signal drops, I release the lock myself and the router picks the strongest tower.",

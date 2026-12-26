@@ -36,6 +36,16 @@ const str = (v: unknown) => (v === undefined || v === null ? '' : String(v).trim
 /** "LTE_BC28" → 28 · "NR5G_BAND78"/"n78" → 78 */
 const bandOf = (v: unknown) => { const m = str(v).match(/(\d+)\s*$/); return m ? parseInt(m[1], 10) : undefined; };
 
+/** موديلات زيكسل بدون شريحة (إيثرنت / DSL / فايبر) — الشريحة عندهم NR / FWA / LTE */
+export const zxWiredModel = (m: string): boolean => /^(EX|DX|VMG|AX|PX|EMG|PMG)\d{3,5}/i.test(m.trim());
+const ZX_CELL_METHODS = [
+  'getSignal', 'getCarriers', 'getSnapshot', 'getNetworkInfo', 'isConnected', 'getUsage', 'getBandConfig', 'setBand', 'setNetworkMode', 'getActiveLock',
+  'readLockState', 'restoreLockState', 'restoreAll', 'cellwanDump', 'getApnProfiles', 'setApn', 'getLabs', 'runLab', 'listSms', 'markSmsRead', 'deleteSms', 'sendSms',
+  'getAzimuth', 'getCells', 'lockCell', 'unlockCell', 'getCellLocks',
+  // أوامر كتابة من صفحات NR/FWA — ما تأكدنا إن صيغتها نفسها على EX/DX، فما نرسلها
+  'getExtras', 'setWifiNames', 'setBandOn', 'setUpnp', 'setDmz', 'setGuest', 'getBlockedDevices', 'blockDevice',
+] as const;
+
 export class ZyxelDriver implements RouterDriver {
   id = 'zyxel';
   name = 'Zyxel';
@@ -69,12 +79,16 @@ export class ZyxelDriver implements RouterDriver {
     try {
       const r = await http(this.base() + '/getBasicInformation', { headers: this.hdr() }, 4000);
       const txt = await r.text();
-      const m = txt.match(/\b((?:NR|FWA|LTE|AX|VMG|EX|DX)\d{3,5}[A-Z0-9-]*(?:\s*5G)?(?:\s*V\d)?)\b/i);
+      const m = txt.match(/\b((?:NR|FWA|LTE|AX|VMG|EX|DX|PX|EMG|PMG)\d{3,5}[A-Z0-9-]*(?:\s*5G)?(?:\s*V\d)?)\b/i);
       const label = m ? 'Zyxel ' + m[1] : 'Zyxel';
       // اشتغلت عند أعضاء (ملفات FULL ٣١ أكتوبر): NR5103E — الدخول والإشارة وتثبيت ترددات 4G (PUT cellwan_band انقبل)؛
       // FWA505 — الدخول والإشارة. غيرها (ومنها NR5103EV2) يبقى غير مؤكد لين يوصلنا منه
       const verified = /^(NR5103E|FWA505)$/i.test(m?.[1] ?? '') || undefined;
-      return { id: 'zyxel-' + (m ? m[1].toLowerCase() : 'generic'), label, brand: 'zyxel', tech: /LTE/i.test(m?.[1] ?? '') ? '4G' : '5G', verified };
+      const wired = zxWiredModel(m?.[1] ?? '');
+      return {
+        id: 'zyxel-' + (m ? m[1].toLowerCase() : 'generic'), label, brand: 'zyxel', tech: wired || /LTE/i.test(m?.[1] ?? '') ? '4G' : '5G', verified,
+        ...(wired ? { note: 'راوتر واي فاي من زيكسل — ما فيه شريحة، فما فيه إشارة ولا أبراج ولا ترددات. المتاح: الأجهزة المتصلة وقناة الواي فاي (عرض) وإعادة التشغيل.' } : {}),
+      };
     } catch { return null; }
   }
 
@@ -156,7 +170,37 @@ export class ZyxelDriver implements RouterDriver {
     this.aesKey = aesKey;
     this.iv = iv;
     this.sessionkey = key;
-    await this.attachLocks();
+    await this.checkModem();
+    if (!this.noModem) await this.attachLocks();
+  }
+
+  /**
+   * EX/DX/VMG/AX/PX = راوترات كيبل/DSL/فايبر بدون شريحة على نفس واجهة NR/FWA (عضو EX3301-T0 ٢٦ ديسمبر):
+   * cellwan_status يرجع فاضي ← كنا نقول «الأبراج طايحة — رجّع الإشارة» والراوتر شغّال.
+   * شرطين مع بعض: الموديل من العائلة + الراوتر رد بقراءة خلوية فاضية (لو راكب مودم USB تبقى الشبكة ظاهرة).
+   * أي شك (ما قرينا الموديل / خطأ في الرد) ← يبقى راوتر شريحة مثل قبل.
+   */
+  noModem = false;
+  private modemHost = '';
+  private async checkModem(): Promise<void> {
+    if (this.modemHost === this.host) return; // انعرف — ما نعيد الفحص مع كل تجديد جلسة
+    this.setNoModem(false);
+    const model = (await this.identify().catch(() => null))?.label.replace(/^Zyxel\s*/i, '') ?? '';
+    if (!model) return;
+    if (!zxWiredModel(model)) { this.modemHost = this.host; return; }
+    // بدون إعادة: إحنا وسط الدخول — ensure() هنا ينتظر نفسه
+    let st: Record<string, any> | null;
+    try { st = await this.dal('cellwan_status', false); } catch { return; }
+    if (st && ['INTF_Status', 'INTF_Current_Access_Technology', 'INTF_Current_Band', 'INTF_RSRP', 'INTF_IMEI'].some(k => str(st![k]) && str(st![k]) !== '0')) return;
+    diag(`[zyxel] ${model}: بدون شريحة — نخفي الإشارة والأبراج`);
+    this.modemHost = this.host;
+    this.setNoModem(true);
+  }
+  /** نظلّل دوال الشبكة الخلوية على هالجلسة بس — الشاشات تشيك وجود الدالة فتطلع صفحة «راوتر واي فاي» */
+  private setNoModem(on: boolean): void {
+    this.noModem = on;
+    for (const k of ZX_CELL_METHODS) { if (on) (this as any)[k] = undefined; else if (Object.prototype.hasOwnProperty.call(this, k) && (this as any)[k] === undefined) delete (this as any)[k]; }
+    this.capabilities = on ? ['reboot', 'devices'] : ['signal', 'reboot', 'usage', 'devices', 'bandLock', 'sms', 'block'];
   }
 
   // ─── تثبيت الخلية / فحص الخلايا / eSIM (FWA505 بفيرموير أحدث) — تظهر بس لو أعلام الصفحة تقول مدعومة ───
