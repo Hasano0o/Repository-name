@@ -83,6 +83,7 @@ import { hasInternet } from '../../src/utils/internet';
 import { reportOutage } from '../../src/services/community';
 import { useAssistantUnlocked } from '../../src/assistant/store';
 import { WelcomeTour } from '../../src/ui/WelcomeTour';
+import { AssistantFab } from '../../src/ui/AssistantOrb';
 
 import { sheet, tr } from '../../src/i18n';import { LabelCard } from '../../src/ui/LabelCard';
 import { rememberBands } from '../../src/store/bandsAvail';
@@ -893,7 +894,7 @@ export default function RouterDashboard() {
       case 'esim': return <EsimCard r={r} model={details?.model} tint={tint} />;
       case 'autopilot': return <ToolTile key={c} wide icon="spark" color={tint ?? tFg('#7c5cff')} title="الضبط الشامل" sub="تردد · برج · قناة" onPress={go('autopilot')} />;
       case 'family': return <ToolTile key={c} wide icon="clock" color={tint ?? tFg('#db2777')} title="العائلة" sub="وقت النت والحجب" onPress={go('family')} />;
-      case 'quick': return <ToolTile key={c} wide icon="mic" color={tint ?? tFg('#0e7d93')} title="الأوامر السريعة" sub="بالصوت أو بالأزرار" onPress={go('assistant')} />;
+      case 'quick': return <ToolTile key={c} wide icon="mic" color={tint ?? tFg('#0e7d93')} title="مساعد Bandly" sub="يحل مشكلتك خطوة خطوة" onPress={go('assistant')} />;
       case 'hunt': return <ToolTile key={c} wide icon="aim" color={tint ?? tFg('#2f6bff')} title="صيد الإشارة" sub="البوصلة تدلك على أقوى اتجاه" onPress={go('hunt')} />;
       case 'towers': return <ToolTile key={c} wide icon="tower" color={tint ?? tFg('#12b76a')} title="الأبراج" sub="النواقل والدمج" onPress={go('towers')} />;
       case 'finder': return <ToolTile key={c} wide icon="spark" color={tint ?? tFg('#f97316')} title="أفضل إعداد" sub="سرعة · ألعاب · ثبات" onPress={go('finder')} />;
@@ -1391,6 +1392,9 @@ export default function RouterDashboard() {
         <TechStrip rid={feat.cellular ? info?.id : undefined} />
       </ScrollView>
 
+      {!!info && feat.cellular && assistantOn && (
+        <AssistantFab bottom={insets.bottom + 18} label="مساعد Bandly" onPress={() => router.push(`/assistant/${info.id}` as Href)} />
+      )}
       {!!id && <WelcomeTour visible={tour} routerId={id} onClose={closeTour} />}
     </LinearGradient>
   );

@@ -84,6 +84,8 @@ const files = [
   'src/store/routerLockCore.ts',
   'src/store/activeOpsCore.ts',
   'src/assistant/core.ts',
+  'src/assistant/guide.ts',
+  'src/assistant/guideRun.ts',
   'src/drivers/models.ts',
   'src/drivers/zyxel/crypto.ts',
   'src/utils/arfcn.ts',

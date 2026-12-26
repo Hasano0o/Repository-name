@@ -1,10 +1,10 @@
 /**
- * الأوامر السريعة — بالصوت (المايك) أو الكتابة أو الأزرار.
- * • يفهم الطلب ويفتح الشاشة المطلوبة على طول، والشاشة تبدأ المطلوب لحالها (?auto=1).
- *   اللي يقطع النت (الترددات/الأبراج/الألعاب) يعرض تأكيده المعتاد أول — والمساعد نفسه ما يكتب على الراوتر.
- * • حالته (شغّال / موقف مؤقتاً / موقف بالكامل) محفوظة على الجهاز ومنفصلة عن الراوتر.
- *   «موقف بالكامل» ما يرجع إلا لما يضغط المستخدم «شغّل الأوامر السريعة» — حتى بعد إغلاق التطبيق.
- * • المايك يظهر بس في النسخ اللي فيها مكتبة السماع (البناء الجديد) — الصوت ما يتسجل ولا يطلع من الجوال.
+ * مساعد Bandly — العضو يقول مشكلته (كتابة أو صوت أو زر) والمساعد يشخّص ويرتّب له الخطوات وحدة وحدة.
+ * • كل خطوة تقول: ليش، كم ينقطع النت، ووش يصير لو طاحت الإشارة. ما تبدأ إلا بضغطته، ونقيس قبل وبعد.
+ * • الخطوات اللي تغيّر الراوتر تمر على محرك «الضبط الشامل» (يحفظ ويقارن ويرجّع لحاله) — src/assistant/guideRun.ts.
+ * • الأوامر السريعة القديمة باقية: «كل الأوامر» أو الكتابة مباشرة.
+ * • حالته (شغّال / موقف مؤقتاً / موقف بالكامل) محفوظة على الجهاز — «موقف بالكامل» ما يرجع إلا بضغطة المستخدم.
+ * • الفهم كله على الجوال — كلام العضو ما يطلع منه، والمايك يظهر بس في النسخ اللي فيها مكتبة السماع.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform } from 'react-native';
@@ -15,20 +15,46 @@ import { useLocalSearchParams, useFocusEffect, router, Href } from 'expo-router'
 import { SavedRouter, getRouter } from '../../src/store/routers';
 import { Icon, IconName } from '../../src/ui/Icon';
 import { C, R, S, tBg, tBd, tFg } from '../../src/ui/theme';
-import { sheet } from '../../src/i18n';
+import { L, sheet } from '../../src/i18n';
 import {
-  ACTIONS, ActionId, AssistantMode, GRID, MODE_LABEL, matchIntent, pauseFor, pauseLeft,
+  ACTIONS, ActionId, AssistantMode, GRID, MODE_LABEL, pauseFor, pauseLeft,
 } from '../../src/assistant/core';
 import { useAssistantState } from '../../src/assistant/store';
+import { understand, PROBLEMS, PROBLEM_LIST, ProblemId, Reading, Guide, GuideStatus, GuideStep, Row, compare, doResult } from '../../src/assistant/guide';
+import { startGuide, runPilotStep, runFreeStep, remeasure, StepOut } from '../../src/assistant/guideRun';
+import type { PilotPlan, PlanKey } from '../../src/assistant/pilotPlan';
+import { AssistantOrb } from '../../src/ui/AssistantOrb';
+import { openPaywall, usePro } from '../../src/ui/proGate';
+import { reportStat } from '../../src/services/errors';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { runAction, Reply } from '../../src/assistant/run';
 import { voiceAvailable, startListening, stopListening, abortListening, speak, stopSpeaking } from '../../src/assistant/voice';
 
 type Msg =
   | { id: number; from: 'me'; text: string }
-  | ({ id: number; from: 'bot' } & Reply);
+  | ({ id: number; from: 'bot' } & Reply & { problems?: ProblemId[] })
+  /** قائمة الخطوات كلها (حالتها حيّة) */
+  | { id: number; from: 'plan'; gid: number }
+  /** خطوة وحدة بأزرارها */
+  | { id: number; from: 'step'; gid: number; i: number }
+  /** نتيجة خطوة: كلام + قبل/بعد */
+  | { id: number; from: 'result'; out: StepOut };
+
+interface Live { gid: number; guide: Guide; plan: PilotPlan | null; last?: Reading; st: GuideStatus[]; at: number; i: number }
+
+const PROBLEM_LOOK: Record<ProblemId, { icon: IconName; color: string }> = {
+  weak: { icon: 'antenna', color: '#2f6bff' }, slow: { icon: 'speed', color: '#f97316' }, drops: { icon: 'trend', color: '#e5484d' },
+  lag: { icon: 'game', color: '#ec4899' }, wifi: { icon: 'wifi', color: '#0891b2' }, no5g: { icon: 'tower', color: '#7c5cff' },
+  hot: { icon: 'sun', color: '#f97316' }, dead: { icon: 'power', color: '#64748b' },
+};
+const ST_LOOK: Record<GuideStatus, { word: string; color: string }> = {
+  wait: { word: 'بالدور', color: '#64748b' }, now: { word: 'الحين', color: '#2f6bff' }, run: { word: 'شغّال', color: '#2f6bff' },
+  better: { word: 'تحسّن', color: '#12a07a' }, same: { word: 'ما فرقت', color: '#64748b' }, done: { word: 'تم', color: '#12a07a' },
+  skip: { word: 'تخطّيناها', color: '#64748b' }, fail: { word: 'ما ضبطت', color: '#d97706' },
+};
+const num = (v: number) => `\u200E${Math.round(v)}`;
 
 const MODE_ICON: Record<AssistantMode, IconName> = { enabled: 'check', paused: 'clock', disabled: 'power' };
-const MODE_COLOR: Record<AssistantMode, string> = { enabled: '#12a07a', paused: '#d97706', disabled: '#64748b' };
 
 const PAUSES: { label: string; mins: number | null }[] = [
   { label: '١٥ دقيقة', mins: 15 },
@@ -71,11 +97,20 @@ export default function AssistantScreen() {
   /** المايك: idle / يسمع (ومعه النص المؤقت) */
   const [listening, setListening] = useState(false);
   const [heard, setHeard] = useState('');
+  const [showAll, setShowAll] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [live, setLive] = useState<Live | null>(null);
+  const liveRef = useRef<Live | null>(null);
+  const setG = (g: Live | null) => { liveRef.current = g; if (alive.current) setLive(g); };
+  /** تجربة تغيّر الراوتر شغّالة الحين (لها زر إيقاف) */
+  const [piloting, setPiloting] = useState(false);
+  const cancel = useRef(false);
+  const pro = usePro();
   const hasVoice = voiceAvailable();
   const scroll = useRef<ScrollView>(null);
   const alive = useRef(true);
 
-  useEffect(() => () => { alive.current = false; abortListening(); stopSpeaking(); }, []);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; cancel.current = true; abortListening(); stopSpeaking(); Promise.resolve(deactivateKeepAwake('guide')).catch(() => {}); }; }, []);
 
   // طلع من الشاشة (فتح أداة) ← نوقف السماع
   // (الكلام نخليه يكمّل — «أفتح لك…» تنقال وهو يفتح الشاشة)
@@ -86,7 +121,7 @@ export default function AssistantScreen() {
     if (mode && mode !== 'enabled') { abortListening(); stopSpeaking(); setListening(false); setHeard(''); }
   }, [mode]);
 
-  const bot = useCallback((r: Reply) => setMsgs(m => [...m, { id: nid(), from: 'bot', ...r }]), []);
+  const bot = useCallback((r: Reply & { problems?: ProblemId[] }) => setMsgs(m => [...m, { id: nid(), from: 'bot', ...r }]), []);
 
   // ═══ البداية: الراوتر + الترحيب ═══
   useEffect(() => {
@@ -137,20 +172,127 @@ export default function AssistantScreen() {
   const runRef = useRef(run);
   runRef.current = run;
 
+  // ═══ دليل المشاكل: فحص ← خطوات مرتّبة ← وحدة وحدة ═══
+  const begin = async (p: ProblemId, said?: string, voice = false) => {
+    if (busy || mode !== 'enabled') return;
+    setMsgs(m => [...m, { id: nid(), from: 'me', text: said ?? PROBLEMS[p].label }]);
+    if (!info) { bot({ text: 'بيانات الراوتر غير موجودة — ارجع واختره من الرئيسية.', tone: 'warn' }); return; }
+    setG(null);
+    bot({ text: 'أبشر. أفحص وضعك أول، قراءة بس والنت ما ينقطع.' });
+    setBusy(true);
+    try {
+      const s1 = await startGuide(info, p, t => { if (alive.current) setProgress(t); });
+      if (!alive.current) return;
+      if (!s1.ok) {
+        bot({
+          text: s1.why === 'away' ? 'ما وصلت للراوتر. تأكد إن جوالك على واي فاي الراوتر، وبعدها اضغط المشكلة مرة ثانية.' : s1.msg,
+          tone: 'warn', problems: [p],
+        });
+        return;
+      }
+      for (const text of s1.guide.say) bot({ text });
+      if (voice) speak(s1.guide.say.join(' '));
+      if (!s1.guide.steps.length) { bot({ text: 'ما لقيت خطوة تفيدك من التطبيق على راوترك الحين.', chips: ['check_signal', 'open_speed'] }); return; }
+      const gid = nid();
+      setG({ gid, guide: s1.guide, plan: s1.plan, last: s1.before, at: Date.now(), i: 0, st: s1.guide.steps.map((_, i) => (i === 0 ? 'now' : 'wait')) });
+      setMsgs(m => [...m, { id: nid(), from: 'plan', gid }, { id: nid(), from: 'step', gid, i: 0 }]);
+    } catch (e: any) {
+      if (alive.current) bot({ text: `صار خطأ وما كمّلت: ${String(e?.message ?? e).slice(0, 120)}`, tone: 'warn' });
+    } finally {
+      if (alive.current) { setBusy(false); setProgress(''); }
+    }
+  };
+
+  /** نسجّل نتيجة الخطوة وننتقل للي بعدها */
+  const settle = (g: Live, status: GuideStatus, last?: Reading) => {
+    const st = [...g.st]; st[g.i] = status;
+    const n = g.i + 1, more = n < st.length;
+    if (more) st[n] = 'now';
+    setG({ ...g, st, i: n, last: last ? { ...g.last, ...last, lan: last.lan ?? g.last?.lan } : g.last, at: last ? Date.now() : g.at });
+    if (info) reportStat('guide', `${g.guide.problem}:${g.guide.steps[g.i].id}:${status}`, info.driverName).catch(() => {});
+    if (more) { setMsgs(m => [...m, { id: nid(), from: 'step', gid: g.gid, i: n }]); return; }
+    const won = st.some(x => x === 'better');
+    bot(won
+      ? { text: 'خلصنا، وفيه تحسّن ✓ لو رجعت المشكلة افتحني ونكمّل.', chips: ['open_speed', 'check_signal'] }
+      : { text: 'خلصت الخطوات وما لقينا فرق كبير. جرّب وقت ثاني (الزحمة تفرق)، أو خلّ «الضبط الشامل» يجرّب كل شي مع بعض.', chips: ['autopilot', 'open_aim', 'open_speed'] });
+  };
+
+  const doStep = async (gid: number, i: number) => {
+    const g = liveRef.current;
+    if (!info || !g || g.gid !== gid || g.i !== i || busy || mode !== 'enabled') return;
+    const step = g.guide.steps[i];
+    if ((step.kind === 'band' || step.kind === 'tower') && !pro.pro) { openPaywall('lock'); return; }
+    if (step.kind === 'open') { open(step.route!); settle(g, 'done'); return; }
+    const mark = (x: GuideStatus) => { const st = [...g.st]; st[i] = x; setG({ ...g, st }); };
+    const say = (t: string) => { if (alive.current) setProgress(t); };
+    const push = (out: StepOut) => setMsgs(m => [...m, { id: nid(), from: 'result', out }]);
+    mark('run'); setBusy(true); cancel.current = false;
+    activateKeepAwakeAsync('guide').catch(() => {});
+    try {
+      if (step.kind === 'do') {
+        say('أقيس الحين…');
+        const r = await remeasure(info, step.wifi);
+        if (!alive.current) return;
+        if (r.link === 'away') { bot({ text: 'ما وصلت للراوتر. تأكد إنه شغّال وجوالك على الواي فاي حقه، واضغط مرة ثانية.', tone: 'warn' }); mark('now'); return; }
+        if (r.link === 'down') {
+          if (g.guide.problem === 'dead') { bot({ text: 'الراوتر للحين مو ماسك شبكة.', tone: 'warn' }); settle(g, 'same'); }
+          else { bot({ text: 'الراوتر مو ماسك شبكة الحين. نرجّعها أول.', tone: 'warn', problems: ['dead'] }); mark('now'); }
+          return;
+        }
+        if (g.guide.problem === 'dead') { push({ status: 'better', text: ['رجعت الشبكة ✓'], rows: [] }); settle(g, 'better', r.m); return; }
+        const c = compare(g.last, r.m, step.wifi);
+        push({ status: c.verdict === 'better' ? 'better' : 'same', text: [doResult(c.verdict, step.id, i === g.st.length - 1)], rows: c.rows });
+        settle(g, c.verdict === 'better' ? 'better' : 'same', r.m);
+        return;
+      }
+      if (step.kind === 'reboot') {
+        const r = await runAction('reboot_now', info, say);
+        if (!alive.current) return;
+        bot({ ...r, chips: undefined });
+        settle(g, r.tone === 'ok' ? 'done' : 'fail');
+        return;
+      }
+      let out: StepOut;
+      if (step.kind === 'free') out = await runFreeStep(info, say);
+      else {
+        setPiloting(true);
+        // قياس «قبل» نستخدمه لو حديث (١٠ دقايق) — وإلا المحرك يقيس من جديد
+        const fresh = Date.now() - g.at < 10 * 60_000 ? g.last : undefined;
+        out = await runPilotStep(info, step.kind as PlanKey, g.plan!, fresh, say, () => cancel.current || !alive.current);
+      }
+      if (!alive.current) return;
+      push(out);
+      settle(g, out.status, out.after);
+    } catch (e: any) {
+      if (!alive.current) return;
+      bot({ text: `الخطوة ما كمّلت: ${String(e?.message ?? e).slice(0, 120)}`, tone: 'warn' });
+      settle(g, 'fail');
+    } finally {
+      Promise.resolve(deactivateKeepAwake('guide')).catch(() => {});
+      if (alive.current) { setBusy(false); setPiloting(false); setProgress(''); }
+    }
+  };
+  const skipStep = (gid: number, i: number) => { const g = liveRef.current; if (g && g.gid === gid && g.i === i && !busy) settle(g, 'skip'); };
+  const stopHere = (gid: number) => {
+    const g = liveRef.current;
+    if (!g || g.gid !== gid || busy) return;
+    setG({ ...g, st: g.st.map(x => (x === 'now' || x === 'wait' ? 'skip' : x)), i: g.st.length });
+    bot({ text: 'تمام، وقفنا هنا. إعدادك على وضعه الحين، وأنا موجود لو احتجت.' });
+  };
+
   /** نفس المسار للكتابة والصوت */
   const handle = (raw: string, voice = false) => {
     const t = raw.trim();
     if (!t || busy || mode !== 'enabled') return;
-    // «اسمي …» تغيّر الاسم — «أنا …» لا (عشان «أنا أبي أقل بنق» ما تنحسب اسم)
-    const hit = matchIntent(t);
-    if (!hit) {
-      setMsgs(m => [...m, { id: nid(), from: 'me', text: t }]);
-      const r: Reply = { text: 'الأمر غير معروف. جرّب: «أفضل تردد» أو «أفضل برج» أو «افحص إشارتي».', chips: ['check_signal', 'best_band', 'best_tower', 'open_ping', 'help'] };
-      bot(r);
-      if (voice) speak(r.text);
-      return;
-    }
-    run(hit.action, t, voice);
+    const hit = understand(t);
+    if (hit?.kind === 'problem') { begin(hit.id, t, voice); return; }
+    if (hit?.kind === 'action') { run(hit.id, t, voice); return; }
+    setMsgs(m => [...m, { id: nid(), from: 'me', text: t }]);
+    const r: Reply & { problems?: ProblemId[] } = hit
+      ? { text: hit.faq.a, chips: hit.faq.chips, problems: hit.faq.problem ? [hit.faq.problem] : undefined }
+      : { text: 'ما فهمت عليك زين. وش أقرب شي لمشكلتك؟', problems: PROBLEM_LIST };
+    bot(r);
+    if (voice) speak(r.text);
   };
   const handleRef = useRef(handle);
   handleRef.current = handle;
@@ -177,13 +319,13 @@ export default function AssistantScreen() {
     try {
       await update(next);
       setShowPause(false);
-      if (next.mode === 'enabled') { setMsgs([]); }
+      setMenu(false);
     } catch {
       Alert.alert('ما انحفظ', 'تعذّر حفظ الحالة على الجهاز. جرّب مرة ثانية.');
     }
   };
-  const stopAll = () => Alert.alert('إيقاف الأوامر السريعة بالكامل',
-    'الأوامر السريعة توقف حتى لو قفلت التطبيق أو أعدت تشغيل الجوال — لين تضغط «شغّل الأوامر السريعة».\n\nباقي Bandly يشتغل عادي، وبيانات الراوتر ما تنلمس.',
+  const stopAll = () => Alert.alert('إيقاف المساعد بالكامل',
+    'المساعد يوقف حتى لو قفلت التطبيق أو أعدت تشغيل الجوال — لين تضغط «شغّل المساعد».\n\nباقي Bandly يشتغل عادي، وبيانات الراوتر ما تنلمس.',
     [{ text: 'إلغاء', style: 'cancel' }, { text: 'أوقفه', style: 'destructive', onPress: () => setMode({ mode: 'disabled', pausedUntil: null }) }]);
 
   if (!state || !mode) {
@@ -192,40 +334,62 @@ export default function AssistantScreen() {
 
   const off = mode !== 'enabled';
 
+  const home = msgs.length === 0;
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
+  const problemChips = (list: ProblemId[]) => (
+    <View style={s.chips}>
+      {list.map(p => (
+        <Pressable key={p} style={[s.chip, { borderColor: tBd(PROBLEM_LOOK[p].color + '45') }]} onPress={() => begin(p)} disabled={busy} accessibilityRole="button">
+          <Icon name={PROBLEM_LOOK[p].icon} size={14} color={tFg(PROBLEM_LOOK[p].color)} />
+          <Text style={[s.chipTxt, { color: tFg(PROBLEM_LOOK[p].color) }]}>{PROBLEMS[p].label}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+
   return (
     <LinearGradient colors={[C.bgTop, C.bgBottom]} style={{ flex: 1 }}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}>
-        {/* ═══ الترويسة (العنوان فوق في شريط التطبيق): الحالة بنص وأيقونة — مو لون بس ═══ */}
-        <View style={s.head}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        {/* ═══ الترويسة: رجوع · الكرة والاسم (بعد ما تبدأ المحادثة) · الحالة والتحكم ═══ */}
+        <View style={[s.head, { paddingTop: insets.top + 8 }]}>
           <View style={s.headRow}>
-            <View style={[s.status, { backgroundColor: tBg(MODE_COLOR[mode] + '1a'), borderColor: tBd(MODE_COLOR[mode] + '40') }]} accessibilityLabel={`حالة الأوامر السريعة: ${MODE_LABEL[mode]}`}>
-              <Icon name={MODE_ICON[mode]} size={13} color={tFg(MODE_COLOR[mode])} stroke={2.4} />
-              <Text style={[s.statusTxt, { color: tFg(MODE_COLOR[mode]) }]}>
-                {MODE_LABEL[mode]}{mode === 'paused' ? ` · ${pauseLeft(state, now)}` : ''}
-              </Text>
+            <Pressable style={s.round} onPress={goBack} hitSlop={8} accessibilityRole="button" accessibilityLabel="رجوع">
+              <Icon name="back" size={20} color={C.text} />
+            </Pressable>
+            {!home || off ? (
+              <View style={s.headName}>
+                <AssistantOrb size={36} rings={false} busy={busy} />
+                <View style={{ flexShrink: 1 }}>
+                  <Text style={s.headTitle} numberOfLines={1}>مساعد Bandly</Text>
+                  <Text style={s.headSub} numberOfLines={1}>{busy ? 'يشتغل على راوترك…' : mode === 'paused' ? pauseLeft(state, now) : off ? MODE_LABEL[mode] : info?.name ?? ' '}</Text>
+                </View>
+              </View>
+            ) : <View style={{ flex: 1 }} />}
+            <Pressable style={s.round} onPress={() => setMenu(v => !v)} hitSlop={8} accessibilityRole="button" accessibilityLabel="خيارات المساعد">
+              <Icon name="sliders" size={19} color={C.text} />
+            </Pressable>
+          </View>
+
+          {menu && (
+            <View style={s.menu}>
+              {mode === 'enabled' ? (
+                <>
+                  {!home && !busy && (
+                    <Pressable style={s.pill} onPress={() => { setMsgs([]); setG(null); setMenu(false); setShowAll(false); }} accessibilityRole="button">
+                      <Icon name="refresh" size={14} color={C.sub} /><Text style={s.pillTxt}>محادثة جديدة</Text>
+                    </Pressable>
+                  )}
+                  <Pressable style={s.pill} onPress={() => setShowPause(v => !v)} disabled={busy} accessibilityRole="button" accessibilityLabel="إيقاف مؤقت">
+                    <Icon name="clock" size={14} color={C.sub} /><Text style={s.pillTxt}>إيقاف مؤقت</Text>
+                  </Pressable>
+                  <Pressable style={[s.pill, { borderColor: tBd('#e5484d40') }]} onPress={stopAll} disabled={busy} accessibilityRole="button" accessibilityLabel="إيقاف كامل">
+                    <Icon name="power" size={14} color={C.red} /><Text style={[s.pillTxt, { color: C.red }]}>إيقاف</Text>
+                  </Pressable>
+                </>
+              ) : <Text style={s.pillTxt}>المساعد موقف. شغّله من الزر تحت.</Text>}
             </View>
-            {mode === 'enabled' && (
-              <>
-                <Pressable style={s.pill} onPress={() => setShowPause(v => !v)} accessibilityRole="button" accessibilityLabel="إيقاف مؤقت">
-                  <Icon name="clock" size={14} color={C.sub} /><Text style={s.pillTxt}>مؤقت</Text>
-                </Pressable>
-                <Pressable style={[s.pill, { borderColor: tBd('#e5484d40') }]} onPress={stopAll} accessibilityRole="button" accessibilityLabel="إيقاف كامل">
-                  <Icon name="power" size={14} color={C.red} /><Text style={[s.pillTxt, { color: C.red }]}>إيقاف</Text>
-                </Pressable>
-              </>
-            )}
-          </View>
-
-          <View style={s.ctrlRow}>
-            {mode === 'enabled' ? null : (
-              <Pressable style={[s.ctrl, s.ctrlOn]} onPress={() => setMode({ mode: 'enabled', pausedUntil: null })} accessibilityRole="button">
-                <Icon name="power" size={15} color={C.onAccent} />
-                <Text style={[s.ctrlTxt, { color: C.onAccent }]}>{mode === 'paused' ? 'كمّل الحين' : 'شغّل الأوامر السريعة'}</Text>
-              </Pressable>
-            )}
-          </View>
-
-          {showPause && mode === 'enabled' && (
+          )}
+          {menu && showPause && mode === 'enabled' && (
             <View style={s.pauseRow}>
               {PAUSES.map(p => (
                 <Pressable key={p.label} style={s.chip} onPress={() => setMode(pauseFor(p.mins))}>
@@ -239,24 +403,55 @@ export default function AssistantScreen() {
         {off ? (
           <View style={s.offBox}>
             <Icon name={MODE_ICON[mode]} size={34} color={C.muted} />
-            <Text style={s.offTitle}>{mode === 'paused' ? 'الأوامر السريعة موقفة مؤقتاً' : 'الأوامر السريعة موقفة بالكامل'}</Text>
+            <Text style={s.offTitle}>{mode === 'paused' ? 'المساعد موقف مؤقتاً' : 'المساعد موقف بالكامل'}</Text>
             <Text style={s.offBody}>
               {mode === 'paused'
-                ? 'ترجع لحالها لما يخلص الوقت وأنت داخل التطبيق، أو اضغط «كمّل الحين».'
-                : 'ما يرجع إلا لما تضغط «شغّل الأوامر السريعة». باقي Bandly يشتغل عادي.'}
+                ? 'يرجع لحاله لما يخلص الوقت وأنت داخل التطبيق، أو اضغط «كمّل الحين».'
+                : 'ما يرجع إلا لما تضغط «شغّل المساعد». باقي Bandly يشتغل عادي.'}
             </Text>
+            <Pressable style={s.cta} onPress={() => setMode({ mode: 'enabled', pausedUntil: null })} accessibilityRole="button">
+              <Text style={s.ctaTxt}>{mode === 'paused' ? 'كمّل الحين' : 'شغّل المساعد'}</Text>
+            </Pressable>
           </View>
         ) : (
           <>
             <ScrollView ref={scroll} contentContainerStyle={s.list} keyboardShouldPersistTaps="handled">
               {/* ═══ الترحيب ═══ */}
-              <View style={s.hero}>
-                <Text style={s.heroTitle}>الأوامر السريعة</Text>
-                <Text style={s.heroSub}>{hasVoice ? 'اضغط زر أو المايك وقل طلبك' : 'اضغط زر أو اكتب طلبك تحت'}</Text>
-              </View>
+              {home && (
+                <>
+                  <View style={s.hero}>
+                    <AssistantOrb size={120} />
+                    <Text style={s.heroTitle}>هلا، أنا مساعد Bandly</Text>
+                    <Text style={s.heroSub}>قل لي وش مضايقك بالنت، وأرتّب لك الحل خطوة خطوة.</Text>
+                  </View>
+                  <View style={s.grid}>
+                    {PROBLEM_LIST.map(p => {
+                      const l = PROBLEM_LOOK[p];
+                      return (
+                        <Pressable key={p} onPress={() => begin(p)} disabled={busy} accessibilityRole="button"
+                          style={({ pressed }) => [s.prob, { borderColor: tBd(l.color + '38') }, pressed && { opacity: 0.75 }]}>
+                          <View style={[s.probIcon, { backgroundColor: tBg(l.color + '1c') }]}><Icon name={l.icon} size={19} color={tFg(l.color)} stroke={2.2} /></View>
+                          <View style={{ flex: 1 }}>
+                            <Text style={s.probTitle} numberOfLines={2}>{PROBLEMS[p].label}</Text>
+                            <Text style={s.probSub} numberOfLines={1}>{PROBLEMS[p].sub}</Text>
+                          </View>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                  <View style={s.calm}>
+                    <Icon name="lock" size={16} color={tFg('#12a07a')} />
+                    <Text style={s.calmTxt}>لا تخاف تجرّب: أحفظ إعدادك قبل تجربة أي برج أو تردد، ولو طاحت الإشارة أرجّعها بنفسي.</Text>
+                  </View>
+                  <Pressable style={s.more} onPress={() => setShowAll(v => !v)} accessibilityRole="button">
+                    <Text style={s.moreTxt}>{showAll ? 'اخفِ الأوامر' : 'كل الأوامر'}</Text>
+                    <Icon name={showAll ? 'up' : 'down'} size={15} color={C.blue} />
+                  </Pressable>
+                </>
+              )}
 
               {/* ═══ الأزرار: اعرف وضعك ← حسّنه ← الراوتر ═══ */}
-              {GRID.map(g => (
+              {home && showAll && GRID.map(g => (
                 <View key={g.title} style={s.group}>
                   <Text style={s.groupTitle}>{g.title}</Text>
                   <View style={s.grid}>
@@ -277,11 +472,15 @@ export default function AssistantScreen() {
                 </View>
               ))}
 
-              {msgs.length > 0 && <View style={s.divider} />}
-
               {msgs.map(m => m.from === 'me' ? (
                 <View key={m.id} style={[s.bubble, s.me]}><Text style={s.meTxt}>{m.text}</Text></View>
-              ) : (
+              ) : m.from === 'plan' ? (live?.gid === m.gid ? <PlanCard key={m.id} live={live} /> : null
+              ) : m.from === 'step' ? (live?.gid === m.gid && live.i === m.i && live.guide.steps[m.i] ? (
+                <StepCard key={m.id} step={live.guide.steps[m.i]} i={m.i} n={live.guide.steps.length} busy={busy}
+                  locked={!pro.pro && ['band', 'tower'].includes(live.guide.steps[m.i].kind)}
+                  onGo={() => doStep(m.gid, m.i)} onSkip={() => skipStep(m.gid, m.i)} onStop={m.i > 0 ? () => stopHere(m.gid) : undefined} />
+              ) : null
+              ) : m.from === 'result' ? <ResultCard key={m.id} out={m.out} /> : (
                 <View key={m.id} style={{ gap: 8 }}>
                   {m.card && (
                     <View style={[s.card, { borderColor: tBd(m.card.color + '55') }]}>
@@ -308,6 +507,7 @@ export default function AssistantScreen() {
                       <Icon name="chevron" size={15} color={C.blue} />
                     </Pressable>
                   )}
+                  {!!m.problems?.length && problemChips(m.problems)}
                   {!!m.chips?.length && (
                     <View style={s.chips}>
                       {m.chips.map(c => (
@@ -328,7 +528,15 @@ export default function AssistantScreen() {
               {busy && (
                 <View style={[s.bubble, s.bot, s.typing]}>
                   <ActivityIndicator size="small" color={C.blue} />
-                  <Text style={s.botTxt}>{progress || 'جاري الفحص…'}</Text>
+                  <Text style={[s.botTxt, { flexShrink: 1 }]}>{progress || 'جاري الفحص…'}</Text>
+                </View>
+              )}
+              {piloting && (
+                <View style={s.pilotBox}>
+                  <Text style={s.pilotTxt}>خلّ التطبيق مفتوح وجوالك على واي فاي الراوتر. لو انقطع النت شوي، عادي، هذا من التجربة.</Text>
+                  <Pressable style={s.stopBtn} onPress={() => { cancel.current = true; setProgress('أوقف وأرجّع إعدادك…'); }} accessibilityRole="button">
+                    <Text style={s.stopTxt}>وقّف ورجّع إعدادي</Text>
+                  </Pressable>
                 </View>
               )}
             </ScrollView>
@@ -338,7 +546,7 @@ export default function AssistantScreen() {
                 style={s.input}
                 value={input}
                 onChangeText={setInput}
-                placeholder={hasVoice ? 'تكلّم بالمايك أو اكتب…' : 'اكتب طلبك… مثل: أفضل تردد'}
+                placeholder={hasVoice ? 'تكلّم أو اكتب مشكلتك…' : 'اكتب مشكلتك… مثل: الشبكة ضعيفة'}
                 placeholderTextColor={C.muted}
                 onSubmitEditing={send}
                 returnKeyType="send"
@@ -364,14 +572,123 @@ export default function AssistantScreen() {
   );
 }
 
+/** قائمة الخطوات مرتّبة وحالة كل وحدة */
+function PlanCard({ live }: { live: Live }) {
+  return (
+    <View style={s.plan}>
+      <Text style={s.planTitle}>خطتنا بالترتيب</Text>
+      {live.guide.steps.map((x, i) => {
+        const l = ST_LOOK[live.st[i]], on = live.st[i] === 'now' || live.st[i] === 'run', ok = live.st[i] === 'better' || live.st[i] === 'done';
+        return (
+          <View key={x.id} style={s.planRow}>
+            <View style={[s.planNum, { backgroundColor: on ? C.blue : tBg(l.color + '22') }]}>
+              {ok ? <Icon name="check" size={13} color={tFg(l.color)} stroke={3} /> : <Text style={[s.planNumTxt, { color: on ? C.onAccent : tFg(l.color) }]}>{String(i + 1)}</Text>}
+            </View>
+            <Text style={[s.planName, on && { color: C.text, fontWeight: '800' }]}>{x.title}</Text>
+            <Text style={[s.planWord, { color: tFg(l.color) }]}>{l.word}</Text>
+          </View>
+        );
+      })}
+      {live.guide.notes.map(x => <Text key={x} style={s.planNote}>{x}</Text>)}
+    </View>
+  );
+}
+
+function StepCard({ step, i, n, busy, locked, onGo, onSkip, onStop }: {
+  step: GuideStep; i: number; n: number; busy: boolean; locked: boolean; onGo: () => void; onSkip: () => void; onStop?: () => void;
+}) {
+  return (
+    <View style={s.step}>
+      <Text style={s.stepNo}>{`الخطوة ${i + 1} من ${n}`}</Text>
+      <Text style={s.stepTitle}>{step.title}</Text>
+      <Text style={s.stepWhy}>{step.why}</Text>
+      {step.how?.map(x => (
+        <View key={x} style={s.howRow}><View style={s.howDot} /><Text style={s.howTxt}>{x}</Text></View>
+      ))}
+      {!!step.cut && (
+        <View style={s.howRow}><Icon name="clock" size={15} color={C.sub} /><Text style={s.howTxt}>{step.cut}</Text></View>
+      )}
+      {!!step.calm && (
+        <View style={s.calm}><Icon name="lock" size={16} color={tFg('#12a07a')} /><Text style={s.calmTxt}>{step.calm}</Text></View>
+      )}
+      {!busy && (
+        <>
+          <Pressable style={s.cta} onPress={onGo} accessibilityRole="button">
+            <Text style={s.ctaTxt}>{locked ? 'افتحها مع Bandly Pro' : step.btn}</Text>
+          </Pressable>
+          <View style={s.stepLinks}>
+            <Pressable onPress={onSkip} style={s.link} accessibilityRole="button"><Text style={s.linkTxt}>تخطّ هالخطوة</Text></Pressable>
+            {onStop && <Pressable onPress={onStop} style={s.link} accessibilityRole="button"><Text style={s.linkTxt}>يكفي، وقّف هنا</Text></Pressable>}
+          </View>
+        </>
+      )}
+    </View>
+  );
+}
+
+function ResultCard({ out }: { out: StepOut }) {
+  const good = out.status === 'better';
+  const color = good ? '#12a07a' : out.status === 'fail' ? '#d97706' : '#64748b';
+  return (
+    <View style={[s.plan, { borderColor: tBd(color + '66') }]}>
+      {out.text.map((x, i) => <Text key={i} style={i === 0 ? s.resTitle : s.stepWhy}>{x}</Text>)}
+      {out.rows.map((r: Row) => (
+        <View key={r.label} style={s.planRow}>
+          <Text style={s.planName}>{r.label}</Text>
+          <Text style={s.resOld}>{num(r.b)}</Text>
+          <Text style={s.resOld}>{L('←', '→')}</Text>
+          <Text style={[s.resNew, { color: r.v === 'better' ? tFg('#12a07a') : r.v === 'worse' ? tFg('#d97706') : C.text }]}>{`${num(r.a)} ${r.unit}`}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 const s = sheet({
-  head: { paddingHorizontal: S.lg, paddingVertical: S.sm, gap: S.sm, borderBottomWidth: 1, borderColor: C.lineSoft },
-  headRow: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 8, flexWrap: 'wrap' },
-  status: { flexDirection: 'row-reverse', alignItems: 'center', gap: 5, borderRadius: 999, borderWidth: 1, paddingHorizontal: 11, paddingVertical: 6 },
-  statusTxt: { fontWeight: '800', fontSize: 12.5 },
+  head: { paddingHorizontal: S.md, paddingBottom: 8, gap: 8 },
+  headRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10 },
+  round: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: C.card, borderWidth: 1, borderColor: C.cardBorder },
+  headName: { flex: 1, flexDirection: 'row-reverse', alignItems: 'center', gap: 10 },
+  headTitle: { color: C.text, fontSize: 16, fontWeight: '800', textAlign: 'right' },
+  headSub: { color: C.sub, fontSize: 12.5, textAlign: 'right' },
+  menu: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8, justifyContent: 'center' },
+  prob: { flexBasis: '47%', flexGrow: 1, maxWidth: '49%', flexDirection: 'row-reverse', alignItems: 'center', gap: 9, backgroundColor: C.card, borderWidth: 1, borderRadius: R.md, paddingVertical: 12, paddingHorizontal: 10 },
+  probIcon: { width: 38, height: 38, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  probTitle: { color: C.text, fontWeight: '800', fontSize: 13.5, textAlign: 'right' },
+  probSub: { color: C.sub, fontSize: 11.5, textAlign: 'right' },
+  calm: { flexDirection: 'row-reverse', alignItems: 'flex-start', gap: 8, backgroundColor: tBg('#12a07a18'), borderRadius: R.sm, padding: 11 },
+  calmTxt: { flex: 1, color: C.text, fontSize: 13, lineHeight: 21, textAlign: 'right' },
+  more: { flexDirection: 'row-reverse', alignItems: 'center', alignSelf: 'center', gap: 5, padding: 8 },
+  moreTxt: { color: C.blue, fontWeight: '800', fontSize: 13.5 },
+  plan: { alignSelf: 'stretch', backgroundColor: C.card, borderWidth: 1, borderColor: C.cardBorder, borderRadius: R.md, padding: 14, gap: 10 },
+  planTitle: { color: C.text, fontSize: 15, fontWeight: '800', textAlign: 'right' },
+  planRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10 },
+  planNum: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  planNumTxt: { fontSize: 12.5, fontWeight: '800' },
+  planName: { flex: 1, color: C.sub, fontSize: 13.5, textAlign: 'right' },
+  planWord: { fontSize: 12, fontWeight: '800' },
+  planNote: { color: C.sub, fontSize: 12.5, lineHeight: 20, textAlign: 'right' },
+  step: { alignSelf: 'stretch', backgroundColor: C.card, borderWidth: 1.5, borderColor: C.blue, borderRadius: R.md, padding: 15, gap: 10 },
+  stepNo: { color: C.blue, fontSize: 12.5, fontWeight: '800', textAlign: 'right' },
+  stepTitle: { color: C.text, fontSize: 17, fontWeight: '900', textAlign: 'right' },
+  stepWhy: { color: C.sub, fontSize: 13.5, lineHeight: 22, textAlign: 'right' },
+  howRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 9 },
+  howDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: C.blue, marginHorizontal: 4 },
+  howTxt: { flex: 1, color: C.text, fontSize: 13.5, lineHeight: 21, textAlign: 'right' },
+  cta: { alignSelf: 'stretch', backgroundColor: C.blue, borderRadius: 999, paddingVertical: 13, paddingHorizontal: 20, alignItems: 'center' },
+  ctaTxt: { color: C.onAccent, fontWeight: '800', fontSize: 15 },
+  stepLinks: { flexDirection: 'row-reverse', justifyContent: 'center', gap: 18 },
+  link: { paddingVertical: 8, paddingHorizontal: 6 },
+  linkTxt: { color: C.sub, fontWeight: '700', fontSize: 13 },
+  resTitle: { color: C.text, fontSize: 14.5, fontWeight: '700', lineHeight: 23, textAlign: 'right' },
+  resOld: { color: C.sub, fontSize: 13.5 },
+  resNew: { fontSize: 14.5, fontWeight: '900' },
+  pilotBox: { alignSelf: 'stretch', gap: 8 },
+  pilotTxt: { color: C.sub, fontSize: 13, lineHeight: 21, textAlign: 'center' },
+  stopBtn: { alignSelf: 'center', borderWidth: 1, borderColor: C.red, borderRadius: 999, paddingHorizontal: 18, paddingVertical: 9 },
+  stopTxt: { color: C.red, fontWeight: '800', fontSize: 13 },
   pill: { flexDirection: 'row-reverse', alignItems: 'center', gap: 5, borderRadius: 999, borderWidth: 1, borderColor: C.cardBorder, backgroundColor: C.card, paddingHorizontal: 11, paddingVertical: 6 },
   pillTxt: { color: C.sub, fontWeight: '700', fontSize: 12.5 },
-  ctrlRow: { flexDirection: 'row-reverse', gap: 8 },
   hero: { alignItems: 'center', gap: 4, paddingTop: 4, paddingBottom: 2 },
   heroTitle: { color: C.text, fontSize: 22, fontWeight: '900', textAlign: 'center' },
   heroSub: { color: C.sub, fontSize: 13.5, textAlign: 'center' },
@@ -383,7 +700,6 @@ const s = sheet({
   tileIcon: { width: 46, height: 46, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   tileTitle: { color: C.text, fontWeight: '800', fontSize: 14, textAlign: 'center' },
   tileSub: { fontSize: 11.5, fontWeight: '700', textAlign: 'center' },
-  divider: { height: 1, backgroundColor: C.lineSoft, marginVertical: 4 },
   card: { alignSelf: 'stretch', backgroundColor: C.card, borderWidth: 1.5, borderRadius: R.md, overflow: 'hidden' },
   cardHead: { paddingVertical: 10, paddingHorizontal: 14, alignItems: 'center' },
   cardTitle: { fontSize: 16, fontWeight: '900', textAlign: 'center' },
@@ -392,9 +708,6 @@ const s = sheet({
   dot: { width: 10, height: 10, borderRadius: 5 },
   cardLabel: { flex: 1, color: C.sub, fontSize: 13.5, fontWeight: '700', textAlign: 'right' },
   cardValue: { fontSize: 15, fontWeight: '900', textAlign: 'left' },
-  ctrl: { flex: 1, flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: C.card, borderColor: C.cardBorder, borderWidth: 1, borderRadius: R.sm, paddingVertical: 10 },
-  ctrlOn: { backgroundColor: C.blue, borderColor: C.blue },
-  ctrlTxt: { color: C.text, fontWeight: '700', fontSize: 13 },
   pauseRow: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8 },
   offBox: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: S.xl, gap: 10 },
   offTitle: { color: C.text, fontWeight: '800', fontSize: 16, textAlign: 'center' },
@@ -418,6 +731,4 @@ const s = sheet({
   send: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.blue, alignItems: 'center', justifyContent: 'center' },
   micOn: { backgroundColor: C.red },
   heard: { opacity: 0.75 },
-  skip: { paddingHorizontal: 10, paddingVertical: 8 },
-  skipTxt: { color: C.sub, fontWeight: '700', fontSize: 13 },
 });

@@ -25,7 +25,7 @@ export const CARDS: CardInfo[] = [
   { id: 'esim', title: 'الشريحة الإلكترونية', icon: 'phone', color: '#4f46e5', maybe: true },
   { id: 'autopilot', title: 'الضبط الشامل', icon: 'spark', color: '#7c5cff', tile: true },
   { id: 'family', title: 'العائلة', icon: 'clock', color: '#db2777', tile: true },
-  { id: 'quick', title: 'الأوامر السريعة', icon: 'mic', color: '#0e7d93', tile: true },
+  { id: 'quick', title: 'مساعد Bandly', icon: 'mic', color: '#0e7d93', tile: true },
   { id: 'hunt', title: 'صيد الإشارة', icon: 'aim', color: '#2f6bff', tile: true },
   { id: 'towers', title: 'الأبراج', icon: 'tower', color: '#12b76a', tile: true },
   { id: 'finder', title: 'أفضل إعداد', icon: 'spark', color: '#f97316', tile: true },

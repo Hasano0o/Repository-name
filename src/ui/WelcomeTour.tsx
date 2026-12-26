@@ -13,7 +13,7 @@ const STEPS: { icon: IconName; color: string; title: string; text: string }[] = 
   { icon: 'chart', color: '#2f6bff', title: 'فوق: قوة اتصالك', text: 'البطاقات فوق تقول لك إشارتك ممتازة ولا ضعيفة، و4G ولا 5G.' },
   { icon: 'spark', color: '#7c5cff', title: 'الضبط الشامل', text: 'ضغطة وحدة من صفحة الراوتر — يفحص ويختار أفضل تردد وبرج وقناة.' },
   { icon: 'aim', color: '#12b76a', title: 'وجّه الأنتنا', text: 'حرّك الراوتر أو الأنتنا وهو يقول لك بالصوت متى صارت الإشارة أقوى.' },
-  { icon: 'power', color: '#d97706', title: 'إعادة التشغيل', text: 'لو علّق النت، افتح «الأوامر السريعة» واضغط «أعد تشغيل الراوتر» — يأكد قبل ويتأكد إنه رجع.' },
+  { icon: 'power', color: '#d97706', title: 'عندك مشكلة بالنت؟', text: 'اضغط الكرة الزرقاء تحت وقل للمساعد وش المشكلة، ويحلّها معك خطوة خطوة.' },
 ];
 
 export function WelcomeTour({ visible, routerId, onClose }: { visible: boolean; routerId: string; onClose: () => void }) {
@@ -42,7 +42,7 @@ export function WelcomeTour({ visible, routerId, onClose }: { visible: boolean; 
             onPress={() => { onClose(); router.push(`/assistant/${routerId}` as Href); }}
           >
             <Icon name="mic" size={17} color={C.onAccent} />
-            <Text style={s.primaryTxt}>افتح الأوامر السريعة</Text>
+            <Text style={s.primaryTxt}>افتح مساعد Bandly</Text>
           </Pressable>
           <Pressable style={s.secondary} onPress={onClose} accessibilityRole="button">
             <Text style={s.secondaryTxt}>فهمت، خلني أتصفح</Text>
