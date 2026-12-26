@@ -4,9 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ActivityIndicator, Alert, LayoutAnimation, RefreshControl, AppState, useWindowDimensions } from 'react-native';
 import type { ScrollView as RNScrollView } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { NeoReading } from '../../src/ui/NeoReading';
 import { NeoFiber } from '../../src/ui/NeoFiber';
-import { setReadingDesign, useReadingDesign } from '../../src/store/readingDesign';
 import { ScrollView, View, Text, Pressable } from '../../src/i18n/rn';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -905,12 +903,10 @@ export default function RouterDashboard() {
     }
   };
 
-  // ═══ تصميم القراءة: الجديد (NeoReading) أو القديم — زر التبديل جنب «رتّب صفحتي» ═══
+  // ═══ تصميم القراءة: 4G/5G بالشكل المعتاد، والألياف بلوحة الضوء. بدون زر تبديل (حسن ألغاه ٢٦ ديسمبر) ═══
   /** راوتر ألياف (مو واي فاي ولا مودم DSL) ← لوحة الضوء (NeoFiber) */
   const isFiber = !feat.cellular && (feat.optic || info?.driverId === 'ztont');
-  const design = useReadingDesign(isFiber);
-  const neoFiber = design === 'neo' && !loading && !!info && isFiber;
-  const neo = design === 'neo' && !loading && !!info && feat.cellular;
+  const neoFiber = !loading && !!info && isFiber;
   const { width: winW } = useWindowDimensions();
   const pageScroll = useRef<RNScrollView>(null);
   const panelH = useRef(0);
@@ -971,55 +967,13 @@ export default function RouterDashboard() {
     >
       <Stack.Screen options={{ title: tr(info?.name ?? 'الراوتر') }} />
 
-      {(neo || neoFiber) && focused && overPanel && <StatusBar style="light" />}
+      {neoFiber && focused && overPanel && <StatusBar style="light" />}
       <ScrollView
         ref={pageScroll as any} scrollEventThrottle={64}
         onScroll={e => { const o = e.nativeEvent.contentOffset.y < panelH.current - insets.top; if (o !== overPanel) setOverPanel(o); }}
         contentContainerStyle={[s.page, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 110 }]}
         refreshControl={<RefreshControl refreshing={busy} onRefresh={onRefresh} tintColor={C.blue} colors={[C.blue]} />}
       >
-        {neo && info && (
-          <View style={{ marginHorizontal: -13, marginTop: -(insets.top + 8) }} onLayout={e => { panelH.current = e.nativeEvent.layout.height; }}>
-            <NeoReading
-              topInset={insets.top} width={winW} name={info.name} art={routerArtKind(info.driverId)}
-              ok={!noService && !disconnected && !noNet}
-              statusText={disconnected ? 'منقطع' : noService ? 'بلا شبكة' : noNet ? 'بدون إنترنت' : 'متصل'}
-              statusColor={noNet && !noService && !disconnected ? '#ffb020' : '#ff6b78'}
-              badge={<OperatorBadge name={details?.operator} small />}
-              onSettings={() => router.push(`/add-router?id=${info.id}` as Href)}
-              onBack={() => (router.canGoBack() ? router.back() : router.replace('/' as Href))}
-              lock={lockInfo && { ...lockInfo, busy, onAuto: onClearLock }}
-              alerts={noNetBanner || fourGBanner ? <>{noNetBanner}{fourGBanner}</> : null}
-              signal={signal ?? null}
-              state={showCards ? null : disconnected ? { title: 'الراوتر غير متصل' }
-                : noService ? { title: 'الراوتر بلا شبكة', sub: sim ? 'المشكلة في الشريحة — شوف التفاصيل تحت' : 'الأبراج طايحة — اضغط «رجّع الإشارة» تحت' }
-                : { title: 'الراوتر متصل، بس ما عطانا قراءة الإشارة' }}
-              pending={showCards && !hasNr && ((lock?.nrBands?.length ?? 0) > 0 || nrIdle) ? {
-                title: `5G${lock?.nrBands?.length ? ` · ${lock.nrBands.map(b => 'n' + b).join('+')}` : ''} — ما شبك الحين`,
-                sub: nrIdle ? 'البرج فيه 5G — الراوتر يشبك عليه وقت التحميل'
-                  : 'الراوتر ما يقرأ 5G الحين. شغّل اختبار السرعة؛ لو ما ظهر، البرج غالباً ما يعطيك 5G مع هالتثبيت — رجّع 5G للتلقائي',
-              } : null}
-              level={level} levelLabel={LEVEL_LABEL[level]}
-              ca={{
-                on: caCount > 1 || nrCc >= 2, linked: caCount > 1 && nrCc < 2,
-                text: nrCc >= 2 ? '⚡ 5G ×2' : caCount === 2 ? 'ترددين' : caCount > 1 ? `${caCount} ترددات` : caIdle ? '💤 جاهز' : 'تردد واحد',
-                sub: nrCc >= 2 ? 'دمج 5G مزدوج' : caCount > 1 && caShrunk && lastCa ? `وقت التحميل ${lastCa.n}` : caCount > 1 && caBw ? `${caBw}MHz` : undefined,
-              }}
-              chips={heroChips.length ? <BandChips chips={heroChips} max={5} center neo /> : <Text style={{ color: '#fff' }}>—</Text>}
-              chipsSub={chipsNote || undefined}
-              share={<ShareReadingButton signal={signal} carrier={details?.operator} neo />}
-              extra={[
-                ...(traffic ? [{ icon: 'speed' as const, label: 'السرعة الحين', value: `\u2066↓${fmtRate(traffic.downBytesPerSec)} ↑${fmtRate(traffic.upBytesPerSec)}\u2069` }] : []),
-                ...(traffic && traffic.connectedSecs > 0 ? [{ icon: 'clock' as const, label: 'متصل منذ', value: fmtDuration(traffic.connectedSecs) }] : []),
-                ...(details?.wanIp ? [{ icon: 'globe' as const, label: 'الآي بي', value: details.wanIp }] : []),
-              ]}
-              onDetails={() => router.push(`/details/${info.id}` as Href)} onTowers={() => router.push(`/towers/${info.id}` as Href)}
-              onSpeed={() => router.push(`/speed/${info.id}` as Href)} onGames={() => router.push(`/ping/${info.id}` as Href)}
-              onTop={() => pageScroll.current?.scrollTo({ y: 0, animated: true })}
-            />
-          </View>
-        )}
-
         {neoFiber && info && (
           <View style={{ marginHorizontal: -13, marginTop: -(insets.top + 8) }} onLayout={e => { panelH.current = e.nativeEvent.layout.height; }}>
             <NeoFiber
@@ -1137,7 +1091,7 @@ export default function RouterDashboard() {
         )}
 
         {/* ترويسة الراوتر (تصميم حسن ٢٢ نوفمبر) — الفايبر له كرت هوية في FiberHero */}
-        {!neo && !loading && info && feat.cellular && (
+        {!loading && info && feat.cellular && (
           <RouterHead
             name={info.name}
             ok={!noService && !disconnected}
@@ -1150,16 +1104,16 @@ export default function RouterDashboard() {
           />
         )}
 
-        {!neo && noNetBanner}
+        {noNetBanner}
 
-        {!neo && lockInfo && (
+        {lockInfo && (
           // شريط التثبيت (تصميم حسن ٢٢ نوفمبر). ٢ نوفمبر: نقول اللي نشوفه فعلاً — ما نوعد بـ 5G وهو ما ظهر
           <LockBar
             onAuto={onClearLock} busy={busy} text={lockInfo.text} note={lockInfo.note}
           />
         )}
 
-        {!neo && fourGBanner}
+        {fourGBanner}
 
         {!loading && info && !feat.cellular && (
           // فايبر/كابل (ما فيه إشارة جوال): صفحة الفايبر (تصميم حسن ١٥ نوفمبر) بدل عداد الإشارة والبرج والترددات
@@ -1176,7 +1130,7 @@ export default function RouterDashboard() {
           />
         )}
 
-        {!neo && !loading && info && feat.cellular && (
+        {!loading && info && feat.cellular && (
           <LinearGradient colors={HERO_BG[noService ? 'poor' : level]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.heroX, showCards && s.heroCards]}>
             {showCards
               ? <>
@@ -1364,13 +1318,6 @@ export default function RouterDashboard() {
               <Icon name="sliders" size={15} color={C.blue} />
               <Text style={s.arrangeTxt}>رتّب صفحتي</Text>
             </Pressable>
-            {(feat.cellular || isFiber) && (
-              <Pressable onPress={() => { setReadingDesign(neo || neoFiber ? 'old' : 'neo'); pageScroll.current?.scrollTo({ y: 0, animated: true }); }} accessibilityRole="button" hitSlop={6}
-                style={({ pressed }) => [s.arrange, pressed && { opacity: 0.7 }]}>
-                <Icon name="refresh" size={15} color={C.blue} />
-                <Text style={s.arrangeTxt}>{neo || neoFiber ? 'التصميم القديم' : 'التصميم الجديد'}</Text>
-              </Pressable>
-            )}
             </View>
           </>
         )}
