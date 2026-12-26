@@ -11,6 +11,7 @@ import { noChange } from '../noChange';
 import * as urlf from '../urlFilter';
 import { sha256 } from '@noble/hashes/sha2';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
+import { ModInfo, srtMod } from '../mods';
 import { http } from '../http';
 import { diag } from '../../services/diag';
 import { isLanHost } from '../../utils/host';
@@ -794,6 +795,7 @@ export class SrtDriver implements RouterDriver {
     diag(`[srt] واجهة معدّلة: ${h.temps.map(t => `${t.key} ${t.c}`).join(' · ')}`);
     this.getTemps = async () => at.srtHealth(await this.jsonFile('status'))?.temps ?? [];
   }
+  async getMods(): Promise<ModInfo | null> { return this.modded ? srtMod(!!this.atOk) : null; }
   private async healthLab(): Promise<LabItem | null> {
     const h = this.modded ? at.srtHealth(await this.jsonFile('status')) : null;
     let cpu = h?.cpu, used = h?.ramUsedMb, total = h?.ramTotalMb;

@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings' | 'pro';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-26', drivers: ['luci', 'srt'], text: 'راوترك معدّل؟ «مزايا تجريبية» تعرض لك البرامج اللي فيه وفايدتها' },
   { at: '2026-12-26', drivers: ['tplink-deco'], text: 'دعم جديد: TP-Link Deco — الأجهزة والسرعة ووحدات الميش (تجريبي)' },
   { at: '2026-12-26', drivers: ['zyxel'], text: 'FWA505 بالنظام الجديد: تثبيت الخلية وفحص الخلايا و eSIM (تجريبي)' },
   { at: '2026-12-26', drivers: ['luci'], text: 'Pro7: تغيير قيمة TTL من «مزايا تجريبية»' },

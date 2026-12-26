@@ -13,6 +13,7 @@ import { isLanHost } from '../../utils/host';
 import { buildSnapshot } from '../../utils/snapshot';
 import { pro7Signal, pro7Network, Pro7Status } from './pro7';
 import { isSaltedLuci, saltedLoginBody, luciFormAction } from './cudy';
+import { ModInfo, modsFromHtml, modsFromMenu } from '../mods';
 import { qmSection, qmEntries, qmSignal, qmNetwork, qmOperator, qmNeighbours, qmBands, qmLocked, qmLockArg, qmPrefer, qmModes, qmScs, QmBandList, bandixRanking } from './qmodem';
 import { M5Json, M5Bands, m5Json, m5IsStatus, m5Signal, m5Network, m5Carriers, m5Neighbours, m5Temps, m5Antennas, m5Bands, m5Locked, m5CellState, m5CellWritable, m5SetAll, m5Mask } from './modem5g';
 import { SalamModem, salamSignal, salamNetwork, salamSim, salamMask, isSalamPage, salamWan, SALAM_WAN_IFS, SALAM_PROBE, salamProbeLine, SALAM_LOCK } from './salam';
@@ -161,6 +162,7 @@ export class LuciDriver implements RouterDriver {
       this.stok = st;
       this.nameFrom(t);
       this.modern = /"ubuspath"/.test(t);
+      this.home = this.modern ? '' : t;
       this.sid = t.match(/"sessionid"\s*:\s*"([0-9a-f]{16,64})"/i)?.[1] ?? '';
       this.qm = undefined;
       this.salamUi = isSalamPage(t);
@@ -685,6 +687,13 @@ export class LuciDriver implements RouterDriver {
     const c = await this.wisCfg();
     if (String(c.net_mode) === mode) return;
     await this.wisSend(wisModePath(this.root(), c, mode), k => String(k.net_mode) === mode, 'وضع الشبكة');
+  }
+
+  /** الصفحة الرئيسية بعد الدخول (LuCI القديم — القائمة داخلها) */
+  private home = '';
+  async getMods(): Promise<ModInfo | null> {
+    if (!this.modern) return this.home ? modsFromHtml(this.home) : null;
+    return modsFromMenu(await (await http(`${this.base()}${this.root()}/admin/menu`, {}, 10000)).text());
   }
 
   /** sessionid الصفحة (LuCI الحديث) — من صفحة بعد الدخول */

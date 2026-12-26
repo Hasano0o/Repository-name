@@ -12,6 +12,9 @@ import { SavedRouter, getRouter } from '../../src/store/routers';
 import { withSession, routerWrite } from '../../src/store/sessions';
 import { reportError } from '../../src/services/errors';
 import type { LabItem } from '../../src/drivers/types';
+import type { ModInfo } from '../../src/drivers/mods';
+import { ModCard } from '../../src/ui/ModCard';
+import { savedMods } from '../../src/services/modScan';
 import { fixesFor, reportVariant, markFail, markOk, noticesFor, ackNotice } from '../../src/services/labFix';
 import type { FixedNotice } from '../../src/utils/labFixCore';
 import { C, tBg } from '../../src/ui/theme';
@@ -24,16 +27,20 @@ export default function LabsScreen() {
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<Record<string, { ok: boolean; msg: string }>>({});
   const [model, setModel] = useState('');
+  const [mods, setMods] = useState<ModInfo | null>(null);
   const [fixed, setFixed] = useState<FixedNotice[]>([]);
 
   const load = useCallback(async (r: SavedRouter) => {
     try {
-      const { l, m } = await withSession(r, async d => ({
+      const { l, m, x } = await withSession(r, async d => ({
+        x: d.getMods ? await d.getMods().catch(() => null) : null,
         l: d.getLabs ? await d.getLabs() : [],
         m: d.getDeviceDetails ? await d.getDeviceDetails().then(x => String(x.model ?? '')).catch(() => '') : '',
       }), false);
       setItems(l);
       setModel(m);
+      const md = x ?? await savedMods(r.id);
+      setMods(md && (md.kind === 'hidden-luci' || md.tools.length || md.other.length) ? md : null);
       setFixed(await noticesFor(r.id, r.driverId));
       setErr('');
     } catch (e: any) {
@@ -108,9 +115,11 @@ export default function LabsScreen() {
         </View>
       ))}
 
+      {!!mods && <ModCard info={mods} />}
+
       {items === null && <ActivityIndicator style={{ marginTop: 30 }} color={C.blue} />}
       {!!err && <Text style={s.err}>{err}</Text>}
-      {items !== null && !items.length && !err && <Text style={s.empty}>ما لقينا مزايا تجريبية لراوترك للحين.</Text>}
+      {items !== null && !items.length && !err && !mods && <Text style={s.empty}>ما لقينا مزايا تجريبية لراوترك للحين.</Text>}
 
       {groups.map(([g, list]) => (
         <View key={g} style={s.card}>

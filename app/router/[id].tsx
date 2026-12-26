@@ -5,6 +5,7 @@ import { ActivityIndicator, Alert, LayoutAnimation, RefreshControl, AppState, us
 import type { ScrollView as RNScrollView } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { NeoFiber } from '../../src/ui/NeoFiber';
+import { scanMods } from '../../src/services/modScan';
 import { ScrollView, View, Text, Pressable } from '../../src/i18n/rn';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -436,6 +437,7 @@ export default function RouterDashboard() {
         if (!fullChecked.current) {
           fullChecked.current = true;
           setTimeout(() => { fullDumpNeeded(r, d).then(fp => setFullFp(fp)).catch(() => {}); }, 1500);
+          setTimeout(() => { scanMods(r, d); }, 6000);
         }
         const [sig, use, dev, blk, net, trf, det, dp, lk] = await Promise.all([
           d.getSignal ? d.getSignal() : Promise.resolve(null),

@@ -1,6 +1,7 @@
 import type { NetStandard } from './huawei/netStandard';
 export type { NetStandard } from './huawei/netStandard';
 import type { LockSnapshot } from './lockSnapshot';
+import type { ModInfo } from './mods';
 export type { LockSnapshot } from './lockSnapshot';
 export type Capability =
   'signal' | 'devices' | 'reboot' | 'bandLock' | 'sms' | 'usage'
@@ -530,6 +531,8 @@ export interface RouterDriver {
    * كل درايفر يعرض اللي لقيناه في صفحته؛ الشاشة عامة (app/labs/[id].tsx) وأي فشل يوصل الرسيفر باسم الأمر ورد الراوتر.
    */
   getLabs?(): Promise<LabItem[]>;
+  /** الراوتر معدّل؟ ووش فيه من برامج تفيدنا (drivers/mods.ts) — قراءة بس. null = عادي */
+  getMods?(): Promise<ModInfo | null>;
   /**
    * ينفّذ ميزة تجريبية — value للخيارات/التشغيل ("1"/"0") · prefer = الصيغة اللي نجحت عند الأعضاء (من الرسيفر).
    * يرجّع رسالة، أو {msg, variant} لو الميزة لها صيغ بديلة (الصيغة اللي نجحت تنرسل للرسيفر).
