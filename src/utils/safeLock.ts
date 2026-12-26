@@ -11,6 +11,7 @@ import { trafficBurst, burstStuck } from './nrprobe';
 import { isNoService } from './signal';
 import { progress, Tracker } from '../ui/Progress';
 import { runApply, trackWrites } from './applyGuard';
+import { pageSig } from '../drivers/pageSig';
 import { LockSnapshot, mismatchOf, settleMsFor } from '../drivers/lockSnapshot';
 import { saveReleaseSnap, getReleaseSnap, clearReleaseSnap, releaseNeedsReboot, setReleaseNeedsReboot } from '../store/lockSnap';
 import type { BandConfig } from '../drivers/types';
@@ -140,44 +141,69 @@ export const LAN_GRACE_MS = 150_000;
 export const FOREIGN_GRACE_MS = 60_000;
 
 /**
+ * اللي يرد على عنوان الراوتر جهاز ثاني؟ لكل الأنواع: الدرايفر ما يتعرّف عليه **و**صفحته غير اللي كانت قبل التجربة (sig).
+ * واحد منهم لحاله ما يكفي: TP-Link نفس الصفحة بس getGDPRParm ما يرد (أخطاء نوفمبر–ديسمبر) = نفس الراوتر.
+ */
+async function isOtherDevice(r: SavedRouter, sig: string): Promise<boolean> {
+  const now = await pageSig(r.host);
+  if (!now || now === sig) return false;
+  const d = driverById(r.driverId);
+  if (!d?.detect) return false;
+  const t0 = Date.now();
+  const same = await withTimeout(d.detect(r.host).catch(() => false), 6000);
+  // طوّل = راوتر بطيء/يقلع، مو جواب «لا»
+  return same === false && Date.now() - t0 < 4000;
+}
+
+/**
  * ينتظر الراوتر يرجع على الخدمة.
  * ١٢ ديسمبر (عضو: «إذا أغيّر الترددات وأنا على 5GHz يطفي الراوتر ويرجعني للإعداد السابق، وعلى 2.4GHz طبيعي»):
  * بعض الراوترات تعيد تشغيل الواي فاي مع تغيير التردد، وواي فاي 5GHz يرجع أبطأ بكثير (قنوات DFS لازم تفحص الرادار
  * دقيقة قبل ما تبث) — فالجوال يبقى بدون وصول للراوتر أكثر من ٤٥ث ونحسبها «ما اتصل» ونرجّع إعداد كان شغال.
  * الحين: الوقت اللي الجوال فيه ما يوصل صفحة الراوتر أصلاً ما ينحسب من المهلة (لين LAN_GRACE_MS زيادة).
  */
-export async function waitOnline(r: SavedRouter, timeoutMs: number, isCancelled: () => boolean, onLanLost?: (foreign?: boolean) => void, onNet?: (network?: string) => void, out?: { foreign?: boolean }) {
+export async function waitOnline(r: SavedRouter, timeoutMs: number, isCancelled: () => boolean, onLanLost?: (foreign?: boolean) => void, onNet?: (network?: string) => void, out?: { foreign?: boolean; sig?: string | null }) {
   let deadline = Date.now() + timeoutMs;
   const end0 = deadline;
   let lostSince = 0;
   let lostTotal = 0;
   let foreign = false;
+  let odd = 0, hits = 0;   // جولات ورا بعض ما فهمنا فيها الراوتر · مرات تأكدنا إنه جهاز ثاني
   const canPing = r.host !== 'device' && r.host !== 'demo';
   while (Date.now() < deadline && !isCancelled()) {
     // الراوتر/الواي فاي غايب ← سؤال خفيف كل ثانيتين تقريباً عشان نكمّل أول ما يرجع (مو دخول كامل كل مرة)
     const nap = lostSince ? 1500 : 3000;
     await sleep(nap);
     const t0 = Date.now();
+    let talked = false, err: any = null;
     try {
+      // متأكدين إنه جهاز ثاني ← ما ندخل عليه (كلمة مرور الراوتر ما تنرسل لغيره) لين يرجع الراوتر نفسه
+      if (hits >= 2 && out?.sig && await isOtherDevice(r, out.sig)) throw Object.assign(new Error('الراوتر ما رد'), { foreign: true });
       if (lostSince && canPing && !(await reachable(r.host, r.driverId === 'zyxel' ? 8000 : 2500))) throw new Error('الراوتر ما رد');
       const ok = await withSession(r, async d => {
         // الإشارة نفسها هي الحكم: لو فيه قراءة برج والمودم ما يقول «خدمة محدودة» = رجعت
         const s = d.getSignal ? await d.getSignal().catch(e => { if (LAN_LOST.test(String(e?.message ?? e))) throw e; return null; }) : null;
-        if (s) onNet?.(s.network);
+        if (s) { talked = Object.values(s).some(v => v !== undefined); onNet?.(s.network); }
         if (s && (s.rsrp !== undefined || s.nrRsrp !== undefined)) return !isNoService(s);
         if (s && isNoService(s)) return false;
         return d.isConnected ? await d.isConnected() : !d.getSignal;
       }, false);
-      if (lostSince) { diag(`[wait] الجوال رجع يوصل الراوتر بعد ${Math.round((Date.now() - lostSince) / 1000)}ث`); lostSince = 0; }
+      if (lostSince && (talked || !foreign)) { diag(`[wait] الجوال رجع يوصل الراوتر بعد ${Math.round((Date.now() - lostSince) / 1000)}ث`); lostSince = 0; }
       if (ok) {
         if (lostTotal) diag(`[wait] رجع — الجوال كان ما يوصل الراوتر ${Math.round(lostTotal / 1000)}ث (ما انحسبت من المهلة)`);
         return true;
       }
-    } catch (e: any) {
+    } catch (e: any) { err = e; }
+    // ما فهمنا رده مرتين ورا بعض وهو يرد ← نفس الراوتر ولا جهاز ثاني؟ (مرتين تأكيد)
+    odd = talked ? 0 : odd + 1;
+    if (!err?.foreign) hits = odd >= 2 && out?.sig && canPing && await isOtherDevice(r, out.sig) ? hits + 1 : 0;
+    if (hits >= 2) err = Object.assign(new Error('الراوتر ما رد'), { foreign: true });
+    if (!err?.foreign) foreign = false;
+    if (err) {
+      const e = err;
       if (LAN_LOST.test(String(e?.message ?? e))) {
         // جهاز ثاني يرد على عنوان الراوتر = الجوال على واي فاي ثاني (غير «الراوتر لسا يقلع»)
         if (e?.foreign && !foreign) { foreign = true; if (!lostSince) lostSince = t0; diag('[wait] الجوال على شبكة ثانية (جهاز غير الراوتر يرد)'); onLanLost?.(true); }
-        else if (!e?.foreign) foreign = false;
         if (!lostSince) { lostSince = t0; diag('[wait] الجوال ما يوصل الراوتر (الواي فاي انقطع؟) — نصبر زيادة'); onLanLost?.(); }
         // الوقت الضايع والجوال بدون واي فاي ما ينحسب — نمدّ المهلة بقدره (لين حد أعلى)
         const lost = Date.now() - t0 + nap;
@@ -655,6 +681,8 @@ async function safeApplyInner(o: SafeApplyOpts, track: Tracker = progress.none):
   // ما قدرنا نقرأها = ما نجرّب: ما نكتب على الراوتر وإحنا ما نعرف وش نرجّع
   const proto = driverById(o.r.driverId);
   const canSnap = !!(proto?.readLockState && proto?.restoreLockState);
+  // بصمة صفحة الراوتر قبل التغيير — نعرف بعدين لو الجوال انتقل لواي فاي ثاني على نفس العنوان
+  const sig = canSnap && o.r.host !== 'device' && o.r.host !== 'demo' ? await pageSig(o.r.host) : null;
   let snap: LockSnapshot | null = null;
   if (canSnap) {
     say('نقرأ إعدادك الحالي...');
@@ -816,7 +844,7 @@ async function safeApplyInner(o: SafeApplyOpts, track: Tracker = progress.none):
   say('ننتظر الراوتر يتصل...');
   const net = netWatch();
   if (o.onlineMs) track.extend(Math.max(0, Math.round(o.onlineMs / 1000) - 45));
-  const seen: { foreign?: boolean } = {};
+  const seen: { foreign?: boolean; sig?: string | null } = { sig };
   const online = await waitOnline(o.r, o.onlineMs ?? 45000, () => cancelled() || net.giveUp(),
     other => { track.extend(Math.round((other ? FOREIGN_GRACE_MS : LAN_GRACE_MS) / 1000)); say(other ? 'جوالك انتقل لواي فاي ثاني — افتح إعدادات الواي فاي وارجع لشبكة راوترك، ونكمّل على طول...' : 'جوالك انفصل عن واي فاي الراوتر (يصير كثير على 5GHz) — ننتظره يرجع، لا تطلع من التطبيق...'); }, net.see, seen);
   if (!online && seen.foreign && snap) {

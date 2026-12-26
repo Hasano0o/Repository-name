@@ -12,6 +12,7 @@ import { RouterDriver, RouterExtras, Capability, Signal, NetworkInfo, SignalSnap
 import { http } from '../http';
 import { zteSetUrlBlocks } from '../zte/extras';
 import { diag } from '../../services/diag';
+import { ghostSession, ghostSettled } from './ghost';
 import { isLanHost } from '../../utils/host';
 import { buildSnapshot } from '../../utils/snapshot';
 import { scrubLive } from '../../services/routerDump';
@@ -108,8 +109,11 @@ export class ZteReqprocDriver implements RouterDriver {
   async login(host: string, _username: string, password: string, opts?: { lastTry?: boolean; fresh?: boolean }): Promise<void> {
     if (!isLanHost(host)) throw new Error('العنوان لازم يكون محلي (192.168 / 10 / 172)');
     this.host = host;
+    let ghost = false;
     if (!opts?.fresh && !opts?.lastTry) {
-      try { if ((await this.get(['loginfo'])).loginfo === 'ok') return; } catch {}
+      let inside = false;
+      try { inside = (await this.get(['loginfo'])).loginfo === 'ok'; } catch {}
+      if (inside) { ghost = !!password && await ghostSession(host, f => this.get(f)); if (!ghost) return; }
     }
     const st = await this.get(['psw_fail_num_str', 'login_lock_time']).catch(() => ({} as Record<string, string>));
     const left = parseInt(st.psw_fail_num_str ?? '', 10);
@@ -123,7 +127,7 @@ export class ZteReqprocDriver implements RouterDriver {
     const j = await this.post({ goformId: 'LOGIN', password: enc ? b64(password) : password });
     const res = String(j?.result ?? '');
     diag(`[zte-reqproc] LOGIN (${enc ? 'base64' : 'عادي'}، طول الكلمة ${password.length}) → ${res || '؟'}${Number.isFinite(left) ? ` · باقي قبل ${left}` : ''}`);
-    if (res === '0' || res === '4') return;
+    if (res === '0' || res === '4') { if (ghost) await ghostSettled(host, f => this.get(f)); return; }
     if (res === '3') throw new Error('كلمة المرور غلط — اكتب كلمة دخول صفحة الراوتر (الافتراضية admin غالباً، أو اللي على الملصق)');
     if (res === '2') throw new Error('فيه أحد داخل صفحة الراوتر من جهاز ثاني — سكّرها وجرّب بعد دقيقة');
     throw new Error(`LOGIN: الراوتر رفض الدخول (${res || '؟'}) — اضغط «أرسل الخطأ للمطوّر»`);

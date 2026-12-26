@@ -183,7 +183,8 @@ export class SrtDriver implements RouterDriver {
     if (!(o?.retcode === 0 && o?.data) && this.creds && Date.now() - this.reloginAt > 120_000) {
       this.reloginAt = Date.now();
       diag(`[srt] القراءة ما ردت (${o?.retcode ?? o?.__status ?? '؟'}) — دخول جديد`);
-      await this.login(this.host, this.creds.user, this.creds.password);
+      // الراوتر رد ورفض القراءة: get_login_info ممكن لسا يقول «داخل» (الكوكيز راحت) ← دخول حقيقي، ما نصدّقه
+      await this.login(this.host, this.creds.user, this.creds.password, o ? { fresh: true } : undefined);
       o = await get().catch(() => null);
     }
     if (!(o?.retcode === 0 && o?.data)) throw new Error('ما عندك صلاحية (الجلسة انتهت) — ادخل من جديد');
