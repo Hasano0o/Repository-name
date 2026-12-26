@@ -19,7 +19,7 @@ import { parseRsaPem } from '../zyxel/crypto';
 import { isSchdPage } from './parse';
 import {
   isOamLoginPage, oamPubKey, oamErrString, oamPageToken, oamCookieToken, isOamXml, parseOamNodes, parseOamList,
-  OAM, OAM_READ, OAM_LIST_SCC, oamSignal, oamCarriers, oamConnected, oamNoService, OAM_PAGES, OAM_DANGER,
+  OAM, OAM_READ, OAM_LIST_SCC, OAM_LOCK_READ, OAM_LIST_NEIGHBOR, oamSignal, oamCarriers, oamConnected, oamNoService, OAM_PAGES, OAM_DANGER,
 } from './oamParse';
 
 type Res = { status: number; text: string; setCookie: string };
@@ -199,16 +199,18 @@ export class AtelOamDriver implements RouterDriver {
     let n: Record<string, string> = {};
     try { n = (await this.read()).n; } catch {}
     const op = n[OAM.OPERATOR]?.trim();
-    return { model: this.name, operator: op || undefined, software: `${(n[OAM.FW] || 'oam').slice(0, 40)}|atel-oam-pages-1` };
+    return { model: this.name, operator: op || undefined, software: `${(n[OAM.FW] || 'oam').slice(0, 40)}|atel-oam-pages-2` };
   }
 
   /** FULL: صفحات .asp بعد الدخول (lte-setting فيها الجدول والترددات) + ردود القراءة الخام */
   afterLoginPages(): string[] {
-    return [...OAM_PAGES, '/_bandly/oam/nodes.xml', '/_bandly/oam/scc.xml'];
+    return [...OAM_PAGES, '/_bandly/oam/nodes.xml', '/_bandly/oam/scc.xml', '/_bandly/oam/lock.xml', '/_bandly/oam/neighbors.xml'];
   }
   async fetchAuthPage(path: string): Promise<{ ok: boolean; status: number; text: string; type: string }> {
     try {
       if (path === '/_bandly/oam/nodes.xml') return { ok: true, status: 200, text: (await this.xml(`cmd=OAM_MIDWARE_NODE_GET&node=${OAM_READ.filter(k => k !== OAM.ECGI).join(';')};`)), type: 'text/xml' };
+      if (path === '/_bandly/oam/lock.xml') return { ok: true, status: 200, text: await this.xml(`cmd=OAM_MIDWARE_NODE_GET&node=${OAM_LOCK_READ.join(';')};`), type: 'text/xml' };
+      if (path === '/_bandly/oam/neighbors.xml') return { ok: true, status: 200, text: await this.xml(`cmd=OAM_MIDWARE_LIST_FULL&list=${OAM_LIST_NEIGHBOR}`), type: 'text/xml' };
       if (path === '/_bandly/oam/scc.xml') return { ok: true, status: 200, text: await this.xml(`cmd=OAM_MIDWARE_LIST_FULL&list=${OAM_LIST_SCC}`), type: 'text/xml' };
     } catch (e: any) { return { ok: true, status: 200, text: `خطأ: ${String(e?.message ?? e).slice(0, 120)}`, type: 'text/plain' }; }
     if (OAM_DANGER.test(path)) return { ok: false, status: 0, text: '', type: '' };

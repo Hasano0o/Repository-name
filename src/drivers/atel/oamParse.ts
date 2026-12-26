@@ -201,5 +201,11 @@ export function oamNoService(n: Record<string, string>): string | undefined {
 }
 
 /** صفحات قراءة بعد الدخول للجامع (FULL) — من pmenu.js؛ أي صفحة تغيّر شي ما تنفتح */
-export const OAM_PAGES = ['/index.htm', '/overview-info.asp', '/lte-setting.asp', '/dev-info.asp', '/wan-setting.asp', '/apn.asp', '/statistics.asp', '/menu.js', '/pmenu.js', '/js/define.js', '/js/subpage.js'];
+export const OAM_PAGES = ['/index.htm', '/overview-info.asp', '/lte-setting.asp', '/scanmode.asp', '/network-selection.asp', '/js/config.js', '/js/config_vendor.js', '/dev-info.asp', '/wan-setting.asp', '/apn.asp', '/statistics.asp', '/menu.js', '/pmenu.js', '/js/define.js', '/js/subpage.js'];
+/**
+ * خانات القفل — قراءة بس (٢٦ ديسمبر): نعرف منها شكل القيمة قبل ما نكتب. من define.js:
+ * 7 وضع البحث (fullband/lockband في ScanModeList) · 36/38 LOCKBAND · 37/39 LOCKEARFCN · 76/77 LOCKPCI · 40/135/136 المدعومة · 43/44/86 المودم · 177 وضع الشبكة
+ */
+export const OAM_LOCK_READ = [7, 36, 37, 38, 39, 40, 43, 44, 76, 77, 86, 135, 136, 177].map(n => `N_8_${n}`);
+export const OAM_LIST_NEIGHBOR = '17';
 export const OAM_DANGER = /logout|reboot|reset|restore|factory|upgrade|update|version-manager|maintenance|backup|ftp-auto|sumbitProc|action\//i;
