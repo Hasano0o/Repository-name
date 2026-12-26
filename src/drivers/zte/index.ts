@@ -292,7 +292,22 @@ export class ZteDriver implements RouterDriver {
       }
       return out;
     } catch {
-      throw new Error('رد غير مفهوم من الراوتر');
+      const e = new Error('رد غير مفهوم من الراوتر');
+      (e as any).html = /^\s*<(!doctype|html)/i.test(text);
+      throw e;
+    }
+  }
+
+  /**
+   * جهاز ثاني على نفس العنوان؟ (MU5001، cell-1226-215256): الراوتر أعاد التشغيل والآيفون مسك واي فاي ثاني على
+   * 192.168.0.1 ← كل طلب goform يرجّع صفحة HTML. حتى رقم النسخة (ينقرا بدون دخول) صفحة = مو راوتر ZTE.
+   */
+  private async otherDevice(): Promise<Error | null> {
+    try { await this.get(['wa_inner_version']); return null; } catch (e) {
+      if (!(e as any)?.html) return null;
+      const x = new Error('الراوتر ما رد — غالباً جوالك انتقل لواي فاي ثاني. ارجع لواي فاي راوترك وجرّب.');
+      (x as any).foreign = true;
+      return x;
     }
   }
 
@@ -576,7 +591,11 @@ export class ZteDriver implements RouterDriver {
     // إلا لو المستخدم كتب الكلمة بنفسه (fresh): وقتها «داخل» ما تثبت إن الكلمة صح — لازم نجرّبها
     // ولا إذا الراوتر يقول «داخل» وهو ما يعطينا شي (الكوكيز راحت مع قفل التطبيق) — نكمّل دخول حقيقي
     let ghost = false;
-    if (!fresh && !lastTry && await this.verifyLogin()) {
+    const inside = !fresh && !lastTry ? await this.verifyLogin() : false;
+    // الراوتر نفسه ما رد (يعيد التشغيل / الواي فاي انقطع) ← نوقف هنا. قبل كنا نكمّل: قفل؟ خروج، خروج، LD… وكل طلب
+    // ينتظر مهلته ٨ث ← ٥٥ث ضايعة والراوتر رجع من زمان (nsacombo-1226-161245، وشكوى عضو ٢٦ ديسمبر «ننتظر إعادة التشغيل»)
+    if (!inside && !fresh && !lastTry && this.unreachable) throw this.unreachable;
+    if (inside) {
       ghost = !!password && await this.isGhost();
       if (!ghost) { this.log('login: already ok'); return; }
       GHOST_AT.set(host, Date.now());
@@ -759,7 +778,9 @@ export class ZteDriver implements RouterDriver {
    * فحص الجلسة: الراوتر يرجع loginfo = "ok" فقط لو جلستنا هي المسيطرة.
    * أي شي ثاني (فاضي، logout) = غير مسجّل.
    */
+  private unreachable: Error | null = null;
   private async verifyLogin(): Promise<boolean> {
+    this.unreachable = null;
     try {
       const r = await this.get(['loginfo']);
       const li = r.loginfo;
@@ -767,6 +788,8 @@ export class ZteDriver implements RouterDriver {
       return li === 'ok';
     } catch (e) {
       this.log('verifyLogin: error', (e as any)?.message ?? String(e));
+      if (/الراوتر ما رد|تعذر الاتصال بالراوتر/.test(String((e as any)?.message ?? e))) this.unreachable = e as Error;
+      else if ((e as any)?.html) this.unreachable = await this.otherDevice();
       return false;
     }
   }
@@ -1660,13 +1683,25 @@ export class ZteDriver implements RouterDriver {
     try { await this.post({ goformId: 'REBOOT_DEVICE' }); } catch {}
     await sleep(25000);
     const deadline = Date.now() + 150000;
+    let foreign = 0;
     while (Date.now() < deadline) {
-      try {
-        await this.login(this.host, '', this.password);
-        if (await this.isConnected()) return;
-      } catch {}
-      await sleep(5000);
+      // سؤال سريع أول: رجع ولا لسا؟ عشان نمسكه أول ما يرد
+      if (await this.answers()) {
+        try {
+          await this.login(this.host, '', this.password);
+          if (await this.isConnected()) return;
+          foreign = 0;
+        } catch (e) {
+          // الجوال على شبكة ثانية: الانتظار هنا ما يفيد — نطلع، وsafeApply يقول للعضو يرجع لواي فاي راوتره
+          foreign = (e as any)?.foreign ? foreign + 1 : 0;
+          if (foreign >= 3) { diag('[zte] اللي يرد على العنوان مو راوتر ZTE — الجوال على شبكة ثانية'); return; }
+        }
+      }
+      await sleep(2000);
     }
+  }
+  private async answers(): Promise<boolean> {
+    try { await http(this.base() + '/', { headers: this.headers() }, 2500); return true; } catch { return false; }
   }
 
   /** لقطة إعدادات القفل قبل التجربة (قراءة فقط) — ترمي لو القراءة ناقصة */

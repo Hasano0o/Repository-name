@@ -4101,6 +4101,11 @@ export const EN: Record<string, string> = {
   'ادخل وشيك خط الإنترنت': 'Open it and check the internet line',
   // زيكسل EX3301-T0 — خط الإنترنت (٢٦ ديسمبر)
   'راوترك ما فيه شريحة، فما فيه إشارة أحسّنها. لو النت مقطوع شيك «خط الإنترنت» في صفحة الراوتر، ولو بطيء جرّب «الواي فاي بالغرف».': 'Your router has no SIM, so there’s no signal to improve. If the internet is down, check “Internet line” on the router page; if it’s slow, try “Wi-Fi by room”.',
+  'انتظار أقل بعد تغيير التردد': 'Less waiting after a band change',
+  'لو جوالك انتقل لواي فاي ثاني والراوتر يعيد التشغيل، نقول لك على طول': 'If your phone switches to another Wi-Fi while the router restarts, we tell you right away',
+  'جوالك انتقل لواي فاي ثاني — افتح إعدادات الواي فاي وارجع لشبكة راوترك، ونكمّل على طول...': 'Your phone switched to another Wi-Fi. Open Wi-Fi settings and go back to your router network, and we will continue right away...',
+  'جوالك على واي فاي ثاني، فما قدرنا نتأكد من النتيجة. ارجع لواي فاي راوترك وافتح التطبيق — نرجّع إعدادك السابق لحالنا، وبعدها جرّب التغيير مرة ثانية.': 'Your phone is on another Wi-Fi, so we could not confirm the result. Go back to your router Wi-Fi and open the app: we will restore your previous settings automatically, then try the change again.',
+  'الراوتر ما رد — غالباً جوالك انتقل لواي فاي ثاني. ارجع لواي فاي راوترك وجرّب.': 'The router did not respond. Your phone has probably switched to another Wi-Fi. Go back to your router Wi-Fi and try again.',
   'ما عاد تحتاج تضيف راوترك من جديد كل ما قفلت التطبيق وفتحته': 'No need to re-add your router each time you close and reopen the app',
   'EX3301-T0: حالة خط النت، اسم وكلمة الواي فاي، الضيوف، وحظر الأجهزة': 'EX3301-T0: internet line status, Wi-Fi name/password, guest, blocking',
   'خط الإنترنت': 'Internet line',

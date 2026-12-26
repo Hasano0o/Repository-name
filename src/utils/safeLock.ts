@@ -2,7 +2,7 @@ import { Alert } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Carrier, RouterDriver, Signal } from '../drivers/types';
 import { SavedRouter } from '../store/routers';
-import { withSession, withSessionPatient, withRouterLock, dropSession, RouterOp, isRouterBusyAnywhere } from '../store/sessions';
+import { withSession, withSessionPatient, withRouterLock, dropSession, RouterOp, isRouterBusyAnywhere, reachable } from '../store/sessions';
 import { reportError, reportStat } from '../services/errors';
 import { diag } from '../services/diag';
 import { getBaseline } from '../store/baseline';
@@ -136,6 +136,8 @@ export async function snapshot(r: SavedRouter, withNr = false, samples = 3): Pro
 const LAN_LOST = /الراوتر ما رد|تعذر الاتصال بالراوتر|Network request failed|fetch failed|ConnectException|timed? ?out/i;
 /** كم نصبر زيادة لو الجوال طلع من واي فاي الراوتر وقت الانتظار */
 export const LAN_GRACE_MS = 150_000;
+/** الجوال على واي فاي ثاني: قلنا له يرجع — ننتظره دقيقة، وبعدها نوقف وإعداده محفوظ (recoverPending) */
+export const FOREIGN_GRACE_MS = 60_000;
 
 /**
  * ينتظر الراوتر يرجع على الخدمة.
@@ -144,15 +146,20 @@ export const LAN_GRACE_MS = 150_000;
  * دقيقة قبل ما تبث) — فالجوال يبقى بدون وصول للراوتر أكثر من ٤٥ث ونحسبها «ما اتصل» ونرجّع إعداد كان شغال.
  * الحين: الوقت اللي الجوال فيه ما يوصل صفحة الراوتر أصلاً ما ينحسب من المهلة (لين LAN_GRACE_MS زيادة).
  */
-export async function waitOnline(r: SavedRouter, timeoutMs: number, isCancelled: () => boolean, onLanLost?: () => void, onNet?: (network?: string) => void) {
+export async function waitOnline(r: SavedRouter, timeoutMs: number, isCancelled: () => boolean, onLanLost?: (foreign?: boolean) => void, onNet?: (network?: string) => void, out?: { foreign?: boolean }) {
   let deadline = Date.now() + timeoutMs;
-  const hardEnd = deadline + LAN_GRACE_MS;
+  const end0 = deadline;
   let lostSince = 0;
   let lostTotal = 0;
+  let foreign = false;
+  const canPing = r.host !== 'device' && r.host !== 'demo';
   while (Date.now() < deadline && !isCancelled()) {
-    await sleep(3000);
+    // الراوتر/الواي فاي غايب ← سؤال خفيف كل ثانيتين تقريباً عشان نكمّل أول ما يرجع (مو دخول كامل كل مرة)
+    const nap = lostSince ? 1500 : 3000;
+    await sleep(nap);
     const t0 = Date.now();
     try {
+      if (lostSince && canPing && !(await reachable(r.host, r.driverId === 'zyxel' ? 8000 : 2500))) throw new Error('الراوتر ما رد');
       const ok = await withSession(r, async d => {
         // الإشارة نفسها هي الحكم: لو فيه قراءة برج والمودم ما يقول «خدمة محدودة» = رجعت
         const s = d.getSignal ? await d.getSignal().catch(e => { if (LAN_LOST.test(String(e?.message ?? e))) throw e; return null; }) : null;
@@ -168,14 +175,18 @@ export async function waitOnline(r: SavedRouter, timeoutMs: number, isCancelled:
       }
     } catch (e: any) {
       if (LAN_LOST.test(String(e?.message ?? e))) {
+        // جهاز ثاني يرد على عنوان الراوتر = الجوال على واي فاي ثاني (غير «الراوتر لسا يقلع»)
+        if (e?.foreign && !foreign) { foreign = true; if (!lostSince) lostSince = t0; diag('[wait] الجوال على شبكة ثانية (جهاز غير الراوتر يرد)'); onLanLost?.(true); }
+        else if (!e?.foreign) foreign = false;
         if (!lostSince) { lostSince = t0; diag('[wait] الجوال ما يوصل الراوتر (الواي فاي انقطع؟) — نصبر زيادة'); onLanLost?.(); }
         // الوقت الضايع والجوال بدون واي فاي ما ينحسب — نمدّ المهلة بقدره (لين حد أعلى)
-        const lost = Date.now() - t0 + 3000;
+        const lost = Date.now() - t0 + nap;
         lostTotal += lost;
-        deadline = Math.min(hardEnd, deadline + lost);
+        deadline = Math.min(end0 + (foreign ? FOREIGN_GRACE_MS : LAN_GRACE_MS), deadline + lost);
       }
     }
   }
+  if (out) out.foreign = foreign;
   if (lostSince) diag(`[wait] انتهت المهلة والجوال لسا ما يوصل الراوتر (${Math.round((Date.now() - lostSince) / 1000)}ث)`);
   return false;
 }
@@ -805,8 +816,17 @@ async function safeApplyInner(o: SafeApplyOpts, track: Tracker = progress.none):
   say('ننتظر الراوتر يتصل...');
   const net = netWatch();
   if (o.onlineMs) track.extend(Math.max(0, Math.round(o.onlineMs / 1000) - 45));
+  const seen: { foreign?: boolean } = {};
   const online = await waitOnline(o.r, o.onlineMs ?? 45000, () => cancelled() || net.giveUp(),
-    () => { track.extend(Math.round(LAN_GRACE_MS / 1000)); say('جوالك انفصل عن واي فاي الراوتر (يصير كثير على 5GHz) — ننتظره يرجع، لا تطلع من التطبيق...'); }, net.see);
+    other => { track.extend(Math.round((other ? FOREIGN_GRACE_MS : LAN_GRACE_MS) / 1000)); say(other ? 'جوالك انتقل لواي فاي ثاني — افتح إعدادات الواي فاي وارجع لشبكة راوترك، ونكمّل على طول...' : 'جوالك انفصل عن واي فاي الراوتر (يصير كثير على 5GHz) — ننتظره يرجع، لا تطلع من التطبيق...'); }, net.see, seen);
+  if (!online && seen.foreign && snap) {
+    // الجوال لسا على شبكة ثانية: الإرجاع والفك ما يوصلون الراوتر أصلاً (كنا نحاول فوق ٥ دقايق على جهاز غلط).
+    // إعداده محفوظ (savePending) ويرجع لحاله أول ما يرجع لشبكة راوتره — recoverPending.
+    diag(`[${o.key}] stopped: phone is on another network — pending kept`);
+    const err = new Error('جوالك على واي فاي ثاني، فما قدرنا نتأكد من النتيجة. ارجع لواي فاي راوترك وافتح التطبيق — نرجّع إعدادك السابق لحالنا، وبعدها جرّب التغيير مرة ثانية.');
+    (err as any).reverted = false;
+    throw err;
+  }
   if (!online) {
     if (net.refused()) diag(`[${o.key}] الشبكة رفضت التسجيل (LIMITED_SERVICE)`);
     say('ما اتصل — نرجّع إعدادك السابق...');

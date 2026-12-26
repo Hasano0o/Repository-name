@@ -302,7 +302,7 @@ export function dropSession(id: string) {
 }
 
 /** أي رد من الراوتر (حتى 404) يعني إنه موجود. نجرب http و https مع بعض، بمهلة قصيرة */
-async function reachable(host: string, ms: number): Promise<boolean> {
+export async function reachable(host: string, ms: number): Promise<boolean> {
   const h = host.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
   const tryUrl = (u: string) => http(u, { method: 'GET' }, ms).then(() => true);
   const urls = /^https:/i.test(host) ? [`https://${h}/`] : [`http://${h}/`, `https://${h}/`];
