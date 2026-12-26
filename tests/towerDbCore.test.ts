@@ -55,3 +55,12 @@ test('fmtKm', () => {
   assert.equal(fmtKm(4.26), '4.3 كم');
   assert.equal(fmtKm(23.4), '23 كم');
 });
+
+test('أقرب برج لكل شركة: المعروف مكانه بس، والأقرب أول · برج شركة ثانية ما ينطابق مع راوترك', () => {
+  const { nearestByOp, isOtherOp } = require('../src/utils/towerDbCore');
+  const t = (op: string, km: number, located = true) => ({ op, km, located, cells: [] });
+  assert.deepEqual(nearestByOp([t('stc', 5), t('zain', 2), t('stc', 1, false), t('stc', 3)]).map((x: any) => [x.op, x.km]), [['zain', 2], ['stc', 3]]);
+  assert.equal(isOtherOp({ op: 'zain' }, 'stc'), true);
+  assert.equal(isOtherOp({ op: 'stc' }, 'stc'), false);
+  assert.equal(isOtherOp({ op: 'stc' }, null), true, 'شركتنا مو معروفة ← ما نقول يوصل راوترك');
+});

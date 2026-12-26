@@ -7,12 +7,13 @@ import { View, Text } from '../i18n/rn';
 import { sheet } from '../i18n';
 import { brandOf, BRAND_COLOR, OTHER_COLOR } from '../utils/operatorBrand';
 
-export function OperatorBadge({ name, onHero, small, noEvent }: { name?: string | null; onHero?: boolean; small?: boolean; noEvent?: boolean }) {
+/** fixed: ما تنضغط لو السطر ضيّق — النص جنبها هو اللي ينقص */
+export function OperatorBadge({ name, onHero, small, noEvent, fixed }: { name?: string | null; onHero?: boolean; small?: boolean; noEvent?: boolean; fixed?: boolean }) {
   const b = brandOf(name);
   if (!b.label) return null;
   const bg = b.key ? BRAND_COLOR[b.key] : OTHER_COLOR;
   return (
-    <View style={s.row}>
+    <View style={[s.row, fixed && { flexShrink: 0 }]}>
       <View style={[s.pill, small && s.small, { backgroundColor: bg }, onHero && s.onHero]}>
         <Text style={[s.txt, small && s.txtSmall]} numberOfLines={1}>{b.label}</Text>
       </View>

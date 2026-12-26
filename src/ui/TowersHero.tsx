@@ -6,6 +6,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { View, Text, Pressable } from '../i18n/rn';
 import { TowerGroup, cellGrade, GRADE_LABEL, GRADE_COLOR, bandName, freqName } from '../utils/towers';
+import { OperatorBadge } from './OperatorBadge';
 import { TowerPing } from '../store/towerPing';
 import { C, isDark } from './theme';
 import { sheet } from '../i18n';
@@ -68,8 +69,10 @@ function TowerIcon({ color }: { color: string }) {
   );
 }
 
-export function TowersHero({ primary, anchor, ping, verdict, onVerdict }: {
+export function TowersHero({ primary, anchor, ping, verdict, onVerdict, op }: {
   primary: TowerGroup;
+  /** شركة البرج (وقت التجوال = الشركة المستضيفة) */
+  op?: string | null;
   /** الخلية الثانية المتصلة بتقنية ثانية (مرساة 4G مع 5G مثلاً) */
   anchor?: TowerGroup;
   ping?: TowerPing;
@@ -104,7 +107,10 @@ export function TowersHero({ primary, anchor, ping, verdict, onVerdict }: {
         <View style={s.idRow}>
           <TowerIcon color={col} />
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={s.kicker}>الخلية الأساسية</Text>
+            <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 6 }}>
+              <Text style={s.kicker}>الخلية الأساسية</Text>
+              <OperatorBadge name={op} small />
+            </View>
             <Text style={s.cellName} numberOfLines={1}>{primary.pci ? `خلية ${primary.pci}` : 'خلية بدون رقم'}</Text>
             <Text style={s.cellSub} numberOfLines={1}>
               {primary.site ? `البرج ${primary.site} · ` : ''}{bandName(b)}{freq ? ` · ${freq}` : ''}

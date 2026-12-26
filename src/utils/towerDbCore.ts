@@ -3,6 +3,7 @@
  * المواقع من قاعدة Bandly (قراءات الأعضاء) + OpenCelliD احتياط — السيرفر live-server/towerdb.py.
  */
 import type { CellTower } from '../drivers/types';
+import type { SaCarrier } from './towerMap';
 
 export interface RealTower {
   src: 'bandly' | 'ocid';
@@ -17,7 +18,23 @@ export interface RealTower {
   conf: 'low' | 'mid' | 'high';
   located: boolean;
   cells: { earfcn: string; pci: string }[];
+  /** شركة البرج (من وين سألنا القاعدة) */
+  op?: SaCarrier;
 }
+
+/** أقرب برج معروف مكانه لكل شركة — الأقرب أول */
+export function nearestByOp(towers: RealTower[]): RealTower[] {
+  const best = new Map<SaCarrier, RealTower>();
+  for (const t of towers) {
+    if (!t.op || !t.located) continue;
+    const b = best.get(t.op);
+    if (!b || t.km < b.km) best.set(t.op, t);
+  }
+  return [...best.values()].sort((a, b) => a.km - b.km);
+}
+
+/** برج شركة ثانية: ما نطابقه مع خلايا راوترك (نفس رقم الخلية يتكرر بين الشركات) */
+export const isOtherOp = (t: Pick<RealTower, 'op'>, mine: SaCarrier | null) => !!t.op && t.op !== mine;
 
 export const GRID = 0.002;
 /** الموقع مقرّب لشبكة ~٢٢٠م قبل ما يطلع من الجوال */

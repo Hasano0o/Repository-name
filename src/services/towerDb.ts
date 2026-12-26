@@ -42,21 +42,25 @@ export async function contributeTowers(routerId: string, sig: Signal | null, cel
 }
 
 export type NearResult =
-  | { ok: true; towers: RealTower[]; me: { lat: number; lon: number } }
+  | { ok: true; towers: RealTower[]; me: { lat: number; lon: number }; missing: SaCarrier[] }
   | { ok: false; why: 'old' | 'perm' | 'gps' | 'ids' | 'net' };
 
 /** الأبراج الحقيقية حولك بمدى rKm (موقعك يروح للرسيفر مقرّب ~٢٢٠م، وما ينحفظ) */
-export async function towersNear(carrier: SaCarrier | null, rKm: number): Promise<NearResult> {
-  if (!carrier) return { ok: false, why: 'ids' };
+export async function towersNear(carriers: SaCarrier[], rKm: number): Promise<NearResult> {
+  if (!carriers.length) return { ok: false, why: 'ids' };
   const pos = await phonePos(true);
   if (typeof pos === 'string') return { ok: false, why: pos };
-  try {
-    const q = new URLSearchParams({ lat: String(roundGrid(pos.lat)), lon: String(roundGrid(pos.lon)), r: String(rKm), mnc: String(MNC[carrier]) });
-    const r = await fetch(`${LIVE_BASE}/live-api/app/towersnear?${q.toString()}`);
-    const j = await r.json();
-    // me: موقعك الحقيقي يبقى بالجوال (للخريطة) — اللي راح للسيرفر المقرّب بس
-    return { ok: true, towers: Array.isArray(j?.towers) ? j.towers : [], me: { lat: pos.lat, lon: pos.lon } };
-  } catch {
-    return { ok: false, why: 'net' };
-  }
+  const got = await Promise.all(carriers.map(async op => {
+    try {
+      const q = new URLSearchParams({ lat: String(roundGrid(pos.lat)), lon: String(roundGrid(pos.lon)), r: String(rKm), mnc: String(MNC[op]) });
+      const r = await fetch(`${LIVE_BASE}/live-api/app/towersnear?${q.toString()}`);
+      const j = await r.json();
+      if (!r.ok || j?.error || !Array.isArray(j?.towers)) return null;
+      return (j.towers as RealTower[]).map(t => ({ ...t, op }));
+    } catch { return null; }
+  }));
+  if (got.every(g => !g)) return { ok: false, why: 'net' };
+  const towers = got.flatMap(g => g ?? []).sort((a, b) => Number(b.located) - Number(a.located) || a.km - b.km);
+  // me: موقعك الحقيقي يبقى بالجوال (للخريطة) — اللي راح للسيرفر المقرّب بس
+  return { ok: true, towers, me: { lat: pos.lat, lon: pos.lon }, missing: carriers.filter((_, i) => !got[i]) };
 }

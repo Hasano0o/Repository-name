@@ -7,7 +7,9 @@ import { TurboModuleRegistry, Platform } from 'react-native';
 import Constants from 'expo-constants';
 import { View, Text } from '../i18n/rn';
 import type { CellTower } from '../drivers/types';
-import { RealTower, heardCell, fmtKm, dirOf } from '../utils/towerDbCore';
+import type { SaCarrier } from '../utils/towerMap';
+import { BRAND_COLOR, brandOf } from '../utils/operatorBrand';
+import { RealTower, heardCell, isOtherOp, fmtKm, dirOf } from '../utils/towerDbCore';
 import { HP } from './TowersHero';
 import { C } from './theme';
 import { sheet } from '../i18n';
@@ -34,15 +36,16 @@ export function regionFor(me: { lat: number; lon: number }, rangeKm: number) {
   return { latitude: me.lat, longitude: me.lon, latitudeDelta: dLat, longitudeDelta: dLon };
 }
 
-export function TowerMapView({ me, towers, cells, rangeKm }: {
-  me: { lat: number; lon: number }; towers: RealTower[]; cells: CellTower[]; rangeKm: number;
+export function TowerMapView({ me, towers, cells, rangeKm, carrier, multi }: {
+  me: { lat: number; lon: number }; towers: RealTower[]; cells: CellTower[]; rangeKm: number; carrier: SaCarrier | null; multi?: boolean;
 }) {
   const M = maps();
   if (!M) return null;
   const MapView = M.default;
   const { Marker, Polyline, Circle } = M;
   const located = towers.filter(t => t.located);
-  const serving = located.find(t => !!heardCell(t, cells));
+  const hitOf = (t: RealTower) => (isOtherOp(t, carrier) ? undefined : heardCell(t, cells));
+  const serving = located.find(t => !!hitOf(t));
   return (
     <View style={s.wrap}>
       <MapView
@@ -59,14 +62,14 @@ export function TowerMapView({ me, towers, cells, rangeKm }: {
           <Polyline coordinates={[{ latitude: me.lat, longitude: me.lon }, { latitude: serving.lat, longitude: serving.lon }]} strokeColor={HP.cyan} strokeWidth={3} lineDashPattern={[8, 6]} />
         )}
         {located.map((t, i) => {
-          const hit = heardCell(t, cells);
+          const hit = hitOf(t);
           return (
             <Marker
               key={`${t.enb ?? 'c'}-${i}`}
               coordinate={{ latitude: t.lat, longitude: t.lon }}
-              pinColor={hit ? '#22d3ee' : t.src === 'ocid' ? '#94a3b8' : '#ffb648'}
-              title={t.enb ? `البرج ${t.enb}` : `خلية ${t.cells[0]?.pci ?? '?'}`}
-              description={`${fmtKm(t.km)} · ${dirOf(t.bearing)} · ${hit ? 'يوصل راوترك' : 'ما يوصل للحين'}`}
+              pinColor={multi && t.op ? BRAND_COLOR[t.op] : hit ? '#22d3ee' : t.src === 'ocid' ? '#94a3b8' : '#ffb648'}
+              title={`${t.op ? `${brandOf(t.op).label} · ` : ''}${t.enb ? `البرج ${t.enb}` : `خلية ${t.cells[0]?.pci ?? '?'}`}`}
+              description={`${fmtKm(t.km)} · ${dirOf(t.bearing)} · ${!carrier ? '' : isOtherOp(t, carrier) ? 'شركة ثانية' : hit ? 'يوصل راوترك' : 'ما يوصل للحين'}`}
             />
           );
         })}

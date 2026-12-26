@@ -40,6 +40,7 @@ import { ScanBlip } from '../../src/utils/scanBlip';
 import { towerDistance, dirName, WHY_TEXT } from '../../src/services/towerLoc';
 import { carrierOf } from '../../src/utils/recharge';
 import { SaCarrier } from '../../src/utils/towerMap';
+import { OperatorBadge } from '../../src/ui/OperatorBadge';
 import { RealTowers } from '../../src/ui/RealTowers';
 import { contributeTowers } from '../../src/services/towerDb';
 import { decideRoaming, roamingLine, RoamingInfo } from '../../src/utils/roaming';
@@ -99,10 +100,10 @@ function Chip({ label, value, color }: { label: string; value?: number; color?: 
 }
 
 /** بطاقة برج واحد — مضغوطة: سطر العنوان + شريط الجودة + سطر القيم وزر التثبيت */
-function TowerGroupCard({ g, rank, lockedHere, canPin, busy, onLock, onCopy, note, ping, fresh }: {
+function TowerGroupCard({ g, rank, lockedHere, canPin, busy, onLock, onCopy, note, ping, fresh, op }: {
   g: TowerGroup; rank?: number; lockedHere: boolean; canPin: boolean; busy: boolean;
   onLock: (g: TowerGroup) => void; onCopy?: (g: TowerGroup) => void; note?: { text: string; ok: boolean };
-  ping?: TowerPing; fresh?: boolean;
+  ping?: TowerPing; fresh?: boolean; op?: SaCarrier | null;
 }) {
   const dist = estimateKm(g.best.rsrp, g.tech, g.best.band);
   const copyable = !!onCopy && canPin && !!g.pci && g.cells.some(c => !!c.arfcn);
@@ -129,9 +130,12 @@ function TowerGroupCard({ g, rank, lockedHere, canPin, busy, onLock, onCopy, not
             </View>
             {fresh && <View style={s.freshTag}><Text style={s.freshTxt}>✨ جديدة</Text></View>}
           </View>
-          <Text style={s.role} numberOfLines={1}>
+          <View style={s.subRow}>
+          <OperatorBadge name={op} small noEvent fixed />
+          <Text style={[s.role, { flexShrink: 1 }]} numberOfLines={1}>
             {bands}{g.site ? ` · على البرج ${g.site}` : ''}{g.role !== 'neighbor' ? ` · ${ROLE_LABEL[g.role]}` : ''}{isLowBand(g.best) ? ' · تردد بعيد المدى' : ''}
           </Text>
+          </View>
         </View>
         <Bars level={GRADE_BARS[gr] ?? 0} color={color} />
         <View style={s.rsrpBox}>
@@ -199,9 +203,9 @@ function TowerGroupCard({ g, rank, lockedHere, canPin, busy, onLock, onCopy, not
 }
 
 /** سطر خلية مضغوط تحت الرادار: الرقم والتردد والمسافة والقوة + زر ثبّت — الضغط يفتح التفاصيل */
-function CellRow({ g, rank, lockedHere, canPin, busy, onLock, fresh, onOpen }: {
+function CellRow({ g, rank, lockedHere, canPin, busy, onLock, fresh, onOpen, op }: {
   g: TowerGroup; rank?: number; lockedHere: boolean; canPin: boolean; busy: boolean;
-  onLock: (g: TowerGroup) => void; fresh?: boolean; onOpen: () => void;
+  onLock: (g: TowerGroup) => void; fresh?: boolean; onOpen: () => void; op?: SaCarrier | null;
 }) {
   const gr = cellGrade(g.best);
   const color = GRADE_COLOR[gr];
@@ -221,9 +225,12 @@ function CellRow({ g, rank, lockedHere, canPin, busy, onLock, fresh, onOpen }: {
           {g.inUse && <View style={s.cNow}><Text style={s.cNowTxt}>متصل</Text></View>}
           {fresh && <View style={s.freshTag}><Text style={s.freshTxt}>✨</Text></View>}
         </View>
-        <Text style={s.cSub} numberOfLines={1}>
+        <View style={s.subRow}>
+        <OperatorBadge name={op} small noEvent fixed />
+        <Text style={[s.cSub, { flexShrink: 1, marginTop: 0 }]} numberOfLines={1}>
           {bandName(g.best)}{freq ? ` · ${freq}` : ''}{dist ? ` · ${fmtDistance(dist)}` : ''}
         </Text>
+        </View>
       </View>
       <View style={s.cRsrp}>
         <Text style={[s.cRsrpVal, { color }]}>{g.best.rsrp ?? '—'}</Text>
@@ -890,7 +897,7 @@ export default function TowersScreen() {
 
         {!loading && primary && (
           <TowersHero
-            primary={primary}
+            primary={primary} op={carrier}
             anchor={inUse.find(g => g.tech !== primary.tech) ?? pinnedGroups.find(g => g.inUse && g.tech !== primary.tech)}
             ping={pingOf(primary)}
             verdict={!canPin ? null : worthIt && bestOther
@@ -912,7 +919,7 @@ export default function TowersScreen() {
             icon="📌" tint={C.blueSoft} collapsible={false}
           >
             {pinnedGroups.map(g => (
-              <TowerGroupCard key={'pin' + g.key} g={g} lockedHere canPin={canPin} busy={busy} onLock={onLock}
+              <TowerGroupCard key={'pin' + g.key} g={g} op={carrier} lockedHere canPin={canPin} busy={busy} onLock={onLock}
                 note={g.inUse
                   ? { ok: true, text: '✓ مثبّت والراوتر متصل عليه الحين' }
                   : { ok: false, text: '⏳ مثبّت، بس الراوتر للحين ما انتقل له — ينتقل خلال دقيقة أو بعد إعادة التشغيل. نحدّث القراءة تلقائياً.' }} />
@@ -1025,13 +1032,13 @@ export default function TowersScreen() {
               const rank = g.inUse ? undefined : i - inUse.length + 1;
               return openCell === g.key ? (
                 <View key={g.key} style={{ gap: 4 }}>
-                  <TowerGroupCard g={g} rank={rank} lockedHere={isPinned(g)} canPin={canPin} busy={busy} onLock={onLock} onCopy={onCopy} ping={pingOf(g)} fresh={isFresh(g)} />
+                  <TowerGroupCard g={g} op={carrier} rank={rank} lockedHere={isPinned(g)} canPin={canPin} busy={busy} onLock={onLock} onCopy={onCopy} ping={pingOf(g)} fresh={isFresh(g)} />
                   <Pressable onPress={() => setOpenCell(null)} hitSlop={8}>
                     <Text style={s.link}>إخفاء التفاصيل ▴</Text>
                   </Pressable>
                 </View>
               ) : (
-                <CellRow key={g.key} g={g} rank={rank} lockedHere={isPinned(g)} canPin={canPin} busy={busy} onLock={onLock}
+                <CellRow key={g.key} g={g} op={carrier} rank={rank} lockedHere={isPinned(g)} canPin={canPin} busy={busy} onLock={onLock}
                   fresh={isFresh(g)} onOpen={() => setOpenCell(g.key)} />
               );
             })}
@@ -1285,6 +1292,7 @@ const s = sheet({
   cDot: { width: 30, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   cDotTxt: { fontWeight: '900', fontSize: 12.5 },
   cName: { color: C.text, fontWeight: '800', fontSize: 14.5, textAlign: 'right', flexShrink: 1 },
+  subRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 5, marginTop: 2 },
   cSub: { color: C.sub, fontSize: 11.5, textAlign: 'right', marginTop: 2 },
   cNow: { backgroundColor: C.green + '22', borderRadius: 7, paddingHorizontal: 6, paddingVertical: 1 },
   cNowTxt: { color: C.green, fontWeight: '900', fontSize: 10.5 },

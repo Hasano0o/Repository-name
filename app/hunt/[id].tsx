@@ -163,7 +163,7 @@ export default function HuntScreen() {
       if (!hasLocation()) { setSweepRes(r => ({ ...r, why: 'old' })); return; }
       const net = await withSession(info, d => (d.getNetworkInfo ? d.getNetworkInfo() : Promise.resolve(null as any))).catch(() => null);
       const carrier = carrierOf(net?.operator) as SaCarrier | null;
-      const near = await towersNear(carrier, 10);
+      const near = await towersNear(carrier ? [carrier] : [], 10);
       const mine = geo ?? await towerDistance(lastSig.current, carrier, false).then(r => (r.ok ? { bearing: r.bearing, km: r.km } : null)).catch(() => null);
       if (mine && !geo) setGeo(mine);
       setSweepRes(r => ({ ...r, real: near.ok ? near.towers : [], mine, why: near.ok ? '' : near.why }));

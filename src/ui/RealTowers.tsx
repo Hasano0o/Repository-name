@@ -8,8 +8,10 @@ import { Switch, ActivityIndicator } from 'react-native';
 import Svg, { Circle, Line, Text as SvgText, G } from 'react-native-svg';
 import { View, Text, Pressable } from '../i18n/rn';
 import { CellTower } from '../drivers/types';
-import { SaCarrier, CARRIER_NAME } from '../utils/towerMap';
-import { RealTower, heardCell, dirOf, radarXY, fmtKm } from '../utils/towerDbCore';
+import { SaCarrier } from '../utils/towerMap';
+import { BRAND_COLOR, brandOf } from '../utils/operatorBrand';
+import { OperatorBadge } from './OperatorBadge';
+import { RealTower, heardCell, nearestByOp, isOtherOp, dirOf, radarXY, fmtKm } from '../utils/towerDbCore';
 import { towersNear, getMapShare, setMapShare } from '../services/towerDb';
 import { hasLocation, WHY_TEXT } from '../services/towerLoc';
 import { TowerMapView, mapsAvailable } from './TowerMapView';
@@ -18,6 +20,8 @@ import { HP } from './TowersHero';
 import { sheet } from '../i18n';
 
 const RANGES = [3, 10, 30];
+const ALL_OPS: SaCarrier[] = ['stc', 'mobily', 'zain'];
+const opLabel = (o: SaCarrier) => brandOf(o).label;
 const W = 320;
 const H = 320;
 
@@ -32,16 +36,19 @@ export function RealTowers({ carrier, cells, canPin, busy, onLock, onHunt, onSha
   onShareOn: () => void;
 }) {
   const [range, setRange] = useState(10);
-  const [state, setState] = useState<'idle' | 'busy' | { towers: RealTower[]; me: { lat: number; lon: number } } | { err: string }>('idle');
+  const [state, setState] = useState<'idle' | 'busy' | { towers: RealTower[]; me: { lat: number; lon: number }; missing: SaCarrier[]; ops: SaCarrier[] } | { err: string }>('idle');
+  // «كل الشركات»: تعرف القريب منك لأي شركة قبل ما تشتري شريحة (حسن ٢٦ ديسمبر)
+  const [all, setAll] = useState(true);
   // 🗺️ خريطة حقيقية (بناء ١.١.٣) أو الرادار — الخريطة الافتراضية لو المكتبة موجودة
   const [view, setView] = useState<'map' | 'radar'>(() => (mapsAvailable() ? 'map' : 'radar'));
   const [share, setShare] = useState(false);
   useEffect(() => { getMapShare().then(setShare).catch(() => {}); }, []);
 
-  const load = async (r = range) => {
+  const load = async (r = range, every = all) => {
     setState('busy');
-    const res = await towersNear(carrier, r);
-    setState(res.ok ? { towers: res.towers, me: res.me } : { err: WHY_TEXT[res.why] });
+    const ops = every || !carrier ? ALL_OPS : [carrier];
+    const res = await towersNear(ops, r);
+    setState(res.ok ? { towers: res.towers, me: res.me, missing: res.missing, ops } : { err: WHY_TEXT[res.why] });
   };
   const pick = (r: number) => { setRange(r); if (state !== 'idle') load(r); };
 
@@ -56,6 +63,10 @@ export function RealTowers({ carrier, cells, canPin, busy, onLock, onHunt, onSha
 
   const towers = typeof state === 'object' && 'towers' in state ? state.towers : [];
   const located = towers.filter(t => t.located);
+  const shown = typeof state === 'object' && 'ops' in state ? state : null;
+  const multi = !!shown && shown.ops.length > 1;
+  const near = nearestByOp(towers);
+  const hitOf = (t: RealTower) => (isOtherOp(t, carrier) ? undefined : heardCell(t, cells));
   const cx = W / 2;
   const cy = H / 2;
   const R = 138;
@@ -64,8 +75,17 @@ export function RealTowers({ carrier, cells, canPin, busy, onLock, onHunt, onSha
     <View style={s.card}>
       <View style={s.head}>
         <Text style={s.title}>🌍 الأبراج الحقيقية حولك</Text>
-        {!!carrier && <Text style={s.carrier}>{CARRIER_NAME[carrier]}</Text>}
+        {!!carrier && <OperatorBadge name={carrier} small />}
       </View>
+      {!!carrier && (
+        <View style={s.ranges}>
+          {[true, false].map(v => (
+            <Pressable key={String(v)} disabled={state === 'busy'} onPress={() => { setAll(v); if (state !== 'idle') load(range, v); }} style={[s.rng, v === all && s.rngOn]}>
+              <Text style={[s.rngTxt, v === all && { color: '#fff' }]}>{v ? 'كل الشركات' : 'شركتي بس'}</Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
       <View style={s.ranges}>
         {RANGES.map(r => (
           <Pressable key={r} onPress={() => pick(r)} style={[s.rng, r === range && s.rngOn]}>
@@ -81,6 +101,21 @@ export function RealTowers({ carrier, cells, canPin, busy, onLock, onHunt, onSha
 
       {typeof state === 'object' && 'towers' in state && (
         <>
+          {multi && (
+            <View style={s.nearBox}>
+              <Text style={s.shareTitle}>أقرب برج مسجّل لكل شركة</Text>
+              {[...shown!.ops].sort((a, b) => (near.find(t => t.op === a)?.km ?? 1e9) - (near.find(t => t.op === b)?.km ?? 1e9)).map(o => {
+                const t = near.find(x => x.op === o);
+                return (
+                  <View key={o} style={s.nearRow}>
+                    <OperatorBadge name={o} small />
+                    <Text style={s.nearTxt}>{shown!.missing.includes(o) ? 'ما قدرنا نجيبها — جرّب ↻' : t ? `${fmtKm(t.km)} · ${dirOf(t.bearing)}` : 'ما فيه برج مسجّل بهالمدى'}</Text>
+                  </View>
+                );
+              })}
+              <Text style={s.hint}>القريب مو دايماً الأقوى، وعدم التسجيل ما يعني إن الشركة ما تغطي — القاعدة تكبر مع مساهمات الأعضاء.</Text>
+            </View>
+          )}
           {mapsAvailable() && (
             <View style={s.ranges}>
               {(['map', 'radar'] as const).map(v => (
@@ -91,7 +126,7 @@ export function RealTowers({ carrier, cells, canPin, busy, onLock, onHunt, onSha
             </View>
           )}
           {view === 'map' && mapsAvailable() ? (
-            <TowerMapView me={state.me} towers={towers} cells={cells} rangeKm={range} />
+            <TowerMapView me={state.me} towers={towers} cells={cells} rangeKm={range} carrier={carrier} multi={multi} />
           ) : (
           <View style={{ width: '100%', maxWidth: 360, aspectRatio: 1, alignSelf: 'center' }}>
             <Svg width="100%" height="100%" viewBox={`0 0 ${W} ${H}`}>
@@ -106,8 +141,8 @@ export function RealTowers({ carrier, cells, canPin, busy, onLock, onHunt, onSha
               <SvgText x={cx} y={cy - R - 6} fill={C.text} fontSize={12} fontWeight="900" textAnchor="middle">N</SvgText>
               {located.map((t, i) => {
                 const p = radarXY(t, range, cx, cy, R);
-                const heard = !!heardCell(t, cells);
-                const col = heard ? HP.cyan : t.src === 'ocid' ? C.sub : HP.amber;
+                const heard = !!hitOf(t);
+                const col = multi && t.op ? BRAND_COLOR[t.op] : heard ? HP.cyan : t.src === 'ocid' ? C.sub : HP.amber;
                 return (
                   <G key={i}>
                     <Circle cx={p.x} cy={p.y} r={heard ? 8 : 6} fill={col} opacity={t.conf === 'low' ? 0.6 : 1} />
@@ -119,21 +154,30 @@ export function RealTowers({ carrier, cells, canPin, busy, onLock, onHunt, onSha
             </Svg>
           </View>
           )}
+          {multi ? (
+          <View style={s.legend}>
+            {shown!.ops.map(o => <View key={o} style={s.li}><View style={[s.ld, { backgroundColor: BRAND_COLOR[o] }]} /><Text style={s.lt}>{opLabel(o)}</Text></View>)}
+            <View style={s.li}><View style={[s.ld, { borderWidth: 2, borderColor: HP.cyan }]} /><Text style={s.lt}>يوصل راوترك</Text></View>
+          </View>
+          ) : (
           <View style={s.legend}>
             <View style={s.li}><View style={[s.ld, { backgroundColor: HP.cyan }]} /><Text style={s.lt}>يوصل راوترك</Text></View>
             <View style={s.li}><View style={[s.ld, { backgroundColor: HP.amber }]} /><Text style={s.lt}>ما يوصل للحين</Text></View>
             <View style={s.li}><View style={[s.ld, { backgroundColor: C.sub }]} /><Text style={s.lt}>OpenCelliD</Text></View>
           </View>
+          )}
 
           {towers.length === 0 && (
             <Text style={s.hint}>ما عندنا أبراج مسجلة بهالمدى للحين. فعّل «ساهم في خريطة الأبراج» تحت — كل عضو يفتح هالشاشة من مكان مختلف يكمّل الخريطة.</Text>
           )}
           {towers.slice(0, 12).map((t, i) => {
-            const hit = heardCell(t, cells);
+            const hit = hitOf(t);
+            const other = isOtherOp(t, carrier);
             const pci = hit?.pci ?? t.cells[0]?.pci;
             return (
               <View key={i} style={s.row}>
                 <View style={{ flex: 1, gap: 2 }}>
+                  {!!t.op && <View style={{ flexDirection: 'row-reverse' }}><OperatorBadge name={t.op} small /></View>}
                   <Text style={s.rowTitle}>
                     {t.enb ? `البرج ${t.enb}` : `خلية ${t.cells[0]?.pci ?? '?'}`}{t.located ? ` · ${fmtKm(t.km)} · ${dirOf(t.bearing)}` : ''}
                   </Text>
@@ -141,16 +185,20 @@ export function RealTowers({ carrier, cells, canPin, busy, onLock, onHunt, onSha
                     {t.src === 'ocid' ? 'OpenCelliD' : `Bandly · ${t.points} مكان`}{t.cells.length ? ` · خلايا ${t.cells.map(c => c.pci).slice(0, 4).join('، ')}` : ''}
                     {!t.located ? ' · قيست من مكان واحد، موقعها غير محدد' : t.conf === 'low' ? ' · موقع تقريبي' : ''}
                   </Text>
+                  {other ? (
+                    <Text style={[s.rowState, { color: C.sub }]}>{t.op && carrier ? `يحتاج شريحة ${opLabel(t.op)}` : 'ما عرفنا شركة شريحتك، فما نقدر نقول يوصلك أو لا'}</Text>
+                  ) : (
                   <Text style={[s.rowState, { color: hit ? HP.cyan : HP.amber }]}>
                     {hit ? `✅ يوصل راوترك الحين — خلية ${hit.pci} (${hit.rsrp ?? '—'} dBm)` : t.located ? `📡 ما يوصل — وجّه الأنتنا جهة ${dirOf(t.bearing)}` : '📡 ما يوصل راوترك الحين'}
                   </Text>
+                  )}
                 </View>
                 {hit && canPin && !!hit.pci && (
                   <Pressable style={[s.btn, busy && { opacity: 0.5 }]} disabled={busy} onPress={() => onLock(hit.pci!, t.tech)}>
                     <Text style={s.btnTxt}>📌 ثبّت</Text>
                   </Pressable>
                 )}
-                {!hit && !!pci && (
+                {!hit && !other && !!pci && (
                   <Pressable style={[s.btn, { borderColor: HP.amber }]} onPress={() => onHunt(pci)}>
                     <Text style={[s.btnTxt, { color: HP.amber }]}>🎯 صيد</Text>
                   </Pressable>
@@ -183,7 +231,9 @@ const s = sheet({
   },
   head: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between' },
   title: { color: C.text, fontSize: 16, fontWeight: '900', textAlign: 'right' },
-  carrier: { color: HP.violet, fontSize: 12, fontWeight: '800' },
+  nearBox: { gap: 8, borderRadius: 16, borderWidth: 1, borderColor: C.cardBorder, padding: 12 },
+  nearRow: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  nearTxt: { color: C.text, fontSize: 13, fontWeight: '800', flexShrink: 1, textAlign: 'left' },
   ranges: { flexDirection: 'row-reverse', gap: 8, alignItems: 'center' },
   rng: { flex: 1, height: 38, borderRadius: 999, borderWidth: 1.5, borderColor: C.cardBorder, alignItems: 'center', justifyContent: 'center' },
   rngOn: { backgroundColor: HP.violet, borderColor: HP.violet },

@@ -1285,7 +1285,6 @@ export const EN: Record<string, string> = {
   'النت اشتغل عندي — خلّص': 'My internet works, finish now',
   'صفحة الراوتر ما ترد على جوالك للحين — غالباً واي فاي الراوتر يعيد التشغيل. نكمّل أول ما ترد...': 'The router page is not responding to your phone yet. Its Wi-Fi is probably restarting. We will continue as soon as it responds...',
   '✅ خلّينا التغيير': '✅ Change kept',
-  '{0}: الأمر انرسل للراوتر وما رجّعناه. ما تأكدنا منه ولا قسنا الفرق لأنك أنهيت الانتظار. لو النت مو مثل ما تبي: من صفحة الراوتر اضغط «رجّع إعدادي السابق».': '{0}: the command was sent and kept. We did not confirm it or measure the difference because you ended the wait. If the internet is not what you want, tap "Restore my settings" on the router page.',
   'الراوتر اتصل ✓ — نتأكد من الإشارة...': 'Router connected ✓ Checking the signal...',
   'نقيس بعد التغيير...': 'Measuring after the change...',
   'الجديد أضعف — ننتظر قرارك...': 'The new one is weaker — waiting for your decision...',
@@ -3464,6 +3463,16 @@ export const EN: Record<string, string> = {
   'الميزة لسا ما تفعّلت على السيرفر — جرّب بعدين.': "This feature isn't enabled on the server yet — try later.",
   'برجك لسا مو مسجّل في قاعدة الأبراج ولا في خريطة Bandly — يطلع لما يساهم أعضاء قريبين منك بقراءاتهم.': "Your tower isn't in the tower database or the Bandly map yet — it shows up once nearby members contribute their readings.",
   'ما قدرنا نوصل للسيرفر — تأكد من النت وجرّب مرة ثانية.': "Couldn't reach the server — check the internet and try again.",
+  'كل الشركات': 'All carriers',
+  'اسم الشركة على الأبراج': 'Carrier name on towers',
+  'شوف شركة برجك، وأقرب برج مسجّل حولك لكل شركة': 'See the carrier of your tower and the nearest recorded tower for each one',
+  'شركتي بس': 'My carrier only',
+  'أقرب برج مسجّل لكل شركة': 'Nearest recorded tower per carrier',
+  'ما قدرنا نجيبها — جرّب ↻': "Couldn't load, tap ↻",
+  'ما فيه برج مسجّل بهالمدى': 'No recorded tower in this range',
+  'القريب مو دايماً الأقوى، وعدم التسجيل ما يعني إن الشركة ما تغطي — القاعدة تكبر مع مساهمات الأعضاء.': 'Nearest is not always strongest, and a missing record does not mean no coverage. The database grows with member contributions.',
+  'شركة ثانية': 'Another carrier',
+  'ما عرفنا شركة شريحتك، فما نقدر نقول يوصلك أو لا': "We couldn't identify your SIM carrier, so we can't tell if it reaches you",
   '🌍 الأبراج الحقيقية حولك': '🌍 Real towers around you',
   'اعرض': 'Show',
   'يوصل راوترك': 'Reaches your router',
@@ -4519,6 +4528,8 @@ export const EN: Record<string, string> = {
 };
 
 export const EN_PATTERNS: Record<string, string> = {
+  '{0}: الأمر انرسل للراوتر وما رجّعناه. ما تأكدنا منه ولا قسنا الفرق لأنك أنهيت الانتظار. لو النت مو مثل ما تبي: من صفحة الراوتر اضغط «رجّع إعدادي السابق».': '{0}: the command was sent and kept. We did not confirm it or measure the difference because you ended the wait. If the internet is not what you want, tap "Restore my settings" on the router page.',
+  'يحتاج شريحة {0}': 'Needs a {0} SIM',
   '{0} يوم {1} س': '{0}d {1}h',
   '{0} س {1} د': '{0}h {1}m',
   '{0} د': '{0}m',

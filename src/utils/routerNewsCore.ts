@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings' | 'pro';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-26', drivers: '*', go: 'router', icon: '🗼', title: 'اسم الشركة على الأبراج', text: 'شوف شركة برجك، وأقرب برج مسجّل حولك لكل شركة' },
   { at: '2026-12-26', drivers: '*', go: 'router', icon: '⚡', title: 'تغيير التردد صار أسرع', text: 'النت اشتغل وما تبي تنتظر القياس؟ اضغط «النت اشتغل عندي — خلّص»' },
   { at: '2026-12-26', drivers: '*', go: 'router', icon: '⚡', title: 'انتظار أقل بعد تغيير التردد', text: 'لو جوالك انتقل لواي فاي ثاني والراوتر يعيد التشغيل، نقول لك على طول' },
   { at: '2026-12-26', drivers: ['zte'], text: 'ما عاد تحتاج تضيف راوترك من جديد كل ما قفلت التطبيق وفتحته' },
