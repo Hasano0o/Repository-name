@@ -226,7 +226,7 @@ const files = [
   'src/utils/arfcn.ts',
   // القفل الآمن (الجلسات والواجهة بدائل داخل الاختبار)
   'src/utils/saTrial.ts',
-  'src/utils/safeLock.ts',
+  'src/utils/safeLock.ts', 'src/utils/towerTrial.ts',
   'src/utils/applyGuard.ts',
   'src/store/lockSnap.ts',
   'src/utils/towerAdvice.ts',

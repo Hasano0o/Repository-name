@@ -15,7 +15,7 @@ import { isNoChange } from '../drivers/noChange';
 import { cellLockStat, waitOnline, freeRelease, readSnapOrStop, undoPin } from './safeLock';
 import { savePending, clearPending } from '../store/pendingRestore';
 import type { LockSnapshot } from '../drivers/lockSnapshot';
-import { settleMsFor } from '../drivers/lockSnapshot';
+import { settleMsFor, quickDecide, DECIDE_MS } from '../drivers/lockSnapshot';
 import { measureUrl, regionUrls, selectedRegion, gameScore } from './latency';
 import { TowerPing, saveTowerPing, towerPingKey } from '../store/towerPing';
 import { quickDownload } from './speedtest';
@@ -61,7 +61,7 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : undefined);
 
 export async function runTowerTrials(r: SavedRouter, targets: TrialTarget[], prev: CellLockState[], o: {
-  onStep?: (s: { i: number; n: number; name: string; step: string }) => void;
+  onStep?: (s: { i: number; n: number; name: string; step: string; /** عداد القرار ينتهي متى */ until?: number }) => void;
   onRow?: (row: TrialRow) => void;
   isCancelled?: () => boolean;
   /** عينات إشارة لكل برج (افتراضي ٣) */
@@ -78,7 +78,10 @@ export async function runTowerTrials(r: SavedRouter, targets: TrialTarget[], pre
   const rows: TrialRow[] = [];
   const touched = new Set<'LTE' | 'NR'>();
   const region = await selectedRegion();
+  const quick = quickDecide(r.driverId);
   let freed = false;
+  /** القرار السريع: التثبيتات انفكت فعلاً (حتى لو الراوتر لسا يدوّر برج) */
+  let released = false;
   let opened = false;
   let restored = true;
   const n = targets.length;
@@ -96,12 +99,26 @@ export async function runTowerTrials(r: SavedRouter, targets: TrialTarget[], pre
   /** نرجّع إعدادك كما كان: اللقطة (هواوي/ZTE) وإلا الطريقة القديمة لكل تقنية لمسناها */
   const restoreAll = async () => {
     if (snap) {
-      const u = await undoPin(r, snap, 'LTE');
+      const u = await undoPin(r, snap, 'LTE', quick ? 45_000 : 90_000);
       exact = u.exact;
       notRestored = u.items;
       return;
     }
     for (const tech of touched) { try { await restoreTechOld(tech); } catch {} }
+  };
+
+  /** ينتظر الاتصال — ٢٠ث بعداد ظاهر (القرار السريع)، أو مهلة الموديل القديمة */
+  const waitFor = (s: { i: number; n: number; name: string; step: string }, oldMs: number, stop: () => boolean) => {
+    if (!quick) { step(s); return waitOnline(r, oldMs, stop); }
+    step({ ...s, until: Date.now() + DECIDE_MS });
+    return waitOnline(r, DECIDE_MS, stop, () => step({ ...s, step: 'صفحة الراوتر ما ترد على جوالك — ننتظرها ترجع...' }), undefined, { fast: true, graceMs: 25_000 });
+  };
+  const freeAll = async (at: { i: number; n: number; name: string }, op: RouterOp) => {
+    freed = true;
+    try {
+      restored = await freeRelease(r, st => step({ ...at, step: st, until: quick && /ننتظر الراوتر|نتأكد من الإشارة/.test(st) ? Date.now() + DECIDE_MS : undefined }), snap ?? undefined, op, quick);
+      released = quick;
+    } catch { restored = false; }
   };
 
   await withRouterLock(r, async op => {
@@ -132,17 +149,15 @@ export async function runTowerTrials(r: SavedRouter, targets: TrialTarget[], pre
             continue;
           }
         }
-        step({ i: i + 1, n, name: t.name, step: 'ننتظر الاتصال...' });
-        if (!(await waitOnline(r, 120000, cancelled))) {
-          push({ t, outcome: 'noconn', samples: 0, note: 'ما اتصل — فكّينا التثبيت' });
+        if (!(await waitFor({ i: i + 1, n, name: t.name, step: 'ننتظر الاتصال...' }, 120000, cancelled))) {
+          if (!cancelled()) push({ t, outcome: 'noconn', samples: 0, note: quick ? 'ما اتصل خلال ٢٠ ثانية — تركناه' : 'ما اتصل — فكّينا التثبيت' });
           step({ i: i + 1, n, name: t.name, step: 'ما اتصل — نرجّع الخدمة...' });
           try { await restoreAll(); } catch {}
           opened = false; // الإرجاع رجّع الترددات كمان
           touched.clear();
-          if (!(await waitOnline(r, snap ? settleMsFor(r.driverId) : 120000, () => false))) {
+          if (!(await waitFor({ i: i + 1, n, name: t.name, step: 'نرجّعك على برجك...' }, snap ? settleMsFor(r.driverId) : 120000, () => false))) {
             // ولا رجع — نفك كل شي ويلقط أقوى برج، ونوقف التجربة
-            freed = true;
-            restored = await freeRelease(r, st => step({ i: i + 1, n, name: t.name, step: st }), snap ?? undefined, op).catch(() => false);
+            await freeAll({ i: i + 1, n, name: t.name }, op);
             touched.clear();
             break;
           }
@@ -197,14 +212,13 @@ export async function runTowerTrials(r: SavedRouter, targets: TrialTarget[], pre
         let back = true;
         try { await restoreAll(); } catch (e) { back = false; diag(`[towers] restore failed: ${String((e as any)?.message ?? e).slice(0, 80)}`); }
         if (snap && !exact) back = false;   // رجع ناقص (notRestored) = ممكن لسا مثبّت على برج التجربة
-        if (!back || !(await waitOnline(r, snap ? settleMsFor(r.driverId) : 120000, () => false))) {
+        if (!back || !(await waitFor({ i: n, n, name: '', step: 'نرجّعك على برجك...' }, snap ? settleMsFor(r.driverId) : 120000, () => false))) {
           // الإرجاع ما رجّع الخدمة — نفك كل شي ويلقط أقوى برج بدل ما يعلق بدون خدمة
-          freed = true;
-          restored = await freeRelease(r, st => step({ i: n, n, name: '', step: st }), snap ?? undefined, op).catch(() => false);
+          await freeAll({ i: n, n, name: '' }, op);
         }
       }
       // الراوتر رجع على إعداد نهائي (إعدادك أو فك وصار متصل) ← ما فيه شي نكمّله بعدين
-      if (restored) await clearPending(r.id);
+      if (restored || released) await clearPending(r.id);
     }
   }, { op: o.op, label: 'فحص الأبراج' });
   for (const tech of ['LTE', 'NR'] as const) if (rows.some(x => x.t.tech === tech && x.outcome === 'measured')) cellLockStat(r, tech, 'ok', 'trial');

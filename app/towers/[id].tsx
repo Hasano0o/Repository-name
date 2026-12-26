@@ -27,6 +27,8 @@ import { ManualLock, ManualTarget } from '../../src/ui/ManualLock';
 import { bandLabel } from '../../src/utils/bands';
 import { TowerPing, loadTowerPings, saveTowerPing, towerPingKey, pingAgo } from '../../src/store/towerPing';
 import { measureUrl, regionUrls, selectedRegion, gameScore } from '../../src/utils/latency';
+import { quickDecide } from '../../src/drivers/lockSnapshot';
+import { DecideCountdown } from '../../src/ui/Progress';
 import { runTowerTrials, TrialTarget } from '../../src/utils/towerTrial';
 import { quickDownload } from '../../src/utils/speedtest';
 
@@ -319,7 +321,7 @@ export default function TowersScreen() {
   const trialCount = trials.length;
   const [seen, setSeen] = useState<SeenCell[]>([]);
   const [pings, setPings] = useState<Record<string, TowerPing>>({});
-  const [scan, setScan] = useState<{ i: number; n: number; name: string; step: string } | null>(null);
+  const [scan, setScan] = useState<{ i: number; n: number; name: string; step: string; until?: number } | null>(null);
   const [scanDone, setScanDone] = useState<string[]>([]);
   const scanCancel = useRef(false);
   const [prefill, setPrefill] = useState<{ tech: 'LTE' | 'NR'; arfcn: string; pci: string; n: number } | null>(null);
@@ -471,7 +473,9 @@ export default function TowersScreen() {
         samples: 1,
         speed,
       });
-      if (run.freed && alive.current) setScanDone(x => [...x, 'وقّفنا الفحص وفكّينا التثبيتات عشان يلقط أقوى برج']);
+      if (run.freed && alive.current) setScanDone(x => [...x, run.restored
+        ? 'وقّفنا الفحص وفكّينا التثبيتات عشان يلقط أقوى برج'
+        : 'فكّينا التثبيتات والراوتر يدوّر أقرب برج. لو ما رجع النت خلال دقيقة اضغط «رجّع الإشارة» من صفحة الراوتر']);
       else if (run.notRestored?.length && alive.current) setScanDone(x => [...x, `⚠️ رجع جزء من إعدادك — هذي ما رجعت كما كانت: ${run.notRestored!.join('، ')}`]);
       else if (run.exact && alive.current) setScanDone(x => [...x, '✓ رجّعنا إعدادك السابق بالضبط (تأكدنا من قراءة الراوتر)']);
     } catch (e: any) {
@@ -847,7 +851,10 @@ export default function TowersScreen() {
   const isPinned = (g: TowerGroup) => !!lockOf(g);
 
   // فتحها المساعد («أفضل برج») ← نفس تأكيد زر «قيس بنق الأبراج»، أو نوضح ليش ما يصير
-  const scanCands = others.filter(g => g.pci && g.cells.some(c => c.arfcn)).slice(0, 5);
+  // الأقوى أول و٣ بس — الأبعد يضيّع وقت العضو (حسن ٢٧ ديسمبر)
+  const scanCands = others.filter(g => g.pci && g.cells.some(c => c.arfcn))
+    .sort((a, b) => (b.best.rsrp ?? -200) - (a.best.rsrp ?? -200)).slice(0, 3);
+  const fast = !!info && quickDecide(info.driverId);
   const askScan = () => {
     if (!canLock) {
       Alert.alert('أفضل برج', lockRisk || 'راوترك ما يسمح بالتثبيت على برج من التطبيق. تقدر تشوف الأبراج وقوتها هنا، أو جرّب «أفضل إعداد».');
@@ -857,7 +864,7 @@ export default function TowersScreen() {
       Alert.alert('أفضل برج', 'ما ظهر لنا أبراج ثانية حولك نقدر نجربها — برجك الحالي هو المتاح. اسحب لتحت للتحديث بعد شوي.');
       return;
     }
-    Alert.alert('أدوّر لك أفضل برج؟', `بجرّب ${scanCands.length} أبراج وأقيس البنق لكل واحد، تقريباً ${scanCands.length * 2} دقايق. النت بينقطع أثناءها، وممكن الراوتر يعيد التشغيل. وبعدها نرجّع إعدادك ونوريك الأفضل.`, [
+    Alert.alert('أدوّر لك أفضل برج؟', fast ? `بجرّب أقوى ${scanCands.length} أبراج حولك وأقيس البنق. كل برج عنده ٢٠ ثانية يتصل، وإلا أتركه وأرجّعك. النت بينقطع أثناءها.` : `بجرّب ${scanCands.length} أبراج وأقيس البنق لكل واحد، تقريباً ${scanCands.length * 2} دقايق. النت بينقطع أثناءها، وممكن الراوتر يعيد التشغيل. وبعدها نرجّع إعدادك ونوريك الأفضل.`, [
       { text: 'لا', style: 'cancel' },
       { text: 'ابدأ', onPress: () => scanPings(scanCands) },
     ]);
@@ -1070,7 +1077,7 @@ export default function TowersScreen() {
 
 
         {!loading && canLock && others.some(g => g.pci && g.cells.some(c => c.arfcn)) && (() => {
-          const cands = others.filter(g => g.pci && g.cells.some(c => c.arfcn)).slice(0, 5);
+          const cands = scanCands;
           const tested = groups.filter(g => pingOf(g)).sort((a, b) => pingOf(b)!.score - pingOf(a)!.score);
           const best = tested[0];
           const bestIsCurrent = !!best && (best.inUse || !!lockOf(best));
@@ -1078,7 +1085,7 @@ export default function TowersScreen() {
           const speedTested = groups.filter(g => pingOf(g)?.mbps !== undefined).sort((a, b) => pingOf(b)!.mbps! - pingOf(a)!.mbps!);
           const bestDown = speedTested.length >= 2 ? speedTested[0] : undefined;
           const downIsCurrent = !!bestDown && (bestDown.inUse || !!lockOf(bestDown));
-          const startScan = () => Alert.alert('أفضل برج للألعاب وللتحميل', `بنجرب ${cands.length} أبراج، كل برج دقيقة إلى دقيقتين. النت بينقطع أثناءها، وممكن الراوتر يعيد التشغيل. وبعدها نرجّع إعدادك.\n\n«البنق والسرعة» يقيس كمان سرعة التحميل ٥ ثواني لكل برج (يستهلك تقريباً ٢٠–٣٠٠ ميقا).`, [
+          const startScan = () => Alert.alert('أفضل برج للألعاب وللتحميل', fast ? `بنجرب أقوى ${cands.length} أبراج حولك. كل برج عنده ٢٠ ثانية يتصل، وإلا نتركه ونرجّعك. النت بينقطع أثناءها.\n\n«البنق والسرعة» يقيس كمان سرعة التحميل ٥ ثواني لكل برج (يستهلك تقريباً ٢٠–٣٠٠ ميقا).` : `بنجرب ${cands.length} أبراج، كل برج دقيقة إلى دقيقتين. النت بينقطع أثناءها، وممكن الراوتر يعيد التشغيل. وبعدها نرجّع إعدادك.\n\n«البنق والسرعة» يقيس كمان سرعة التحميل ٥ ثواني لكل برج (يستهلك تقريباً ٢٠–٣٠٠ ميقا).`, [
             { text: 'إلغاء', style: 'cancel' },
             { text: 'البنق بس', onPress: () => scanPings(cands, false) },
             { text: 'البنق والسرعة', onPress: () => scanPings(cands, true) },
@@ -1097,6 +1104,7 @@ export default function TowersScreen() {
                       <Text style={s.muted}>{scan.step}</Text>
                     </View>
                   </View>
+                  {!!scan.until && <DecideCountdown until={scan.until} />}
                   <Pressable style={s.scanStop} onPress={() => { scanCancel.current = true; }}>
                     <Text style={s.scanStopTxt}>إيقاف ورجّع إعدادي</Text>
                   </Pressable>

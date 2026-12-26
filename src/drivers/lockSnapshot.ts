@@ -41,4 +41,11 @@ export const SETTLE_MS: Record<string, number> = {
   'huawei-lte': 2 * 60_000,
   zte: 2 * 60_000,
 };
+/**
+ * قرار البرج (حسن ٢٧ ديسمبر): البرج عنده ٢٠ث يتصل، وإلا نفكه — كانت دقيقتين للاتصال ودقيقتين للإرجاع.
+ * سجلات هواوي ٢٦–٢٧ ديسمبر: اللي يمسك يتصل خلال ثواني (٧–١٥ث)، واللي ما يمسك ما نفعته دقيقتين.
+ * ZTE مستثنى: قفل/فك البرج عنده يحتاج إعادة تشغيل (أكثر من دقيقة)، والقطع في نصها يعلّقه.
+ */
+export const DECIDE_MS = 20_000;
+export const quickDecide = (driverId: string) => driverId !== 'zte' && driverId !== 'zte-ng';
 export const settleMsFor = (driverId: string) => SETTLE_MS[driverId] ?? 2 * 60_000;

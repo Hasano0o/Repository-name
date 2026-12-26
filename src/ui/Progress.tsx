@@ -25,6 +25,8 @@ interface State {
   startedAt: number;
   estSecs: number;
   hidden: boolean;
+  /** عداد القرار: متى ينتهي (ms) */
+  until?: number | null;
   action?: { label: string; onPress: () => void; showAt: number } | null;
 }
 
@@ -44,7 +46,13 @@ export interface Tracker {
   extend: (secs: number) => void;
   /** زر تحت النافذة يطلع بعد ACTION_AFTER ثانية (null يشيله) */
   action: (a: { label: string; onPress: () => void; now?: boolean } | null) => void;
+  /** عداد كبير واضح: القرار خلال ms (null يشيله) */
+  countdown?: (ms: number | null) => void;
   end: () => void;
+}
+
+function countTo(ms: number | null) {
+  if (state) { state.until = ms === null ? null : Date.now() + ms; emit(); }
 }
 
 function extendBy(secs: number) {
@@ -54,7 +62,7 @@ function extendBy(secs: number) {
   if (want > state.estSecs) { state.estSecs = want; emit(); }
 }
 
-const noop: Tracker = { step: () => {}, note: () => {}, hide: () => {}, extend: () => {}, action: () => {}, end: () => {} };
+const noop: Tracker = { step: () => {}, note: () => {}, hide: () => {}, extend: () => {}, action: () => {}, countdown: () => {}, end: () => {} };
 /** أغلب التغييرات تخلص قبلها — الزر للي طوّل بس */
 const ACTION_AFTER = 10_000;
 
@@ -69,10 +77,11 @@ export const progress = {
       state.step = base;
       emit();
       return {
-        step: i => { if (!state) return; state.step = typeof i === 'number' ? base + i : addStep(i); emit(); },
+        step: i => { if (!state) return; state.step = typeof i === 'number' ? base + i : addStep(i); state.until = null; emit(); },
         note: t => { if (state) { state.note = t; emit(); } },
         hide: () => {},
         extend: extendBy,
+        countdown: countTo,
         action: () => {},
         end: () => { depth = Math.max(0, depth - 1); },
       };
@@ -81,10 +90,11 @@ export const progress = {
     activateKeepAwakeAsync(KEEP).catch(() => {});
     emit();
     return {
-      step: i => { if (!state) return; state.step = typeof i === 'number' ? i : addStep(i); state.note = ''; emit(); },
+      step: i => { if (!state) return; state.step = typeof i === 'number' ? i : addStep(i); state.note = ''; state.until = null; emit(); },
       note: t => { if (state) { state.note = t; emit(); } },
       hide: h => { if (state) { state.hidden = h; emit(); } },
       extend: extendBy,
+      countdown: countTo,
       action: a => { if (state) { state.action = a ? { label: a.label, onPress: a.onPress, showAt: Date.now() + (a.now ? 0 : ACTION_AFTER) } : null; emit(); } },
       end: () => {
         depth = 0;
@@ -123,6 +133,21 @@ function useNow(on: boolean) {
   return now;
 }
 
+/** عداد «القرار خلال ٢٠ ثانية» — رقم كبير وشريط ينقص (نافذة التقدّم وفحص الأبراج) */
+export function DecideCountdown({ until, total = 20 }: { until: number; total?: number }) {
+  const now = useNow(true);
+  const left = Math.max(0, Math.min(total, Math.ceil((until - now) / 1000)));
+  return (
+    <View style={st.cd} accessibilityRole="timer">
+      <Text style={st.cdNum}>{left}</Text>
+      <View style={{ flex: 1, gap: 6 }}>
+        <Text style={st.cdTxt}>{left > 0 ? 'ثانية ونقرر' : 'ناخذ القرار الحين...'}</Text>
+        <View style={st.track}><View style={[st.fill, { width: `${Math.round((left / total) * 100)}%`, alignSelf: 'flex-end' }]} /></View>
+      </View>
+    </View>
+  );
+}
+
 export function ProgressHost() {
   const s = useProgress();
   const now = useNow(!!s);
@@ -158,6 +183,8 @@ export function ProgressHost() {
           </View>
 
           {!!s.note && <Text style={st.note} numberOfLines={3}>{s.note}</Text>}
+
+          {!!s.until && <DecideCountdown until={s.until} />}
 
           <View style={st.track}><View style={[st.fill, { width: `${Math.round(ratio * 100)}%` }]} /></View>
           <View style={st.timeRow}>
@@ -220,6 +247,12 @@ const st = sheet({
   note: { color: P.sub, fontSize: 12.5, textAlign: 'right', lineHeight: 19 },
   track: { height: 8, borderRadius: 4, backgroundColor: P.soft, overflow: 'hidden' },
   fill: { height: 8, borderRadius: 4, backgroundColor: P.blue },
+  cd: {
+    flexDirection: 'row-reverse', alignItems: 'center', gap: 14, borderWidth: 1.5, borderRadius: 16,
+    backgroundColor: tBg('#eef3ff'), borderColor: tBd('#cddbff'), paddingVertical: 10, paddingHorizontal: 14,
+  },
+  cdNum: { color: tFg('#1d3f9e'), fontSize: 38, lineHeight: 44, fontWeight: '900', minWidth: 52, textAlign: 'center' },
+  cdTxt: { color: tFg('#1d3f9e'), fontSize: 13.5, fontWeight: '800', textAlign: 'right' },
   timeRow: { flexDirection: 'row-reverse', justifyContent: 'space-between', gap: 8, marginTop: -4 },
   chip: {
     flexDirection: 'row-reverse', alignItems: 'center', gap: 5,
