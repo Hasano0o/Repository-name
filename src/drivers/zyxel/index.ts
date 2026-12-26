@@ -48,7 +48,7 @@ const ZX_CELL_METHODS = [
 ] as const;
 
 /** اللي تركّبه attachWired بدل دوال NR/FWA — تنشال لو انربط نفس الدرايفر براوتر شريحة */
-const WIRED_METHODS = ['getNetworkInfo', 'getExtras', 'setWifiNames', 'setBandOn', 'setGuest', 'getBlockedDevices', 'blockDevice'] as const;
+const WIRED_METHODS = ['getMods', 'getNetworkInfo', 'getExtras', 'setWifiNames', 'setBandOn', 'setGuest', 'getBlockedDevices', 'blockDevice'] as const;
 
 export class ZyxelDriver implements RouterDriver {
   id = 'zyxel';
@@ -79,7 +79,10 @@ export class ZyxelDriver implements RouterDriver {
     }
   }
 
+  private prof: { host: string; p: ModelProfile } | null = null;
   async identify(): Promise<ModelProfile | null> {
+    // EX: صفحة التعريف نفسها تعلّق لما الراوتر مشغول — الموديل ما يتغيّر، قراءة وحدة تكفي
+    if (this.noModem && this.prof?.host === this.host) return this.prof.p;
     try {
       const r = await http(this.base() + '/getBasicInformation', { headers: this.hdr() }, 4000);
       const txt = await r.text();
@@ -89,10 +92,12 @@ export class ZyxelDriver implements RouterDriver {
       // FWA505 — الدخول والإشارة. غيرها (ومنها NR5103EV2) يبقى غير مؤكد لين يوصلنا منه
       const verified = /^(NR5103E|FWA505)$/i.test(m?.[1] ?? '') || undefined;
       const wired = zxWiredModel(m?.[1] ?? '');
-      return {
+      const p: ModelProfile = {
         id: 'zyxel-' + (m ? m[1].toLowerCase() : 'generic'), label, brand: 'zyxel', tech: wired || /LTE/i.test(m?.[1] ?? '') ? '4G' : '5G', verified,
         ...(wired ? { note: 'راوتر واي فاي من زيكسل — ما فيه شريحة، فما فيه إشارة ولا أبراج ولا ترددات. المتاح: الأجهزة المتصلة وقناة الواي فاي (عرض) وإعادة التشغيل.' } : {}),
       };
+      if (m) this.prof = { host: this.host, p };
+      return p;
     } catch { return null; }
   }
 
@@ -218,15 +223,25 @@ export class ZyxelDriver implements RouterDriver {
   private stP: { at: number; p: Promise<ZxStatus | null> } | null = null;
   /** الصفحة تقرا الخط والتفاصيل والاتصال مع بعض — طلب واحد يكفيها */
   private wiredStatus(): Promise<ZxStatus | null> {
-    if (this.stP && Date.now() - this.stP.at < 4000) return this.stP.p;
+    if (this.stP && Date.now() - this.stP.at < 20000) return this.stP.p;
     const p = this.dalList('status').then(l => zxStatus(l[0]));
     this.stP = { at: Date.now(), p };
     p.catch(() => { if (this.stP?.p === p) this.stP = null; });
     return p;
   }
+  private lhP: { at: number; p: Promise<any> } | null = null;
+  /** الأجهزة والمحظورين من نفس الرد — طلب واحد للاثنين */
+  private wiredHosts(fresh = false): Promise<any> {
+    if (!fresh && this.lhP && Date.now() - this.lhP.at < 8000) return this.lhP.p;
+    const p = this.dalList('lanhosts').then(l => l[0] ?? {});
+    this.lhP = { at: Date.now(), p };
+    p.catch(() => { if (this.lhP?.p === p) this.lhP = null; });
+    return p;
+  }
   private attachWired(model: string): void {
     const me = this as any;
-    this.stP = null;
+    this.stP = null; this.lhP = null;
+    me.getMods = async () => null; // فحص صفحة OpenWrt المخفية يزحمه وهو مو معدّل
     this.getUplink = async () => (await this.wiredStatus())?.uplink ?? null;
     me.getNetworkInfo = async (): Promise<NetworkInfo> => ({ connected: (await this.wiredStatus())?.connected });
     this.getDeviceDetails = async () => { const x = await this.wiredStatus(); return { model: x?.model ?? model, software: x?.software, wanIp: x?.uplink.wanIp, dns: x?.dns }; };
@@ -263,12 +278,12 @@ export class ZyxelDriver implements RouterDriver {
       if (!list[1] || !list[n + 1]) throw noChange('راوترك ما فيه شبكة ضيوف — ما غيّرنا شي.');
       await save(zxwWlanPayload(list, n, { two: { on }, five: { on } }, true), l => !!l[1]?.wlEnable === on);
     };
-    me.getBlockedDevices = async (): Promise<ConnectedDevice[]> => zxwBlocked((await this.dalList('lanhosts'))[0]);
+    me.getBlockedDevices = async (): Promise<ConnectedDevice[]> => zxwBlocked(await this.wiredHosts());
     me.blockDevice = async (mac: string, block: boolean): Promise<void> => {
-      const body = zxwBlockPayload((await this.dalList('lanhosts'))[0], mac, block);
+      const body = zxwBlockPayload(await this.wiredHosts(true), mac, block);
       if (!body) throw noChange('الجهاز مو في قائمة راوترك الحين — ما غيّرنا شي.');
       await this.dalReq('PUT', 'lanhosts', body);
-      const after = zxwBlocked((await this.dalList('lanhosts'))[0]).some(d => d.mac === mac.toUpperCase());
+      const after = zxwBlocked(await this.wiredHosts(true)).some(d => d.mac === mac.toUpperCase());
       if (after !== block) throw new Error('الراوتر قبل أمر الحظر بس القائمة ما تغيّرت');
     };
     this.capabilities = ['reboot', 'devices', 'block'];
@@ -328,10 +343,27 @@ export class ZyxelDriver implements RouterDriver {
     this.sessionkey = '';
   }
 
+  /**
+   * EX3301-T0 (تشخيص عضو ٢٦ ديسمبر): كل قراءة ٢٫٥–٤ ث لحالها، ومع بعض وصلت ١٥ ث وطاحت بالمهلة ← الشاشة تعلّق.
+   * بدون شريحة: طلب واحد في نفس الوقت، والمهلة تبدأ من دوره. راوترات الشريحة مثل ما هي.
+   */
+  private line: Promise<unknown> = Promise.resolve();
+  private gate<T>(f: () => Promise<T>): Promise<T> {
+    if (!this.noModem) return f();
+    const p = this.line.then(f, f);
+    this.line = p.catch(() => {});
+    return p;
+  }
+  private wait(ms: number): number { return this.noModem ? 25000 : ms; }
+
   private async dal(oid: string, again = true): Promise<Record<string, any> | null> {
     await this.ensure();
-    const used = this.sessionkey, aesKey = this.aesKey;
-    const r = await http(`${this.base()}/cgi-bin/DAL?oid=${oid}&sessionkey=${used}`, { headers: this.hdr() }, 8000);
+    // المفتاح ينقرأ وقت الدور — لو تجددت الجلسة وهو ينتظر ما نرسل القديم
+    const { r, used, aesKey } = await this.gate(async () => {
+      const used = this.sessionkey, aesKey = this.aesKey;
+      const r = await http(`${this.base()}/cgi-bin/DAL?oid=${oid}&sessionkey=${used}`, { headers: this.hdr() }, this.wait(8000));
+      return { r, used, aesKey };
+    });
     // 401: الجلسة انتهت — لو طلب ثاني جدّدها خلاص نستخدم الجديدة بدون دخول زايد
     if (r.status === 401 && again) { if (this.sessionkey === used) this.sessionkey = ''; return this.dal(oid, false); }
     let j: any;
@@ -496,8 +528,9 @@ export class ZyxelDriver implements RouterDriver {
 
   // ─── الأجهزة المتصلة (lanhosts) — أسماء الحقول تختلف، نلقط اللي فيه MAC ───
   async getDevices(): Promise<ConnectedDevice[]> {
+    await this.ensure();
+    if (this.noModem) { const w = await this.wiredHosts(); if (Array.isArray(w.lanhosts)) return zxwDevices(w); }
     const o: any = (await this.dal('lanhosts')) ?? {};
-    if (this.noModem && Array.isArray(o.lanhosts)) return zxwDevices(o);
     const out: ConnectedDevice[] = [];
     const walk = (x: any) => {
       if (Array.isArray(x)) { x.forEach(walk); return; }
@@ -683,7 +716,7 @@ export class ZyxelDriver implements RouterDriver {
   /** طلب DAL بأي طريقة — GET/DELETE: القيم في الرابط (مثل httpReqSendAndRecv) · PUT/POST: الجسم مشفّر مثل dalPut */
   private async dalReq(method: 'GET' | 'PUT' | 'POST' | 'DELETE', oid: string, body?: unknown, query: Record<string, string | number> = {}): Promise<any> {
     await this.ensure();
-    const send = async () => {
+    const send = () => this.gate(async () => {
       const pem = await this.rsaKey();
       const used = this.sessionkey, aesKey = this.aesKey, iv = this.iv;
       const q = Object.entries(query).map(([k, v]) => `&${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`).join('');
@@ -692,12 +725,12 @@ export class ZyxelDriver implements RouterDriver {
         method,
         headers: this.hdr(hasBody ? { 'Content-Type': 'application/json', Origin: this.base() } : {}),
         ...(hasBody ? { body: pem ? this.encrypt(body, aesKey, iv) : JSON.stringify(body) } : {}),
-      }, 15000);
+      }, this.wait(15000));
       let j: any = null;
       try { j = this.decrypt(await r.json(), aesKey); } catch {}
       this.rotate(j, used);
       return { status: r.status, j, used };
-    };
+    });
     let { status, j, used } = await send();
     if (status === 401 || status === 403) { if (this.sessionkey === used) this.sessionkey = ''; await this.ensure(); ({ status, j } = await send()); }
     if (j?.result !== 'ZCFG_SUCCESS') throw new Error(`${oid}: الراوتر رفض (${String(j?.ReplyMsg || j?.result || status).slice(0, 60)})`);
@@ -712,7 +745,7 @@ export class ZyxelDriver implements RouterDriver {
   private async guiFlags(): Promise<Record<string, any>> {
     if (this.flags) return this.flags;
     try {
-      const r = await http(this.base() + '/getWebGuiFlag', { headers: this.hdr() }, 6000);
+      const r = await this.gate(() => http(this.base() + '/getWebGuiFlag', { headers: this.hdr() }, 6000));
       const j: any = this.decrypt(await r.json());
       this.flags = j && typeof j === 'object' ? j : {};
     } catch { this.flags = {}; }

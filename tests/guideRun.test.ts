@@ -49,6 +49,11 @@ test('الراوتر ما يرد ← ما نرسل له فك تثبيت (ممك�
   assert.equal((await remeasure(R)).link, 'away');
   assert.deepEqual([(await startGuide(R, 'weak', () => {})).why], ['away']);
 });
+test('راوتر بدون شريحة ← ما نقول «النت مقطوع» ولا نطلب إعادة تشغيل (زيكسل EX3301-T0)', async () => {
+  reset([null], {});
+  const s = await startGuide(R, 'slow', () => {});
+  assert.equal(s.ok, false); assert.ok(/ما فيه شريحة/.test(s.msg)); assert.deepEqual(calls, []);
+});
 test('بلا شبكة ← نبدأ بـ «رجّع الإشارة» مهما كانت الشكوى، بدون أي كتابة', async () => {
   reset([false], {});
   const s = await startGuide(R, 'slow', () => {});

@@ -227,4 +227,6 @@ Bandly: تطبيق Expo (SDK 57، expo-router، TypeScript strict) يدير را
 - **ميزات EX3301-T0** (`src/drivers/zyxel/wired.ts`، من app.js حقه — ما انجربت على راوتر حقيقي): `oid=status` ← بطاقة «خط الإنترنت» (`LineCard`) + التفاصيل/متصل (لكل EX/DX)؛ والكتابة لـ EX3301-T0 بس (`zxWiredWritable`): الاسم والكلمة، تشغيل كل نطاق، الضيوف (`oid=wlan`)، وإيقاف النت عن جهاز (`oid=lanhosts` ← `Internet_Blocking_Enable`).
   - فرق صيغة wlan عن NR/FWA: WPA3 = `wpa3sae`/`wpa2pskwpa3sae`، و«شبكة وحدة» ← البيانات في عنصر 5G، وبدون عناصر 2/6. حماية ما نعرفها ← ما نكتب (الصفحة ترسل NoSecurity).
   - **ما فيه قراءة ضوء (dBm):** بدون منفذ ضوئي ولا `showPON` — الضوء في ONT اللي قبله. لا تعرض رقم.
+  - ⚠️ **الراوتر بطيء** (تشخيص 1226-174846): `lanhosts` ‏٢٫٥ ث (14KB) و`status` ‏٤ ث (28KB) لحالها، ومع بعض ٨–١٥ ث ومهلات. `gate()` = طلب واحد في نفس الوقت لكل `noModem`، والردود مشتركة (`wiredStatus` ‏٢٠ ث، `wiredHosts` ‏٨ ث)، وصفحة الراوتر تفتح قبل القراءات. لا تضف قراءة متوازية هنا.
+  - ملفات الإعدادات وصلت: `dumps/router-Zyxel-EX3301-T0-AUTH-1226-1748.zip`.
   - ناقص: القناة وUPnP وDMZ وفتح المنافذ — كودها في `/static/js/app.{networksetting,security,systemmonitor,maintenance}.js` (ما كانت في الملفات)، `afterLoginPages()` يطلبها بزر «أرسل صفحة الإعدادات». وقطع/وصل PPPoE لآي بي جديد (PUT `oid=status` ‏Disconnect/Connect + `wanpppIdx`) معروف وما انبنى.

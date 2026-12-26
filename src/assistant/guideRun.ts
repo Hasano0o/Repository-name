@@ -16,15 +16,19 @@ import { buildGuide, compare, Guide, GuideCtx, ProblemId, Reading, Row } from '.
 
 const err = (e: unknown) => String((e as any)?.message ?? e ?? '').slice(0, 140);
 
+const NO_CELL = 'راوترك ما فيه شريحة، فما فيه إشارة أحسّنها. لو النت مقطوع شيك «خط الإنترنت» في صفحة الراوتر، ولو بطيء جرّب «الواي فاي بالغرف».';
+
 /** الراوتر يرد؟ وماسك شبكة؟ */
-async function link(r: SavedRouter): Promise<'up' | 'down' | 'away'> {
+async function link(r: SavedRouter): Promise<'up' | 'down' | 'away' | 'nocell'> {
   try {
     const on = await withSession(r, async d => {
+      // راوتر بدون شريحة (زيكسل EX): كان ينحسب «مو ماسك شبكة» ويطلب من العضو يعيد تشغيله وهو شغّال (٢٦ ديسمبر)
+      if (!d.isConnected && !d.getSignal) return null;
       if (d.isConnected) return d.isConnected();
       const s = d.getSignal ? await d.getSignal() : null;
       return !!s && (s.rsrp !== undefined || s.nrRsrp !== undefined);
     }, false);
-    return on ? 'up' : 'down';
+    return on === null ? 'nocell' : on ? 'up' : 'down';
   } catch { return 'away'; }
 }
 
@@ -51,6 +55,7 @@ export async function startGuide(r: SavedRouter, problem: ProblemId, say: (s: st
   say('أتأكد من الراوتر…');
   const l = await link(r);
   if (l === 'away') return { ok: false, why: 'away', msg: '' };
+  if (l === 'nocell') return { ok: false, why: 'error', msg: NO_CELL };
   if (l === 'down') {
     // مهما كانت الشكوى: بدون شبكة ما ينفع نجرّب شي قبل ما ترجع
     return { ok: true, guide: buildGuide('dead', { level: 'weak', m: {}, plan: null, can }), before: {}, plan: null };
@@ -135,7 +140,7 @@ export async function runFreeStep(r: SavedRouter, say: (s: string) => void): Pro
 /** بعد خطوة يدوية: قراءة ثانية ومقارنة */
 export async function remeasure(r: SavedRouter, wifi = false): Promise<{ link: 'up' | 'down' | 'away'; m?: Reading }> {
   const l = await link(r);
-  if (l !== 'up') return { link: l };
+  if (l !== 'up') return { link: l === 'nocell' ? 'away' : l };
   const m = await measureNow(r).catch(() => undefined);
   const w = wifi && !isDemoHost(r.host) && r.host !== 'device' ? await measureWifi(r.host).catch(() => null) : null;
   return { link: l, m: m && { ...m, lan: w?.samples ? w.min : undefined } };

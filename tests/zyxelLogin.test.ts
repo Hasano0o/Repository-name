@@ -136,7 +136,7 @@ test('زيكسل EX3301-T0: بدون شريحة ← ما فيه إشارة ول�
     assert.ok(Array.isArray(await d.getDevices()));
     assert.ok(!r.log.some((x: string) => /^PUT|Reboot/.test(x)));
     // تجديد الجلسة ما يرجّع الدوال
-    d.sessionkey = 'expired-key'; await d.getDevices();
+    d.lhP = null; d.sessionkey = 'expired-key'; await d.getDevices();
     assert.equal(d.getSignal, undefined); assert.equal(r.logins(), 2);
   }
 });
@@ -158,4 +158,25 @@ test('زيكسل: الكتابة لـ EX3301-T0 بس — DX يقرأ حالة ا
   const b = await driver(); await b.login('192.168.1.1', 'admin', PW);
   assert.equal(typeof b.getUplink, 'function');
   for (const k of ['getExtras', 'setWifiNames', 'setBandOn', 'setGuest', 'blockDevice']) assert.equal(b[k], undefined, k);
+});
+// تشخيص عضو ٢٦ ديسمبر 17:44: ٤ قراءات ثقيلة مع بعض ← 15 ث ومهلة، والشاشة واقفة على «نتصل بالراوتر»
+test('زيكسل بدون شريحة: طلب واحد في نفس الوقت، والأجهزة والمحظورين والحالة ما تتكرر', async () => {
+  router('EX3301-T0', null);
+  const d = await driver(); await d.login('192.168.1.1', 'admin', PW);
+  const real = globalThis.fetch as any; let now = 0, max = 0; const oids: string[] = [];
+  (globalThis as any).fetch = async (u: string, i: any) => {
+    const oid = new URL(u).searchParams.get('oid'); if (oid) oids.push(oid);
+    max = Math.max(max, ++now);
+    try { return await real(u, i); } finally { now--; }
+  };
+  await Promise.all([d.getUplink(), d.getNetworkInfo(), d.getDeviceDetails(), d.getDevices(), d.getBlockedDevices(), d.getWifiRadios(), d.identify()]);
+  assert.equal(max, 1); assert.deepEqual([...oids].sort(), ['lanhosts', 'status', 'wlan']);
+  // الجلسة انتهت وفيه طلبات تنتظر دورها ← دخول واحد وكلها تكمّل بالمفتاح الجديد
+  d.stP = null; d.lhP = null; d.sessionkey = 'expired-key';
+  await Promise.all([d.getUplink(), d.getDevices(), d.getWifiRadios()]);
+  assert.equal(await d.getMods(), null);
+});
+test('زيكسل بشريحة: القراءات مثل ما هي (مع بعض)', async () => {
+  router('NR5103E'); const d = await driver(); await d.login('192.168.1.1', 'admin', PW);
+  assert.equal(d.noModem, false); assert.equal(d.wait(8000), 8000);
 });

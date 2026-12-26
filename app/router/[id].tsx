@@ -246,6 +246,8 @@ export default function RouterDashboard() {
   const [history, setHistory] = useState<RadarPoint[]>([]);
   const [usage, setUsage] = useState<Usage | null>(null);
   const [devices, setDevices] = useState<ConnectedDevice[]>([]);
+  /** الأجهزة لسا ما وصلت (راوتر بطيء) — نعرض «—» مو «0 متصل» */
+  const [devWait, setDevWait] = useState(false);
   const [blocked, setBlocked] = useState<ConnectedDevice[]>([]);
   const [details, setDetails] = useState<DeviceDetails | null>(null);
   const [online, setOnline] = useState<boolean | undefined>();
@@ -431,6 +433,28 @@ export default function RouterDashboard() {
         rememberBands(r.id, !!d.getBandConfig);
         if (d.codePair) { const cp = d.codePair; cp.needed().then(n => setPair(n ? { title: cp.title, hint: cp.hint } : null)).catch(() => {}); } else setPair(null);
         setAuthPages(!!d.afterLoginPages?.().length && !d.settingsKnown);
+        // زيكسل بدون شريحة: كل قراءة ٢–٤ ث وما يتحمّل طلبات مع بعض ← نفتح الصفحة على طول، وكل بطاقة تتعبّى لما توصل قراءتها
+        if (d.id === 'zyxel' && !d.getSignal && d.getUplink) {
+          applySignal(null);
+          setDevWait(true);
+          setLoading(false);
+          let ok = 0, last: unknown = null;
+          await d.getDevices!().then(async x => {
+            ok++; setDevices(x); setDevWait(false);
+            setBlocked(d.getBlockedDevices ? await d.getBlockedDevices().catch(() => [] as ConnectedDevice[]) : []); // من نفس الرد
+          }).catch(e => { last = e; });
+          await d.getUplink().then(async u => {
+            ok++; setUplink(u);
+            setOnline((await d.getNetworkInfo?.())?.connected);
+            setDetails((await d.getDeviceDetails?.()) ?? null);
+          }).catch(e => { last = e; });
+          if (!ok) throw last;
+          if (!fullChecked.current) {
+            fullChecked.current = true;
+            fullDumpNeeded(r, d).then(fp => setFullFp(fp)).catch(() => {});
+          }
+          return;
+        }
         if (d.getUplink) d.getUplink().then(setUplink).catch(() => {});
         // استهلاك كل جهاز: كل فتحة للصفحة قراءة ← تقرير اليوم/الأسبوع أدق
         if (d.id === 'hwwifi') d.getDeviceUsage?.().then(x => recordDevUsage(r.id, x)).catch(() => {});
@@ -1124,7 +1148,7 @@ export default function RouterDashboard() {
           <FiberHero bare={neoFiber}
             routerId={info.id} name={details?.model && !/^hgont-|^ztont-|^ztlua-/.test(details.model) ? details.model : info.name}
             mode={mode} online={online ?? null} optic={optic} opticSupported={feat.optic}
-            devices={feat.devices ? devices.length : undefined} updatedAt={fiberAt} hist={fiberHist}
+            devices={feat.devices && !devWait ? devices.length : undefined} updatedAt={fiberAt} hist={fiberHist}
             onAdvisor={() => router.push(`/fiber/${info.id}` as Href)}
             onSpeed={() => router.push(`/speed/${info.id}` as Href)}
             onDevices={feat.devices ? () => router.push(`/device/${info.id}` as Href) : undefined}
