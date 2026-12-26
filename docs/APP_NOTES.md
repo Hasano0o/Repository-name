@@ -232,3 +232,9 @@ Bandly: تطبيق Expo (SDK 57، expo-router، TypeScript strict) يدير را
   - تجربة كاملة بدون راوتر: تصدير الويب + Playwright يعترض `192.168.1.1` ويرد طلب طلب بالتأخير الحقيقي (`--disable-web-security`، و`secret.ts` على الويب ذاكرة بس ← كلمة مؤقتة وقت البناء). جرّب الرئيسية وصفحة الراوتر، مو صفحة الراوتر بس.
   - ملفات الإعدادات وصلت: `dumps/router-Zyxel-EX3301-T0-AUTH-1226-1748.zip`.
   - ناقص: القناة وUPnP وDMZ وفتح المنافذ — كودها في `/static/js/app.{networksetting,security,systemmonitor,maintenance}.js` (ما كانت في الملفات)، `afterLoginPages()` يطلبها بزر «أرسل صفحة الإعدادات». وقطع/وصل PPPoE لآي بي جديد (PUT `oid=status` ‏Disconnect/Connect + `wanpppIdx`) معروف وما انبنى.
+
+## أعطال الذاكرة بأندرويد — OutOfMemoryError (٢٦ ديسمبر ٢٠٢٦)
+- قوقل بلاي (1.1.6، ٢٨ يوم): نسبة الأعطال 1.28%، أغلبها OutOfMemoryError، وأكبرها `expo.modules.fetch.ResponseSink.finalize` (٢٠ مرة عند ٩ أشخاص). الباقي (reanimated / Fabric / okio) أماكن عشوائية = الذاكرة كانت مليانة أصلاً.
+- السبب ١: `fetch().blob()` في Expo SDK 57 = `arrayBuffer()` (ByteBuffer مباشر ما يتحرر لين Hermes ينظّف) + نسخة للمخزن الأصلي. السبب ٢: `speedLive.ts` (XHR blob) ما كان يقرا `response` ← كل قطعة ٢٥ ميقا خلصت تبقى لين يقفل التطبيق (أندرويد وآيفون).
+- الحل `src/utils/drain.ts`: ‏`drainGet` (بأندرويد XHR blob + `close()` على طول، وغيره fetch مثل قبل) و`capChunk` (٥ ميقا بأندرويد) و`releaseBlob`. أي تنزيل جديد «نقيسه ونرميه» يستخدمها — لا `blob()` ولا `arrayBuffer()` مباشرة.
+- المتابعة: Play Console ← الأعطال، النسبة لازم تنزل خلال أسبوع أو أسبوعين (الحد السيئ عند قوقل 1.09%).

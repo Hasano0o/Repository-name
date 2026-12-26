@@ -40,6 +40,7 @@ export interface SpeedProgress {
   isp?: string;
 }
 
+import { capChunk, drainGet } from './drain';
 import { Chunk, finalMbps, peakMbps, windowRates, wantStreams, windowMbps } from './speedCore';
 
 const BASE = 'https://speed.cloudflare.com';
@@ -147,11 +148,8 @@ async function transfer(
       try {
         let got: number;
         if (kind === 'down') {
-          const r = await timed(`${BASE}/__down?bytes=${size}&${nocache()}`, {}, 15000, ctrl.signal);
-          // Blob بدل arrayBuffer: البيانات تبقى خارج ذاكرة JS (arrayBuffer بأندرويد يمر بـ base64 = ٣ أضعاف الحجم)
-          const blob = await r.blob();
-          got = blob.size;
-          try { (blob as any).close?.(); } catch {}
+          // نحسب الحجم ونرميها — بأندرويد تتحرر من الذاكرة على طول (drain.ts)
+          got = await drainGet(`${BASE}/__down?bytes=${size}&${nocache()}`, ctrl.signal);
         } else {
           const r = await timed(`${BASE}/__up?${nocache()}`, { method: 'POST', body: payload(size) }, 15000, ctrl.signal);
           await r.text();
@@ -161,7 +159,7 @@ async function transfer(
         chunks.push({ t0, t1: Date.now(), bytes: got });
         const took = Math.max(1, Date.now() - t0);
         // القطعة الجاية تاخذ ~٧٠٠ms (بين ٢٥٠ ألف و٥٠ ميقا تنزيل / ١٠ ميقا رفع)
-        const max = kind === 'down' ? maxDown : 10_000_000;
+        const max = kind === 'down' ? capChunk(maxDown) : 10_000_000;
         size = Math.round(Math.min(max, Math.max(lo, (size * 700) / took)));
       } catch {
         if (Date.now() >= end || isCancelled()) break;

@@ -1,6 +1,7 @@
 import { CellTower, RouterDriver } from '../drivers/types';
+import { capChunk, drainGet, isAndroidApp } from './drain';
 
-const URL = 'https://speed.cloudflare.com/__down?bytes=8000000';
+const URL = 'https://speed.cloudflare.com/__down?bytes=';
 
 /** كم مرة علّق التحميل ووقّفناه بالحد النهائي (للتشخيص) */
 export let burstStuck = 0;
@@ -27,7 +28,9 @@ export async function trafficBurst(
       const t = setTimeout(() => { try { ctrl.abort(); } catch {} stop(); }, Math.max(400, end - Date.now()));
       try {
         const n = await Promise.race([
-          fetch(`${URL}&r=${Math.random()}`, { signal: ctrl.signal }).then(r => r.arrayBuffer()).then(b => b.byteLength),
+          isAndroidApp()
+            ? drainGet(`${URL}${capChunk(8_000_000)}&r=${Math.random()}`, ctrl.signal, durationMs)
+            : fetch(`${URL}8000000&r=${Math.random()}`, { signal: ctrl.signal }).then(r => r.arrayBuffer()).then(b => b.byteLength),
           aborted,
         ]);
         used += n;

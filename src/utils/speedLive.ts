@@ -3,6 +3,8 @@
  * الجوال متصل بواي فاي الراوتر، فالنتيجة = سرعة إنترنت الراوتر (محدودة بقوة الواي فاي).
  * كل مرحلة ~٧ ثواني، بسقف للاستهلاك.
  */
+import { isAndroidApp, releaseBlob } from './drain';
+
 const DOWN = 'https://speed.cloudflare.com/__down?bytes=';
 const UP = 'https://speed.cloudflare.com/__up';
 
@@ -27,6 +29,8 @@ export async function pingMs(): Promise<number> {
 function run(kind: 'down' | 'up', ms: number, maxBytes: number, onLive: (mbps: number) => void, cancel: () => boolean) {
   return new Promise<{ mbps: number; bytes: number }>(resolve => {
     const THREADS = 3;
+    // أندرويد: قطع أصغر — ٣ × ٢٥ ميقا (× ٢ وقت النسخ) تملى ذاكرة التطبيق
+    const chunk = isAndroidApp() ? 8_000_000 : 25_000_000;
     const loaded: number[] = Array(THREADS).fill(0);
     const done: number[] = Array(THREADS).fill(0);
     const xhrs: (XMLHttpRequest | null)[] = Array(THREADS).fill(null);
@@ -50,7 +54,7 @@ function run(kind: 'down' | 'up', ms: number, maxBytes: number, onLive: (mbps: n
       loaded[i] = 0;
       const onProg = (e: any) => { if (!t0) t0 = now(); loaded[i] = e.loaded || 0; };
       if (kind === 'down') {
-        x.open('GET', `${DOWN}25000000&r=${Math.random()}`);
+        x.open('GET', `${DOWN}${chunk}&r=${Math.random()}`);
         x.responseType = 'blob';
         x.onprogress = onProg;
       } else {
@@ -60,7 +64,10 @@ function run(kind: 'down' | 'up', ms: number, maxBytes: number, onLive: (mbps: n
       }
       x.onload = () => {
         if (!t0) t0 = now();
-        done[i] += kind === 'down' ? Math.max(loaded[i], 0) : payload.length;
+        // لازم نحررها: بدونها كل قطعة خلصت كانت تبقى في ذاكرة الجوال لين يقفل التطبيق
+        const size = kind === 'down' ? releaseBlob(x) : 0;
+        if (finished) return;
+        done[i] += kind === 'down' ? Math.max(loaded[i], size, 0) : payload.length;
         loaded[i] = 0;
         start(i);
       };

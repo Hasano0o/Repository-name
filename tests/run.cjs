@@ -161,6 +161,8 @@ const files = [
   'src/drivers/huawei/rsaEnc.ts',
   'src/drivers/huawei/wifi.ts',
   'src/utils/linkHealth.ts',
+  'src/utils/drain.ts',
+  'src/utils/speedLive.ts',
   'src/utils/nrprobe.ts',
   'src/drivers/luci/index.ts',
   'src/drivers/luci/pro7.ts',

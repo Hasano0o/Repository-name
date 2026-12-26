@@ -4279,6 +4279,8 @@ export const EN: Record<string, string> = {
   "افتح مساعد Bandly": "Open Bandly assistant",
   "المساعد ظهر": "Assistant shown",
   "المساعد اختفى": "Assistant hidden",
+  "ثبات أفضل على أندرويد": "More stable on Android",
+  "خففنا استهلاك الذاكرة في فحص السرعة عشان ما يقفل التطبيق فجأة": "Speed tests now use less memory, so the app shouldn't close suddenly",
   "قل له مشكلتك ويحلّها معك خطوة خطوة": "Tell it your problem and fix it together step by step",
   // اكتشاف المعدّل (٢٦ ديسمبر)
   "راوترك معدّل؟ «مزايا تجريبية» تعرض لك البرامج اللي فيه وفايدتها": "Modified router? Experimental features shows its add-ons and what they do",

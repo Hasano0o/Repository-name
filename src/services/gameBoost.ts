@@ -3,6 +3,7 @@
  */
 import * as Notifications from 'expo-notifications';
 import { pingOnce } from '../utils/latency';
+import { capChunk, drainGet } from '../utils/drain';
 import {
   runBloat, BloatResult, LoadHandle, natVerdict, NatVerdict, sameLan, MatchDevice, normMac,
 } from '../utils/gameNet';
@@ -28,12 +29,8 @@ function startLoad(kind: 'down' | 'up'): LoadHandle {
     while (on) {
       try {
         if (kind === 'down') {
-          const r = await fetch(`${CF}/__down?bytes=10000000&${nocache()}`, { signal: ctrl.signal });
-          // blob يبقى في الذاكرة الأصلية (ما ينقل للـ JS) — arrayBuffer كان ينسخ ١٠ ميقا لخيط الـ JS
-          // ويجمّده، فقياسات البنق اللي تمشي معه تتأخر وتطلع أعلى من الحقيقة (أوضح في أندرويد)
-          const b = await r.blob();
-          bytes += b.size;
-          try { (b as any).close?.(); } catch {}
+          // البيانات ما تمر على خيط الـ JS بأندرويد (كانت تجمّده فالبنق يطلع أعلى من الحقيقة) وتتحرر على طول — drain.ts
+          bytes += await drainGet(`${CF}/__down?bytes=${capChunk(10_000_000)}&${nocache()}`, ctrl.signal);
         } else {
           const r = await fetch(`${CF}/__up?${nocache()}`, { method: 'POST', body, signal: ctrl.signal });
           await r.text();
