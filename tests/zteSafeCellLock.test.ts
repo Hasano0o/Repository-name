@@ -206,3 +206,22 @@ test('G5C Ooredoo: خلية 5G — PCI فوق ٥٠٣ ينكتب صح، والف�
   assert.equal(r.sets.filter(s => s.startsWith('NR')).pop(), 'NR:882,640000,78,30');
   assert.ok(!r.sets.some(s => /0,0,0,0/.test(s)));
 });
+
+test('تجربة أمر الفك: مخفية بدون مفتاح المطوّر، وما تشتغل لغير MU5001، وما ترسل شي', async () => {
+  const { devLab, UNLOCK_TEST_ID } = require('../src/utils/devLab');
+  const has = async (d: any) => (await d.getLabs()).some((x: any) => x.id === UNLOCK_TEST_ID);
+  try {
+    let r = router('mu5001');
+    let d = drv();
+    assert.equal(await has(d), false);
+    await assert.rejects(d.runLab(UNLOCK_TEST_ID), (e: any) => e.noChange === true);
+    devLab.zteDns = true;
+    assert.equal(await has(d), true);
+    assert.ok(!r.sets.some(s => s.startsWith('LTE')));
+    r = router('mc801a');
+    d = drv();
+    assert.equal(await has(d), false);
+    await assert.rejects(d.runLab(UNLOCK_TEST_ID), (e: any) => e.noChange === true);
+    assert.ok(!r.sets.some(s => s.startsWith('LTE')));
+  } finally { devLab.zteDns = false; }
+});

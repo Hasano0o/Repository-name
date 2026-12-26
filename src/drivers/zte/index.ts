@@ -26,7 +26,6 @@ import { diag } from '../../services/diag';
 import { APN_FIELDS, DNS_PROFILE, MAX_APN, ZteApn, ZteApnState, readApnState, dnsOf, saveBody, defaultBody, deleteBody } from './apnDns';
 import { devLab, UNLOCK_TEST_ID } from '../../utils/devLab';
 import { runUnlockTest } from './cellUnlockTest';
-import { isNoService } from '../../utils/signal';
 import { classifyZteWrite, WRITE_ALLOWED_WHEN_UNVERIFIED } from './writeResult';
 import { zteSimState } from './simState';
 
@@ -2305,7 +2304,8 @@ export class ZteDriver implements RouterDriver {
         now: async () => {
           const s = await this.getSignal();
           return {
-            up: s.rsrp !== undefined && !isNoService(s),
+            // نفس نمط isNoService (utils/signal) — ما نستورده هنا لأنه يجرّ الواجهة للدرايفر
+            up: s.rsrp !== undefined && !/LIMITED|NO[_ ]?SERVICE|EMERGENCY/i.test(s.network ?? ''),
             pci: String(parsePci(s.pci) ?? s.pci ?? '').trim(), earfcn: String(s.earfcn ?? '').trim(),
           };
         },
