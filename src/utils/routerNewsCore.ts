@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings' | 'pro';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-26', drivers: '*', go: 'router', icon: '⚡', title: 'تغيير التردد صار أسرع', text: 'طلعت من التطبيق وقت تغيير التردد؟ يكمّل لما ترجع وما يلغي تغيير شغال' },
   { at: '2026-12-26', drivers: '*', go: 'router', icon: '⚡', title: 'انتظار أقل بعد تغيير التردد', text: 'لو جوالك انتقل لواي فاي ثاني والراوتر يعيد التشغيل، نقول لك على طول' },
   { at: '2026-12-26', drivers: ['zte'], text: 'ما عاد تحتاج تضيف راوترك من جديد كل ما قفلت التطبيق وفتحته' },
   { at: '2026-12-26', drivers: '*', icon: '🛡️', title: 'ثبات أفضل على أندرويد', text: 'خففنا استهلاك الذاكرة في فحص السرعة عشان ما يقفل التطبيق فجأة' },

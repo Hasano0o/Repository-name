@@ -12,6 +12,7 @@ import { isNoService } from './signal';
 import { progress, Tracker } from '../ui/Progress';
 import { runApply, trackWrites } from './applyGuard';
 import { pageSig } from '../drivers/pageSig';
+import { gapWatch, GAP_MS } from './gapWatch';
 import { LockSnapshot, mismatchOf, settleMsFor } from '../drivers/lockSnapshot';
 import { saveReleaseSnap, getReleaseSnap, clearReleaseSnap, releaseNeedsReboot, setReleaseNeedsReboot } from '../store/lockSnap';
 import type { BandConfig } from '../drivers/types';
@@ -96,8 +97,14 @@ function capacityOf(sig: Signal, carriers: Carrier[], withNr: boolean) {
   return { cap, bw, n: list.length, bands };
 }
 
-/** يقيس الوضع كم مرة ويرجع المتوسط */
-export async function snapshot(r: SavedRouter, withNr = false, samples = 3): Promise<Snapshot | null> {
+/** قراءتين ورا بعض متطابقتين (نفس الخلية والترددات، والسعة بفرق ١٠٪) = ثبتت */
+const steady = (a: { cap: number; bands: string; pci?: string }, b: { cap: number; bands: string; pci?: string }) =>
+  a.bands === b.bands && a.pci === b.pci && Math.abs(a.cap - b.cap) <= 0.1 * Math.max(a.cap, b.cap, 1);
+
+/** يقيس الوضع كم مرة ويرجع المتوسط. enough: لو آخر قراءتين ثبتوا وهي راضية بالنتيجة ← نوقف بدري بدون باقي القراءات */
+export async function snapshot(r: SavedRouter, withNr = false, samples = 3, enough?: (s: Snapshot) => boolean): Promise<Snapshot | null> {
+  let prev: { cap: number; bands: string; pci?: string } | null = null;
+  const result = (): Snapshot => ({ cap: avg(caps)!, rsrp: avg(rs), sinr: avg(ss), bw, carriers: n, nr, bands, pci });
   const caps: number[] = [];
   const rs: number[] = [];
   const ss: number[] = [];
@@ -126,11 +133,14 @@ export async function snapshot(r: SavedRouter, withNr = false, samples = 3): Pro
       nr = nr || sig.nrRsrp !== undefined || carriers.some(c => c.tech === 'NR');
       bands = res.bands || bands;
       pci = (nrOnly ? sig.nrPci : sig.pci) ?? pci;
-    } catch {}
+      const cur = { cap: res.cap, bands: res.bands, pci };
+      if (enough && prev && steady(prev, cur) && enough(result())) break;
+      prev = cur;
+    } catch { prev = null; }
     if (i < samples - 1) await sleep(2500);
   }
   if (!caps.length) return null;
-  return { cap: avg(caps)!, rsrp: avg(rs), sinr: avg(ss), bw, carriers: n, nr, bands, pci };
+  return result();
 }
 
 /** الجوال نفسه ما وصل صفحة الراوتر (مو «الراوتر بدون نت») — انقطاع الواي فاي بين الجوال والراوتر */
@@ -165,12 +175,14 @@ async function isOtherDevice(r: SavedRouter, sig: string): Promise<boolean> {
 export async function waitOnline(r: SavedRouter, timeoutMs: number, isCancelled: () => boolean, onLanLost?: (foreign?: boolean) => void, onNet?: (network?: string) => void, out?: { foreign?: boolean; sig?: string | null }) {
   let deadline = Date.now() + timeoutMs;
   const end0 = deadline;
+  const gap = gapWatch();   // التطبيق متجمّد بالخلفية = وقت ما انتظرنا فيه أصلاً
+  try {
   let lostSince = 0;
   let lostTotal = 0;
   let foreign = false;
   let odd = 0, hits = 0;   // جولات ورا بعض ما فهمنا فيها الراوتر · مرات تأكدنا إنه جهاز ثاني
   const canPing = r.host !== 'device' && r.host !== 'demo';
-  while (Date.now() < deadline && !isCancelled()) {
+  while (Date.now() < deadline + gap.lost() && !isCancelled()) {
     // الراوتر/الواي فاي غايب ← سؤال خفيف كل ثانيتين تقريباً عشان نكمّل أول ما يرجع (مو دخول كامل كل مرة)
     const nap = lostSince ? 1500 : 3000;
     await sleep(nap);
@@ -215,6 +227,7 @@ export async function waitOnline(r: SavedRouter, timeoutMs: number, isCancelled:
   if (out) out.foreign = foreign;
   if (lostSince) diag(`[wait] انتهت المهلة والجوال لسا ما يوصل الراوتر (${Math.round((Date.now() - lostSince) / 1000)}ث)`);
   return false;
+  } finally { gap.stop(); }
 }
 
 /** الراوتر قفل الدخول بسبب محاولات كثيرة؟ ننتظر المدة اللي قالها (أو دقيقتين) بدل ما نزيد القفل */
@@ -648,7 +661,7 @@ export function safeApply(o: SafeApplyOpts): Promise<TrialResult> {
       if (/نقيس الوضع الحالي/.test(msg)) t.step(0);
       else if (/نطبّق التغيير/.test(msg)) t.step(1);
       else if (/ننتظر الراوتر يتصل/.test(msg)) t.step(2);
-      else if (/ننتظر الإشارة تستقر|نقيس بعد التغيير/.test(msg)) t.step(3);
+      else if (/نتأكد من الإشارة|نقيس بعد التغيير/.test(msg)) t.step(3);
       else if (/نرجع الإعداد السابق|نرجّع إعدادك السابق/.test(msg)) t.step('نرجّع إعدادك السابق');
       else if (/نقرأ إعدادك الحالي/.test(msg)) t.step(0);
       else t.note(msg);
@@ -666,15 +679,44 @@ async function safeApplyInner(o: SafeApplyOpts, track: Tracker = progress.none):
   const say = (t: string) => { diag(`[${o.key}] ${t}`); say0(t); };
   diag(`[${o.key}] start: ${o.label}`);
   const cancelled = o.isCancelled ?? (() => false);
-  const measure = async () => {
-    if (!o.withNr) return snapshot(o.r, false);
-    const burst = trafficBurst(11000, 25_000_000, cancelled);
+  /** enough = نوقف القياس بدري لو ثبت والنتيجة ما فيها شك (الشك ياخذ القياس الكامل مثل قبل) */
+  const measureOnce = async (enough: (s: Snapshot) => boolean) => {
+    if (!o.withNr) return snapshot(o.r, false, 3, enough);
+    let early = false;
+    const burst = trafficBurst(11000, 25_000_000, () => early || cancelled());
     await sleep(2500);
-    const s = await snapshot(o.r, true);
+    const s = await snapshot(o.r, true, 3, x => (early = enough(x)));
+    if (early) { burst.catch(() => 0); return s; }   // التحميل يوقف لحاله بعد القطعة اللي معه
     const stuck0 = burstStuck;
     await burst.catch(() => 0);
     if (burstStuck !== stuck0) diag(`[${o.key}] التحميل علّق — وقّفناه بالحد النهائي وكمّلنا`);
     return s;
+  };
+  /** قياس بمهلة. العضو طلع من التطبيق وقت القياس (تجمّد) ← المهلة كذّابة: نقيس من جديد بدل «ما طلعت إشارة» */
+  const measure = async (enough: (s: Snapshot) => boolean) => {
+    for (let i = 0; ; i++) {
+      const gap = gapWatch();
+      try {
+        const m = await withTimeout(measureOnce(enough), 60_000);
+        if ((m !== STEP_TIMEOUT && m) || i >= 3 || gap.lost() < GAP_MS) return m;
+        diag(`[${o.key}] التطبيق كان بالخلفية ${Math.round(gap.lost() / 1000)}ث وقت القياس — نقيس من جديد`);
+      } finally { gap.stop(); }
+      await sleep(1500);
+    }
+  };
+  /** لين الإشارة تثبت (قراءتين نفس الخلية وبفرق ٣ dB) — ٦ث بالكثير، وكانت ٦ث ثابتة */
+  const settle = async () => {
+    let last: { k: string; p: number } | null = null;
+    for (const end = Date.now() + 6000; Date.now() < end;) {
+      await sleep(1500);
+      const s = await withTimeout(withSession(o.r, d => d.getSignal ? d.getSignal() : Promise.resolve(null), false).catch(() => null), Math.max(500, end - Date.now()));
+      if (!s || s === STEP_TIMEOUT) { last = null; continue; }
+      const p = s.rsrp ?? s.nrRsrp;
+      if (p === undefined) { last = null; continue; }
+      const k = `${s.pci}|${s.band}|${s.nrPci}`;
+      if (last && last.k === k && Math.abs(last.p - p) <= 3) return;
+      last = { k, p };
+    }
   };
 
   // ═══ ١. لقطة إعدادك قبل أي شي (هواوي و ZTE) ═══
@@ -790,7 +832,7 @@ async function safeApplyInner(o: SafeApplyOpts, track: Tracker = progress.none):
   });
 
   say('نقيس الوضع الحالي...');
-  const b0 = await withTimeout(measure(), 60_000);
+  const b0 = await measure(() => true);
   if (b0 === STEP_TIMEOUT) {
     // ما غيّرنا شي للحين — نوقف بأمان بدل ما نعلق
     throw new Error('الراوتر ما رد وقت القياس، وما غيّرنا أي شي. تأكد إن جوالك متصل بشبكة الراوتر وجرّب مرة ثانية.');
@@ -865,10 +907,11 @@ async function safeApplyInner(o: SafeApplyOpts, track: Tracker = progress.none):
     return res;
   }
 
-  say('ننتظر الإشارة تستقر...');
-  await sleep(6000);
+  say('الراوتر اتصل ✓ — نتأكد من الإشارة...');
+  await settle();
   say('نقيس بعد التغيير...');
-  const a0 = await withTimeout(measure(), 60_000);
+  // ما نختصر إلا لو الجديد مو أضعف ولا ناقص دمج/5G — غير كذا القياس الكامل (الدمج و5G ممكن يتأخرون ثواني)
+  const a0 = await measure(s => !before || (s.cap >= before.cap && s.carriers >= before.carriers && (s.nr || !before.nr)));
   const after = a0 === STEP_TIMEOUT ? null : a0;
 
   const change = before && after && before.cap > 0 ? (after.cap - before.cap) / before.cap : undefined;

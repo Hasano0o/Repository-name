@@ -1282,7 +1282,7 @@ export const EN: Record<string, string> = {
   'ننتظر الراوتر يتصل...': 'Waiting for the router to connect...',
   'ما اتصل — نرجّع إعدادك السابق...': "Didn't connect — restoring your previous setup...",
   'ما رجع — نفك التثبيتات عشان يلقط أقوى برج...': "Didn't come back — removing locks so it picks the strongest tower...",
-  'ننتظر الإشارة تستقر...': 'Waiting for the signal to settle...',
+  'الراوتر اتصل ✓ — نتأكد من الإشارة...': 'Router connected ✓ Checking the signal...',
   'نقيس بعد التغيير...': 'Measuring after the change...',
   'الجديد أضعف — ننتظر قرارك...': 'The new one is weaker — waiting for your decision...',
   'ثبّتنا الجديد بناءً على طلبك.': 'We kept the new one as you asked.',
@@ -4101,6 +4101,8 @@ export const EN: Record<string, string> = {
   'ادخل وشيك خط الإنترنت': 'Open it and check the internet line',
   // زيكسل EX3301-T0 — خط الإنترنت (٢٦ ديسمبر)
   'راوترك ما فيه شريحة، فما فيه إشارة أحسّنها. لو النت مقطوع شيك «خط الإنترنت» في صفحة الراوتر، ولو بطيء جرّب «الواي فاي بالغرف».': 'Your router has no SIM, so there’s no signal to improve. If the internet is down, check “Internet line” on the router page; if it’s slow, try “Wi-Fi by room”.',
+  'طلعت من التطبيق وقت تغيير التردد؟ يكمّل لما ترجع وما يلغي تغيير شغال': 'Left the app during a band change? It continues when you return and keeps a working change',
+  'تغيير التردد صار أسرع': 'Band changes are faster now',
   'انتظار أقل بعد تغيير التردد': 'Less waiting after a band change',
   'لو جوالك انتقل لواي فاي ثاني والراوتر يعيد التشغيل، نقول لك على طول': 'If your phone switches to another Wi-Fi while the router restarts, we tell you right away',
   'جوالك انتقل لواي فاي ثاني — افتح إعدادات الواي فاي وارجع لشبكة راوترك، ونكمّل على طول...': 'Your phone switched to another Wi-Fi. Open Wi-Fi settings and go back to your router network, and we will continue right away...',
