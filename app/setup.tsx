@@ -17,6 +17,7 @@ import { View, Text, TextInput, Pressable } from '../src/i18n/rn';
 import { router, Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { detectDriver } from '../src/drivers/registry';
+import { isAtsError } from '../src/drivers/http';
 import { MESH_HOST, MESH_TIP } from '../src/utils/meshHint';
 import { huaweiModelNoLogin, huaweiSamePwdNoLogin, confirmLabelMixup, modelLine } from '../src/services/labelHint';
 import type { RouterDriver } from '../src/drivers/types';
@@ -44,7 +45,8 @@ async function probe(host: string, ms = 2500): Promise<Probe> {
   let timedOut = false;
   const t = setTimeout(() => { timedOut = true; ctrl.abort(); }, ms);
   try { await fetch(`http://${host}/`, { signal: ctrl.signal }); return { host, ok: true, ms: Date.now() - t0, timedOut: false }; }
-  catch { return { host, ok: false, ms: Date.now() - t0, timedOut }; }
+  // الآيفون منع التحويل = الراوتر رد
+  catch (e) { return { host, ok: isAtsError(e), ms: Date.now() - t0, timedOut }; }
   finally { clearTimeout(t); }
 }
 /** الراوتر اللي ما عرفناه: واجهة TP-Link الجديدة؟ (قراءة الصفحة الرئيسية بس) */

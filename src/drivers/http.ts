@@ -1,4 +1,4 @@
-import { isLanHost } from '../utils/host';
+import { hostOnly, isLanHost } from '../utils/host';
 import { diag, describeReq, describeRes } from '../services/diag';
 
 /**
@@ -35,6 +35,41 @@ export function setLanTlsFlag(f: () => boolean) { lanTlsFlag = f; }
 /** خطأ شهادة/TLS: الآيفون «A TLS error… / An SSL error…» · أندرويد SSLHandshake / Trust anchor / CertPath / Hostname not verified */
 export const TLS_ERR = /(TLS|SSL|certificate|Trust anchor|CertPath|not verified|handshake)/i;
 
+/**
+ * الآيفون (ATS) منع http على اسم مو في app.json المثبّت. على عنوان IP يعني: الراوتر **رد** وحوّلنا لاسمه (my.5g.device)،
+ * والآيفون وقف التحويل — مو «ما فيه راوتر» (عضو Aurora ٢٧ ديسمبر: كل المسارات انرفضت بـ ٦–٨ms حتى /api.cgi).
+ */
+export const isAtsError = (e: any): boolean => /App Transport Security/i.test(String(e?.message ?? e ?? ''));
+
+/** عنوان ← الاسم اللي يبيه الراوتر في ترويسة Host. مؤقت (نفس العنوان ممكن يكون راوتر ثاني بعدين) */
+const HOST_TTL = 5 * 60_000;
+const hostAlias = new Map<string, { name: string; at: number }>();
+const atsBlock = new Map<string, { name: string; at: number }>();
+/** الآيفون منعنا من هالعنوان قبل شوي وما قدرنا نتخطاه؟ يرجّع الاسم («؟» لو ما عرفناه) */
+export function atsBlockedName(host: string): string | null {
+  const b = atsBlock.get(hostOnly(host));
+  return b && Date.now() - b.at < 60_000 ? b.name : null;
+}
+function plainHeaders(h: any): Record<string, string> {
+  if (!h) return {};
+  if (typeof h.forEach === 'function' && !Array.isArray(h)) { const o: Record<string, string> = {}; h.forEach((v: string, k: string) => { o[k] = v; }); return o; }
+  return Array.isArray(h) ? Object.fromEntries(h) : { ...h };
+}
+/** يسأل الراوتر بدون ما نتبع التحويل: وين يبي يودّينا؟ (اسم راوتر معروف على http بس) */
+async function redirectName(origin: string): Promise<string> {
+  const c = new AbortController();
+  const t = setTimeout(() => c.abort(), 3000);
+  try {
+    const r = await fetch(origin + '/', { method: 'GET', redirect: 'manual', credentials: 'omit', signal: c.signal });
+    const loc = new URL(r.headers?.get?.('location') ?? '', origin + '/');
+    diag(`[ats] الآيفون منع التحويل: ${r.status} ← ${loc.protocol}//${loc.host.slice(0, 60)}`);
+    return loc.protocol === 'http:' && /[a-z]/i.test(loc.hostname) && isLanHost(loc.hostname) ? loc.hostname : '؟';
+  } catch (e: any) {
+    diag(`[ats] ما عرفنا وين يحوّل: ${String(e?.message ?? e).slice(0, 80)}`);
+    return '؟';
+  } finally { clearTimeout(t); }
+}
+
 export async function http(
   url: string,
   init: RequestInit = {},
@@ -59,12 +94,35 @@ export async function http(
   let timedOut = false;
   const t = setTimeout(() => { timedOut = true; ctrl.abort(); }, timeoutMs);
   try {
-    const res = await fetch(url, {
+    const ip = parsed.hostname;
+    const send = (name?: string) => fetch(url, {
       ...init,
+      ...(name ? { headers: { ...plainHeaders(init.headers), Host: name } } : {}),
       // الافتراضي: جرة الكوكيز حق النظام. هواوي على الآيفون يدير الكوكي بنفسه (omit) — انظر huawei/index.ts
       credentials: (init as any).credentials ?? 'include',
       signal: ctrl.signal,
     });
+    const known = hostAlias.get(ip);
+    const name = known && Date.now() - known.at < HOST_TTL ? known.name : undefined;
+    let res: Response;
+    try {
+      res = await send(name);
+    } catch (e) {
+      if (!isAtsError(e) || !/^\d+\.\d+\.\d+\.\d+$/.test(ip)) throw e;
+      // الطلب ما وصل لوجهته (الراوتر رد بتحويل بس)، فإعادته آمنة حتى لو POST
+      hostAlias.delete(ip);
+      const to = name ? '؟' : await redirectName(parsed.origin);
+      if (to === '؟') { atsBlock.set(ip, { name: name ?? to, at: Date.now() }); throw e; }
+      try {
+        res = await send(to);
+      } catch (e2) {
+        if (isAtsError(e2)) { diag(`[ats] Host: ${to} ما نفع — لسا يحوّلنا`); atsBlock.set(ip, { name: to, at: Date.now() }); }
+        throw e2;
+      }
+      diag(`[ats] Host: ${to} نفع ✓ (${res.status})`);
+      hostAlias.set(ip, { name: to, at: Date.now() });
+      atsBlock.delete(ip);
+    }
 
     // ── 3. بعد الرد: نتحقق أن الـ final URL (بعد redirects) ما زال محلياً
     //     إن كان خارجياً، نرفض الرد لمنع أي استخدام عرضي.

@@ -5,6 +5,7 @@
 import { ROUTER_HOSTS } from '../utils/routerHosts';
 import { orderHits, sameHost, scanPasses } from '../utils/routerScanCore';
 import { detectDriver } from '../drivers/registry';
+import { isAtsError } from '../drivers/http';
 
 async function probePath(h: string, path: string, ms: number, scheme: 'http' | 'https' = 'http'): Promise<string | null> {
   const c = new AbortController(); const t = setTimeout(() => c.abort(), ms);
@@ -13,7 +14,7 @@ async function probePath(h: string, path: string, ms: number, scheme: 'http' | '
     let to = h;
     try { to = new URL(r.url).hostname || h; } catch {}
     return to.toLowerCase();
-  } catch { return null; } finally { clearTimeout(t); }
+  } catch (e) { return isAtsError(e) ? h.toLowerCase() : null; } finally { clearTimeout(t); }
 }
 
 /** «/» و صفحة هواوي (H112 ما يرد على «/») و https (ZLT نسخة du) — أول واحد يرد يكفي */

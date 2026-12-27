@@ -17,6 +17,7 @@ import { DesktopNetCard, explainDetectFailure, useDesktopNet } from '../src/ui/D
 import { getRouter, saveRouter, updateRouter, deleteRouter, listRouters, SavedRouter, setWifi, SavedWifi, getLabel, setLabel, LabelCreds, getPassword, getDevPassword, setDevPassword } from '../src/store/routers';
 import { LabelScannerHost, ensureScanner } from '../src/ui/scanner';
 import type { LabelData } from '../src/utils/routerLabel';
+import { atsBlockedName, isAtsError } from '../src/drivers/http';
 import { dropSession } from '../src/store/sessions';
 import { reportError, sendSupportReport, diagText } from '../src/services/errors';
 import { collectRouterFiles, sendRouterFiles, DumpFile } from '../src/services/routerDump';
@@ -47,7 +48,7 @@ async function probePath(h: string, path: string, ms: number, scheme: 'http' | '
     let to = h;
     try { to = new URL(r.url).hostname || h; } catch {}
     return to.toLowerCase();
-  } catch { return null; } finally { clearTimeout(t); }
+  } catch (e) { return isAtsError(e) ? h.toLowerCase() : null; } finally { clearTimeout(t); }
 }
 /**
  * الصفحة الرئيسية + صفحة هواوي مع بعض — H112-370 ما يرد على «/» أبداً (٤ ث وينقطع)
@@ -504,7 +505,8 @@ export default function AddRouterScreen() {
         const ping = async (x: string) => {
           const c = new AbortController(); const t = setTimeout(() => c.abort(), 1800);
           try { await fetch(`http://${x}/`, { signal: c.signal }); return true; }
-          catch {
+          catch (e) {
+            if (isAtsError(e)) return true;
             // https بس (ZLT X300A)
             try { await fetch(`https://${x}/`, { signal: c.signal }); return true; } catch { return false; }
           } finally { clearTimeout(t); }
@@ -518,6 +520,13 @@ export default function AddRouterScreen() {
       }
       if (!driver) {
         if (await explainDetectFailure(h, net, pickHost)) return;
+        // الآيفون منع اسم صفحة الراوتر وما قدرنا نتخطاه ← نقول السبب الحقيقي بدل «ما لقينا راوتر»
+        const ats = atsBlockedName(h);
+        if (ats) {
+          addFail(`iOS ATS redirect -> ${ats}`);
+          failAlert('لقينا راوترك، بس الآيفون منعنا', 'اتصالك بالواي فاي سليم. راوترك يفتح صفحته باسم خاص، ونسخة التطبيق الحالية على الآيفون ما يُسمح لها تفتحه. نحلها في نسخة جاية من المتجر، ومن جوال أندرويد تقدر تضيفه الحين.');
+          return;
+        }
         // نفرّق: فيه جهاز يرد بس نوعه مو مدعوم ← «نضيفه لك» / ما فيه شي يرد ← مو على شبكة الراوتر
         setStep('نتأكد…');
         const ctrl = new AbortController();

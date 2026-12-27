@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { runProbe, reportText, fingerprint, fingerprintText } from '../src/utils/probe';
 import { readMeta } from '../src/utils/speedtest';
 import { detectDriver } from '../src/drivers/registry';
+import { isAtsError } from '../src/drivers/http';
 import { LabelScannerHost, ensureScanner } from '../src/ui/scanner';
 import { ocrAvailable } from '../modules/bandly-cell/src';
 import { sendSupportReport } from '../src/services/errors';
@@ -53,7 +54,7 @@ const HOSTS = ROUTER_HOSTS;
 async function answers(host: string, ms = 2000): Promise<boolean> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), ms);
-  try { await fetch(`http://${host}/`, { signal: ctrl.signal }); return true; } catch { return false; } finally { clearTimeout(t); }
+  try { await fetch(`http://${host}/`, { signal: ctrl.signal }); return true; } catch (e) { return isAtsError(e); } finally { clearTimeout(t); }
 }
 
 export default function NewDeviceScreen() {
