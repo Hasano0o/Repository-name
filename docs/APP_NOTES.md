@@ -263,6 +263,6 @@ Bandly: تطبيق Expo (SDK 57، expo-router، TypeScript strict) يدير را
 - المتابعة: Play Console ← الأعطال، النسبة لازم تنزل خلال أسبوع أو أسبوعين (الحد السيئ عند قوقل 1.09%).
 
 ## تصميم ٢٧ ديسمبر ٢٠٢٦ (أربع شاشات من صور حسن، نهاري وليلي)
-- الألوان والإطار المشترك: `src/ui/deck.tsx` (D · DeckCard · TECH_G). الرئيسية `HomeDeck.tsx` (+ الشريط السفلي `HomeNav`) · صفحة الراوتر `RouterDeck.tsx` + `ComboCard.tsx` · الترددات `FreqDeck.tsx` · التفاصيل `DetailsDeck.tsx`.
+- الألوان والإطار المشترك: `src/ui/deck.tsx` (D · DeckCard · TECH_G). الرئيسية `HomeDeck.tsx` (+ الشريط السفلي `HomeNav`) · صفحة الراوتر `RouterDeck.tsx` + `ComboCard.tsx` · الترددات `FreqDeck.tsx` · التفاصيل `DetailsDeck.tsx` · نافذة التقدّم `Progress.tsx`.
 - صور الترويسات والراوترات مقصوصة من صور حسن (`assets/images/freq-* home-* details-* ad-house-*`) بدون شعارات شركات.
 - `deck.tsx` ما يستورد شاشات (RouterDeck يستورد HomeFooter ← استيراد دائري).
