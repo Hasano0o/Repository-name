@@ -1712,7 +1712,8 @@ export class ZteDriver implements RouterDriver {
   }
 
   /** يعيد تشغيل الراوتر وينتظره يرجع ويتصل (حتى ~٣ دقائق) */
-  private async rebootAndWait(): Promise<void> {
+  /** loginOnly: نطلع أول ما الراوتر يقبل الدخول — تجربة الفك تفحص الخدمة بنفسها، والانتظار هنا كان يضيف لين ١٥٠ث ودخول كل ثانيتين */
+  private async rebootAndWait(loginOnly = false): Promise<void> {
     await this.assertWritable('REBOOT_DEVICE');
     try { await this.post({ goformId: 'REBOOT_DEVICE' }); } catch {}
     await sleep(25000);
@@ -1723,10 +1724,12 @@ export class ZteDriver implements RouterDriver {
       if (await this.answers()) {
         try {
           await this.login(this.host, '', this.password);
-          if (await this.isConnected()) return;
+          if (loginOnly || await this.isConnected()) return;
           foreign = 0;
         } catch (e) {
           // الجوال على شبكة ثانية: الانتظار هنا ما يفيد — نطلع، وsafeApply يقول للعضو يرجع لواي فاي راوتره
+          // قافل الدخول: تكرار المحاولة ما يفيد — runUnlockTest ينتظره ويقول للمستخدم
+          if (loginOnly && /قفل تسجيل الدخول/.test(String((e as any)?.message ?? e))) return;
           foreign = (e as any)?.foreign ? foreign + 1 : 0;
           if (foreign >= 3) { diag('[zte] اللي يرد على العنوان مو راوتر ZTE — الجوال على شبكة ثانية'); return; }
         }
@@ -2426,7 +2429,7 @@ export class ZteDriver implements RouterDriver {
     if (id === UNLOCK_TEST_ID) {
       if (!devLab.zteDns || this.profile?.id !== 'mu5001') throw noChange('التجربة لراوتر MU5001 على جوال المطوّر بس.');
       const x = await runUnlockTest({
-        get: f => this.get(f), act: b => this.act(b), reboot: () => this.rebootAndWait(),
+        get: f => this.get(f), act: b => this.act(b), reboot: () => this.rebootAndWait(true),
         now: async () => {
           const s = await this.getSignal();
           return {
