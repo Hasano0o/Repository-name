@@ -28,6 +28,8 @@ import { measureLatency, gameScore, scoreWord, selectedRegion } from '../src/uti
 import { Icon, IconName } from '../src/ui/Icon';
 import { C, R, S, tBg, tBd, tFg } from '../src/ui/theme';
 import { sheet } from '../src/i18n';
+import { HwNewPassSheet } from '../src/ui/HwNewPassSheet';
+import { changePassAndLogin } from '../src/drivers/huawei/newPass';
 import { reportError } from '../src/services/errors';
 import { TP_NEW_UI_TEXT, TP_NEW_UI_TITLE, isTpNewUi } from '../src/utils/tplinkWifi';
 
@@ -104,6 +106,8 @@ export default function SetupScreen() {
   const [miss, setMiss] = useState<Miss>({ why: 'none', hosts: [] });
   const reported = useRef(false);
   const setupTried = useRef(false);
+  /** ورقة «كلمة دخول جديدة» (H155 على كلمة المصنع) */
+  const [newPassFor, setNewPassFor] = useState<string | null>(null);
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
 
@@ -148,19 +152,37 @@ export default function SetupScreen() {
   };
 
   // ═══ ٤) الدخول والحفظ ═══
-  const login = async (lastTry = false) => {
+  const login = async (lastTry = false, newPass?: string) => {
     if (!found || !pw) return;
-    const cp = cleanPassword(pw);
+    let cp = cleanPassword(pw);
     setStep('login'); setErr('');
     const { host, d } = found;
     const user = userName.trim() || 'admin';
     // هواوي: كلمة شكلها WPS PIN / كلمة الواي فاي ← نسأله قبل نصرف محاولة (labelHint)
     const isHw = /^huawei/.test(String((d as any).id ?? ''));
     const [hwModel, hwSame] = isHw ? await Promise.all([huaweiModelNoLogin(host), huaweiSamePwdNoLogin(host)]) : [null, false];
-    if (isHw && !lastTry && !(await confirmLabelMixup(cp, hwModel, hwSame))) { setStep('password'); return; }
+    if (isHw && !lastTry && !newPass && !(await confirmLabelMixup(cp, hwModel, hwSame))) { setStep('password'); return; }
     try {
       setStatus('جاري تسجيل الدخول…');
-      try { await d.login(host, user, cp, { fresh: true, lastTry }); }
+      let ready = false;
+      if (isHw && newPass) {
+        const res = await changePassAndLogin(d as any, host, user, cp, newPass, setStatus);
+        if (res.state !== 'unknown') { cp = res.password; if (alive.current) setPw(cp); }
+        reportError('hw-newpass', `${hwModel ?? '؟'} · ${res.state}${res.state === 'changed' && res.logged ? ' · القراءة اشتغلت' : ` · ${(res.msg ?? '').slice(0, 120)}`}`);
+        if (res.state === 'unknown') {
+          if (!alive.current) return;
+          setPw(newPass);
+          setErr(`انقطع الاتصال وقت التغيير. كلمة الراوتر الحين وحدة من ثنتين:\nالجديدة: ${newPass}\nأو القديمة اللي دخلت فيها.\n\nتأكد إنك على واي فاي الراوتر وجرّب الجديدة أول.`);
+          setStep('password'); return;
+        }
+        if (res.state === 'same' && res.msg) { if (alive.current) { setErr(res.msg); setStep('password'); } return; }
+        if (res.state === 'changed' && !res.logged) {
+          if (alive.current) { setErr(`تغيّرت كلمة الراوتر ✓\nالكلمة الحين: ${res.password}\nحطيناها لك في الخانة، بس الدخول بعدها ما كمل:\n${res.msg ?? ''}`); setStep('password'); }
+          return;
+        }
+        ready = true;
+      }
+      try { if (!ready) await d.login(host, user, cp, { fresh: true, lastTry }); }
       catch (e0: any) {
         // «كمّل الإعداد»: العلامة انحفظت بس جلسة المعالج ناقصة ← دخول جديد مرة وحدة
         if (e0?.code !== 'SETUP_DONE') throw e0;
@@ -189,6 +211,12 @@ export default function SetupScreen() {
             { text: 'كمّل الإعداد', onPress: () => { setupTried.current = true; (d as any).finishSetupOnce = true; login(true); } },
           ]);
         return;
+      }
+      if (isHw && e?.canSet) {
+        Alert.alert('الراوتر يبي كلمة دخول جديدة', msg, [
+          { text: 'رجوع', style: 'cancel' },
+          { text: 'غيّرها من هنا', onPress: () => setNewPassFor(cp) },
+        ]);
       }
       const wrongPw = /كلمة المرور|108006|108002|غلط/.test(msg);
       setErr(wrongPw
@@ -384,6 +412,7 @@ export default function SetupScreen() {
           <Bubble tone="ok"><Text style={[s.txt, s.bold]}>✓ دخلت! أفتح لك راوترك…</Text></Bubble>
         )}
       </ScrollView>
+      <HwNewPassSheet current={newPassFor} onClose={() => setNewPassFor(null)} onSubmit={np => { setNewPassFor(null); login(false, np); }} />
     </KeyboardAvoidingView>
   );
 }

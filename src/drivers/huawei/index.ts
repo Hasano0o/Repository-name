@@ -3,6 +3,7 @@ import { hwLabs, hwRunLab, type HwLabIo } from './labs';
 import type { LabItem } from '../types';
 import { diag } from '../../services/diag';
 import { huaweiEncrypt } from './rsaEnc';
+import { canSetNewPass, newPassBody } from './newPass';
 import { sha256 } from '@noble/hashes/sha2';
 import { hmac } from '@noble/hashes/hmac';
 import { pbkdf2 } from '@noble/hashes/pbkdf2';
@@ -244,7 +245,7 @@ const setupError = (host: string) => new HuaweiError('SETUP',
 /** الجلسة داخلة بس الراوتر يمنع القراءة (مو معالج، مو بيان خصوصية) — رسالة بدون كود الجلسة عشان ما تنحسب طرد */
 const limitedError = (host: string, state: string) => {
   const needPw = needsNewPassword(state);
-  return Object.assign(new HuaweiError('LIMITED', limitedMsg(host || '192.168.8.1', needPw)), { needPw });
+  return Object.assign(new HuaweiError('LIMITED', limitedMsg(host || '192.168.8.1', needPw)), { needPw, canSet: false });
 };
 /**
  * الراوتر واقف على خطوة من العضو (المعالج / كلمة جديدة) ← ما نعيد الدخول لحالنا كل ٥ ث (تقرير 1227-071552: ٢٥ دخول بدقيقة،
@@ -294,6 +295,33 @@ export class HuaweiDriver implements RouterDriver {
     if (this.finishSetupOnce && await this.finishSetupGuide()) return;
     await this.leaveQuietly();
     throw e;
+  }
+  /** «حط كلمة دخول جديدة» (H155): الدخول الجاي لو لقى الراوتر واقف على كلمة المصنع يغيّرها لهذي — أمر واحد بس (newPass.ts) */
+  newPassOnce?: string;
+  private async setNewPass(next: string): Promise<never> {
+    this.newPassOnce = undefined;
+    const c = this.creds;
+    if (!c) throw new HuaweiError('PW_REFUSED', 'ما قدرنا نبدأ التغيير، جرّب مرة ثانية');
+    // المفتاح أول (قراءة): لو ما جا ما أرسلنا شي
+    try { await this.encKey(); } catch { await this.leaveQuietly(); throw new HuaweiError('PW_REFUSED', 'الراوتر ما أعطانا مفتاح التشفير، وما غيّرنا شي. غيّرها من صفحة الراوتر.'); }
+    let r = '';
+    try { r = await this.post('user/password_scram', newPassBody(c.u, c.p, next), undefined, true, true); }
+    catch (e: any) {
+      const code = e instanceof HuaweiError ? e.code : '';
+      diag(`[huawei] كلمة جديدة: ${code ? `رفض ${code}` : 'ما وصل رد'}`);
+      // رد خطأ صريح من الراوتر = ما تغيّرت · غيره (انقطاع/صفحة غريبة) = ما نعرف
+      if (/^\d+/.test(code)) {
+        await this.leaveQuietly();
+        throw new HuaweiError('PW_REFUSED', `الراوتر ما قبل الكلمة الجديدة (رمز ${code.replace(/\D.*$/, '')})، والقديمة باقية. جرّب كلمة ثانية، أو غيّرها من صفحة الراوتر.`);
+      }
+      this.markStale();
+      throw new HuaweiError('PW_LOST', 'انقطع الرد وقت تغيير الكلمة');
+    }
+    const ok = /<response>\s*OK\s*<\/response>/i.test(r);
+    diag(`[huawei] كلمة جديدة: ${ok ? 'OK ✓' : 'رد غير معروف'}`);
+    holdAt.delete(this.host);
+    await this.leaveQuietly();
+    throw new HuaweiError(ok ? 'PW_CHANGED' : 'PW_LOST', ok ? 'تغيّرت كلمة الراوتر ✓' : 'رد الراوتر غير واضح');
   }
   id = 'huawei-lte';
   // بعض الموديلات (H138/H155/H165) 5G-capable — نكشفها ديناميكياً
@@ -758,6 +786,7 @@ export class HuaweiDriver implements RouterDriver {
   }
   /** فحص «الجلسة شغالة بس محدودة» — مرة لكل دخول */
   private limitedTried = false;
+  private limitedModel?: string;
   /**
    * القراءة المحمية ترد 100003 والراوتر مو على المعالج وبيان الخصوصية ما يحتاج: هل جلستنا حية؟
    * device/information تقرا بس بجلسة داخلة (تقارير H155-381 ١٦ نوفمبر: تقرا و device/signal ترد 100003).
@@ -768,10 +797,12 @@ export class HuaweiDriver implements RouterDriver {
     if (this.limitedTried) return null;
     this.limitedTried = true;
     let alive = false, state = '';
+    this.limitedModel = undefined;
     try {
       const r = await this.http(this.url('device/information'), { headers: this.headers() }, 4000);
       const x = await r.text();
       alive = !x.includes('<error>') && /<DeviceName>/i.test(x);
+      this.limitedModel = tag(x, 'DeviceName') ?? undefined;
     } catch {}
     try {
       const r = await this.http(this.url('user/state-login'), { headers: this.headers() }, 4000);
@@ -820,8 +851,10 @@ export class HuaweiDriver implements RouterDriver {
         }
         const lim = this.setupState === false ? await this.sessionAliveButLimited() : null;
         if (lim !== null) {
-          await this.leaveQuietly();
           const e = limitedError(this.host, lim);
+          e.canSet = e.needPw && canSetNewPass(this.limitedModel, lim);
+          if (this.newPassOnce && e.canSet) await this.setNewPass(this.newPassOnce);
+          await this.leaveQuietly();
           throw e.needPw ? this.hold(e, '0') : e;
         }
       }
@@ -1070,7 +1103,7 @@ export class HuaweiDriver implements RouterDriver {
           // إعدادات المصنع: تبديل طريقة الكوكي ما يفيد (ينتهي بـ 125003) — نطلع ونقول للعضو يكمّل الإعداد (أو نكمّله لو طلب)
           if (e instanceof HuaweiError && e.code === 'SETUP') await this.onSetup(e);
           // الجلسة حية بس محدودة: تبديل الكوكي ما يفيد (كان ينتهي بسيل 125003 — تشخيص آيفون ١٦ نوفمبر ٩:٥٨ م)
-          else if (e instanceof HuaweiError && e.code === 'LIMITED') throw e;
+          else if (e instanceof HuaweiError && /^(LIMITED|PW_\w+)$/.test(e.code)) throw e;
           else if (e instanceof HuaweiError && /^(100003|125002|125003)$/.test(e.code)) dead = e.code;
         }
         if (dead) {
@@ -1092,7 +1125,7 @@ export class HuaweiDriver implements RouterDriver {
         const was = this.stale;
         try { await this.get('net/net-mode', false); } catch (e) {
           if (e instanceof HuaweiError && e.code === 'SETUP') await this.onSetup(e);
-          else if (e instanceof HuaweiError && e.code === 'LIMITED') throw e;
+          else if (e instanceof HuaweiError && /^(LIMITED|PW_\w+)$/.test(e.code)) throw e;
           else this.stale = was;
         }
       }
@@ -1211,6 +1244,7 @@ export class HuaweiDriver implements RouterDriver {
         // الكوكي اليدوي: نتأكد إن الجلسة الجديدة انمسكت فعلاً — لو لا، نرجع لجرة النظام وندخل من جديد
         if (this.manualCookie) {
           try { await this.get('net/net-mode'); } catch (e) {
+            if (e instanceof HuaweiError && /^(LIMITED|PW_\w+)$/.test(e.code)) throw e;
             if (e instanceof HuaweiError && /^(100003|125002|125003)$/.test(e.code)) {
               this.manualCookie = false;
               manualHosts.delete(host);

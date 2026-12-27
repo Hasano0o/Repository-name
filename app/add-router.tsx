@@ -15,6 +15,8 @@ import { huaweiModelNoLogin, huaweiSamePwdNoLogin, confirmLabelMixup, modelLine 
 import { addDemoRouter } from '../src/drivers/demo';
 import { DesktopNetCard, explainDetectFailure, useDesktopNet } from '../src/ui/DesktopNet';
 import { getRouter, saveRouter, updateRouter, deleteRouter, listRouters, SavedRouter, setWifi, SavedWifi, getLabel, setLabel, LabelCreds, getPassword, getDevPassword, setDevPassword } from '../src/store/routers';
+import { HwNewPassSheet } from '../src/ui/HwNewPassSheet';
+import { changePassAndLogin } from '../src/drivers/huawei/newPass';
 import { LabelScannerHost, ensureScanner } from '../src/ui/scanner';
 import type { LabelData } from '../src/utils/routerLabel';
 import { atsBlockedName, isAtsError } from '../src/drivers/http';
@@ -102,6 +104,8 @@ export default function AddRouterScreen() {
   const [host, setHost] = useState(preHost || '192.168.8.1');
   const [username, setUsername] = useState('admin');
   const [passwordState, setPassword] = useState('');
+  /** ورقة «كلمة دخول جديدة» (H155 على كلمة المصنع): البيانات اللي ندخل فيها */
+  const [newPassFor, setNewPassFor] = useState<{ host: string; username: string; password: string } | null>(null);
   const [passHelp, setPassHelp] = useState(false);
   // الشرح مفتوح من البداية للجدد
   const [guide, setGuide] = useState(true);
@@ -444,7 +448,7 @@ export default function AddRouterScreen() {
    * over: قيم من الماسح (حالة React ما تتحدّث فوراً) — findHost: العنوان مو على الملصق،
    * فلو ما رد العنوان الحالي نجرّب العناوين المشهورة (هواوي/ZTE/غيرها) قبل ما نستسلم.
    */
-  async function onSave(over?: { host?: string; username?: string; password?: string; findHost?: boolean; wifi?: SavedWifi; name?: string; finishSetup?: boolean }) {
+  async function onSave(over?: { host?: string; username?: string; password?: string; findHost?: boolean; wifi?: SavedWifi; name?: string; finishSetup?: boolean; newPass?: string }) {
     if (!editId) markAddStep('tried');
     if (isDevice && editId) {
       setBusy(true);
@@ -465,7 +469,7 @@ export default function AddRouterScreen() {
     let h = cleanHostInput(over?.host ?? host);
     const u = (over?.username ?? username).trim() || 'admin';
     const rawPass = over?.password ?? passwordState;
-    const password = cleanPassword(rawPass);
+    let password = cleanPassword(rawPass);
     const junk = rawPass.length - password.length;
     const wifiNow = over?.wifi ?? wifi;
     const nameNow = (name.trim() || over?.name || '').trim();
@@ -574,14 +578,47 @@ export default function AddRouterScreen() {
       const [hwModel, hwSame] = isHw
         ? await Promise.all([withTimeout(huaweiModelNoLogin(h), 3500, null), withTimeout(huaweiSamePwdNoLogin(h), 3500, false)])
         : [null, false];
-      if (isHw && !over?.finishSetup && !(await confirmLabelMixup(password, hwModel, hwSame))) return;
+      if (isHw && !over?.finishSetup && !over?.newPass && !(await confirmLabelMixup(password, hwModel, hwSame))) return;
       // «كمّل الإعداد»: الدخول يكمّل معالج الإعداد الأولي بدل ما يوقف (huawei finishSetupOnce)
       if (isHw && over?.finishSetup) { (driver as any).finishSetupOnce = true; setStep('جاري إكمال إعداد الراوتر…'); }
+
+      // H155 على كلمة المصنع: نغيّرها للي كتبها العضو، وبعدها كل شي بالجديدة (الحفظ كمان)
+      let ready = false;
+      if (isHw && over?.newPass) {
+        const res = await changePassAndLogin(driver as any, h, u, password, over.newPass, setStep);
+        if (res.state === 'unknown') {
+          addFail(`كلمة جديدة: ما تأكدنا · ${res.msg}`, hwModel ? `Huawei ${hwModel}` : undefined);
+          setPassword(over.newPass);
+          failAlert('ما قدرنا نتأكد', `انقطع الاتصال وقت التغيير. كلمة الراوتر الحين وحدة من ثنتين:
+الجديدة: ${over.newPass}
+أو القديمة اللي دخلت فيها.
+
+تأكد إنك على واي فاي الراوتر وجرّب الجديدة أول.`);
+          return;
+        }
+        password = res.password;
+        setPassword(res.password);
+        if (res.state === 'same' && res.msg) {
+          addFail(`كلمة جديدة: ما تغيّرت · ${res.msg}`, hwModel ? `Huawei ${hwModel}` : undefined);
+          failAlert('ما تغيّرت الكلمة', res.msg);
+          return;
+        }
+        if (res.state === 'changed') {
+          reportError('hw-newpass', `${hwModel ?? '؟'} · تغيّرت · ${res.logged ? 'القراءة اشتغلت' : `بعدها: ${(res.msg ?? '').slice(0, 120)}`}`).catch(() => {});
+          if (!res.logged) {
+            failAlert('تغيّرت كلمة الراوتر ✓', `الكلمة الحين: ${res.password}
+حطيناها لك في الخانة، بس الدخول بعدها ما كمل:
+${res.msg ?? ''}`);
+            return;
+          }
+        }
+        ready = true;
+      }
 
       setStep('نسجّل الدخول...');
       try {
         try {
-          await driver.login(h, u, password, { fresh: true });
+          if (!ready) await driver.login(h, u, password, { fresh: true });
         } catch (e0) {
           // «كمّل الإعداد»: الراوتر حفظ «الإعداد خلص» بس جلسة المعالج ناقصة ← دخول جديد مرة وحدة
           if ((e0 as any)?.code !== 'SETUP_DONE') throw e0;
@@ -651,7 +688,11 @@ export default function AddRouterScreen() {
               over?.finishSetup ? [] : [{ text: 'كمّل الإعداد', onPress: () => { onSave({ ...over, host: h, username: u, password, finishSetup: true }); } }]);
             return;
           }
-          if (isHw && (e as any)?.needPw) { failAlert('الراوتر يبي كلمة دخول جديدة', msg); return; }
+          if (isHw && (e as any)?.needPw) {
+            const cur = { host: h, username: u, password };
+            failAlert('الراوتر يبي كلمة دخول جديدة', msg, (e as any)?.canSet ? [{ text: 'غيّرها من هنا', onPress: () => setNewPassFor(cur) }] : []);
+            return;
+          }
           const hwTip = isHw && /غلط|108006|incorrect|password/i.test(msg) ? modelLine(hwModel) : '';
           // نفس كلمة راوتر ثاني محفوظ (٤ ديسمبر: كلمة BE3 انكتبت للأنتينا WIS) ← كل جهاز له كلمته
           const twin = /غلط|108006|incorrect|password/i.test(msg) ? await samePasswordAs(password, editId) : null;
@@ -1136,6 +1177,8 @@ export default function AddRouterScreen() {
               <Icon name="chevron" size={18} color={tFg('#0d9488')} />
             </Pressable>
           )}
+          <HwNewPassSheet current={newPassFor?.password ?? null} onClose={() => setNewPassFor(null)}
+            onSubmit={np => { const c = newPassFor; setNewPassFor(null); if (c) onSave({ ...c, newPass: np }); }} />
           <LabelScannerHost visible={scanning} onClose={() => setScanning(false)} onResult={onScanned} />
 
           {isEdit && (
