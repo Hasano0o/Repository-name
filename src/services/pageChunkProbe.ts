@@ -48,7 +48,13 @@ export async function sendPageChunkOnce(r: SavedRouter, name: string, reason: st
 export const HUAWEI_HARVEST = ['onekey', 'higame', 'statistic', 'appacceleration', 'childrenprotect', 'devicemanagement', 'wifiadvanced', 'pingpolling', 'celllock', 'cellinformation', 'urlfilter', 'firewallswitch'];
 /** هواوي واي فاي BE3: صفحة القناة (wlanadvance) + ردود قراءة الراديو — عشان نضيف تغيير القناة بأمر صفحته */
 export const HWWIFI_HARVEST = ['wlanadvance', 'common', 'api-wlanradio', 'api-aichanoptinfo'];
+/** STC Aurora: صفحات ما وصلتنا (وضع الشبكة · DNS · جدار الحماية…) — عشان نضيفها بأوامر صفحته بدون تخمين */
+export const AURORA_PAGES = ['api-features', 'api-netset', 'set_network', 'set_dhcp', 'firewall_dmz', 'firewall_upnp', 'firewall_url', 'firewall_pf', 'set_parental', 'set_status', 'set_location', 'set_ping', 'set_diagnosis'];
 export async function harvestPagesOnce(r: SavedRouter): Promise<void> {
+  if (r.driverId === 'aurora') {
+    for (const p of AURORA_PAGES) await sendPageChunkOnce(r, p, 'ميزات ناقصة').catch(() => false);
+    return;
+  }
   if (r.driverId === 'hwwifi') {
     for (const p of HWWIFI_HARVEST) await sendPageChunkOnce(r, p, 'قناة الواي فاي').catch(() => false);
     return;

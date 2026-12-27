@@ -12,9 +12,10 @@
  *  • قناة الواي فاي: wireless.wifi_get_ap_config / wifi_set_ap_config (كل إعدادات الشبكة كما هي + القناة)
  *  • الرسائل: sms.list_by_type / get_by_id / delete / send · آي بي جديد: cm.disconnect ← cm.connect · إعادة تشغيل: router.router_call_reboot
  * وضع الشبكة (صفحة set_network.html) ما انجمع في الملف — FULL/AUTH يجمعه (afterLoginPages) وبعدها نضيفه.
- * لسا ما انجرّب ميداني.
+ * أول دخول ميداني: عضو STC 5G Enterprise آيفون ٢٧ ديسمبر.
+ *  • مركز التحكم (٢٧ ديسمبر): اسم/كلمة الواي فاي · الضيوف · تشغيل كل نطاق · عدد الأجهزة — wireless.wifi_set_ap_config من wireless.html
  */
-import { RouterDriver, Capability, Signal, NetworkInfo, DeviceDetails, Carrier, ConnectedDevice, Traffic, Usage, BandConfig, ActiveLock, LockSnapshot, WifiRadio, SmsMessage } from '../types';
+import { RouterDriver, Capability, Signal, NetworkInfo, DeviceDetails, Carrier, ConnectedDevice, Traffic, Usage, BandConfig, ActiveLock, LockSnapshot, WifiRadio, SmsMessage, RouterExtras } from '../types';
 import { noChange } from '../noChange';
 import { sha256 } from '@noble/hashes/sha2';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
@@ -26,6 +27,7 @@ import type { ModelProfile } from '../models';
 import {
   isAuroraPage, isAuroraLogin, isAsrMifiPage, asrNetwork, auroraUrl, auroraBody, asrBody, asrMergeCookies, ASR_INIT, isSessionErr, auroraPass, auroraUserId, loginResultMsg, auroraSignal, auroraNetwork,
   auroraCarriers, auroraClients, auroraBands, AuroraBands, lockedOf, union, auroraBandBody, sameSet, auroraWifiRadios, auroraWifiBody,
+  auroraWifiNets, auroraWifiOpen, auroraMasterBody, auroraBandMode, auroraGuestBody,
   auroraSmsList, uniDecode, uniEncode, isGsm7, smsTime, smsDate, auroraWan, auroraSim, auroraMask, num,
 } from './parse';
 
@@ -40,6 +42,9 @@ const RAW_READS: [string, string][] = [
   ['wireless', 'wifi_get_ap_config'], ['statistics', 'get_black_white_mode'], ['cm', 'get_link_context'],
 ];
 
+/** صفحات STC 5G Enterprise (module.html) اللي ما انجمعت — القراءة بس */
+export const AURORA_HARVEST = ['set_network', 'set_dhcp', 'firewall_dmz', 'firewall_upnp', 'firewall_url', 'firewall_pf', 'set_parental', 'set_status', 'set_location', 'set_ping', 'set_diagnosis'];
+
 export class AuroraDriver implements RouterDriver {
   readonly id: string;
   readonly name: string;
@@ -52,6 +57,10 @@ export class AuroraDriver implements RouterDriver {
   constructor(private readonly variant: 'aurora' | 'asr' = 'aurora') {
     this.id = variant === 'asr' ? 'asr-mifi' : 'aurora';
     this.name = variant === 'asr' ? 'جيب 4G (ASR)' : 'STC 5G CPE (Aurora)';
+    if (variant === 'asr') {
+      // جيب ASR بدون كتابة — نشيل دوال مركز التحكم عشان الشاشات ما تعرضها
+      for (const k of ['getExtras', 'setBandOn', 'setGuest', 'setWifiNames', 'getMaxUsers', 'setMaxUsers', 'getPageChunk']) (this as any)[k] = undefined;
+    }
     this.capabilities = variant === 'asr' ? ['signal'] : ['signal', 'devices', 'bandLock', 'reboot', 'sms', 'usage', 'block', 'traffic'];
   }
 
@@ -181,7 +190,7 @@ export class AuroraDriver implements RouterDriver {
     };
     return {
       id: 'stc-aurora-c082', label: 'STC 5G CPE (Aurora C082 Pro)', brand: 'aurora', tech: '5G',
-      note: 'من صفحة الراوتر نفسها: الإشارة 4G/5G والدمج · الأجهزة والحظر · الاستهلاك · تثبيت ترددات 4G و5G · قناة الواي فاي · الرسائل · آي بي جديد · إعادة التشغيل. كل أمر نتأكد منه بالقراءة بعده — لسا ما انجرّب على جهاز حقيقي.',
+      note: 'من صفحة الراوتر نفسها: الإشارة 4G/5G والدمج · الأجهزة والحظر · الاستهلاك · تثبيت ترددات 4G و5G · الواي فاي (القناة والاسم والكلمة والضيوف وعدد الأجهزة) · الرسائل · آي بي جديد · إعادة التشغيل. الدخول مجرّب على جهاز حقيقي، والتغييرات لسا جديدة.',
     };
   }
 
@@ -486,6 +495,133 @@ export class AuroraDriver implements RouterDriver {
       if (x && x.channel === channel) return;
     }
     throw new Error('أرسلنا القناة بس ما قدرنا نتأكد إنها تغيّرت — افتح الشاشة من جديد وشوف القناة الحالية.');
+  }
+
+  // ═══ مركز التحكم (wireless.html) ═══
+  async getExtras(): Promise<RouterExtras> {
+    const cfg = await this.wifiCfg();
+    if (!this.wifiLogged) { this.wifiLogged = true; diag(`[aurora] wifi: switch ${cfg.switch} · mode ${cfg.mode} · max ${cfg.maxassoc} · ضيوف ${cfg.wifi_if_GUEST ? `${cfg.wifi_if_GUEST.band_mode}/${cfg.wifi_if_GUEST.encryption}/${cfg.wifi_if_GUEST.maxassoc}` : '—'}`); }
+    const on = cfg.switch !== 'off', mode = String(cfg.mode ?? ''), dual = mode.includes('DUAL');
+    const g = cfg.wifi_if_GUEST;
+    return {
+      // دمج النطاقين: ما ينطفي واحد لحاله (الصفحة تفك الدمج أول)
+      ...(dual ? {} : { bands: [{ band: '2.4' as const, on: on && mode.includes('2.4G') }, { band: '5' as const, on: on && /(^|\s)5G/.test(mode) }] }),
+      wifiNets: on ? auroraWifiNets(cfg) : [],
+      ...(g?.ssid ? { guest: { on: on && mode.includes('GUEST'), name: String(g.ssid), open: auroraWifiOpen(g), offHours: 0, noTimer: true } } : {}),
+    };
+  }
+  private wifiLogged = false;
+
+  /** نفس شروط الصفحة قبل الحفظ: وقت الإطفاء المجدول · ٣ شبكات بالكثير لو الراوتر يمدد واي فاي ثاني */
+  private async wifiReady(mode: string): Promise<void> {
+    const t = await this.call('wireless', 'wifi_get_timed_off_status').catch(() => null);
+    if (t?.result === 0 && t.status === 'off') throw noChange('الواي فاي في وقت الإطفاء المجدول، وصفحة الراوتر تمنع التغيير فيه — ما غيّرنا شي.');
+    if (/GUEST/.test(mode) && (/DUAL/.test(mode) || /2\.4G 5G/.test(mode))) {
+      const w = await this.call('cm', 'get_wan_settings').catch(() => null);
+      if (w?.wan_type_primary === 'wifi_extender') throw noChange('راوترك يستقبل النت من واي فاي ثاني، وصفحته ما تسمح بشبكة الضيوف مع الشبكتين — ما غيّرنا شي.');
+    }
+  }
+  private async wifiSave(body: Record<string, any>, what: string): Promise<void> {
+    // الواي فاي يعيد التشغيل: الرد ممكن ما يوصل — مو دليل رفض
+    const r = await this.call('wireless', 'wifi_set_ap_config', body, { timeout: 20000, write: true }).catch(e => {
+      if (/صلاحية|الجلسة/.test(String((e as any)?.message))) throw e;
+      return null;
+    });
+    diag(`[aurora] wifi_set_ap_config (${what}) mode ${body.mode} → result ${r?.result ?? 'ما وصل رد'}`);
+    if (!r) return;
+    if (r.result === -1001) throw noChange('الراوتر يطلب تغيير كلمة الواي فاي الأصلية أول — غيّرها من «اسم وكلمة الواي فاي». ما تغيّر شي.');
+    if (r.result !== 0) throw noChange(`الراوتر رفض تغيير ${what} (${r.result ?? '؟'}) — ما تغيّر شي.`);
+  }
+  private async wifiConfirm(ok: (cfg: any) => boolean): Promise<void> {
+    for (const wait of [4000, 6000, 8000]) {
+      await sleep(wait);
+      const c = await this.wifiCfg().catch(() => null);
+      if (c && ok(c)) return;
+    }
+    throw new Error('أرسلنا التغيير بس ما قدرنا نتأكد منه — الواي فاي يعيد التشغيل. افتح الشاشة بعد دقيقة وشوف.');
+  }
+
+  async setBandOn(band: '2.4' | '5', on: boolean): Promise<void> {
+    const cfg = await this.wifiCfg();
+    if (String(cfg.mode).includes('DUAL')) throw noChange('راوترك دامج الشبكتين باسم واحد — افصلهم من صفحة الراوتر أول. ما غيّرنا شي.');
+    const has = (c: any) => c.switch !== 'off' && String(c.mode).split(/\s+/).includes(band === '5' ? '5G' : '2.4G');
+    if (has(cfg) === on) return;
+    const mode = auroraBandMode(cfg, band, on);
+    if (!/(^|\s)(2\.4G|5G)/.test(mode)) throw noChange('هذي آخر شبكة شغالة — لو طفيناها ينقطع الواي فاي كامل. ما غيّرنا شي.');
+    await this.wifiReady(mode);
+    await this.wifiSave(auroraMasterBody(cfg, { mode, on }), 'الشبكة');
+    await this.wifiConfirm(c => has(c) === on);
+  }
+
+  async setGuest(on: boolean, _offHours?: number): Promise<void> {
+    const cfg = await this.wifiCfg();
+    const g = cfg.wifi_if_GUEST;
+    if (!g?.ssid) throw noChange('راوترك ما رجّع إعداد شبكة الضيوف — ما غيّرنا شي.');
+    const isOn = (c: any) => c.switch !== 'off' && String(c.mode).includes('GUEST');
+    if (isOn(cfg) === on) return;
+    if (on) {
+      if (cfg.switch === 'off') throw noChange('شغّل الواي فاي الأساسي أول — ما غيّرنا شي.');
+      if (String(g.ssid).length < 4) throw noChange('اسم شبكة الضيوف أقل من ٤ حروف — عدّله من صفحة الراوتر أول. ما غيّرنا شي.');
+      if (!auroraWifiOpen(g) && String(g.key ?? '').length < 8) throw noChange('شبكة الضيوف ما لها كلمة مرور — حطها من صفحة الراوتر أول. ما غيّرنا شي.');
+      if (auroraWifiNets(cfg).some(n => n.name === g.ssid)) throw noChange('اسم شبكة الضيوف نفس شبكتك الأساسية — غيّره من صفحة الراوتر أول. ما غيّرنا شي.');
+    }
+    const body = auroraGuestBody(cfg, on);
+    await this.wifiReady(body.mode);
+    await this.wifiSave(body, 'شبكة الضيوف');
+    await this.wifiConfirm(c => isOn(c) === on);
+  }
+
+  /** الجوال ينفصل وسط الأمر — ما ننتظر تأكيد (مثل باقي الراوترات) */
+  async setWifiNames(names: { index: string; name: string }[], password?: string): Promise<void> {
+    const cfg = await this.wifiCfg();
+    const nets = auroraWifiNets(cfg);
+    const ascii = (s: string) => /^[\x20-\x7e]+$/.test(s);
+    const guest = String(cfg.wifi_if_GUEST?.ssid ?? '');
+    if (password !== undefined && (password.length < 8 || password.length > 32 || !ascii(password))) throw noChange('كلمة الواي فاي في راوترك من ٨ إلى ٣٢ حرف إنجليزي أو رقم أو رمز — ما غيّرنا شي.');
+    const set: Record<string, { ssid?: string; key?: string }> = {};
+    for (const n of nets) {
+      const v = (names.find(x => x.index === n.index)?.name ?? n.name).trim();
+      if (v !== n.name) {
+        if (v.length < 4 || v.length > 32 || !ascii(v)) throw noChange('اسم الشبكة في راوترك من ٤ إلى ٣٢ حرف إنجليزي أو رقم — ما غيّرنا شي.');
+        if (v === guest) throw noChange('هذا اسم شبكة الضيوف — اختر اسم ثاني. ما غيّرنا شي.');
+      }
+      if (password && !n.secured) throw noChange('شبكتك مفتوحة بدون حماية — فعّل الحماية من صفحة الراوتر أول. ما غيّرنا شي.');
+      if (v !== n.name || password) set[n.index] = { ...(v !== n.name ? { ssid: v } : {}), ...(password ? { key: password } : {}) };
+    }
+    if (!nets.length) throw noChange('الواي فاي طافي في راوترك — شغّله أول. ما غيّرنا شي.');
+    if (!Object.keys(set).length) return;
+    await this.wifiReady(String(cfg.mode));
+    await this.wifiSave(auroraMasterBody(cfg, { nets: set }), 'اسم الواي فاي');
+  }
+
+  /** حد واحد للشبكتين (maxassoc — الصفحة ١ إلى ٣٢) */
+  async getMaxUsers(): Promise<{ band: '2.4' | '5'; value: number; max: number; on: boolean }[]> {
+    const cfg = await this.wifiCfg();
+    const value = Number(cfg.maxassoc);
+    if (!value || cfg.switch === 'off') return [];
+    const mode = String(cfg.mode);
+    return (['2.4', '5'] as const).filter(b => mode.includes('DUAL') || mode.split(/\s+/).includes(b === '5' ? '5G' : '2.4G')).map(band => ({ band, value, max: 32, on: true }));
+  }
+  async setMaxUsers(_band: '2.4' | '5', n: number): Promise<void> {
+    if (!Number.isInteger(n) || n < 1 || n > 32) throw noChange('الحد في راوترك من ١ إلى ٣٢ جهاز — ما غيّرنا شي.');
+    const cfg = await this.wifiCfg();
+    if (Number(cfg.maxassoc) === n) return;
+    await this.wifiReady(String(cfg.mode));
+    await this.wifiSave(auroraMasterBody(cfg, { maxassoc: n }), 'عدد الأجهزة');
+    await this.wifiConfirm(c => Number(c.maxassoc) === n);
+  }
+
+  /**
+   * حصاد كود الصفحات الناقصة مرة لكل راوتر (harvestPagesOnce): ملف 2 نوفمبر ما فيه صفحة الشبكة ولا جدار الحماية ولا DNS،
+   * فما نقدر نضيفها بدون تخمين. HTML ثابت + ردين قراءة مخفية الأسرار.
+   */
+  async getPageChunk(name: string): Promise<string> {
+    const api: Record<string, [string, string]> = { 'api-netset': ['cm', 'get_network_settings'], 'api-features': ['router', 'get_feature_list'] };
+    if (api[name]) return JSON.stringify(auroraMask(await this.call(api[name][0], api[name][1])));
+    if (!AURORA_HARVEST.includes(name)) throw new Error('صفحة مو معروفة');
+    const p = await this.fetchAuthPage(`/html/${name}.html`);
+    if (!p.ok) throw new Error(`HTTP ${p.status}`);
+    return p.text;
   }
 
   // ═══ الرسائل (set_smsinbox.html) ═══

@@ -89,6 +89,12 @@ function aurora(pw: string) {
   let tok = '', sid = '', retry = 5, rand = '';
   const bands = { wcdma: { support: [1], config: [1] }, lte: { support: [1, 3, 8, 28], config: [1, 3, 8, 28] }, 'nr-nsa': { support: [41, 78], config: [41, 78] }, nr: { support: [41, 78], config: [41, 78] } };
   let blocked: string[] = [];
+  const sent: any[] = [];
+  const wifi: any = { switch: 'on', maxassoc: '32', mode: '2.4G 5G',
+    wifi_if_24G: { ssid: 'Home24', key: 'oldpass24', encryption: 'psk2+ccmp', hidden: '0', net_mode: '11bgnax', channel: '6', bandwidth: 'HT20', isolate: '0', extra: 'x' },
+    wifi_if_5G: { ssid: 'Home5', key: 'oldpass5g', encryption: 'psk2+ccmp', hidden: '0', net_mode: '11anacax', channel: '36', bandwidth: 'HT80', isolate: '1' },
+    wifi_if_DUAL: { ssid: 'HomeD', key: 'oldpassdd', encryption: 'sae-mixed', hidden: '0' },
+    wifi_if_GUEST: { band_mode: '2.4G', ssid: 'Guest1', key: 'guestpass', encryption: 'psk2+ccmp', hidden: '0', isolate: '0', maxassoc: '16' } };
   (globalThis as any).fetch = async (url: string, init?: any) => {
     const u = new URL(url);
     const headers = new Map<string, string>();
@@ -125,9 +131,16 @@ function aurora(pw: string) {
     if (p === 'statistics' && m === 'get_black_white_mode') return res({ result: 0, mode: 'black' });
     if (p === 'statistics' && m === 'set_forbidden') { blocked = body.enable === '1' ? [body.mac] : []; return res({ result: 0 }); }
     if (p === 'statistics' && m === 'stat_get_common_data') return res({ statistics: { rx_bytes: '100', tx_bytes: '50', duration: '60', total_rx_bytes: '1000', total_tx_bytes: '500' } });
+    if (p === 'wireless' && m === 'wifi_get_ap_config') return res({ result: 0, config: wifi });
+    if (p === 'wireless' && m === 'wifi_get_timed_off_status') return res({ result: 0, status: wifi.timedOff ?? 'on' });
+    if (p === 'wireless' && m === 'wifi_set_ap_config') {
+      const { _ts, _token, ...b } = body; sent.push(b);
+      for (const [k, v] of Object.entries(b)) wifi[k] = v && typeof v === 'object' ? { ...wifi[k], ...(v as any) } : v;
+      return res({ result: 0 });
+    }
     return res({ result: 9 });
   };
-  return { log, bands, expire: () => { sid = ''; } };
+  return { log, wifi, sent, bands, expire: () => { sid = ''; } };
 }
 
 test('Aurora: دخول ← الإشارة والشبكة والجهاز · الجلسة راحت ← دخول جديد', async () => {
@@ -170,6 +183,54 @@ test('Aurora: تثبيت ترددات 4G/5G ← نتأكد بالقراءة · �
   assert.deepEqual(r.bands.lte.config, [1, 3, 8, 28]);
   await d.blockDevice('aa-bb-cc-dd-ee-ff', true);
   assert.equal((await d.getBlockedDevices())[0].blocked, true);
+});
+
+/** النوم بين التأكيدات ما نبيه في الاختبار */
+const quick = async <X>(fn: () => Promise<X>): Promise<X> => { const RT = setTimeout; (globalThis as any).setTimeout = (f: any, ms = 0) => RT(f, ms >= 3000 && ms <= 8000 ? 0 : ms); try { return await fn(); } finally { (globalThis as any).setTimeout = RT; } };
+
+test('Aurora: مركز التحكم — نفس حقول wireless.html بالضبط', async () => {
+  const r = aurora('pw');
+  const d = new AuroraDriver();
+  await d.login('192.168.8.1', 'admin', 'pw', { fresh: true });
+  await quick(async () => {
+    let x = await d.getExtras();
+    assert.deepEqual(x.bands, [{ band: '2.4', on: true }, { band: '5', on: true }]);
+    assert.deepEqual(x.wifiNets.map((n: any) => [n.index, n.name, n.secured]), [['24', 'Home24', true], ['5', 'Home5', true]]);
+    assert.equal(x.guest.on, false); assert.equal(x.guest.noTimer, true);
+    // الضيوف
+    await d.setGuest(true);
+    assert.deepEqual(r.sent.at(-1), { mode: '2.4G 5G GUEST', wifi_if_GUEST: { band_mode: '2.4G', ssid: 'Guest1', encryption: 'psk2+ccmp', key: 'guestpass', hidden: '0', isolate: '1', maxassoc: '16' } });
+    assert.equal((await d.getExtras()).guest.on, true);
+    // الاسم والكلمة: كل الحقول الثانية كما هي، وبدون حقول ما ترسلها الصفحة
+    await d.setWifiNames([{ index: '24', name: 'Home24' }, { index: '5', name: 'Fast5' }], 'newpass99');
+    assert.deepEqual(r.sent.at(-1), { switch: 'on', maxassoc: '32', mode: '2.4G 5G GUEST',
+      wifi_if_24G: { ssid: 'Home24', encryption: 'psk2+ccmp', key: 'newpass99', hidden: '0', net_mode: '11bgnax', channel: '6', bandwidth: 'HT20', isolate: '0' },
+      wifi_if_5G: { ssid: 'Fast5', encryption: 'psk2+ccmp', key: 'newpass99', hidden: '0', net_mode: '11anacax', channel: '36', bandwidth: 'HT80', isolate: '1' } });
+    // حد الأجهزة أقل من الضيوف ← ينزل معه
+    await d.setMaxUsers('5', 10);
+    assert.equal(r.sent.at(-1).maxassoc, '10'); assert.deepEqual(r.sent.at(-1).wifi_if_GUEST, { maxassoc: '10' });
+    // إطفاء 2.4 ← الوضع بترتيب الصفحة، ونرسل شبكة 5 بس
+    await d.setBandOn('2.4', false);
+    assert.equal(r.sent.at(-1).mode, '5G GUEST'); assert.equal(r.sent.at(-1).wifi_if_24G, undefined);
+    await d.setGuest(false);
+    const n = r.sent.length;
+    await assert.rejects(d.setBandOn('5', false), /آخر شبكة/);
+    await assert.rejects(d.setWifiNames([{ index: '5', name: 'بيتي' }]), /إنجليزي/);
+    await assert.rejects(d.setWifiNames([{ index: '5', name: 'Guest1' }]), /شبكة الضيوف/);
+    await assert.rejects(d.setWifiNames([], 'short'), /من ٨ إلى ٣٢/);
+    r.wifi.timedOff = 'off';
+    await assert.rejects(d.setGuest(true), /الإطفاء المجدول/);
+    r.wifi.timedOff = 'on'; r.wifi.mode = 'DUAL';
+    await assert.rejects(d.setBandOn('5', false), /دامج/);
+    assert.equal(r.sent.length, n, 'الرفض ما يرسل شي');
+    x = await d.getExtras();
+    assert.equal(x.bands, undefined); assert.deepEqual(x.wifiNets.map((q: any) => q.name), ['HomeD']);
+    await d.setWifiNames([{ index: 'dual', name: 'OneNet' }]);
+    assert.deepEqual(r.sent.at(-1).wifi_if_DUAL, { ssid: 'OneNet', encryption: 'sae-mixed', key: 'oldpassdd', hidden: '0' });
+    assert.deepEqual(r.sent.at(-1).wifi_if_5G, { channel: '36', bandwidth: 'HT80', isolate: '1' });
+  });
+  assert.equal(new AuroraDriver('asr').getExtras, undefined, 'جيب ASR بدون كتابة');
+  await assert.rejects(d.getPageChunk('set_reboot'), /مو معروفة/);
 });
 
 test('Aurora: صفحات FULL ما فيها شي خطر · فيها صفحة وضع الشبكة والردود الخام', () => {

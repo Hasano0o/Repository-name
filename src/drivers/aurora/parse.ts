@@ -292,6 +292,58 @@ export function auroraWifiBody(cfg: any, band: '2.4' | '5', channel: string): Re
   };
 }
 
+// ═══ إعدادات الواي فاي (wireless.html: submit_master_wifi_config / submit_guest_wifi_config) ═══
+type WifiKey = '24' | '5' | 'dual';
+const WIFI_IF: Record<WifiKey, string> = { '24': 'wifi_if_24G', '5': 'wifi_if_5G', dual: 'wifi_if_DUAL' };
+const modeTags = (cfg: any) => String(cfg?.mode ?? '').split(/\s+/).filter(Boolean);
+export const auroraWifiOpen = (r: any) => !r?.encryption || r.encryption === 'none';
+
+/** شبكات الواي فاي الأساسية الشغالة — دمج النطاقين (DUAL) = اسم واحد */
+export function auroraWifiNets(cfg: any): { index: string; band: '2.4' | '5'; name: string; secured: boolean }[] {
+  const t = modeTags(cfg);
+  const keys: WifiKey[] = t.includes('DUAL') ? ['dual'] : [...(t.includes('2.4G') ? ['24' as const] : []), ...(t.includes('5G') ? ['5' as const] : [])];
+  return keys.filter(k => cfg?.[WIFI_IF[k]]?.ssid).map(k => ({ index: k, band: k === '24' ? '2.4' : '5', name: String(cfg[WIFI_IF[k]].ssid), secured: !auroraWifiOpen(cfg[WIFI_IF[k]]) }));
+}
+
+/** حقول الشبكة نفس الصفحة: DUAL = الاسم والحماية بس · 24/5 = كل الحقول */
+function wifiPart(cfg: any, k: WifiKey, set?: { ssid?: string; key?: string }) {
+  const r = cfg?.[WIFI_IF[k]] ?? {};
+  const base = { ssid: set?.ssid ?? r.ssid, encryption: r.encryption, key: set?.key ?? r.key, hidden: r.hidden };
+  return k === 'dual' ? base : { ...base, net_mode: r.net_mode, channel: r.channel, bandwidth: r.bandwidth, isolate: r.isolate };
+}
+/**
+ * جسم الحفظ — نفس submit_master_wifi_config: switch/maxassoc/mode + كل شبكة في الوضع كما قرأناها + التغيير بس.
+ * لو الحد الجديد أقل من حد الضيوف، الصفحة تنزّل حد الضيوف معه.
+ */
+export function auroraMasterBody(cfg: any, ch: { mode?: string; on?: boolean; maxassoc?: number; nets?: Partial<Record<WifiKey, { ssid?: string; key?: string }>> }): Record<string, any> {
+  const mode = ch.mode ?? String(cfg?.mode ?? '');
+  const t = mode.split(/\s+/);
+  const max = String(ch.maxassoc ?? cfg?.maxassoc);
+  const out: Record<string, any> = { switch: ch.on ? 'on' : cfg?.switch, maxassoc: max, mode };
+  if (t.includes('2.4G')) out.wifi_if_24G = wifiPart(cfg, '24', ch.nets?.['24']);
+  if (t.includes('5G')) out.wifi_if_5G = wifiPart(cfg, '5', ch.nets?.['5']);
+  if (t.includes('DUAL')) {
+    const part = (r: any) => ({ channel: String(r?.channel ?? '0'), bandwidth: r?.bandwidth, isolate: r?.isolate });
+    out.wifi_if_24G = part(cfg?.wifi_if_24G); out.wifi_if_5G = part(cfg?.wifi_if_5G); out.wifi_if_DUAL = wifiPart(cfg, 'dual', ch.nets?.dual);
+  }
+  if (parseInt(max, 10) < parseInt(cfg?.wifi_if_GUEST?.maxassoc, 10)) out.wifi_if_GUEST = { maxassoc: max };
+  return out;
+}
+/** الوضع بعد تشغيل/إطفاء نطاق — الترتيب نفس الصفحة: 2.4G ثم 5G ثم GUEST */
+export function auroraBandMode(cfg: any, band: '2.4' | '5', on: boolean): string {
+  const t = modeTags(cfg), tag = band === '5' ? '5G' : '2.4G';
+  // الواي فاي كله طافي ← نشغّل النطاق المطلوب لحاله
+  const base = cfg?.switch === 'off' ? [] : t.filter(x => x === '2.4G' || x === '5G');
+  const want = new Set(on ? [...base, tag] : base.filter(x => x !== tag));
+  return [...['2.4G', '5G'].filter(x => want.has(x)), ...(cfg?.switch !== 'off' && t.includes('GUEST') ? ['GUEST'] : [])].join(' ');
+}
+/** شبكة الضيوف — نفس submit_guest_wifi_config: الوضع مع/بدون GUEST + حقول الضيوف كما قرأناها (isolate من مفتاح شبكة 5G مثل الصفحة) */
+export function auroraGuestBody(cfg: any, on: boolean): Record<string, any> {
+  const g = cfg?.wifi_if_GUEST ?? {};
+  const mode = [...modeTags(cfg).filter(x => x !== 'GUEST'), ...(on ? ['GUEST'] : [])].join(' ');
+  return { mode, wifi_if_GUEST: { band_mode: g.band_mode, ssid: g.ssid, encryption: g.encryption, key: g.key, hidden: g.hidden, isolate: cfg?.wifi_if_5G?.isolate, maxassoc: g.maxassoc } };
+}
+
 // ═══ الرسائل (sms.list_by_type — set_smsinbox.html) ═══
 export const uniDecode = (s: unknown) => { const t = String(s ?? ''); let o = ''; for (let i = 0; i + 4 <= t.length; i += 4) o += String.fromCharCode(parseInt(t.substr(i, 4), 16)); return o; };
 export const uniEncode = (s: string) => Array.from({ length: s.length }, (_, i) => s.charCodeAt(i).toString(16).padStart(4, '0')).join('');

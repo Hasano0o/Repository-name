@@ -4,6 +4,7 @@
  * نص ما له ترجمة يطلع عربي — فزيد هنا بأي وقت.
  */
 export const EN: Record<string, string> = {
+  'مركز التحكم: اسم وكلمة الواي فاي، شبكة الضيوف، وعدد الأجهزة': 'Control centre: Wi-Fi name and password, guest network and device limit',
   'لقينا راوترك، بس الآيفون منعنا': 'We found your router, but iPhone blocked us',
   'اتصالك بالواي فاي سليم. راوترك يفتح صفحته باسم خاص، ونسخة التطبيق الحالية على الآيفون ما يُسمح لها تفتحه. نحلها في نسخة جاية من المتجر، ومن جوال أندرويد تقدر تضيفه الحين.': 'Your Wi-Fi connection is fine. Your router opens its page under a special name that the current iPhone version is not allowed to open. We will fix it in an upcoming store version. You can add it now from an Android phone.',
   'ممكن البرج طافي أو الإشارة تغيّرت. لو نتك تعبان، فك التثبيت وخل الراوتر يختار بنفسه.': 'The tower may be down or the signal changed. If your internet is struggling, unlock and let the router choose.',
