@@ -12,7 +12,7 @@ import { bandLabel, freqLabel } from '../utils/bands';
 import { Icon } from './Icon';
 import { isDark } from './theme';
 import { Bars4, Chev, D, DeckCard, TECH_G } from './RouterDeck';
-import { LinkIcon, TowerIcon } from './ReadingsHero';
+import { LinkIcon } from './ReadingsHero';
 import { preferWoke, sleepingBands } from '../utils/caView';
 import { carrierRows, weakNote } from '../utils/carrierQuality';
 import { LEVEL_COLOR } from '../utils/signal';
@@ -115,6 +115,14 @@ export function ComboCard({ r }: { r: SavedRouter }) {
   const parts = [pcc, nrMain, ...secs].filter((c): c is Carrier => !!c && !!mhzOf(c));
   const rows = carrierRows(shown);
   const note = weakNote(rows);
+  /** ٢٨ ديسمبر (حسن): هنا «تغيير الترددات»، و«تفاصيل الترددات» صارت زر في «أدوات الراوتر» */
+  const change = (
+    <Pressable onPress={() => router.push(`/combo/${r.id}` as Href)} accessibilityRole="button" accessibilityLabel="تغيير الترددات" style={({ pressed }) => [s.more, pressed && { opacity: 0.8 }]}>
+      <Icon name="layers" color={MORE_FG} size={19} />
+      <Text style={s.moreTxt}>تغيير الترددات</Text>
+      <View style={s.moreGo}><Chev color={MORE_FG} /></View>
+    </Pressable>
+  );
 
   return (
     <Pressable onPress={() => router.push(`/combo/${r.id}` as Href)} style={({ pressed }) => pressed && { opacity: 0.93 }}>
@@ -142,7 +150,10 @@ export function ComboCard({ r }: { r: SavedRouter }) {
             <ActivityIndicator size="small" color={BLUE} />
           </View>
         ) : !pcc ? (
-          <Text style={[s.muted, { paddingVertical: 8 }]}>اضغط تشوف الترددات الحالية وتغيّرها</Text>
+          <>
+            <Text style={[s.muted, { paddingVertical: 8 }]}>اضغط تشوف الترددات الحالية وتغيّرها</Text>
+            {change}
+          </>
         ) : (
           <>
             {/* NSA (حسن ٢٣ نوفمبر): أساسي 4G + رئيسي 5G جنب بعض فوق، والثانوي كله تحت */}
@@ -215,11 +226,7 @@ export function ComboCard({ r }: { r: SavedRouter }) {
               {!!note && <Text style={s.perNote}>{note}</Text>}
               {/* ٦ ديسمبر (عضو SRT858M): «–» للثانوي = الراوتر نفسه ما يعطيها، مو خلل */}
               {rows.some(c => c.rsrp === undefined && c.sinr === undefined) && <Text style={[s.perNote, { color: D.sub, fontWeight: '500' }]}>«–» = راوترك ما يعطي قراءة لهالتردد</Text>}
-              <Pressable onPress={() => router.push(`/carriers/${r.id}` as Href)} accessibilityRole="button" style={({ pressed }) => [s.more, pressed && { opacity: 0.8 }]}>
-                <TowerIcon color={MORE_FG} size={19} />
-                <Text style={s.moreTxt}>تفاصيل الترددات</Text>
-                <View style={s.moreGo}><Chev color={MORE_FG} /></View>
-              </Pressable>
+              {change}
             </View>
           </>
         )}

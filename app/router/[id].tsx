@@ -910,7 +910,8 @@ export default function RouterDashboard() {
       case 'net': case 'gamecard': return deck;
       // بدون أبراج الدليل يفتح «صيد الإشارة» نفسها ← زرها في بطاقة الفنيين يكفي
       case 'guide': return deck && feat.cells;
-      case 'autopilot': case 'band': case 'combo': return cell && feat.bands;
+      case 'autopilot': case 'combo': return cell && feat.bands;
+      case 'bandinfo': return cell && feat.carriers;
       case 'reboot': return cell && feat.reboot;
       case 'reset': return cell && canReset;
       case 'family': return cell && familyOn;
@@ -1029,7 +1030,7 @@ export default function RouterDashboard() {
     reboot: { a: 'إعادة تشغيل', b: 'الراوتر', icon: 'power', tone: 'violet', onPress: onReboot },
     finder: { a: 'أفضل', b: 'إعداد', icon: 'trend', tone: 'teal', onPress: to('finder') },
     lock: { a: 'قفل البرج', b: '(التثبيت)', icon: 'mast', tone: 'green', onPress: to('towers') },
-    band: { a: 'تغيير التردد', b: 'يدوياً', icon: 'layers', tone: 'orange', onPress: to('combo') },
+    bandinfo: { a: 'تفاصيل الترددات', b: 'قراءة كل تردد', icon: 'bands', tone: 'orange', onPress: to('carriers') },
     family: { a: 'العائلة', b: 'والحجب', icon: 'clock', tone: 'pink', onPress: to('family') },
     reset: { a: 'إعادة ضبط', b: 'الإعدادات', icon: 'refresh', tone: 'sky', onPress: onRescue },
     details: { a: 'تحليل الشبكة', b: 'تفاصيل متقدمة', icon: 'pulse', tone: 'pink', onPress: to('details') },

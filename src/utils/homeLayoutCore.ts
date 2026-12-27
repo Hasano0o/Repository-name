@@ -7,7 +7,7 @@
 export type BaseId =
   | 'ca' | 'net' | 'gamecard' | 'guide' | 'combo' | 'tools' | 'pro' | 'tech' | 'rate'
   | 'best' | 'modems' | 'temp' | 'ports' | 'esim'
-  | 'autopilot' | 'reboot' | 'finder' | 'lock' | 'band' | 'family' | 'reset'
+  | 'autopilot' | 'reboot' | 'finder' | 'lock' | 'bandinfo' | 'family' | 'reset'
   | 'details' | 'speed' | 'games' | 'techs' | 'hunt'
   | 'usage' | 'all' | 'manage';
 /** ميزة ضافها العضو من «كل المزايا» — «f:» + مفتاحها في featureGroups (اسمها وأيقونتها ولونها منه وقت العرض) */
@@ -45,7 +45,7 @@ export const CARDS: CardInfo[] = [
   { id: 'reboot', title: 'إعادة تشغيل الراوتر', icon: 'power', color: '#6a2fd0', group: 'tools', tile: true },
   { id: 'finder', title: 'أفضل إعداد', icon: 'trend', color: '#0f8577', group: 'tools', tile: true },
   { id: 'lock', title: 'قفل البرج (التثبيت)', icon: 'tower', color: '#0f8038', group: 'tools', tile: true },
-  { id: 'band', title: 'تغيير التردد يدوياً', icon: 'layers', color: '#b85a10', group: 'tools', tile: true },
+  { id: 'bandinfo', title: 'تفاصيل الترددات', icon: 'bands', color: '#b85a10', group: 'tools', tile: true },
   { id: 'family', title: 'العائلة', icon: 'clock', color: '#a81f6a', group: 'tools', tile: true },
   { id: 'reset', title: 'إعادة ضبط الإعدادات', icon: 'refresh', color: '#1656d8', group: 'tools', tile: true, keep: true },
   { id: 'details', title: 'تحليل الشبكة', icon: 'trend', color: '#a81f6a', group: 'pro', tile: true },

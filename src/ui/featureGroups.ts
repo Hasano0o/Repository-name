@@ -11,7 +11,7 @@ export interface FeatGroup {
   key: string; title: string; short: string; chipIcon: IconName; color: string; band: [string, string];
   icon: IconName; hot?: boolean; items: FeatItem[];
 }
-export interface FeatFlags { bands?: boolean; usage?: boolean; cellular?: boolean; optic?: boolean; reboot?: boolean; network?: boolean; ussd?: boolean; sms?: boolean; antenna?: boolean; control?: boolean; family?: boolean; /** «الأوامر السريعة» ظاهرة */ quick?: boolean }
+export interface FeatFlags { bands?: boolean; carriers?: boolean; usage?: boolean; cellular?: boolean; optic?: boolean; reboot?: boolean; network?: boolean; ussd?: boolean; sms?: boolean; antenna?: boolean; control?: boolean; family?: boolean; /** «الأوامر السريعة» ظاهرة */ quick?: boolean }
 
 /** درايفرات فيها «مزايا تجريبية» (getLabs) — ٢٨ نوفمبر */
 export const LAB_DRIVERS = ['huawei-lte', 'zte', 'greenpacket', 'zyxel', 'luci', 'srt', 'inseego', 'netgear', 'tplink-deco'];
@@ -51,6 +51,7 @@ export function buildFeatureGroups(info: SavedRouter, f: FeatFlags | undefined, 
       key: 'signal', title: 'الإشارة والأبراج', short: 'الإشارة', chipIcon: 'sliders', color: '#4f6bff', band: ['#e3e8ff', '#f4f6ff'], icon: 'antenna', items: pick([
         cell && { key: 'lock', title: 'الأبراج والتثبيت', icon: 'tower', color: GREEN, find: 'قفل البرج', onPress: go(`/towers/${rid}`) },
         cell && !!f?.bands && { key: 'band', title: 'تغيير التردد', icon: 'layers', color: ORANGE, onPress: go(`/combo/${rid}`) },
+        cell && f?.carriers !== false && { key: 'bandinfo', title: 'تفاصيل الترددات', icon: 'bands', color: AMBER, onPress: go(`/carriers/${rid}`) },
         cell && { key: 'hunt', title: 'صيد الإشارة', icon: 'aim', color: BLUE, onPress: go(`/hunt/${rid}`) },
         cell && { key: 'antenna', title: 'الأنتنا', icon: 'antenna', color: VIOLET, onPress: go(`/antenna/${rid}`) },
         cell && { key: 'places', title: 'الأماكن', icon: 'pin', color: GREEN, onPress: go(`/places/${rid}`) },
@@ -95,7 +96,8 @@ export function onPageKeys(info: SavedRouter, f: FeatFlags | undefined, hidden: 
   const off = (k: string) => hidden.includes(k);
   if (!f.cellular) return new Set(off('games') ? [] : ['games']);
   const keys = [
-    ...(off('tools') ? [] : ['autopilot', 'reboot', 'finder', 'lock', 'band', 'family']),
+    ...(off('tools') ? [] : ['autopilot', 'reboot', 'finder', 'lock', 'bandinfo', 'family']),
+    ...(off('combo') ? [] : ['band']), // زر التغيير داخل بطاقة «تردداتك الحين»
     ...(off('pro') ? [] : ['details', 'speed', 'games']),
     ...(off('tech') ? [] : ['techs', 'hunt']),
   ].filter(k => !off(k));

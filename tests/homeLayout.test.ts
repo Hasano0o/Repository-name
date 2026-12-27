@@ -60,7 +60,7 @@ test('التردد المركزي من رقم القناة (صفحة الراو�
 
 test('مجموعات الصفحة: ترتيب أدوات الراوتر من حسن، والمضاف معها، والفايبر كل شي في الصفحة', () => {
   const of = (g: string) => DEFAULT_LAYOUT.order.filter(c => groupOf(c, true) === g);
-  assert.deepEqual(of('tools'), ['autopilot', 'reboot', 'finder', 'lock', 'band', 'family', 'reset']);
+  assert.deepEqual(of('tools'), ['autopilot', 'reboot', 'finder', 'lock', 'bandinfo', 'family', 'reset']);
   assert.deepEqual(of('pro'), ['details', 'speed', 'games']);
   assert.deepEqual(of('tech'), ['techs', 'hunt']);
   assert.equal(groupOf('f:newip', true), 'tools');
