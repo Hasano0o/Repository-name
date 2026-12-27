@@ -32,8 +32,8 @@ import { C, tBd, tBg, tFg, isDark } from '../../src/ui/theme';
 import { GlassCard } from '../../src/ui/GlassCard';
 import { SignalRing } from '../../src/ui/SignalRing';
 import { ArcGauge } from '../../src/ui/ArcGauge';
-import { TechCards, techRows, Bars } from '../../src/ui/TechCards';
-import { RouterHead, LockBar, SpeedPill, SummaryCard, BackBtn } from '../../src/ui/ReadingsHero';
+import { techRows } from '../../src/ui/TechCards';
+import { LockBar, BackBtn } from '../../src/ui/ReadingsHero';
 import { routerArtKind } from '../../src/ui/RouterArt';
 import { RadarPoint } from '../../src/ui/SignalRadar';
 import { MetricRings, RingSpec } from '../../src/ui/MetricRing';
@@ -62,6 +62,7 @@ import { ManageBar } from '../../src/ui/ManageBar';
 import { StoreAd } from '../../src/ui/StoreAd';
 import { TechStrip } from '../../src/ui/TechStrip';
 import { ComboCard } from '../../src/ui/ComboCard';
+import { D, DeckAd, DeckCa, DeckGames, DeckGuide, DeckHead, DeckNet, DeckRate, DeckSignal, DeckTool, DeckTools, shortDur, useDeckPing } from '../../src/ui/RouterDeck';
 import { BestLocksEntry } from '../../src/ui/BestLocksCard';
 import { CodePairCard } from '../../src/ui/CodePairCard';
 import { SimCard } from '../../src/ui/SimCard';
@@ -902,11 +903,14 @@ export default function RouterDashboard() {
     p => () => router.push(p as Href), () => rebootRef.current()).flatMap(g => g.items).map(i => [i.key, i] as const)), [info, feat, hasUsage, assistantOn]);
   const haveCards = useMemo<CardId[]>(() => CARDS.map(c => c.id).filter(c => {
     switch (c) {
-      case 'combo': return feat.bands;
+      // «تردداتك الحين» والأبراج والألعاب ثابتة في صفحة 4G/5G (تصميم ٢٧ ديسمبر) ← ما نكررها تحت
+      case 'combo': return false;
       case 'autopilot': return feat.cellular && feat.bands;
       case 'family': return feat.cellular && familyOn;
       case 'quick': return feat.cellular && !familyOn && assistantOn;
-      case 'best': case 'ports': case 'esim': case 'hunt': case 'towers': case 'finder': return feat.cellular;
+      case 'best': case 'ports': case 'esim': case 'hunt': case 'finder': return feat.cellular;
+      case 'towers': return false;
+      case 'games': return !feat.cellular;
       case 'usage': return !!usage;
       default: return true;
     }
@@ -922,7 +926,7 @@ export default function RouterDashboard() {
     }
     const go = (path: string) => () => router.push(`/${path}/${r.id}` as Href);
     switch (c) {
-      case 'combo': return <ComboCard r={r} tint={tint} />;
+      case 'combo': return <ComboCard r={r} />;
       case 'best': return <BestLocksEntry r={r} onApplied={() => loadAll(r)} tint={tint} />;
       case 'modems': return <ModemsCard r={r} tint={tint} />;
       case 'temp': return <TempCard r={r} tint={tint} />;
@@ -999,9 +1003,31 @@ export default function RouterDashboard() {
           </View>
         );
 
+  /** تصميم حسن ٢٧ ديسمبر — لما فيه قراءة إشارة */
+  const deck = !loading && !!info && feat.cellular && showCards;
+  const pings = useDeckPing(deck);
+  const lteCc = (carriers ?? []).filter(c => c.tech === 'LTE');
+  const lteMhz = lteCc.length > 1 && lteCc.every(c => !!c.bandwidth) ? lteCc.reduce((a, c) => a + (c.bandwidth ?? 0), 0) : undefined;
+  const to = (path: string) => () => { if (info) router.push(`/${path}/${info.id}` as Href); };
+  /** اللي ما يدعمه الراوتر ما يطلع */
+  const tools = ([
+    { key: 'copy', a: 'نسخ إعدادات', b: 'الراوتر', icon: 'report', tone: 'blue', onPress: to('profiles') },
+    info && canRescue(info) && { key: 'reset', a: 'إعادة ضبط', b: 'الإعدادات', icon: 'refresh', tone: 'pink', onPress: onRescue },
+    feat.reboot && { key: 'reboot', a: 'إعادة تشغيل', b: 'الراوتر', icon: 'power', tone: 'violet', onPress: onReboot },
+    feat.network && { key: 'apn', a: 'إدارة الشبكات', b: '(APN)', icon: 'globe', tone: 'sky', onPress: to('network') },
+    { key: 'lock', a: 'قفل البرج', b: '(التثبيت)', icon: 'mast', tone: 'green', onPress: to('towers') },
+    feat.bands && { key: 'band', a: 'تغيير التردد', b: 'يدوياً', icon: 'layers', tone: 'orange', onPress: to('combo') },
+  ] as (DeckTool | false | null)[]).filter((x): x is DeckTool => !!x);
+  const proTools: DeckTool[] = [
+    { key: 'net', a: 'تحليل الشبكة', b: 'تفاصيل متقدمة', icon: 'pulse', tone: 'pink', onPress: to('details') },
+    { key: 'towers', a: 'مستكشف الأبراج', b: 'الأبراج القريبة', icon: 'mast', tone: 'blue', onPress: to('towers') },
+    { key: 'speed', a: 'اختبار السرعة', b: 'قياس الشبكة', icon: 'speed', tone: 'teal', onPress: to('speed') },
+    { key: 'games', a: 'تحسين الألعاب', b: 'تقليل البنق', icon: 'game', tone: 'violet', onPress: to('ping') },
+  ];
+
   return (
     <LinearGradient
-      colors={error || disconnected ? [C.dangerTop, C.dangerBottom] : PAGE_BG[noService ? 'poor' : level].map(tBg) as [string, string, string]}
+      colors={deck && !error ? D.page : error || disconnected ? [C.dangerTop, C.dangerBottom] : PAGE_BG[noService ? 'poor' : level].map(tBg) as [string, string, string]}
       style={{ flex: 1 }}
     >
       <Stack.Screen options={{ title: tr(info?.name ?? 'الراوتر') }} />
@@ -1131,11 +1157,10 @@ export default function RouterDashboard() {
 
         {/* ترويسة الراوتر (تصميم حسن ٢٢ نوفمبر) — الفايبر له كرت هوية في FiberHero */}
         {!loading && info && feat.cellular && (
-          <RouterHead
+          <DeckHead
             name={info.name}
             ok={!noService && !disconnected}
-            statusText={disconnected ? 'منقطع' : noService ? 'بلا شبكة' : 'متصل'}
-            statusColor={noService || disconnected ? '#e5484d' : '#16a34a'}
+            status={disconnected ? 'منقطع' : noService ? 'بلا شبكة' : 'متصل بالراوتر'}
             art={routerArtKind(info.driverId)}
             onSettings={() => router.push(`/add-router?id=${info.id}` as Href)}
             onBack={() => (router.canGoBack() ? router.back() : router.replace('/' as Href))}
@@ -1169,58 +1194,38 @@ export default function RouterDashboard() {
           />
         )}
 
-        {!loading && info && feat.cellular && (
-          <LinearGradient colors={HERO_BG[noService ? 'poor' : level]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.heroX, showCards && s.heroCards]}>
-            {showCards
-              ? <>
-                <TechCards signal={signal} onDetails={() => router.push(`/details/${info.id}` as Href)} />
-                <ShareReadingButton signal={signal} carrier={details?.operator} />
-                {/* 5G مثبّت (أو الراوتر يقول متاح) بس ما فيه قراءات 5G ← نبيّنه بدل ما يختفي ونخلي البانر فوق يناقضه */}
-                {!hasNr && ((lock?.nrBands?.length ?? 0) > 0 || nrIdle) && (
-                  <View style={s.nrPending}>
-                    <Text style={s.nrPendingTitle}>5G{lock?.nrBands?.length ? ` · ${lock.nrBands.map(b => 'n' + b).join('+')}` : ''} — ما شبك الحين</Text>
-                    <Text style={s.nrPendingSub}>
-                      {nrIdle
-                        ? 'البرج فيه 5G — الراوتر يشبك عليه وقت التحميل'
-                        : 'الراوتر ما يقرأ 5G الحين. شغّل اختبار السرعة؛ لو ما ظهر، البرج غالباً ما يعطيك 5G مع هالتثبيت — رجّع 5G للتلقائي'}
-                    </Text>
-                  </View>
-                )}
-              </>
-              : noReading ? null : <ArcGauge score={signalScore(primary)} label={LEVEL_LABEL[level]} color={LEVEL_COLOR[level]} size={172} />}
-            {showCards && !noNet ? (
-              // «اتصالك جيد» + السرعة الحالية (تصميم حسن ٢٢ نوفمبر)
-              <>
-                <SummaryCard
-                  title={`اتصالك ${LEVEL_LABEL[level]}`} color={LEVEL_COLOR[level]}
-                  bars={<Bars color={LEVEL_COLOR[level]} size={22} on={level === 'excellent' ? 4 : level === 'good' ? 3 : level === 'fair' ? 2 : 1} />}
-                  tower={String(signal?.pci ?? signal?.nrPci ?? '—')}
-                  tower5g={signal?.pci && signal?.nrPci ? String(signal.nrPci) : undefined}
-                  site={signal?.pci ? enbOf(signal) : undefined}
-                  ca={{
-                    text: nrCc >= 2 ? '⚡ 5G ×2' : caCount > 1 ? 'مدموج' : caIdle ? '💤 جاهز' : '◻️ تردد واحد',
-                    color: caCount > 1 || nrCc >= 2 ? '#16a34a' : C.sub,
-                    linked: caCount > 1 && nrCc < 2,
-                    sub: nrCc >= 2 ? 'دمج 5G مزدوج'
-                    : caCount > 1 && !caShrunk ? `${caCount} نواقل${caBw ? ` · ${caBw}MHz` : ''}`
-                    : caCount > 1 && caShrunk && lastCa ? `${caCount} الحين · وقت التحميل ${lastCa.n}`
-                    : caCount <= 1 && caIdle && lastCa ? `آخر دمج ${lastCa.bands.join('+')}` : undefined,
-                  }}
-                  chips={heroChips.length ? <BandChips chips={heroChips} max={5} center /> : <Text style={s.heroCellVal}>—</Text>}
-                  chipsSub={chipsNote ? chipsNote : caShrunk && lastCa ? `وقت التحميل: ${lastCa.bands.join('+')}` : bands.length ? `الأساسي ${bands[0]}` : netLabel}
-                  onPress={() => router.push(`/towers/${info.id}` as Href)}
-                />
-                {!!traffic && <SpeedPill down={fmtRate(traffic.downBytesPerSec)} up={fmtRate(traffic.upBytesPerSec)} />}
-              </>
-            ) : (<>
-            {showCards && !noNet ? (
-              <View style={s.heroLineRow}>
-                <View style={s.heroLineRule} />
-                <Text style={s.heroLine}>اتصالك {LEVEL_LABEL[level]}</Text>
-                <Bars color={LEVEL_COLOR[level]} size={20} on={level === 'excellent' ? 4 : level === 'good' ? 3 : level === 'fair' ? 2 : 1} />
-                <View style={s.heroLineRule} />
+        {deck && info && (
+          <>
+            <DeckSignal signal={signal} lteMhz={lteMhz} onDetails={() => router.push(`/details/${info.id}` as Href)} />
+            {/* 5G مثبّت (أو الراوتر يقول متاح) بس ما فيه قراءات 5G ← نبيّنه بدل ما يختفي ونخلي البانر فوق يناقضه */}
+            {!hasNr && ((lock?.nrBands?.length ?? 0) > 0 || nrIdle) && (
+              <View style={s.nrPending}>
+                <Text style={s.nrPendingTitle}>5G{lock?.nrBands?.length ? ` · ${lock.nrBands.map(b => 'n' + b).join('+')}` : ''} — ما شبك الحين</Text>
+                <Text style={s.nrPendingSub}>
+                  {nrIdle
+                    ? 'البرج فيه 5G — الراوتر يشبك عليه وقت التحميل'
+                    : 'الراوتر ما يقرأ 5G الحين. شغّل اختبار السرعة؛ لو ما ظهر، البرج غالباً ما يعطيك 5G مع هالتثبيت — رجّع 5G للتلقائي'}
+                </Text>
               </View>
-            ) : <Text style={s.heroLine}>{disconnected ? 'الراوتر غير متصل' : noService ? 'الراوتر بلا شبكة' : noReading ? 'الراوتر متصل، بس ما عطانا قراءة الإشارة' : noNet ? `إشارتك ${LEVEL_LABEL[level]} · بدون إنترنت` : `اتصالك ${LEVEL_LABEL[level]}`}</Text>}
+            )}
+            {feat.carriers && <DeckCa r={info} hasCa={caCount > 1 || nrCc >= 2} />}
+            <DeckNet
+              ping={pings.net} tried={pings.done} ok={!noNet && online !== false} lte={signal?.rsrp !== undefined || !!bands.length} nr={hasNr} level={level}
+              up={traffic ? fmtRate(traffic.upBytesPerSec) : undefined} down={traffic ? fmtRate(traffic.downBytesPerSec) : undefined}
+              used={usage ? fmtBytes(usage.downloadBytes + usage.uploadBytes) : traffic?.sessionDownBytes !== undefined ? fmtBytes(traffic.sessionDownBytes + (traffic.sessionUpBytes ?? 0)) : undefined}
+              since={traffic && traffic.connectedSecs > 0 ? shortDur(traffic.connectedSecs) : undefined}
+              onSpeed={() => router.push(`/speed/${info.id}` as Href)} onPlan={usage ? () => router.push(`/plan/${info.id}` as Href) : undefined}
+            />
+            <DeckGames ping={pings.game} tried={pings.done} onPress={() => router.push(`/ping/${info.id}` as Href)} />
+            <DeckGuide onPress={() => router.push(`/${feat.cells ? 'advisor' : 'hunt'}/${info.id}` as Href)} />
+          </>
+        )}
+
+        {/* بلا قراءة / بلا شبكة: الشكل السابق يشرح وش صاير */}
+        {!loading && info && feat.cellular && !deck && (
+          <LinearGradient colors={HERO_BG[noService ? 'poor' : level]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.heroX}>
+            {noReading ? null : <ArcGauge score={signalScore(primary)} label={LEVEL_LABEL[level]} color={LEVEL_COLOR[level]} size={172} />}
+            <Text style={s.heroLine}>{disconnected ? 'الراوتر غير متصل' : noService ? 'الراوتر بلا شبكة' : noReading ? 'الراوتر متصل، بس ما عطانا قراءة الإشارة' : noNet ? `إشارتك ${LEVEL_LABEL[level]} · بدون إنترنت` : `اتصالك ${LEVEL_LABEL[level]}`}</Text>
             {noService ? (
               <Text style={s.heroSub}>{sim ? 'المشكلة في الشريحة — شوف التفاصيل تحت' : 'الأبراج طايحة — اضغط «رجّع الإشارة» تحت'}</Text>
             ) : (
@@ -1261,7 +1266,6 @@ export default function RouterDashboard() {
                 {!!traffic && <Text style={s.heroSub}>{`السرعة الحين ↓ ${fmtRate(traffic.downBytesPerSec)} · ↑ ${fmtRate(traffic.upBytesPerSec)}`}</Text>}
               </>
             )}
-            </>)}
             {!!traffic && traffic.connectedSecs > 0 && (
               // إطار «مدة الاتصال · الآي بي» — تفاصيل يهتم فيها البعض (الآي بي يتغيّر مع «آي بي جديد»)، فتبان لحالها
               <View style={s.sinceBox}>
@@ -1290,7 +1294,7 @@ export default function RouterDashboard() {
           </LinearGradient>
         )}
 
-        {!loading && info && feat.cellular && !noService && <RateNudge />}
+        {!loading && info && feat.cellular && !noService && !deck && <RateNudge />}
 
         {/* ٦ ديسمبر: الشريحة فيها مشكلة (ما انقرت / PIN / مقفول على شبكة) ← نقول له السبب بدل «الأبراج طايحة — رجّع الإشارة» */}
         {!loading && info && !!sim && !rescueStep && <SimCard r={info} sim={sim} canUnlock={canUnlock} onDone={() => loadAll(info)} />}
@@ -1320,7 +1324,7 @@ export default function RouterDashboard() {
           )
         )}
 
-        {!loading && signal && info && !noService && !rescueStep && (() => {
+        {!loading && signal && info && !noService && !rescueStep && !deck && (() => {
           const adv = buildAdvice(signal, [], { no5g: has5g === false, canBands: feat.bands });
           if (!adv.action) return null;
           const soft = level === 'excellent';
@@ -1340,6 +1344,16 @@ export default function RouterDashboard() {
             {pair && info && <CodePairCard r={info} title={pair.title} hint={pair.hint} onDone={() => { setPair(null); loadAll(info); }} />}
             {/* تنبيه للعضو ← فوق دايماً مع التنبيهات */}
             <LabFixedCard r={info} />
+            {feat.cellular && (
+              <>
+                {feat.bands && <ComboCard r={info} />}
+                <DeckTools title="أدوات الراوتر" icon="tools" items={tools} />
+                <DeckTools title="أدوات متقدمة" icon="crown" items={proTools} small />
+                <DeckAd />
+                <DeckRate />
+                {deck && <ShareReadingButton signal={signal} carrier={details?.operator} />}
+              </>
+            )}
             {/* البطاقات حسب ترتيب العضو — «رتّب صفحتي» (app/arrange). العناوين تبقى لين يغيّر الترتيب */}
             {layoutRows(layout.order.filter(canShow)).map(row => {
               if (!cardInfo(row[0]).tile) return <Fragment key={row[0]}>{homeCard(row[0], info)}</Fragment>;
@@ -1424,7 +1438,7 @@ export default function RouterDashboard() {
         {/* تعديل وحذف الراوتر — تصميم حسن ٢٥ ديسمبر (src/ui/ManageBar) */}
         {!loading && info && <ManageBar onEdit={() => router.push(`/add-router?id=${info.id}` as Href)} onDelete={onDelete} />}
 
-        <StoreAd />
+        {!feat.cellular && <StoreAd />}
         <TechStrip rid={feat.cellular ? info?.id : undefined} />
       </ScrollView>
 

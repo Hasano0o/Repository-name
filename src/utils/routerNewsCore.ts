@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings' | 'pro';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-27', drivers: '*', go: 'router', icon: '✨', title: 'صفحة الراوتر بشكل جديد كامل', text: 'الإشارة والإنترنت والبنق وتردداتك وأدواتك مرتبة، نهاري وليلي' },
   { at: '2026-12-27', drivers: '*', go: 'router', icon: '📶', title: 'صفحة «تغيير الترددات» بشكل جديد', text: 'الأساسي والثانوي و5G في ثلاث أقسام واضحة، نهاري وليلي' },
   { at: '2026-12-27', drivers: ['zte'], text: 'إصلاح الدخول لراوتر ZTE MC7010 الخارجي (باسم المستخدم والكلمة)' },
   { at: '2026-12-27', drivers: ['tplink-mr'], text: 'رسالة أوضح لو الراوتر رفض الدخول لسبب غير الكلمة' },

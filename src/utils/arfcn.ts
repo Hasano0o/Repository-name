@@ -19,6 +19,20 @@ export function bandOfArfcn(tech: 'LTE' | 'NR', arfcn: number): number | undefin
   return t.find(([, a, b]) => arfcn >= a && arfcn <= b)?.[0];
 }
 
+/** أول تردد في الوصلة الهابطة لكل نطاق 4G (MHz) — 36.101 */
+const LTE_LOW: Record<number, number> = { 1: 2110, 3: 1805, 5: 869, 7: 2620, 8: 925, 20: 791, 28: 758, 38: 2570, 40: 2300, 41: 2496, 42: 3400, 43: 3600, 71: 617 };
+
+/** التردد الفعلي (MHz) من رقم القناة — undefined لو الرقم ما يطابق نطاق معروف (ما نعرض رقم غلط) */
+export function arfcnMhz(tech: 'LTE' | 'NR', arfcn?: string | number): number | undefined {
+  const n = typeof arfcn === 'number' ? arfcn : /^\s*\d+\s*$/.test(arfcn ?? '') ? parseInt(arfcn!, 10) : NaN;
+  if (!Number.isFinite(n) || n <= 0 && tech === 'NR') return undefined;
+  const b = bandOfArfcn(tech, n);
+  if (b === undefined) return undefined;
+  if (tech === 'NR') return n < 600000 ? n * 0.005 : 3000 + (n - 600000) * 0.015;
+  const row = LTE.find(x => x[0] === b)!;
+  return LTE_LOW[b] === undefined ? undefined : LTE_LOW[b] + 0.1 * (n - row[1]);
+}
+
 export const PCI_MAX = { LTE: 503, NR: 1007 } as const;
 
 export interface ManualCheck {

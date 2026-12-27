@@ -1,4 +1,3 @@
-import { tintEdge, tintGrad } from './cardTint';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator } from 'react-native';
 import { View, Text, Pressable } from '../i18n/rn';
@@ -8,49 +7,34 @@ import { SavedRouter } from '../store/routers';
 import { withSession } from '../store/sessions';
 import { Carrier } from '../drivers/types';
 import { getWoke, onWoke } from '../services/caWake';
-import { useCaActivate } from './useCaActivate';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { bandLabel, friendlyBand } from '../utils/bands';
+import { bandLabel, freqLabel } from '../utils/bands';
 import { Icon } from './Icon';
-import { C, R, tBd, tBg, isDark } from './theme';
+import { isDark } from './theme';
+import { Bars4, Chev, D, DeckCard, TECH_G } from './RouterDeck';
+import { LinkIcon, TowerIcon } from './ReadingsHero';
 import { preferWoke, sleepingBands } from '../utils/caView';
-import { carrierRows, hasPerCarrier, weakNote, CqLevel } from '../utils/carrierQuality';
+import { carrierRows, weakNote } from '../utils/carrierQuality';
 import { LEVEL_COLOR } from '../utils/signal';
 
 import { sheet } from '../i18n';
 import { FONT } from './fonts';
 /**
- * بطاقة «الأساسي والثانوي» في صفحة الراوتر — بنفس روح بطاقات الإشارة:
- * شارة كبيرة للأساسي (متدرّجة) + علامة ربط + شارات الثانوي، ومجموع عرض النطاق.
- * الضغط في أي مكان يودّي لشاشة التغيير.
+ * «تردداتك الحين» في صفحة الراوتر — تصميم حسن ٢٧ ديسمبر ٢٠٢٦: الأساسي 4G + 5G · الثانوية · توزيع العرض · قراءة كل تردد.
+ * الضغط في أي مكان يودّي لشاشة التغيير. «نشّط الدمج» صار زر «دمج الترددات» فوق (RouterDeck).
  */
-const GRAD = {
-  LTE: ['#1f5eff', '#3b8bff'] as [string, string],
-  NR: ['#5b3df5', '#9466ff'] as [string, string],
-};
 /**
  * ثلاث ألوان ثابتة في كل التطبيق (اختيار حسن): الأساسي أزرق · الثانوي 4G برتقالي · 5G بنفسجي
  */
 export const SEC_ORANGE = '#f97316';
-const GRAD_SEC_LTE: [string, string] = ['#ea580c', '#fb923c'];
-const GRAD_NR_SEC: [string, string] = ['#7c3aed', '#a78bfa'];
-const secGrad = (c: Carrier): [string, string] => (c.tech === 'NR' ? GRAD_NR_SEC : GRAD_SEC_LTE);
-
 const mhzOf = (c: Carrier) => (typeof c.bandwidth === 'number' && c.bandwidth > 0 ? c.bandwidth : undefined);
 /** الثانوي بالترتيب من الأعرض للأضيق (تصميم ٢٨ نوفمبر: حجم المربع على قد عرض النطاق) */
 const byMhz = (l: Carrier[]) => [...l].sort((a, b) => (mhzOf(b) ?? 0) - (mhzOf(a) ?? 0));
 
-/** أعمدة الإشارة الخضراء جنب المجموع */
-function TotalBars() {
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 2.5, height: 20 }}>
-      {[7, 11, 15, 20].map(h => <View key={h} style={{ width: 4.5, height: h, borderRadius: 1.5, backgroundColor: TOTAL_FG }} />)}
-    </View>
-  );
-}
-const TOTAL_FG = isDark ? '#4bf08a' : '#12a150';
+const TOTAL_FG = isDark ? '#4bf08a' : '#0a7d2c';
+const ltr = (x: string) => '\u2066' + x + '\u2069';
 
-export function ComboCard({ r, tint }: { r: SavedRouter; tint?: string }) {
+export function ComboCard({ r }: { r: SavedRouter }) {
   const [list, setList] = useState<Carrier[] | null>(null);
   /** ثانويات جهّزها البرج بس نايمة الحين (الراوتر نفسه يقولها) */
   const [idle, setIdle] = useState<Carrier[]>([]);
@@ -69,9 +53,6 @@ export function ComboCard({ r, tint }: { r: SavedRouter; tint?: string }) {
     reload();
     return () => { alive.current = false; };
   }, [reload]));
-
-  // «نشّط الدمج» (src/ui/useCaActivate)
-  const { act, msg: actMsg, activate, label: actLabel } = useCaActivate(r, reload);
 
   // الدمج وقت التحميل (services/caWake — صفحة الراوتر تقراه بتحميل قصير): لو الحين بدون ثانوي ونفس الأساسي ← نعرضه
   const [woke, setWoke] = useState(() => getWoke(r.id));
@@ -101,353 +82,199 @@ export function ComboCard({ r, tint }: { r: SavedRouter; tint?: string }) {
   const nrMain = nsa ? nrAll[0] : undefined;
   const nrScc = nsa ? nrAll.slice(1) : [];
   const chainScc = nsa ? scc.filter(c => c.tech === 'LTE') : scc;
-  const anchor = pcc ? bandLabel(pcc.tech, pcc.band) : '';
-
-  const secTiles = (raw: Carrier[]) => { const list = byMhz(raw); return list.slice(0, 4).map((c, i) => list.length === 2 ? (
-    // ثانويين ← مربع مضغوط بصف واحد: «الثانوي · 4G» + الوصف يمين، والتردد يسار (طلب حسن ٢٩ نوفمبر: أصغر)
-    <LinearGradient key={i} colors={secGrad(c)} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.sec, s.secLine, { flexGrow: 1, flexBasis: 0 }]}>
-      <View style={{ flex: 1, alignItems: 'flex-end', gap: 2 }}>
-        <View style={s.secPill}><Text style={s.secPillTxt} numberOfLines={1}>الثانوي · {c.tech === 'NR' ? '5G' : '4G'}</Text></View>
-        <Text style={s.secNice} numberOfLines={1} adjustsFontSizeToFit>{friendlyBand(c.tech, c.band)}</Text>
+  const secs = byMhz(nsa ? [...chainScc, ...nrScc] : chainScc);
+  const colOf = (c: { role: string; tech: string }) => (c.tech === 'NR' ? NR_FG : c.role === 'PCC' ? BLUE : SEC_ORANGE);
+  const main = (c: Carrier) => (
+    <LinearGradient colors={TECH_G[c.tech]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.main, { borderColor: c.tech === 'NR' ? '#c08bff' : '#6fb0ff' }]}>
+      <View style={s.mainTop}>
+        <Text style={s.star}>{c.tech === 'NR' ? '⚡' : '⭐'}</Text>
+        <Text style={s.mainRole}>الأساسي</Text>
+        <View style={s.mainPill}><Text style={s.mainPillTxt}>{c.tech === 'NR' ? '5G' : '4G'}</Text></View>
       </View>
-      <Text style={[s.secBand, { fontSize: 20, lineHeight: 24 }]} numberOfLines={1} adjustsFontSizeToFit>{bandLabel(c.tech, c.band)}</Text>
-    </LinearGradient>
-  ) : (
-    <LinearGradient key={i} colors={secGrad(c)} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
-      style={[s.sec, list.length > 2 ? s.secSmall : { flexGrow: mhzOf(c) ?? 10, flexBasis: 0 }]}>
-      <View style={[s.secTop, list.length > 2 && { justifyContent: 'center' }]}>
-        <View style={s.secPill}><Text style={s.secPillTxt} numberOfLines={1}>الثانوي</Text></View>
-        {list.length <= 2 && <Text style={s.secTech}>{c.tech === 'NR' ? '5G' : '4G'}</Text>}
-      </View>
-      <Text style={[s.secBand, list.length > 2 ? { fontSize: 17, lineHeight: 20 } : null]} numberOfLines={1} adjustsFontSizeToFit>
-        {bandLabel(c.tech, c.band)}
+      <Text style={s.mainBand} numberOfLines={1} adjustsFontSizeToFit>{bandLabel(c.tech, c.band)}</Text>
+      <Text style={s.mainNice} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+        {ltr([freqLabel(c.tech, c.band), mhzOf(c) ? `${mhzOf(c)} MHz` : ''].filter(Boolean).join(' · '))}
       </Text>
-      {list.length <= 2 && (
-        <Text style={s.secNice} numberOfLines={1} adjustsFontSizeToFit>
-          {friendlyBand(c.tech, c.band)}{mhzOf(c) ? ` · ${mhzOf(c)}MHz` : ''}
-        </Text>
-      )}
     </LinearGradient>
-  )); };
-  const linkDot = (on: boolean) => (
-    <View style={s.link}>
-      <View style={s.linkLine} />
-      <View style={[s.plus, !on && { backgroundColor: C.rowBg }]}>
-        <Text style={[s.plusTxt, !on && { color: C.muted }]}>+</Text>
-      </View>
-      <View style={s.linkLine} />
-    </View>
   );
-  const groupHead = (title: string, txt: string) => (
-    <View style={s.gHead}>
-      <Text style={s.gTitle}>{title}</Text>
-      <Text style={s.gTxt} numberOfLines={1}>{txt}</Text>
-    </View>
-  );
-  const nsaSecs = nsa ? [...chainScc, ...nrScc] : [];
+  const parts = [pcc, nrMain, ...secs].filter((c): c is Carrier => !!c && !!mhzOf(c));
+  const rows = carrierRows(shown);
+  const note = weakNote(rows);
 
   return (
-    <Pressable
-      onPress={() => router.push(`/combo/${r.id}` as Href)}
-      style={({ pressed }) => [s.card, tintEdge(tint), pressed && { opacity: 0.9 }]}
-    >
-      {/* الرأس */}
-      <View style={s.head}>
-        <LinearGradient colors={tintGrad(tint, GRAD.LTE)} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.icon}>
-          <Icon name="layers" size={21} color="#ffffff" />
-        </LinearGradient>
-        <View style={{ flex: 1, alignItems: 'flex-end' }}>
-          <Text style={s.title}>تردداتك الحين</Text>
-          <Text style={s.sub} numberOfLines={1}>{fromWoke ? 'الدمج وقت التحميل (قريناه بتحميل قصير)' : 'التردد اللي يمسك الاتصال، واللي ينضم معه'}</Text>
-        </View>
-        {total > 0 && (
-          <View style={s.total}>
-            <TotalBars />
-            <View style={{ alignItems: 'center' }}>
-              <Text style={s.totalNum}>{total}</Text>
-              <Text style={s.totalLbl}>MHz</Text>
-            </View>
+    <Pressable onPress={() => router.push(`/combo/${r.id}` as Href)} style={({ pressed }) => pressed && { opacity: 0.93 }}>
+      <DeckCard style={{ gap: 10 }}>
+        <View style={s.head}>
+          <Icon name="layers" size={32} color={isDark ? '#dfe7ff' : BLUE} stroke={2} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={s.title}>تردداتك الحين</Text>
+            <Text style={s.sub} numberOfLines={2}>{fromWoke ? 'الدمج وقت التحميل (قريناه بتحميل قصير)' : 'قراءة وتحليل الترددات النشطة على الراوتر'}</Text>
           </View>
-        )}
-      </View>
-
-      {/* السلسلة */}
-      {list === null ? (
-        <View style={s.loadRow}>
-          <Text style={s.muted}>نقرأ الترددات…</Text>
-          <ActivityIndicator size="small" color={C.blue} />
+          {total > 0 && (
+            <View style={s.total}>
+              <View style={{ alignItems: 'center' }}>
+                <Text style={s.totalNum}>{total}</Text>
+                <Text style={s.totalLbl}>MHz</Text>
+              </View>
+              <Bars4 color={TOTAL_FG} size={28} />
+            </View>
+          )}
         </View>
-      ) : !pcc ? (
-        <Text style={[s.muted, { paddingVertical: 8 }]}>اضغط تشوف الترددات الحالية وتغيّرها</Text>
-      ) : (
-        nsa && nrMain ? (
-          /* NSA (حسن ٢٣ نوفمبر): الأساسي 4G + رئيسي 5G جنب بعض فوق، والثانوي كله لحاله تحت */
-          <View style={{ gap: 8 }}>
-            {groupHead('الأساسي', `${bandLabel(nrMain.tech, nrMain.band)} مربوط على ${anchor} — لو طاح ${anchor} يطيح معه`)}
+
+        {list === null ? (
+          <View style={s.loadRow}>
+            <Text style={s.muted}>نقرأ الترددات…</Text>
+            <ActivityIndicator size="small" color={BLUE} />
+          </View>
+        ) : !pcc ? (
+          <Text style={[s.muted, { paddingVertical: 8 }]}>اضغط تشوف الترددات الحالية وتغيّرها</Text>
+        ) : (
+          <>
+            {/* NSA (حسن ٢٣ نوفمبر): أساسي 4G + رئيسي 5G جنب بعض فوق، والثانوي كله تحت */}
             <View style={s.chain}>
-              <LinearGradient colors={GRAD.LTE} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.main, { flex: 1 }]}>
-                <View style={s.mainTop}>
-                  <Text style={s.star}>⭐</Text>
-                  <View style={s.mainPill}><Text style={s.mainPillTxt}>الأساسي 4G</Text></View>
-                </View>
-                <Text style={s.mainBand} numberOfLines={1} adjustsFontSizeToFit>{bandLabel(pcc.tech, pcc.band)}</Text>
-                <Text style={s.mainNice} numberOfLines={1} adjustsFontSizeToFit>
-                  {friendlyBand(pcc.tech, pcc.band)}{mhzOf(pcc) ? `  ·  ${mhzOf(pcc)}MHz` : ''}
-                </Text>
-              </LinearGradient>
-              {linkDot(true)}
-              <LinearGradient colors={GRAD.NR} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.main, { flex: 1 }]}>
-                <View style={s.mainTop}>
-                  <Text style={s.star}>⚡</Text>
-                  <View style={s.mainPill}><Text style={s.mainPillTxt}>الأساسي 5G</Text></View>
-                </View>
-                <Text style={s.mainBand} numberOfLines={1} adjustsFontSizeToFit>{bandLabel(nrMain.tech, nrMain.band)}</Text>
-                <Text style={s.mainNice} numberOfLines={1} adjustsFontSizeToFit>
-                  {friendlyBand(nrMain.tech, nrMain.band)}{mhzOf(nrMain) ? `  ·  ${mhzOf(nrMain)}MHz` : ''}
-                </Text>
-              </LinearGradient>
+              {main(pcc)}
+              {!!nrMain && main(nrMain)}
+              {!!nrMain && <View pointerEvents="none" style={s.plusWrap}><View style={s.plus}><Text style={s.plusTxt}>+</Text></View></View>}
             </View>
 
-            {groupHead('الثانوي', nsaSecs.length ? 'ينضم مع الأساسي ويزيد السرعة' : 'يجي وقت التحميل')}
-            {nsaSecs.length === 0 ? (
-              <View style={[s.sec, s.secEmpty, { minHeight: 44 }]}>
+            <View style={s.secHead}>
+              <LinkIcon color={isDark ? '#dfe7ff' : D.text} size={16} />
+              <Text style={s.secTitle}>الترددات الثانوية</Text>
+            </View>
+            {secs.length === 0 ? (
+              <View style={s.secEmpty}>
                 <Text style={s.emptyTxt}>{sleepSecs.length ? `💤 ${sleepSecs.join(' + ')}` : 'بدون دمج'}</Text>
-                {sleepSecs.length > 0 && <Text style={s.emptySub}>نايم — يصحى وقت التحميل</Text>}
+                <Text style={s.emptySub}>{sleepSecs.length ? 'نايم — يصحى وقت التحميل' : 'يجي وقت التحميل'}</Text>
               </View>
             ) : (
               <View style={s.secRow}>
-                {nsaSecs.slice(0, 6).map((c, i) => (
-                  <LinearGradient key={i} colors={secGrad(c)} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
-                    style={[s.secCell, { flexBasis: nsaSecs.length <= 3 ? '30%' : '22%' }]}>
-                    <Text style={s.secTech}>{c.tech === 'NR' ? '5G' : '4G'}</Text>
-                    <Text style={[s.secBand, { fontSize: 19, lineHeight: 22 }]} numberOfLines={1} adjustsFontSizeToFit>
-                      {bandLabel(c.tech, c.band)}
-                    </Text>
-                    {!!mhzOf(c) && <Text style={s.secNice} numberOfLines={1}>{mhzOf(c)}MHz</Text>}
-                  </LinearGradient>
-                ))}
+                {secs.slice(0, 6).map((c, i) => {
+                  const nr = c.tech === 'NR';
+                  return (
+                    <LinearGradient key={i} colors={nr ? SEC_NR : SEC_LTE} style={[s.sec, { borderColor: nr ? '#a66bff' : isDark ? '#e08a2a' : '#ffcf7d' }]}>
+                      <View style={[s.secPill, nr && { backgroundColor: '#7c3aed' }]}><Text style={s.secPillTxt}>{nr ? '5G' : '4G'}</Text></View>
+                      <Text style={s.secBand} numberOfLines={1} adjustsFontSizeToFit>{bandLabel(c.tech, c.band)}</Text>
+                      {!!mhzOf(c) && <Text style={s.secMhz} numberOfLines={1}>{ltr(`${mhzOf(c)} MHz`)}</Text>}
+                    </LinearGradient>
+                  );
+                })}
               </View>
             )}
-          </View>
-        ) : (
-        <View style={[s.chain2, chainScc.length > 0 && chainScc.length <= 2 && { height: chainScc.length === 2 ? 120 : 84 }]}>
-          {/* الأساسي */}
-          <LinearGradient colors={GRAD[pcc.tech]} start={{ x: 0.2, y: 0 }} end={{ x: 0.8, y: 1 }} style={s.main2}>
-            <View style={s.mainTop}>
-              <View style={s.mainPill}><Text style={s.mainPillTxt}>الأساسي</Text></View>
-              <Text style={s.star}>⭐</Text>
-            </View>
-            <Text style={s.mainBand2} numberOfLines={1} adjustsFontSizeToFit>{bandLabel(pcc.tech, pcc.band)}</Text>
-            
-            <Text style={s.mainNice2} numberOfLines={1} adjustsFontSizeToFit>
-              {friendlyBand(pcc.tech, pcc.band)}{mhzOf(pcc) ? `  ·  ${mhzOf(pcc)}MHz` : ''}
-            </Text>
-          </LinearGradient>
 
-          {/* الثانوي */}
-          <View style={s.side2}>
-            {chainScc.length === 0 ? (
-              <View style={[s.sec, s.secEmpty]}>
-                <Text style={s.secLbl}>الثانوي</Text>
-                <Text style={s.emptyTxt} numberOfLines={1} adjustsFontSizeToFit>{sleepSecs.length ? `💤 ${sleepSecs.join(' + ')}` : 'بدون دمج'}</Text>
-                <Text style={s.emptySub}>{sleepSecs.length ? 'نايم — يصحى وقت التحميل' : 'يجي وقت التحميل'}</Text>
+            {/* توزيع عرض النطاق: مين شايل السرعة */}
+            {parts.length > 1 && (
+              <View style={{ gap: 6 }}>
+                <View style={s.share}>{parts.map((c, i) => <View key={i} style={{ flex: mhzOf(c)!, backgroundColor: colOf(c) }} />)}</View>
+                <View style={s.shareLbls}>
+                  {parts.map((c, i) => (
+                    <View key={i} style={s.shareLbl}>
+                      <View style={[s.dot, { backgroundColor: colOf(c) }]} />
+                      <Text style={s.shareTxt}>{ltr(`${bandLabel(c.tech, c.band)} (${c.tech === 'NR' ? '5G' : '4G'})`)}</Text>
+                    </View>
+                  ))}
+                </View>
               </View>
-            ) : secTiles(chainScc)}
-          </View>
-
-          {/* الربط */}
-          <View pointerEvents="none" style={s.plusWrap}>
-            <View style={[s.plus2, chainScc.length === 0 && { backgroundColor: C.rowBg, borderColor: C.cardBorder }]}>
-              <Text style={[s.plusTxt2, chainScc.length === 0 && { color: C.muted }]}>+</Text>
-            </View>
-          </View>
-        </View>
-        )
-      )}
-
-      {/* توزيع عرض النطاق: مين شايل السرعة — بنفس الألوان (أساسي أزرق · ثانوي برتقالي · 5G بنفسجي) */}
-      {(() => {
-        const parts = [pcc, ...byMhz(scc)].filter((c): c is Carrier => !!c && !!mhzOf(c));
-        if (parts.length < 2 || total <= 0) return null;
-        const colOf = (c: Carrier) => (c.role === 'PCC' ? C.blue : c.tech === 'NR' ? '#7c3aed' : SEC_ORANGE);
-        return (
-          <View style={{ gap: 5 }}>
-            <View style={s.share}>
-              {parts.map((c, i) => (
-                <View key={i} style={{ flex: mhzOf(c)!, backgroundColor: colOf(c) }} />
-              ))}
-            </View>
-            <View style={s.shareLbls}>
-              {parts.map((c, i) => (
-                <View key={i} style={s.shareLbl}>
-                  <View style={[s.shareDot, { backgroundColor: colOf(c) }]} />
-                  <Text style={s.shareTxt}>{bandLabel(c.tech, c.band)} {mhzOf(c)}</Text>
-                </View>
-              ))}
-            </View>
-          </View>
-        );
-      })()}
-
-      {/* قراءة كل تردد لحاله (حسن ٢٨ نوفمبر) — بس لو الراوتر يعطي قراءة للثانوي */}
-      {!!shown && hasPerCarrier(shown) && (() => {
-        const rows = carrierRows(shown);
-        const note = weakNote(rows);
-        const colOf = (c: { role: string; tech: string }) => (c.role === 'PCC' ? C.blue : c.tech === 'NR' ? '#7c3aed' : SEC_ORANGE);
-        const lvCol = (l: CqLevel) => LEVEL_COLOR[l];
-        return (
-          <View style={s.per}>
-            <View style={s.perHead}>
-              <TotalBars />
-              <Text style={s.perTitle}>قراءة كل تردد</Text>
-              <Text style={[s.perCol, { width: 50 }]}>RSRP</Text>
-              <Text style={[s.perCol, { width: 34 }]}>SINR</Text>
-            </View>
-            {rows.map((c, i) => (
-              <View key={i} style={[s.perRow, c.weak && s.perWeak]}>
-                <View style={[s.perChip, { backgroundColor: colOf(c) }]}>
-                  <Text style={s.perChipTxt} numberOfLines={1}>{bandLabel(c.tech, c.band)}</Text>
-                </View>
-                <View style={{ flex: 1, alignItems: 'flex-end' }}>
-                  <Text style={s.perRole} numberOfLines={1}>{c.role === 'PCC' ? 'الأساسي' : nrMain && c.tech === 'NR' && c.band === nrMain.band && c.pci === nrMain.pci ? 'الأساسي 5G' : c.weak ? 'ثانوي ضعيف' : 'ثانوي'}</Text>
-                  {!!c.pci && <Text style={s.perPci} numberOfLines={1}>PCI {c.pci}</Text>}
-                </View>
-                <Text style={[s.perNum, { width: 50, color: c.rsrp !== undefined ? C.text : C.muted }]}>{c.rsrp !== undefined ? c.rsrp : '—'}</Text>
-                <Text style={[s.perNum, { width: 34, color: c.sinr !== undefined ? C.text : C.muted }]}>{c.sinr !== undefined ? Math.round(c.sinr) : '—'}</Text>
-                <View style={[s.perDot, { backgroundColor: lvCol(c.level) }]} />
-              </View>
-            ))}
-            {!!note && <Text style={s.perNote}>{note}</Text>}
-            {/* ٦ ديسمبر (عضو SRT858M): «—» للثانوي = الراوتر نفسه ما يعطيها، مو خلل */}
-            {rows.some(c => c.rsrp === undefined && c.sinr === undefined) && (
-              <Text style={s.perNote}>«—» = راوترك ما يعطي قراءة لهالتردد (حتى صفحته نفسها ما تعرضها) — نعرض اللي يعطيه بس.</Text>
             )}
-          </View>
-        );
-      })()}
 
-      {/* «نشّط الدمج» — دايماً (حسن ٢٢ نوفمبر)؛ والدمج شغال ← يأكّده «الدمج شغال» */}
-      {!!pcc && (
-        <View style={{ gap: 6 }}>
-          <Pressable onPress={() => activate((nsa ? nsaSecs : scc).length > 0)} disabled={!!act} accessibilityRole="button" accessibilityLabel="نشّط الدمج"
-            style={({ pressed }) => [s.wake, pressed && { opacity: 0.8 }]}>
-            {act ? <ActivityIndicator size="small" color={SEC_ORANGE} /> : <Icon name="spark" size={16} color={SEC_ORANGE} />}
-            <Text style={s.wakeTxt}>{actLabel}</Text>
-          </Pressable>
-          {!!actMsg && !act && <Text style={[s.wakeMsg, { color: actMsg.ok ? '#12b76a' : C.sub }]}>{actMsg.text}</Text>}
-        </View>
-      )}
-
-      {/* الزر */}
-      <LinearGradient colors={['#2f6bff', '#6a4cff']} start={{ x: 1, y: 0 }} end={{ x: 0, y: 0 }} style={s.btn}>
-        <Text style={s.btnTxt}>غيّر التردد</Text>
-        <View style={{ transform: [{ scaleX: -1 }] }}>
-          <Icon name="chevron" size={16} color="#ffffff" />
-        </View>
-      </LinearGradient>
+            <View style={s.per}>
+              <View style={s.perHead}>
+                <Bars4 color={TOTAL_FG} size={20} />
+                <Text style={s.perTitle}>قراءة كل تردد</Text>
+                <Text style={[s.perCol, { width: 42 }]}>RSRP</Text>
+                <Text style={[s.perCol, { width: 36 }]}>SINR</Text>
+                <View style={{ width: 12 }} />
+              </View>
+              {rows.map((c, i) => (
+                <View key={i} style={s.perRow}>
+                  <View style={[s.perChip, { backgroundColor: colOf(c) }]}><Text style={s.perChipTxt} numberOfLines={1}>{bandLabel(c.tech, c.band)}</Text></View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={s.perRole} numberOfLines={1}>{c.role === 'PCC' || (nrMain && c.tech === 'NR' && c.band === nrMain.band && c.pci === nrMain.pci) ? 'الأساسي' : c.weak ? 'ثانوي ضعيف' : 'ثانوي'}</Text>
+                    {!!c.pci && <Text style={s.perPci} numberOfLines={1}>{ltr(`PCI ${c.pci}`)}</Text>}
+                  </View>
+                  <View style={[s.perTech, { backgroundColor: c.tech === 'NR' ? '#7c3aed' : '#1f5eff' }]}><Text style={s.perTechTxt}>{c.tech === 'NR' ? '5G' : '4G'}</Text></View>
+                  <Text style={[s.perNum, { width: 42 }]}>{c.rsrp !== undefined ? ltr(String(c.rsrp)) : '–'}</Text>
+                  <Text style={[s.perNum, { width: 36 }]}>{c.sinr !== undefined ? ltr(String(Math.round(c.sinr))) : '–'}</Text>
+                  <View style={[s.dot, { marginHorizontal: 1.5, width: 10, height: 10, backgroundColor: LEVEL_COLOR[c.level] }]} />
+                </View>
+              ))}
+              {!!note && <Text style={s.perNote}>{note}</Text>}
+              {/* ٦ ديسمبر (عضو SRT858M): «–» للثانوي = الراوتر نفسه ما يعطيها، مو خلل */}
+              {rows.some(c => c.rsrp === undefined && c.sinr === undefined) && <Text style={[s.perNote, { color: D.sub, fontWeight: '500' }]}>«–» = راوترك ما يعطي قراءة لهالتردد</Text>}
+              <Pressable onPress={() => router.push(`/carriers/${r.id}` as Href)} accessibilityRole="button" style={({ pressed }) => [s.more, pressed && { opacity: 0.8 }]}>
+                <TowerIcon color={MORE_FG} size={19} />
+                <Text style={s.moreTxt}>تفاصيل الترددات</Text>
+                <View style={s.moreGo}><Chev color={MORE_FG} /></View>
+              </Pressable>
+            </View>
+          </>
+        )}
+      </DeckCard>
     </Pressable>
   );
 }
 
+const BLUE = isDark ? '#2478ff' : '#0b62ee', NR_FG = isDark ? '#8b3dff' : '#7c3aed', MORE_FG = isDark ? '#ffa53a' : '#0b57d8';
+const SEC_LTE: [string, string] = isDark ? ['#6e3a08', '#3a1d05'] : ['#ffe2a3', '#ffd07a'];
+const SEC_NR: [string, string] = isDark ? ['#46208f', '#26104f'] : ['#eadcff', '#d6bfff'];
+
 const s = sheet({
-  card: {
-    backgroundColor: isDark ? '#13234a' : C.card, borderRadius: R.lg, padding: 14, gap: 14,
-    borderWidth: 1, borderColor: isDark ? '#4a68b866' : tBd('#c9d8f5'), marginBottom: 4,
-    shadowColor: isDark ? '#2f6bff' : C.shadow, shadowOpacity: isDark ? 0.35 : 0.08, shadowRadius: isDark ? 18 : 12, shadowOffset: { width: 0, height: 6 }, elevation: 3,
-  },
-  chain2: { flexDirection: 'row-reverse', alignItems: 'stretch', gap: 12 },
-  main2: {
-    flex: 1, borderRadius: 14, padding: 7, justifyContent: 'space-between', alignItems: 'center', minHeight: 80,
-    borderWidth: 1, borderColor: '#a0c4ff88', shadowColor: '#1e5bff', shadowOpacity: 0.4, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 4,
-  },
-  mainBand2: { color: '#ffffff', fontSize: 26, lineHeight: 30, fontFamily: FONT.numHeavy, textAlign: 'center', includeFontPadding: false },
-  mainNice2: { color: '#ffffffeb', fontSize: 11.5, fontWeight: '800', textAlign: 'center' },
-  side2: { flex: 1, gap: 10 },
-  plusWrap: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center' },
-  plus2: {
-    width: 30, height: 30, borderRadius: 15, backgroundColor: '#1e5bff', borderWidth: 2, borderColor: '#9ec0ff',
-    alignItems: 'center', justifyContent: 'center', shadowColor: '#2f6bff', shadowOpacity: 0.8, shadowRadius: 8, elevation: 5,
-  },
-  plusTxt2: { color: '#ffffff', fontSize: 18, fontWeight: '900', marginTop: -2 },
-  head: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10 },
-  icon: { width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
-  title: { color: C.text, fontSize: 17, fontWeight: '900' },
-  sub: { color: C.sub, fontSize: 11.5, marginTop: 1, textAlign: 'right' },
+  head: { flexDirection: 'row-reverse', alignItems: 'center', gap: 9 },
+  title: { color: D.text, fontSize: 18, lineHeight: 27, fontWeight: '800', textAlign: 'right' },
+  sub: { color: D.sub, fontSize: 11.5, lineHeight: 17, textAlign: 'right' },
   total: {
-    flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 5,
-    backgroundColor: isDark ? '#12402a' : '#e6f8ee', borderWidth: 1, borderColor: isDark ? '#4bf08a44' : '#12a15033',
+    flexDirection: 'row-reverse', alignItems: 'center', gap: 7, borderRadius: 14, paddingHorizontal: 11, paddingVertical: 4,
+    backgroundColor: isDark ? '#0b3a1c' : '#e4f9e6', borderWidth: 1.2, borderColor: isDark ? '#2fbf5a' : '#a5e3ac',
   },
-  totalNum: { color: TOTAL_FG, fontSize: 22, lineHeight: 24, fontFamily: FONT.numHeavy },
-  totalLbl: { color: TOTAL_FG, fontSize: 10, fontFamily: FONT.numSemi, marginTop: -2 },
-
+  totalNum: { color: TOTAL_FG, fontSize: 21, lineHeight: 25, fontFamily: FONT.num },
+  totalLbl: { color: TOTAL_FG, fontSize: 10, lineHeight: 13, fontFamily: FONT.numSemi },
   loadRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8, paddingVertical: 10 },
-  muted: { color: C.sub, fontSize: 12.5, textAlign: 'right' },
+  muted: { color: D.sub, fontSize: 12.5, textAlign: 'right' },
 
-  chain: { flexDirection: 'row-reverse', alignItems: 'stretch' },
-  main: { flex: 0.8, borderRadius: 16, padding: 8, justifyContent: 'space-between', alignItems: 'center', minHeight: 72 },
-  mainTop: { alignSelf: 'stretch', flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between' },
-  mainPill: { borderRadius: 999, borderWidth: 1, borderColor: '#ffffff99', backgroundColor: '#ffffff26', paddingHorizontal: 8, paddingVertical: 1 },
-  mainPillTxt: { color: '#ffffff', fontSize: 11, fontWeight: '900' },
-  star: { fontSize: 15 },
-  mainBand: { color: '#ffffff', fontSize: 22, lineHeight: 26, fontFamily: FONT.numHeavy, textAlign: 'center', includeFontPadding: false },
-  mainNice: { color: '#ffffffe6', fontSize: 9, fontWeight: '700', textAlign: 'center' },
+  chain: { flexDirection: 'row-reverse', gap: 10 },
+  main: { flex: 1, minWidth: 0, borderRadius: 16, borderWidth: isDark ? 1.2 : 0, paddingVertical: 7, paddingHorizontal: 9, alignItems: 'center' },
+  mainTop: { alignSelf: 'stretch', flexDirection: 'row-reverse', alignItems: 'center', gap: 6 },
+  star: { fontSize: 16, lineHeight: 22 },
+  mainRole: { flex: 1, color: '#fff', fontSize: 12.5, lineHeight: 19, fontWeight: '700', textAlign: 'right' },
+  mainPill: { borderRadius: 99, borderWidth: 1, borderColor: '#ffffffb0', backgroundColor: '#ffffff2b', paddingHorizontal: 8 },
+  mainPillTxt: { color: '#fff', fontSize: 11.5, lineHeight: 17, fontFamily: FONT.num },
+  mainBand: { color: '#fff', fontSize: 28, lineHeight: 34, fontFamily: FONT.num, textAlign: 'center' },
+  mainNice: { color: '#fff', fontSize: 11.5, lineHeight: 16, fontFamily: FONT.numSemi, textAlign: 'center' },
+  plusWrap: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center' },
+  plus: { width: 32, height: 32, borderRadius: 16, backgroundColor: isDark ? '#0d2a78' : '#1257d8', borderWidth: 2, borderColor: isDark ? '#6fb0ff' : '#ffffff', alignItems: 'center', justifyContent: 'center' },
+  plusTxt: { color: '#fff', fontSize: 19, lineHeight: 23, fontWeight: '900', textAlign: 'center' },
 
-  link: { width: 26, alignItems: 'center', justifyContent: 'center' },
-  linkLine: { flex: 1, width: 2, backgroundColor: C.track, borderRadius: 1 },
-  plus: { width: 20, height: 20, borderRadius: 10, backgroundColor: C.blue, alignItems: 'center', justifyContent: 'center', marginVertical: 3 },
-  plusTxt: { color: '#ffffff', fontSize: 14, fontWeight: '900', marginTop: -2 },
+  secHead: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6 },
+  secTitle: { color: D.text, fontSize: 13.5, lineHeight: 20, fontWeight: '800' },
+  secRow: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 7 },
+  sec: { flexGrow: 1, flexBasis: '29%', borderRadius: 14, borderWidth: 1.2, alignItems: 'center', paddingVertical: 5 },
+  secPill: { borderRadius: 99, backgroundColor: isDark ? '#f08a1c' : '#e8730a', paddingHorizontal: 9 },
+  secPillTxt: { color: '#fff', fontSize: 10.5, lineHeight: 15, fontFamily: FONT.num },
+  secBand: { color: D.text, fontSize: 18, lineHeight: 24, fontFamily: FONT.num },
+  secMhz: { color: D.text, fontSize: 11, lineHeight: 15, fontFamily: FONT.numSemi },
+  secEmpty: { borderRadius: 14, borderWidth: 1, borderStyle: 'dashed', borderColor: isDark ? '#4a5f9c' : '#b4c8ea', backgroundColor: D.inner, alignItems: 'center', paddingVertical: 8 },
+  emptyTxt: { color: D.text, fontSize: 14, lineHeight: 21, fontWeight: '800' },
+  emptySub: { color: D.sub, fontSize: 11, lineHeight: 16 },
 
-  side: { flex: 1.2, gap: 6, flexDirection: 'row-reverse', flexWrap: 'wrap', alignContent: 'stretch' },
-  sec: { flexGrow: 1, flexBasis: '100%', borderRadius: 12, padding: 6, justifyContent: 'space-between', alignItems: 'center', minHeight: 52, borderWidth: 1, borderColor: '#ffd29688' },
-  secSmall: { flexBasis: '45%', minHeight: 33, padding: 5, gap: 2, justifyContent: 'center' },
-  secEmpty: { backgroundColor: C.rowBg, borderWidth: 1, borderColor: C.cardBorder, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center' },
-  secTop: { alignSelf: 'stretch', flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between' },
-  secPill: { borderRadius: 999, borderWidth: 1, borderColor: '#ffffff99', backgroundColor: '#ffffff26', paddingHorizontal: 8, paddingVertical: 1 },
-  secPillTxt: { color: '#ffffff', fontSize: 10.5, fontWeight: '900' },
-  secTech: { color: '#ffffff', fontSize: 11.5, fontFamily: FONT.numHeavy, backgroundColor: '#00000024', borderRadius: 7, paddingHorizontal: 6, overflow: 'hidden' },
-  secLbl: { color: C.sub, fontSize: 10.5, fontWeight: '800', textAlign: 'right' },
-  secLine: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 50, paddingHorizontal: 10 },
-  secBand: { color: '#ffffff', fontSize: 19, lineHeight: 22, fontFamily: FONT.numHeavy, textAlign: 'center', includeFontPadding: false },
-  secNice: { color: '#ffffffeb', fontSize: 11, fontWeight: '800', textAlign: 'center' },
-  emptyTxt: { color: C.text, fontSize: 15, fontWeight: '800' },
-  emptySub: { color: C.muted, fontSize: 10 },
+  share: { flexDirection: 'row-reverse', height: 9, borderRadius: 99, overflow: 'hidden', gap: 2 },
+  shareLbls: { flexDirection: 'row-reverse', flexWrap: 'wrap', columnGap: 14, rowGap: 4, justifyContent: 'center' },
+  shareLbl: { flexDirection: 'row-reverse', alignItems: 'center', gap: 5 },
+  shareTxt: { color: D.text, fontSize: 11.5, lineHeight: 16, fontFamily: FONT.numSemi },
+  dot: { width: 9, height: 9, borderRadius: 5 },
 
-  gHead: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6 },
-  gChip: { borderRadius: 7, paddingHorizontal: 6, paddingVertical: 1 },
-  gChipTxt: { color: '#ffffff', fontSize: 10.5, fontFamily: FONT.numHeavy },
-  gTitle: { color: C.text, fontSize: 12.5, fontWeight: '900' },
-  secRow: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 6 },
-  secCell: { flexGrow: 1, borderRadius: 14, paddingVertical: 6, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center', gap: 1, minHeight: 58 },
-  gTxt: { flex: 1, color: C.sub, fontSize: 10.5, fontWeight: '700', textAlign: 'right' },
-
-  share: { flexDirection: 'row-reverse', height: 9, borderRadius: 99, overflow: 'hidden', gap: 3, backgroundColor: C.track },
-  shareLbls: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 10, justifyContent: 'center' },
-  shareLbl: { flexDirection: 'row-reverse', alignItems: 'center', gap: 4 },
-  shareDot: { width: 7, height: 7, borderRadius: 4 },
-  shareTxt: { color: C.text, fontSize: 11.5, fontFamily: FONT.numHeavy },
-  btn: {
-    height: 44, borderRadius: 999,
-    flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 6,
-  },
-  btnTxt: { color: '#ffffff', fontSize: 13.5, fontWeight: '900' },
-  wake: {
-    height: 46, borderRadius: 999, borderWidth: 1.5, borderColor: SEC_ORANGE, backgroundColor: isDark ? '#3a1d0c' : '#fff4ec',
-    shadowColor: SEC_ORANGE, shadowOpacity: isDark ? 0.45 : 0.15, shadowRadius: 10, shadowOffset: { width: 0, height: 0 }, elevation: 2,
-    flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 6,
-  },
-  wakeTxt: { color: isDark ? '#ffb04a' : SEC_ORANGE, fontSize: 15, fontWeight: '900' },
-  per: { backgroundColor: isDark ? '#0f1c3d' : C.rowBg, borderRadius: 18, padding: 10, gap: 2, borderWidth: 1, borderColor: isDark ? '#4a68b844' : C.lineSoft },
-  perHead: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6, paddingHorizontal: 2, paddingBottom: 2 },
-  perTitle: { flex: 1, color: C.text, fontSize: 14, fontWeight: '900', textAlign: 'right' },
-  perCol: { color: C.sub, fontSize: 11, fontFamily: FONT.numSemi, textAlign: 'center' },
-  perRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8, paddingVertical: 8, paddingHorizontal: 4, borderRadius: 10, borderTopWidth: 1, borderTopColor: isDark ? '#ffffff12' : C.lineSoft },
-  perWeak: { backgroundColor: tBg('#fff1ec') },
-  perChip: { minWidth: 50, borderRadius: 11, paddingHorizontal: 8, paddingVertical: 5, alignItems: 'center' },
-  perChipTxt: { color: '#ffffff', fontSize: 14, fontFamily: FONT.numHeavy },
-  perRole: { color: C.text, fontSize: 13, fontWeight: '800' },
-  perPci: { color: C.muted, fontSize: 11, fontFamily: FONT.numSemi, writingDirection: 'ltr' },
-  perNum: { fontSize: 16, fontFamily: FONT.numHeavy, textAlign: 'center', writingDirection: 'ltr' },
-  perDot: { width: 9, height: 9, borderRadius: 5 },
-  perNote: { color: SEC_ORANGE, fontSize: 11, fontWeight: '800', textAlign: 'right', paddingHorizontal: 2, paddingTop: 2 },
-  wakeMsg: { fontSize: 11.5, textAlign: 'center', fontWeight: '700' },
+  per: { backgroundColor: isDark ? '#0a1330' : '#f2f7ff', borderRadius: 16, padding: 9, gap: 5, borderWidth: 1.2, borderColor: isDark ? '#3d5aa8' : '#d8e5fa' },
+  perHead: { flexDirection: 'row-reverse', alignItems: 'center', gap: 7, paddingHorizontal: 5 },
+  perTitle: { flex: 1, color: D.text, fontSize: 14.5, lineHeight: 22, fontWeight: '800', textAlign: 'right' },
+  perCol: { color: D.sub, fontSize: 11.5, lineHeight: 16, fontFamily: FONT.numSemi, textAlign: 'center' },
+  perRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 5, minHeight: 40, paddingHorizontal: 5, borderRadius: 11, borderWidth: 1, borderColor: D.innerLine, backgroundColor: isDark ? D.inner : '#ffffff' },
+  perChip: { minWidth: 50, borderRadius: 99, paddingHorizontal: 8, paddingVertical: 3, alignItems: 'center' },
+  perChipTxt: { color: '#fff', fontSize: 13.5, lineHeight: 19, fontFamily: FONT.num },
+  perRole: { color: D.text, fontSize: 12, lineHeight: 17, fontWeight: '700', textAlign: 'right' },
+  perPci: { color: D.muted, fontSize: 10.5, lineHeight: 14, fontFamily: FONT.numSemi, textAlign: 'right' },
+  perTech: { borderRadius: 99, paddingHorizontal: 7, paddingVertical: 1 },
+  perTechTxt: { color: '#fff', fontSize: 11.5, lineHeight: 17, fontFamily: FONT.num },
+  perNum: { color: D.text, fontSize: 15.5, lineHeight: 21, fontFamily: FONT.num, textAlign: 'center' },
+  perNote: { color: isDark ? '#ffb04a' : '#b45309', fontSize: 11, lineHeight: 16, fontWeight: '700', textAlign: 'right', paddingHorizontal: 4 },
+  more: { minHeight: 42, borderRadius: 99, borderWidth: 1.3, borderColor: isDark ? '#d9822b' : '#5c96f2', backgroundColor: isDark ? '#2a1706' : '#ffffff', flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 9 },
+  moreGo: { position: 'absolute', left: 14 },
+  moreTxt: { color: MORE_FG, fontSize: 13.5, lineHeight: 20, fontWeight: '800' },
 });

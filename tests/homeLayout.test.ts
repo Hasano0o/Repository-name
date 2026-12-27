@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { arfcnMhz } from '../src/utils/arfcn';
 import { addFeat, removeFeat, CARDS, CARD_COLORS, CardId, DEFAULT_LAYOUT, cleanLayout, isDefault, layoutRows, moveCard, sameOrder } from '../src/utils/homeLayoutCore';
 
 test('الترتيب المحفوظ: الغريب والمكرر ينشال، والناقص يرجع مكانه', () => {
@@ -45,4 +46,13 @@ test('ميزة من «كل المزايا»: تنضاف جنب البلاطات�
   assert.deepEqual(layoutRows(['f:speed', 'hunt', 'combo']), [['f:speed', 'hunt'], ['combo']]);
   assert.ok(isDefault(removeFeat(removeFeat(l, 'f:speed'), 'f:newip')));
   assert.equal(cleanLayout({ order: ['f:../x', 'f:', 'f:speed'] }).order.filter(i => i.startsWith('f:')).join(), 'f:speed');
+});
+
+test('التردد المركزي من رقم القناة (صفحة الراوتر) — والرقم الغريب ما ينعرض', () => {
+  assert.equal(arfcnMhz('LTE', '1300'), 1815);
+  assert.equal(arfcnMhz('LTE', 300), 2140);
+  assert.equal(Math.round(arfcnMhz('NR', '636666')!), 3550);
+  assert.equal(arfcnMhz('NR', 0), undefined);
+  assert.equal(arfcnMhz('LTE', 'abc'), undefined);
+  assert.equal(arfcnMhz('LTE', undefined), undefined);
 });

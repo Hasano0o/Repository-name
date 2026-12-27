@@ -5,6 +5,7 @@ import type { StoreAd } from '../services/stores';
 import { adVisitors, recordAdVisit } from '../services/adClicks';
 import { C, isDark, tBd, tBg, tFg } from './theme';
 import { FONT } from './fonts';
+import { Icon } from './Icon';
 
 import { sheet } from '../i18n';
 /**
@@ -81,11 +82,11 @@ function VisitorCounter({ n, label }: { n: number; label: string }) {
   return (
     <View style={s.counter} accessibilityLabel={`${label}: ${n}`}>
       <View style={s.counterIcon}>
-        <Text style={{ fontSize: 15 }}>👥</Text>
+        <Icon name="bands" size={19} color={isDark ? '#7eb0ff' : '#1565f0'} stroke={3.4} />
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={s.counterLabel} numberOfLines={1}>{label}</Text>
-        <Text style={s.counterSub} numberOfLines={1}>عضو ضغط الإعلان</Text>
+        <Text style={s.counterLabel} numberOfLines={1}>عدد الزيارات</Text>
+        <Text style={s.counterSub} numberOfLines={1}>{label}</Text>
       </View>
       <RNView style={s.digits}>
         {digits.map((d, i) => (
@@ -130,24 +131,24 @@ const s = sheet({
   counter: {
     flexDirection: 'row-reverse', alignItems: 'center', gap: 10,
     borderRadius: 16, borderWidth: 1, paddingVertical: 8, paddingHorizontal: 10,
-    borderColor: isDark ? '#3b3470' : '#e3dafd',
-    backgroundColor: isDark ? '#171c3d' : '#f7f4ff',
+    borderColor: isDark ? '#33498a' : '#ffffff',
+    backgroundColor: isDark ? '#0c1533' : '#f7faff',
   },
   counterIcon: {
     width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: isDark ? '#2a2560' : '#ece4ff',
+    backgroundColor: isDark ? '#1a2a5e' : '#e4eeff',
   },
   counterLabel: { color: C.text, fontSize: 13, fontWeight: '800', textAlign: 'right' },
   counterSub: { color: C.muted, fontSize: 11, fontWeight: '600', textAlign: 'right' },
   digits: { flexDirection: 'row', gap: 3 },
   digit: {
     minWidth: 22, height: 30, borderRadius: 7, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3,
-    backgroundColor: isDark ? '#0b1026' : '#2a1f6b',
-    borderWidth: 1, borderColor: isDark ? '#5b4bc4' : '#2a1f6b',
+    backgroundColor: isDark ? '#0b1026' : '#ffffff',
+    borderWidth: 1, borderColor: isDark ? '#3f5596' : '#a9c4ef',
     // لمعة خفيفة بالداكن مثل عدّادات الإشارة
     shadowColor: '#7a5cff', shadowOpacity: isDark ? 0.45 : 0.15, shadowRadius: 5, shadowOffset: { width: 0, height: 1 }, elevation: 2,
   },
-  digitText: { color: '#ffffff', fontSize: 17, fontFamily: FONT.numHeavy, lineHeight: 21 },
+  digitText: { color: isDark ? '#ffffff' : '#0d1440', fontSize: 17, fontFamily: FONT.numHeavy, lineHeight: 21 },
   digitDim: { opacity: 0.3 },
   image: { width: '100%', height: '100%' },
   go: {
