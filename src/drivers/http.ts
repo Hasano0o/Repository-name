@@ -55,19 +55,15 @@ function plainHeaders(h: any): Record<string, string> {
   if (typeof h.forEach === 'function' && !Array.isArray(h)) { const o: Record<string, string> = {}; h.forEach((v: string, k: string) => { o[k] = v; }); return o; }
   return Array.isArray(h) ? Object.fromEntries(h) : { ...h };
 }
-/** يسأل الراوتر بدون ما نتبع التحويل: وين يبي يودّينا؟ (اسم راوتر معروف على http بس) */
-async function redirectName(origin: string): Promise<string> {
-  const c = new AbortController();
-  const t = setTimeout(() => c.abort(), 3000);
+/** وين يبي يودّينا الرد؟ اسم راوتر معروف على http بس، غيره null */
+function redirectName(r: Response, url: string): string | null {
   try {
-    const r = await fetch(origin + '/', { method: 'GET', redirect: 'manual', credentials: 'omit', signal: c.signal });
-    const loc = new URL(r.headers?.get?.('location') ?? '', origin + '/');
-    diag(`[ats] الآيفون منع التحويل: ${r.status} ← ${loc.protocol}//${loc.host.slice(0, 60)}`);
-    return loc.protocol === 'http:' && /[a-z]/i.test(loc.hostname) && isLanHost(loc.hostname) ? loc.hostname : '؟';
-  } catch (e: any) {
-    diag(`[ats] ما عرفنا وين يحوّل: ${String(e?.message ?? e).slice(0, 80)}`);
-    return '؟';
-  } finally { clearTimeout(t); }
+    const raw = r.headers?.get?.('location');
+    if (!raw) return null;
+    const loc = new URL(raw, url);
+    diag(`[ats] الراوتر يحوّل: ${r.status} ← ${loc.protocol}//${loc.host.slice(0, 60)}`);
+    return loc.protocol === 'http:' && /[a-z]/i.test(loc.hostname) && isLanHost(loc.hostname) ? loc.hostname : null;
+  } catch { return null; }
 }
 
 export async function http(
@@ -95,11 +91,12 @@ export async function http(
   const t = setTimeout(() => { timedOut = true; ctrl.abort(); }, timeoutMs);
   try {
     const ip = parsed.hostname;
-    const send = (name?: string) => fetch(url, {
+    const send = (name?: string, extra?: RequestInit) => fetch(url, {
       ...init,
       ...(name ? { headers: { ...plainHeaders(init.headers), Host: name } } : {}),
       // الافتراضي: جرة الكوكيز حق النظام. هواوي على الآيفون يدير الكوكي بنفسه (omit) — انظر huawei/index.ts
       credentials: (init as any).credentials ?? 'include',
+      ...extra,
       signal: ctrl.signal,
     });
     const known = hostAlias.get(ip);
@@ -108,20 +105,30 @@ export async function http(
     try {
       res = await send(name);
     } catch (e) {
-      if (!isAtsError(e) || !/^\d+\.\d+\.\d+\.\d+$/.test(ip)) throw e;
-      // الطلب ما وصل لوجهته (الراوتر رد بتحويل بس)، فإعادته آمنة حتى لو POST
-      hostAlias.delete(ip);
-      const to = name ? '؟' : await redirectName(parsed.origin);
-      if (to === '؟') { atsBlock.set(ip, { name: name ?? to, at: Date.now() }); throw e; }
-      try {
-        res = await send(to);
-      } catch (e2) {
-        if (isAtsError(e2)) { diag(`[ats] Host: ${to} ما نفع — لسا يحوّلنا`); atsBlock.set(ip, { name: to, at: Date.now() }); }
-        throw e2;
+      // name موجود = الطريقة نفعت قبل، وهالمسار لحاله يتحوّل (مو موجود في الراوتر) — ما نلغيها (٢٧ ديسمبر ٩:٤٣: كنا نلغيها فينقطع الدخول)
+      if (name || !isAtsError(e) || !/^\d+\.\d+\.\d+\.\d+$/.test(ip)) throw e;
+      // نفس الطلب بدون ما نتبع التحويل (مو «/» — الآيفون يجاوب عنها من الكاش). الطلب الأول ما وصل لوجهته، فإعادته آمنة حتى لو POST
+      const raw = await send(undefined, { redirect: 'manual' });
+      if (raw.status < 300 || raw.status >= 400) {
+        diag(`[ats] بدون متابعة التحويل رد ${raw.status} ${parsed.pathname}`);
+        res = raw;
+      } else {
+        const to = redirectName(raw, url);
+        if (!to) { atsBlock.set(ip, { name: '؟', at: Date.now() }); throw e; }
+        try {
+          res = await send(to).catch(e2 => {
+            if (!isAtsError(e2)) throw e2;
+            diag(`[ats] Host: ${to} ما نفع على ${parsed.pathname} — نجرّب بدون كوكيز`);
+            return send(to, { credentials: 'omit' });
+          });
+        } catch (e3) {
+          if (isAtsError(e3)) { diag(`[ats] Host: ${to} ما نفع على ${parsed.pathname}`); atsBlock.set(ip, { name: to, at: Date.now() }); }
+          throw e3;
+        }
+        diag(`[ats] Host: ${to} نفع ✓ (${res.status} ${parsed.pathname})`);
+        hostAlias.set(ip, { name: to, at: Date.now() });
+        atsBlock.delete(ip);
       }
-      diag(`[ats] Host: ${to} نفع ✓ (${res.status})`);
-      hostAlias.set(ip, { name: to, at: Date.now() });
-      atsBlock.delete(ip);
     }
 
     // ── 3. بعد الرد: نتحقق أن الـ final URL (بعد redirects) ما زال محلياً
@@ -148,7 +155,7 @@ export async function http(
     } catch {}
     return guardBody(res, timeoutMs);
   } catch (e: any) {
-    diag(`${what} ✗ ${Date.now() - t0}ms ${e?.name === 'AbortError' || timedOut ? 'timeout' : String(e?.message ?? e).slice(0, 40)}`);
+    diag(`${what} ✗ ${Date.now() - t0}ms ${e?.name === 'AbortError' || timedOut ? 'timeout' : isAtsError(e) ? 'ATS (تحويل ممنوع)' : String(e?.message ?? e).slice(0, 40)}`);
     if (e?.name === 'AbortError' || timedOut) {
       throw new Error('الراوتر ما رد — تأكد إنك متصل بشبكته');
     }

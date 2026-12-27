@@ -47,11 +47,39 @@ test('Aurora يتعرّف عليه بعد التحويل الممنوع', async 
   assert.equal(await new AuroraDriver().detect('192.168.8.2'), true);
 });
 
-test('Host ما نفع ← نقول السبب الحقيقي بدون دوران', async () => {
+test('Host ما نفع (ولا بدون كوكيز) ← نقول السبب الحقيقي بدون دوران', async () => {
   router('http://my.5g.device/', false);
   await assert.rejects(http('http://192.168.8.3/'));
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 4);
   assert.equal(atsBlockedName('192.168.8.3'), 'my.5g.device');
+});
+
+test('مسار مو موجود يتحوّل حتى مع Host ← ما نلغي الطريقة، والدخول بعده يشتغل (تقرير ٩:٤٣)', async () => {
+  calls = [];
+  const cache = new Set<string>();
+  (globalThis as any).fetch = async (url: string, i: any = {}) => {
+    const path = new URL(url).pathname, host = i.headers?.Host;
+    calls.push({ url, method: i.method ?? 'GET', host });
+    if (path === '/' && cache.has('/')) return res(url, 200, INDEX);           // كاش الآيفون
+    if (host && (path === '/' || path === '/api.cgi')) { cache.add(path); return res(url, 200, path === '/' ? INDEX : '{"result":0}'); }
+    if (i.redirect === 'manual') return res(url, 302, '', { location: 'http://my.5g.device/' });
+    throw ATS();
+  };
+  await http('http://192.168.8.7/');
+  await assert.rejects(http('http://192.168.8.7/goform/x'));
+  assert.equal(await (await http('http://192.168.8.7/api.cgi?path=account&method=get_rand', { method: 'POST', body: '{}' })).text(), '{"result":0}');
+  assert.equal(atsBlockedName('192.168.8.7'), null);
+});
+
+test('أول طلب مسار غير موجود ← الطلب اللي بعده يجرّب من جديد وينجح', async () => {
+  (globalThis as any).fetch = async (url: string, i: any = {}) => {
+    if (i.headers?.Host && url.includes('/api.cgi')) return res(url, 200, '{"result":0}');
+    if (i.redirect === 'manual') return res(url, 302, '', { location: 'http://my.5g.device/' });
+    throw ATS();
+  };
+  await assert.rejects(http('http://192.168.8.8/nope'));
+  assert.equal((await http('http://192.168.8.8/api.cgi')).status, 200);
+  assert.equal(atsBlockedName('192.168.8.8'), null);
 });
 
 test('تحويل لاسم خارجي أو https ← ما نرسل Host', async () => {
