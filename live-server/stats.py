@@ -314,15 +314,19 @@ def _fmt(s: dict) -> str:
     hist = s.get("history") or []
     y = hist[0] if hist and hist[0]["day"] == (dt - timedelta(days=1)).strftime("%Y-%m-%d") else None
 
+    # اليوم لسا ما خلص (/stats بالنهار) ← ما نقارنه بأمس كامل، كان يطلع «↓922» بعد نص الليل
+    clock = datetime.now(RIYADH)
+    partial = s["day"] == clock.strftime("%Y-%m-%d") and clock.hour < 23
+
     def diff(now: int, key: str) -> str:
-        if not y:
+        if not y or partial:
             return ""
         d = now - y[key]
         return f" ({'↑' if d > 0 else '↓'}{abs(d)})" if d else " (=)"
 
     act = s["active_today"]
     os_ = s["os"]
-    out = [f"📊 <b>Bandly — {WD_AR[dt.weekday()]} {dt.day} {MONTH_AR[dt.month - 1]}</b>",
+    out = [f"📊 <b>Bandly — {WD_AR[dt.weekday()]} {dt.day} {MONTH_AR[dt.month - 1]}</b>" + (f" · لين {clock:%H:%M}" if partial else ""),
            f"👥 <b>الأعضاء</b>\n"
            f"  • نشط اليوم: <b>{act}</b>{diff(act, 'active')}\n"
            f"  • جديد اليوم: <b>{s['new_today']}</b>{diff(s['new_today'], 'new')}\n"

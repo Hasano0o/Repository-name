@@ -59,4 +59,12 @@ assert S._SCREEN_FIX["الأساسي والثانوي"] == "غيّر الترد�
 e = {"day": "2026-12-26", "active_today": 0, "new_today": 0, "active_7d": 0, "total_devices": 0, "countries": [], "cities": [], "routers": [], "brands": [],
      "os": {"ios": 0, "android": 0}, "ios_ver": [], "android": [], "funnel": {}, "blockers": [], "screens": [], "history": []}
 assert "نشط اليوم: <b>0</b>" in S._fmt(e)
+# اليوم ناقص ← بدون مقارنة، وآخر الليل ترجع
+class Clock(S.datetime):
+    h = 0
+    @classmethod
+    def now(cls, tz=None): return cls(2026, 12, 26, cls.h, 31, tzinfo=tz)
+S.datetime = Clock
+x = S._fmt(s); assert "↑" not in x and "ديسمبر</b> · لين 00:31\n\n" in x, x[:90]
+Clock.h = 23; x = S._fmt(s); assert "(↑41)" in x and "لين" not in x.split("\n")[0]
 print("ok stats_report", len(plain)); print(plain if "-v" in sys.argv else "")
