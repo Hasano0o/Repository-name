@@ -38,10 +38,10 @@ import { routerArtKind } from '../../src/ui/RouterArt';
 import { RadarPoint } from '../../src/ui/SignalRadar';
 import { MetricRings, RingSpec } from '../../src/ui/MetricRing';
 import { Icon, IconName } from '../../src/ui/Icon';
-import { buildFeatureGroups, FAMILY_DRIVERS } from '../../src/ui/featureGroups';
+import { buildFeatureGroups, FAMILY_DRIVERS, onPageKeys, withoutKeys } from '../../src/ui/featureGroups';
 import { HeroCard, MetricCard, Section, TileGrid, ToolTile, GroupTitle } from '../../src/ui/Cards';
 import { useHomeLayout } from '../../src/store/homeLayout';
-import { CARDS, CardId, cardInfo, featKey, isFeat, layoutRows, sameOrder } from '../../src/utils/homeLayoutCore';
+import { adIndex, CARDS, CardId, cardInfo, featKey, groupOf, isFeat, layoutRows, sameOrder } from '../../src/utils/homeLayoutCore';
 import { buildAdvice } from '../../src/utils/advice';
 import { linkHealth } from '../../src/utils/linkHealth';
 import { LinkHealthCard } from '../../src/ui/LinkHealth';
@@ -53,14 +53,13 @@ import { recordUsage } from '../../src/store/usageLog';
 import { recordDevUsage } from '../../src/store/devUsageLog';
 import { DeviceRow } from '../../src/ui/DeviceRow';
 import { ShareReadingButton } from '../../src/ui/ShareReading';
-import { RateNudge } from '../../src/ui/RateNudge';
 import { pushWidget } from '../../src/services/widget';
 import { SyncIcon } from '../../src/ui/SyncIcon';
 import { FONT } from '../../src/ui/fonts';
 import { AllFeaturesCard, AllItem } from '../../src/ui/AllFeaturesCard';
 import { ManageBar } from '../../src/ui/ManageBar';
 import { StoreAd } from '../../src/ui/StoreAd';
-import { TechStrip } from '../../src/ui/TechStrip';
+import { TechStrip, techHref, useRateDue } from '../../src/ui/TechStrip';
 import { ComboCard } from '../../src/ui/ComboCard';
 import { D, DeckAd, DeckCa, DeckGames, DeckGuide, DeckHead, DeckNet, DeckRate, DeckSignal, DeckTool, DeckTools, shortDur, useDeckPing } from '../../src/ui/RouterDeck';
 import { BestLocksEntry } from '../../src/ui/BestLocksCard';
@@ -106,7 +105,6 @@ interface Features {
   family?: boolean;
 }
 /** بلاطات «الضبط التلقائي» — الباقي تحت «حسّن اتصالك» */
-const AUTO_TILES: CardId[] = ['autopilot', 'family', 'quick'];
 const NO_FEATURES: Features = {
   bands: false, sms: false, ussd: false, block: false, reboot: false, devices: false, cells: false, details: false, plan: false, network: false, carriers: false, antenna: false, cellular: true, optic: false,
 };
@@ -271,13 +269,14 @@ export default function RouterDashboard() {
   const [loading, setLoading] = useState(true);
   const hasUsage = !!usage;
   /** بطاقة «كل المزايا»: العدد الحقيقي + عيّنة من نفس أقسام الصفحة (featureGroups) */
-  const allSummary = useMemo(() => {
+  const allSummary = useMemo(() => { // بدون اللي له زر في الصفحة
     if (!info) return { sub: '', items: [] as AllItem[] };
-    const gs = buildFeatureGroups(info, { ...feat, usage: hasUsage, quick: assistantOn }, () => () => {}, () => {});
+    const f = { ...feat, usage: hasUsage, quick: assistantOn };
+    const gs = withoutKeys(buildFeatureGroups(info, f, () => () => {}, () => {}), onPageKeys(info, f, layout.hidden));
     const items = gs.flatMap(g => g.items);
     const sub = `${items.length} ميزة في ${gs.length} أقسام`;
     return { sub, items: items as AllItem[] };
-  }, [info, feat, hasUsage, assistantOn]);
+  }, [info, feat, hasUsage, assistantOn, layout.hidden]);
   const [busy, setBusy] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState('');
@@ -901,22 +900,27 @@ export default function RouterDashboard() {
   const rebootRef = useRef(onReboot); rebootRef.current = onReboot;
   const featItems = useMemo(() => new Map(!info ? [] : buildFeatureGroups(info, { ...feat, usage: hasUsage, quick: assistantOn },
     p => () => router.push(p as Href), () => rebootRef.current()).flatMap(g => g.items).map(i => [i.key, i] as const)), [info, feat, hasUsage, assistantOn]);
+  /** تصميم حسن ٢٧ ديسمبر — لما فيه قراءة إشارة */
+  const deck = !loading && !!info && feat.cellular && showCards;
+  const cell = feat.cellular;
+  const canReset = !!info && canRescue(info);
   const haveCards = useMemo<CardId[]>(() => CARDS.map(c => c.id).filter(c => {
     switch (c) {
-      // «تردداتك الحين» والأبراج والألعاب ثابتة في صفحة 4G/5G (تصميم ٢٧ ديسمبر) ← ما نكررها تحت
-      case 'combo': return false;
-      case 'autopilot': return feat.cellular && feat.bands;
-      case 'family': return feat.cellular && familyOn;
-      case 'quick': return feat.cellular && !familyOn && assistantOn;
-      case 'best': case 'ports': case 'esim': case 'hunt': case 'finder': return feat.cellular;
-      case 'towers': return false;
-      case 'games': return !feat.cellular;
+      case 'ca': return deck && feat.carriers;
+      case 'net': case 'gamecard': return deck;
+      // بدون أبراج الدليل يفتح «صيد الإشارة» نفسها ← زرها في بطاقة الفنيين يكفي
+      case 'guide': return deck && feat.cells;
+      case 'autopilot': case 'band': case 'combo': return cell && feat.bands;
+      case 'reboot': return cell && feat.reboot;
+      case 'reset': return cell && canReset;
+      case 'family': return cell && familyOn;
+      case 'games': case 'temp': case 'modems': case 'all': case 'manage': return true;
       case 'usage': return !!usage;
-      default: return true;
+      default: return cell;
     }
-  }), [feat.bands, feat.cellular, familyOn, assistantOn, usage]);
+  }), [deck, cell, feat.carriers, feat.cells, feat.bands, feat.reboot, canReset, familyOn, usage]);
   const titled = sameOrder(layout);
-  /** «العائلة/الأوامر السريعة» ممكن تكون بطاقة أصلية هنا ← ما نكررها */
+  /** الميزة المضافة لو صار لها زر أصلي هنا ← ما نكررها */
   const canShow = (c: CardId) => !layout.hidden.includes(c) && (isFeat(c) ? featItems.has(featKey(c)) && !haveCards.includes(featKey(c) as CardId) : haveCards.includes(c));
   const homeCard = (c: CardId, r: SavedRouter): ReactNode => {
     const tint = layout.colors[c];
@@ -926,23 +930,34 @@ export default function RouterDashboard() {
     }
     const go = (path: string) => () => router.push(`/${path}/${r.id}` as Href);
     switch (c) {
+      case 'ca': return <DeckCa r={r} hasCa={caCount > 1 || nrCc >= 2} />;
+      case 'net': return (
+        <DeckNet
+          ping={pings.net} tried={pings.done} ok={!noNet && online !== false} lte={signal?.rsrp !== undefined || !!bands.length} nr={hasNr} level={level}
+          up={traffic ? fmtRate(traffic.upBytesPerSec) : undefined} down={traffic ? fmtRate(traffic.downBytesPerSec) : undefined}
+          used={usage ? fmtBytes(usage.downloadBytes + usage.uploadBytes) : traffic?.sessionDownBytes !== undefined ? fmtBytes(traffic.sessionDownBytes + (traffic.sessionUpBytes ?? 0)) : undefined}
+          since={traffic && traffic.connectedSecs > 0 ? shortDur(traffic.connectedSecs) : undefined}
+          onSpeed={go('speed')} onPlan={usage ? go('plan') : undefined}
+        />
+      );
+      case 'gamecard': return <DeckGames ping={pings.game} tried={pings.done} onPress={go('ping')} />;
+      case 'guide': return <DeckGuide onPress={go('advisor')} />;
+      case 'tools': return <DeckTools title="أدوات الراوتر" icon="tools" items={toolsOf('tools')} />;
+      case 'pro': return <DeckTools title="أدوات متقدمة" icon="crown" items={toolsOf('pro')} small />;
+      case 'tech': return <DeckTools title="الفنيين وصيد الإشارة" icon="tech" items={toolsOf('tech')} wide />;
+      case 'rate': return <DeckRate />;
+      case 'manage': return <ManageBar onEdit={() => router.push(`/add-router?id=${r.id}` as Href)} onDelete={onDelete} />;
       case 'combo': return <ComboCard r={r} />;
       case 'best': return <BestLocksEntry r={r} onApplied={() => loadAll(r)} tint={tint} />;
       case 'modems': return <ModemsCard r={r} tint={tint} />;
       case 'temp': return <TempCard r={r} tint={tint} />;
       case 'ports': return <AntennaPortsCard r={r} tint={tint} />;
       case 'esim': return <EsimCard r={r} model={details?.model} tint={tint} />;
-      case 'autopilot': return <ToolTile key={c} wide icon="spark" color={tint ?? tFg('#7c5cff')} title="الضبط الشامل" sub="تردد · برج · قناة" onPress={go('autopilot')} />;
-      case 'family': return <ToolTile key={c} wide icon="clock" color={tint ?? tFg('#db2777')} title="العائلة" sub="وقت النت والحجب" onPress={go('family')} />;
-      case 'quick': return <ToolTile key={c} wide icon="mic" color={tint ?? tFg('#0e7d93')} title="مساعد Bandly" sub="يحل مشكلتك خطوة خطوة" onPress={go('assistant')} />;
-      case 'hunt': return <ToolTile key={c} wide icon="aim" color={tint ?? tFg('#2f6bff')} title="صيد الإشارة" sub="البوصلة تدلك على أقوى اتجاه" onPress={go('hunt')} />;
-      case 'towers': return <ToolTile key={c} wide icon="tower" color={tint ?? tFg('#12b76a')} title="الأبراج" sub="النواقل والدمج" onPress={go('towers')} />;
-      case 'finder': return <ToolTile key={c} wide icon="spark" color={tint ?? tFg('#f97316')} title="أفضل إعداد" sub="سرعة · ألعاب · ثبات" onPress={go('finder')} />;
       case 'games': return <ToolTile key={c} wide icon="game" color={tint ?? tFg('#ec4899')} title="مُحسّن الألعاب" sub="أقل بنق للعبتك" onPress={go('ping')} />;
       // اقتراح عضو ٢٢ نوفمبر: «باقتي» انتقلت لكل المزايا — هنا الاستهلاك بس (لو فيه باقة)
       case 'usage': return <PlanUsageStrip routerId={r.id} refresh={usage} tint={tint} />;
       // «كل المزايا» (١٦ نوفمبر — طلب حسن): باقي الأدوات بأيقونات في صفحة لحالها
-      case 'all': return <AllFeaturesCard items={allSummary.items} sub={allSummary.sub} tint={tint} onPress={go('features')} />;
+      case 'all': return <AllFeaturesCard items={allSummary.items} sub={allSummary.sub} tint={tint} onPress={() => router.push(`/features/${r.id}?page=1` as Href)} />;
     }
   };
 
@@ -1003,27 +1018,45 @@ export default function RouterDashboard() {
           </View>
         );
 
-  /** تصميم حسن ٢٧ ديسمبر — لما فيه قراءة إشارة */
-  const deck = !loading && !!info && feat.cellular && showCards;
   const pings = useDeckPing(deck);
   const lteCc = (carriers ?? []).filter(c => c.tech === 'LTE');
   const lteMhz = lteCc.length > 1 && lteCc.every(c => !!c.bandwidth) ? lteCc.reduce((a, c) => a + (c.bandwidth ?? 0), 0) : undefined;
   const to = (path: string) => () => { if (info) router.push(`/${path}/${info.id}` as Href); };
-  /** اللي ما يدعمه الراوتر ما يطلع */
-  const tools = ([
-    { key: 'copy', a: 'نسخ إعدادات', b: 'الراوتر', icon: 'report', tone: 'blue', onPress: to('profiles') },
-    info && canRescue(info) && { key: 'reset', a: 'إعادة ضبط', b: 'الإعدادات', icon: 'refresh', tone: 'pink', onPress: onRescue },
-    feat.reboot && { key: 'reboot', a: 'إعادة تشغيل', b: 'الراوتر', icon: 'power', tone: 'violet', onPress: onReboot },
-    feat.network && { key: 'apn', a: 'إدارة الشبكات', b: '(APN)', icon: 'globe', tone: 'sky', onPress: to('network') },
-    { key: 'lock', a: 'قفل البرج', b: '(التثبيت)', icon: 'mast', tone: 'green', onPress: to('towers') },
-    feat.bands && { key: 'band', a: 'تغيير التردد', b: 'يدوياً', icon: 'layers', tone: 'orange', onPress: to('combo') },
-  ] as (DeckTool | false | null)[]).filter((x): x is DeckTool => !!x);
-  const proTools: DeckTool[] = [
-    { key: 'net', a: 'تحليل الشبكة', b: 'تفاصيل متقدمة', icon: 'pulse', tone: 'pink', onPress: to('details') },
-    { key: 'towers', a: 'مستكشف الأبراج', b: 'الأبراج القريبة', icon: 'mast', tone: 'blue', onPress: to('towers') },
-    { key: 'speed', a: 'اختبار السرعة', b: 'قياس الشبكة', icon: 'speed', tone: 'teal', onPress: to('speed') },
-    { key: 'games', a: 'تحسين الألعاب', b: 'تقليل البنق', icon: 'game', tone: 'violet', onPress: to('ping') },
-  ];
+  const rateName = useRateDue();
+  /** أزرار بطاقات الأدوات — ترتيبها وألوانها من «رتّب صفحتي»، واللي ما يدعمه الراوتر ما يطلع */
+  const TOOLS: Partial<Record<CardId, Omit<DeckTool, 'key'>>> = {
+    autopilot: { a: 'الضبط', b: 'الشامل', icon: 'spark', tone: 'blue', onPress: to('autopilot') },
+    reboot: { a: 'إعادة تشغيل', b: 'الراوتر', icon: 'power', tone: 'violet', onPress: onReboot },
+    finder: { a: 'أفضل', b: 'إعداد', icon: 'trend', tone: 'teal', onPress: to('finder') },
+    lock: { a: 'قفل البرج', b: '(التثبيت)', icon: 'mast', tone: 'green', onPress: to('towers') },
+    band: { a: 'تغيير التردد', b: 'يدوياً', icon: 'layers', tone: 'orange', onPress: to('combo') },
+    family: { a: 'العائلة', b: 'والحجب', icon: 'clock', tone: 'pink', onPress: to('family') },
+    reset: { a: 'إعادة ضبط', b: 'الإعدادات', icon: 'refresh', tone: 'sky', onPress: onRescue },
+    details: { a: 'تحليل الشبكة', b: 'تفاصيل متقدمة', icon: 'pulse', tone: 'pink', onPress: to('details') },
+    speed: { a: 'اختبار السرعة', b: 'قياس الشبكة', icon: 'speed', tone: 'teal', onPress: to('speed') },
+    games: { a: 'تحسين الألعاب', b: 'تقليل البنق', icon: 'game', tone: 'violet', onPress: to('ping') },
+    techs: { a: 'قسم الفنيين', b: rateName ? `⭐ قيّم خدمة ${rateName}` : 'اطلب · قيّم · سجّل', icon: 'user', tone: 'orange', onPress: () => router.push(techHref(rateName, info?.id)) },
+    hunt: { a: 'صيد الإشارة', b: 'أقوى اتجاه', icon: 'aim', tone: 'blue', onPress: to('hunt') },
+  };
+  function toolsOf(g: 'tools' | 'pro' | 'tech'): DeckTool[] {
+    return layout.order.filter(c => groupOf(c, true) === g && canShow(c)).flatMap((c): DeckTool[] => {
+      const tint = layout.colors[c];
+      if (!isFeat(c)) return TOOLS[c] ? [{ key: c, tint, ...TOOLS[c] }] : [];
+      const it = featItems.get(featKey(c));
+      return it ? [{ key: c, a: it.title, b: '', icon: it.icon, tone: 'sky', tint, onPress: it.onPress }] : [];
+    });
+  }
+  /** بطاقات الصفحة بترتيب العضو، والإعلان في مكانه الثابت */
+  const pageIds = layout.order.filter(c => groupOf(c, cell) === 'page' && canShow(c));
+  const adAt = cell ? adIndex(pageIds) : -1;
+  const pageRows = (ids: CardId[], r: SavedRouter) => layoutRows(ids).map(row => !cardInfo(row[0]).tile
+    ? <Fragment key={row[0]}>{homeCard(row[0], r)}</Fragment>
+    : (
+      <Fragment key={row[0]}>
+        {titled && <GroupTitle title="حسّن اتصالك" color={tFg('#2f6bff')} />}
+        <TileGrid>{row.map(c => homeCard(c, r))}</TileGrid>
+      </Fragment>
+    ));
 
   return (
     <LinearGradient
@@ -1208,16 +1241,6 @@ export default function RouterDashboard() {
                 </Text>
               </View>
             )}
-            {feat.carriers && <DeckCa r={info} hasCa={caCount > 1 || nrCc >= 2} />}
-            <DeckNet
-              ping={pings.net} tried={pings.done} ok={!noNet && online !== false} lte={signal?.rsrp !== undefined || !!bands.length} nr={hasNr} level={level}
-              up={traffic ? fmtRate(traffic.upBytesPerSec) : undefined} down={traffic ? fmtRate(traffic.downBytesPerSec) : undefined}
-              used={usage ? fmtBytes(usage.downloadBytes + usage.uploadBytes) : traffic?.sessionDownBytes !== undefined ? fmtBytes(traffic.sessionDownBytes + (traffic.sessionUpBytes ?? 0)) : undefined}
-              since={traffic && traffic.connectedSecs > 0 ? shortDur(traffic.connectedSecs) : undefined}
-              onSpeed={() => router.push(`/speed/${info.id}` as Href)} onPlan={usage ? () => router.push(`/plan/${info.id}` as Href) : undefined}
-            />
-            <DeckGames ping={pings.game} tried={pings.done} onPress={() => router.push(`/ping/${info.id}` as Href)} />
-            <DeckGuide onPress={() => router.push(`/${feat.cells ? 'advisor' : 'hunt'}/${info.id}` as Href)} />
           </>
         )}
 
@@ -1294,8 +1317,6 @@ export default function RouterDashboard() {
           </LinearGradient>
         )}
 
-        {!loading && info && feat.cellular && !noService && !deck && <RateNudge />}
-
         {/* ٦ ديسمبر: الشريحة فيها مشكلة (ما انقرت / PIN / مقفول على شبكة) ← نقول له السبب بدل «الأبراج طايحة — رجّع الإشارة» */}
         {!loading && info && !!sim && !rescueStep && <SimCard r={info} sim={sim} canUnlock={canUnlock} onDone={() => loadAll(info)} />}
 
@@ -1344,27 +1365,11 @@ export default function RouterDashboard() {
             {pair && info && <CodePairCard r={info} title={pair.title} hint={pair.hint} onDone={() => { setPair(null); loadAll(info); }} />}
             {/* تنبيه للعضو ← فوق دايماً مع التنبيهات */}
             <LabFixedCard r={info} />
-            {feat.cellular && (
-              <>
-                {feat.bands && <ComboCard r={info} />}
-                <DeckTools title="أدوات الراوتر" icon="tools" items={tools} />
-                <DeckTools title="أدوات متقدمة" icon="crown" items={proTools} small />
-                <DeckAd />
-                <DeckRate />
-                {deck && <ShareReadingButton signal={signal} carrier={details?.operator} />}
-              </>
-            )}
-            {/* البطاقات حسب ترتيب العضو — «رتّب صفحتي» (app/arrange). العناوين تبقى لين يغيّر الترتيب */}
-            {layoutRows(layout.order.filter(canShow)).map(row => {
-              if (!cardInfo(row[0]).tile) return <Fragment key={row[0]}>{homeCard(row[0], info)}</Fragment>;
-              const auto = row.filter(c => AUTO_TILES.includes(c)), rest = row.filter(c => !AUTO_TILES.includes(c));
-              return titled ? (
-                <Fragment key={row[0]}>
-                  {!!auto.length && <><GroupTitle title="الضبط التلقائي" color={tFg('#7c5cff')} /><TileGrid>{auto.map(c => homeCard(c, info))}</TileGrid></>}
-                  {!!rest.length && <><GroupTitle title="حسّن اتصالك" color={tFg('#2f6bff')} /><TileGrid>{rest.map(c => homeCard(c, info))}</TileGrid></>}
-                </Fragment>
-              ) : <TileGrid key={row[0]}>{row.map(c => homeCard(c, info))}</TileGrid>;
-            })}
+            {/* كل بطاقات الصفحة بترتيب العضو — «رتّب صفحتي» (app/arrange). الثابت: القراءة والتنبيهات فوق، والإعلان */}
+            {pageRows(adAt < 0 ? pageIds : pageIds.slice(0, adAt), info)}
+            {adAt >= 0 && <DeckAd />}
+            {adAt >= 0 && pageRows(pageIds.slice(adAt), info)}
+            {deck && <ShareReadingButton signal={signal} carrier={details?.operator} />}
             <View style={s.arrangeRow}>
             <Pressable onPress={() => router.push(`/arrange/${info.id}?have=${haveCards.join(',')}` as Href)} accessibilityRole="button" accessibilityLabel="رتّب صفحتي" hitSlop={6}
               style={({ pressed }) => [s.arrange, pressed && { opacity: 0.7 }]}>
@@ -1435,11 +1440,9 @@ export default function RouterDashboard() {
           </View>
         )}
 
-        {/* تعديل وحذف الراوتر — تصميم حسن ٢٥ ديسمبر (src/ui/ManageBar) */}
-        {!loading && info && <ManageBar onEdit={() => router.push(`/add-router?id=${info.id}` as Href)} onDelete={onDelete} />}
-
         {!feat.cellular && <StoreAd />}
-        <TechStrip rid={feat.cellular ? info?.id : undefined} />
+        {/* 4G/5G: الفنيين صاروا بطاقة مع «صيد الإشارة» */}
+        {!loading && !cell && <TechStrip />}
       </ScrollView>
 
       {!!info && feat.cellular && assistantOn && (

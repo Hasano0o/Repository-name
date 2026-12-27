@@ -19,7 +19,8 @@ import { FONT } from '../../src/ui/fonts';
 import { sheet, tr, EN_MODE } from '../../src/i18n';
 import { LabelCard } from '../../src/ui/LabelCard';
 import { useAssistantUnlocked } from '../../src/assistant/store';
-import { buildFeatureGroups, FeatGroup } from '../../src/ui/featureGroups';
+import { buildFeatureGroups, FeatGroup, onPageKeys, withoutKeys } from '../../src/ui/featureGroups';
+import { useHomeLayout } from '../../src/store/homeLayout';
 
 /** لون فاتح للأيقونة فوق الخلفية الداكنة */
 function lift(hex: string, amt = 0.45): string {
@@ -32,7 +33,9 @@ const ink = (c: string) => (isDark ? lift(c) : c);
 const EN_CHIP: Record<string, string> = { all: 'All', hot: 'Top', signal: 'Signal', devices: 'Devices' };
 
 export default function Features() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  /** page=1 ← جاي من صفحة الراوتر: اللي زره هناك ما نكرره */
+  const { id, page } = useLocalSearchParams<{ id: string; page?: string }>();
+  const { hidden } = useHomeLayout();
   const [info, setInfo] = useState<SavedRouter | null>(null);
   const [feat, setFeat] = useState<RouterFeatures | undefined>(id ? getFeatCache(id) : undefined);
   const quick = useAssistantUnlocked();
@@ -91,8 +94,9 @@ export default function Features() {
   }, [info, feat, quick, onReboot]);
 
   const needle = q.trim().toLowerCase();
-  const shown = groups
-    .map(g => ({ ...g, items: needle ? g.items.filter(it => it.title.includes(q.trim()) || tr(it.title).toLowerCase().includes(needle)) : g.items }))
+  const grid = useMemo(() => (info && page ? withoutKeys(groups, onPageKeys(info, { ...feat, quick }, hidden)) : groups), [groups, info, page, feat, quick, hidden]);
+  const shown = (needle ? groups : grid)
+    .map(g => ({ ...g, items: needle ? g.items.filter(it => it.title.includes(q.trim()) || !!it.find?.toLowerCase().includes(needle) || tr(it.title).toLowerCase().includes(needle)) : g.items }))
     .filter(g => g.items.length);
 
   const jump = (key: string) => {
@@ -102,17 +106,20 @@ export default function Features() {
   };
 
   const insets = useSafeAreaInsets();
-  const chips = [{ key: 'all', short: 'الكل', chipIcon: 'grid' as const }, ...groups];
+  const chips = [{ key: 'all', short: 'الكل', chipIcon: 'grid' as const }, ...grid];
 
   return (
     <LinearGradient colors={isDark ? [C.bg, C.bg] : ['#eef1ff', '#f6f3ff', '#eef6ff']} style={{ flex: 1 }}>
       <Stack.Screen options={{ title: 'كل المزايا' }} />
       {/* الترويسة (تصميم حسن ٢٢ نوفمبر): رجوع · كل المزايا ✦ · الترس */}
       <View style={[s.head, { paddingTop: insets.top + 6 }]}>
+        {/* من صفحة الراوتر: «تعديل» موجود هناك في «إدارة الراوتر» */}
+        {page ? <View style={{ width: 46 }} /> : (
         <Pressable onPress={() => info && router.push(`/add-router?id=${info.id}` as Href)} accessibilityRole="button" accessibilityLabel="تعديل الراوتر"
           style={({ pressed }) => [s.round, pressed && { opacity: 0.8 }]}>
           <Icon name="settings" size={24} color={ink('#2563eb')} stroke={2.4} />
         </Pressable>
+        )}
         <View style={s.titleRow}>
           <Text style={s.title}>كل المزايا</Text>
           <Svg width={26} height={26} viewBox="0 0 24 24">
@@ -132,7 +139,7 @@ export default function Features() {
           <TextInput value={q} onChangeText={setQ} placeholder="دوّر على ميزة…" placeholderTextColor={C.sub} style={s.searchIn} />
         </View>
 
-        {!needle && groups.length > 1 && (
+        {!needle && grid.length > 1 && (
           <View style={s.chips}>
             {chips.map(g => {
               const on = active === g.key;

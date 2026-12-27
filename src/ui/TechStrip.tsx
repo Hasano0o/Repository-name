@@ -32,15 +32,22 @@ function Chevron({ color }: { color: string }) {
   );
 }
 
-/** كرت واحد يفتح كل القسم. لو عند العميل خدمة ما قيّمها، الكرت يذكّره ويفتح «طلباتي» */
-export function TechStrip({ rid }: { rid?: string }) {
+/** اسم الفني اللي خدمته تنتظر تقييم (أو فاضي) */
+export function useRateDue(): string {
   const [due, setDue] = useState('');
   useFocusEffect(useCallback(() => {
     loadOrders().then(l => setDue(l.find(o => rateState(o, Date.now()) === 'open')?.tech?.name ?? '')).catch(() => {});
   }, []));
+  return due;
+}
+export const techHref = (due: string, rid?: string) => (due ? '/techs?tab=orders' : rid ? `/techhub?rid=${rid}` : '/techhub') as Href;
+
+/** كرت واحد يفتح كل القسم. لو عند العميل خدمة ما قيّمها، الكرت يذكّره ويفتح «طلباتي» */
+export function TechStrip({ rid }: { rid?: string }) {
+  const due = useRateDue();
   return (
     <Pressable accessibilityRole="button" accessibilityLabel="قسم الفنيين"
-      onPress={() => router.push((due ? '/techs?tab=orders' : rid ? `/techhub?rid=${rid}` : '/techhub') as Href)}
+      onPress={() => router.push(techHref(due, rid))}
       style={({ pressed }) => [s.tile, { borderColor: tBd('#fdba74') }, pressed && s.pressed]}>
       <LinearGradient colors={['#fbbf24', '#f97316', '#db2777']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.icon}><NearIcon /></LinearGradient>
       <View style={s.txt}>

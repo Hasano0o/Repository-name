@@ -260,10 +260,6 @@ export function HomeFooter({ onExplore }: { onExplore: () => void }) {
         <DiagRow />
         {(desktop || Updates.isEnabled) && <View style={s.sep} />}
         <VersionRow />
-        <View style={s.sep} />
-        <Pressable onPress={() => router.push('/settings' as Href)} accessibilityRole="button" style={({ pressed }) => pressed && s.pressed}>
-          <Row icon="settings" tint={isDark ? '#a9b6dc' : '#5b6796'} label="كل الإعدادات" value="سيرفر اللعبة · المراقبة · مدينتي">{back}</Row>
-        </Pressable>
       </DeckCard>
 
       {/* تواصل مع المطوّر — تحت بطاقة المظهر واللغة (ملاحظة الأعضاء ٥ ديسمبر) */}

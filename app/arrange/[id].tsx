@@ -1,5 +1,6 @@
 /**
  * «رتّب صفحتي» (٢٥ ديسمبر ٢٠٢٦): يسحب البطاقات من المقبض، يخفي، ويختار لونها. الحفظ فوري.
+ * ٢٧ ديسمبر: يشمل كل الصفحة الجديدة ما عدا القراءة والإعلان — تبويب لبطاقات الصفحة وتبويب لأزرار كل بطاقة أدوات.
  * ويضيف أي ميزة من «كل المزايا» كبطاقة (طلب حسن) — نفس شروط ظهورها لراوتره.
  * PanResponder + reanimated (موجودين في كل النسخ) ← يوصل بالتحديث عن بُعد. الصفوف بارتفاع ثابت H عشان حساب السحب.
  */
@@ -20,12 +21,16 @@ import { getRouter, SavedRouter } from '../../src/store/routers';
 import { getFeatCache } from '../../src/store/featCache';
 import { useAssistantUnlocked } from '../../src/assistant/store';
 import { buildFeatureGroups, FeatItem } from '../../src/ui/featureGroups';
-import { CARDS, CARD_COLORS, CardId, DEFAULT_LAYOUT, FeatId, addFeat, cardInfo, featKey, isDefault, isFeat, moveCard, removeFeat } from '../../src/utils/homeLayoutCore';
+import { CARDS, CARD_COLORS, CardId, DEFAULT_LAYOUT, FeatId, Group, addFeat, cardInfo, featKey, groupOf, isDefault, isFeat, moveCard, removeFeat } from '../../src/utils/homeLayoutCore';
 
 const H = 66;
 /** قرب الطرف بهالمسافة وقت السحب ← الصفحة تنزل/تطلع لحالها */
 const EDGE = 110;
 const SPRING = { damping: 22, stiffness: 260 };
+
+const TABS: { id: Group; title: string }[] = [
+  { id: 'page', title: 'بطاقات الصفحة' }, { id: 'tools', title: 'أدوات الراوتر' }, { id: 'pro', title: 'أدوات متقدمة' }, { id: 'tech', title: 'الفنيين' },
+];
 
 interface RowProps {
   id: CardId; item?: FeatItem; index: number; count: number; hidden: boolean; color?: string; active: boolean;
@@ -80,9 +85,11 @@ function Row(p: RowProps) {
           <Text style={s.title} numberOfLines={1}>{info.title}</Text>
           {(p.hidden || info.maybe) && <Text style={s.sub} numberOfLines={1}>{p.hidden ? 'مخفية' : 'تطلع لو راوترك يعطيها'}</Text>}
         </View>
-        <Pressable onPress={() => p.onColor(p.id)} hitSlop={4} accessibilityRole="button" accessibilityLabel={`لون ${info.title}`} style={s.btn}>
-          <View style={[s.dot, { backgroundColor: col }]} />
-        </Pressable>
+        {!base.plain && (
+          <Pressable onPress={() => p.onColor(p.id)} hitSlop={4} accessibilityRole="button" accessibilityLabel={`لون ${info.title}`} style={s.btn}>
+            <View style={[s.dot, { backgroundColor: col }]} />
+          </Pressable>
+        )}
         {p.item ? (
           <Pressable onPress={() => p.onHide(p.id)} hitSlop={4} accessibilityRole="button" accessibilityLabel={`شيل ${info.title}`} style={s.btn}>
             <Icon name="trash" size={19} color={C.red} />
@@ -118,6 +125,9 @@ export default function Arrange() {
     const ok = CARDS.map(c => c.id).filter(id => l.includes(id));
     return new Set<CardId>(ok.length ? ok : CARDS.map(c => c.id));
   }, [have]);
+  /** صفحة 4G/5G فيها بطاقات أدوات ← تبويب لكل وحدة */
+  const deck = can.has('tools');
+  const [tab, setTab] = useState<Group>('page');
   // «كل المزايا» لهالراوتر — اللي هي أصلاً بطاقة في صفحته ما تتكرر
   const [router, setRouter] = useState<SavedRouter | null>(null);
   const quick = useAssistantUnlocked();
@@ -125,7 +135,8 @@ export default function Arrange() {
   const groups = useMemo(() => !router ? [] : buildFeatureGroups(router, { ...getFeatCache(router.id), quick }, () => () => {}, () => {})
     .map(g => ({ ...g, items: g.items.filter(i => !can.has(i.key as CardId)) })).filter(g => g.items.length), [router, quick, can]);
   const items = useMemo(() => new Map(groups.flatMap(g => g.items).map(i => [i.key, i] as const)), [groups]);
-  const onPage = (id: CardId) => (isFeat(id) ? items.has(featKey(id)) : can.has(id));
+  const tabs = TABS.filter(t => t.id === 'page' || (deck && [...can].some(c => groupOf(c, deck) === t.id)));
+  const onPage = (id: CardId) => groupOf(id, deck) === tab && (isFeat(id) ? items.has(featKey(id)) : can.has(id));
   const shown = layout.order.filter(onPage);
   const [adding, setAdding] = useState(false);
   const added = useRef<FeatId | null>(null);
@@ -138,8 +149,12 @@ export default function Arrange() {
   /** بعد الإضافة ننزل للي انضاف عشان يسحبه */
   const doneAdding = () => {
     setAdding(false);
-    const i = added.current ? shown.indexOf(added.current) : -1;
+    const id = added.current;
     added.current = null;
+    if (!id) return;
+    const g = groupOf(id, deck);
+    setTab(g);
+    const i = layout.order.filter(c => groupOf(c, deck) === g && (isFeat(c) ? items.has(featKey(c)) : can.has(c))).indexOf(id);
     if (i >= 0) setTimeout(() => scroller.current?.scrollTo({ y: Math.max(0, i * H - viewH.current / 3), animated: true }), 450); // بعد ما تنقفل النافذة
   };
 
@@ -224,16 +239,29 @@ export default function Arrange() {
           <Icon name="plus" size={18} color="#ffffff" stroke={2.6} />
           <Text style={s.addTxt}>أضف ميزة من «كل المزايا»</Text>
         </Pressable>
-        <Fixed text="ثابت فوق: الإشارة والتنبيهات" />
+        {tabs.length > 1 && (
+          <View style={s.tabs} accessibilityRole="tablist">
+            {tabs.map(t => {
+              const on = t.id === tab;
+              return (
+                <Pressable key={t.id} onPress={() => setTab(t.id)} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={t.title}
+                  style={({ pressed }) => [s.tab, on && s.tabOn, pressed && { opacity: 0.8 }]}>
+                  <Text style={[s.tabTxt, on && s.tabTxtOn]} numberOfLines={1} adjustsFontSizeToFit>{t.title}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+        {tab === 'page' && <Fixed text={deck ? 'ثابت: قراءة الإشارة والتنبيهات فوق، والإعلان مكانه' : 'ثابت فوق: الإشارة والتنبيهات'} />}
         <View style={{ height: shown.length * H }}>
           {/* ترتيب العناصر ثابت (CARDS) والمكان بالحركة — لو تبدّل ترتيبها بالشجرة ينقطع السحب */}
-          {[...CARDS.map(c => c.id as CardId).filter(id => can.has(id)), ...shown.filter(isFeat).sort()].map(id => (
+          {[...CARDS.map(c => c.id as CardId).filter(id => can.has(id) && groupOf(id, deck) === tab), ...shown.filter(isFeat).sort()].map(id => (
             <Row key={id} id={id} item={isFeat(id) ? items.get(featKey(id)) : undefined} index={shown.indexOf(id)} count={shown.length} active={drag === id} dragY={dragY}
               hidden={layout.hidden.includes(id)} color={layout.colors[id]}
               onGrab={onGrab} onDrag={onDrag} onDrop={onDrop} onStep={onStep} onHide={onHide} onColor={setPick} />
           ))}
         </View>
-        <Fixed text="ثابت تحت: إدارة الراوتر ولوحة الإعلانات" />
+        {tab === 'page' && !deck && <Fixed text="ثابت تحت: لوحة الإعلانات" />}
         {!isDefault(layout) && (
           <Pressable onPress={reset} accessibilityRole="button" style={({ pressed }) => [s.reset, pressed && { opacity: 0.8 }]}>
             <Icon name="refresh" size={16} color={C.blue} />
@@ -299,6 +327,11 @@ export default function Arrange() {
 }
 
 const s = sheet({
+  tabs: { flexDirection: 'row-reverse', gap: 6, borderRadius: 16, padding: 4, backgroundColor: C.card, borderWidth: 1, borderColor: C.cardBorder },
+  tab: { flexGrow: 1, flexShrink: 1, minHeight: 42, borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  tabOn: { backgroundColor: '#2563eb' },
+  tabTxt: { color: C.sub, fontFamily: FONT.semibold, fontSize: 12.5 },
+  tabTxtOn: { color: '#ffffff' },
   add: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 16, paddingVertical: 13, backgroundColor: '#2563eb' },
   addTxt: { color: '#ffffff', fontFamily: FONT.bold, fontSize: 14.5 },
   grp: { color: C.text, fontFamily: FONT.bold, fontSize: 14, textAlign: 'right' },

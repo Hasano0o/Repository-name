@@ -3,6 +3,7 @@
  * الترويسة · بطاقتا الإشارة · دمج الترددات · اتصال الإنترنت · وضع الألعاب · الدليل · الأدوات · الإعلان · التقييم.
  * «تردداتك الحين» في ComboCard.tsx بنفس ألوان D. كل رقم هنا قراءة حقيقية — اللي ما يعطيه الراوتر «—».
  */
+import { toolRows } from '../utils/homeLayoutCore';
 import { ReactNode, useCallback, useState } from 'react';
 import { ActivityIndicator, AppState, Image, useWindowDimensions } from 'react-native';
 import { useFocusEffect } from 'expo-router';
@@ -343,9 +344,9 @@ const TOOL: Record<ToolTone, { g: G2; fg: string; ic: G2; line: string }> = isDa
       green: { g: ['#a9efb2', '#7fe08e'], fg: '#06561c', ic: ['#3cc65c', '#12963a'], line: '#97e7a3' }, orange: { g: ['#ffc36b', '#fba53a'], fg: '#5a2600', ic: ['#ffa63d', '#ec7a06'], line: '#ffb956' },
       teal: { g: ['#bff0e4', '#96e3d1'], fg: '#05594b', ic: ['#2fc3a8', '#0a8f79'], line: '#aeeadb' },
     };
-export interface DeckTool { key: string; a: string; b: string; icon: IconName | 'mast' | 'pulse'; tone: ToolTone; onPress: () => void }
+export interface DeckTool { key: string; a: string; b: string; icon: IconName | 'mast' | 'pulse'; tone: ToolTone; /** لون العضو من «رتّب صفحتي» */ tint?: string; onPress: () => void }
 function ToolBtn({ t, small }: { t: DeckTool; small?: boolean }) {
-  const c = TOOL[t.tone], z = small ? 30 : 27;
+  const c = t.tint ? { g: [t.tint, t.tint] as G2, fg: '#ffffff', ic: ['#ffffff3d', '#ffffff1f'] as G2, line: '#ffffff40' } : TOOL[t.tone], z = small ? 30 : 27;
   return (
     <Pressable onPress={t.onPress} accessibilityRole="button" accessibilityLabel={`${t.a} ${t.b}`} style={({ pressed }) => [s.tool, small && s.toolS, { borderColor: c.line }, pressed && s.press]}>
       <LinearGradient colors={c.g} style={s.fill} />
@@ -362,25 +363,25 @@ function ToolBtn({ t, small }: { t: DeckTool; small?: boolean }) {
     </Pressable>
   );
 }
-export function DeckTools({ title, icon, items, small }: { title: string; icon: 'tools' | 'crown'; items: DeckTool[]; small?: boolean }) {
+export function DeckTools({ title, icon, items, small, wide }: { title: string; icon: 'tools' | 'crown' | 'tech'; items: DeckTool[]; small?: boolean; wide?: boolean }) {
   const { width } = useWindowDimensions();
-  // ٤ بصف: الأيقونة فوق النص عشان الاسم ينقرى كامل على الجوال
-  const cols = small ? 4 : width < 350 ? 2 : 3;
+  // الصغيرة: الأيقونة فوق النص عشان الاسم ينقرى كامل على الجوال
+  const cols = wide ? 2 : small ? 4 : width < 350 ? 2 : 3;
   if (!items.length) return null;
-  const rows: (DeckTool | null)[][] = [];
-  for (let i = 0; i < items.length; i += cols) { const r: (DeckTool | null)[] = items.slice(i, i + cols); while (r.length < cols) r.push(null); rows.push(r); }
+  const rows = toolRows(items, cols);
   return (
     <DeckCard line={D.lineV}>
       <View style={[s.title, { justifyContent: 'flex-start' }]}>
         <View>
           {icon === 'crown'
             ? <Svg width={20} height={18} viewBox="0 0 24 20"><Path d="M2 4l5.5 5L12 1.5 16.5 9 22 4l-2 14H4z" fill="#f7a81b" stroke="#f7a81b" strokeWidth={1.5} strokeLinejoin="round" /></Svg>
+            : icon === 'tech' ? <TowerIcon color={D.orange} size={20} />
             : <Icon name="sliders" size={18} color={D.violet} stroke={2.4} />}
         </View>
         <Text style={s.titleTxt}>{title}</Text>
       </View>
       {rows.map((r, i) => (
-        <View key={i} style={s.toolRow}>{r.map((t, j) => (t ? <ToolBtn key={t.key} t={t} small={small} /> : <View key={'e' + j} style={{ flex: 1 }} />))}</View>
+        <View key={i} style={s.toolRow}>{r.map(t => <ToolBtn key={t.key} t={t} small={small} />)}</View>
       ))}
     </DeckCard>
   );

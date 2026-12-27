@@ -1,38 +1,73 @@
 /**
  * «رتّب صفحتي» (٢٥ ديسمبر ٢٠٢٦ — طلب حسن: العضو يسحب البطاقات على كيفه وبلونه) — منطق صافي (tests/homeLayout.test.ts).
  * ترتيب واحد لكل الرواترات: البطاقة اللي ما يدعمها الراوتر تنتخطى بدون ما يضيع مكانها.
- * ثابت دايماً (مو هنا): ترويسة الراوتر والإشارة والتنبيهات فوق، و«تعديل الراوتر» ولوحة الإعلانات تحت (قرار حسن).
+ * ٢٧ ديسمبر (طلب حسن): يشمل كل الصفحة الجديدة ما عدا القراءة (الترويسة والإشارة والتنبيهات) والإعلان.
+ * الترتيب قائمة وحدة، وكل عنصر له مجموعة: بطاقات الصفحة، أو أزرار داخل بطاقة أدوات. النقل دايماً داخل المجموعة.
  */
 export type BaseId =
-  | 'combo' | 'best' | 'modems' | 'temp' | 'ports' | 'esim'
-  | 'autopilot' | 'family' | 'quick' | 'hunt' | 'towers' | 'finder' | 'games'
-  | 'usage' | 'all';
+  | 'ca' | 'net' | 'gamecard' | 'guide' | 'combo' | 'tools' | 'pro' | 'tech' | 'rate'
+  | 'best' | 'modems' | 'temp' | 'ports' | 'esim'
+  | 'autopilot' | 'reboot' | 'finder' | 'lock' | 'band' | 'family' | 'reset'
+  | 'details' | 'speed' | 'games' | 'techs' | 'hunt'
+  | 'usage' | 'all' | 'manage';
 /** ميزة ضافها العضو من «كل المزايا» — «f:» + مفتاحها في featureGroups (اسمها وأيقونتها ولونها منه وقت العرض) */
 export type FeatId = `f:${string}`;
 export type CardId = BaseId | FeatId;
 export const isFeat = (id: string): id is FeatId => /^f:[a-z0-9]{1,24}$/i.test(id);
 export const featKey = (id: FeatId) => id.slice(2);
 
-export interface CardInfo { id: BaseId; title: string; icon: string; color: string; /** بلاطة نص عرض */ tile?: boolean; /** تطلع بس لو الراوتر يعطيها */ maybe?: boolean; /** ما تنخفي */ keep?: boolean }
+/** page = بطاقة في الصفحة · الباقي أزرار داخل بطاقتها (صفحة 4G/5G بس) */
+export type Group = 'page' | 'tools' | 'pro' | 'tech';
+export interface CardInfo {
+  id: BaseId; title: string; icon: string; color: string; group?: Group;
+  /** بلاطة نص عرض (لو كانت في الصفحة نفسها) */ tile?: boolean; /** تطلع بس لو الراوتر يعطيها */ maybe?: boolean;
+  /** ما تنخفي */ keep?: boolean; /** ألوانها من التصميم — ما تتلوّن */ plain?: boolean;
+}
 
 /** الترتيب الأصلي */
 export const CARDS: CardInfo[] = [
-  { id: 'combo', title: 'تردداتك الحين', icon: 'layers', color: '#2f6bff' },
+  { id: 'ca', title: 'تجميع الترددات', icon: 'layers', color: '#2f6bff', plain: true },
+  { id: 'net', title: 'حالة الإنترنت', icon: 'globe', color: '#0e7490', plain: true },
+  { id: 'gamecard', title: 'بنق الألعاب', icon: 'game', color: '#7c3aed', plain: true },
+  { id: 'guide', title: 'دليل تحسين الشبكة', icon: 'compass', color: '#2563eb', plain: true },
+  { id: 'combo', title: 'تردداتك الحين', icon: 'layers', color: '#2f6bff', plain: true },
+  { id: 'tools', title: 'أدوات الراوتر', icon: 'sliders', color: '#7c3aed', plain: true },
+  { id: 'pro', title: 'أدوات متقدمة', icon: 'star', color: '#b45309', plain: true },
+  { id: 'tech', title: 'الفنيين وصيد الإشارة', icon: 'user', color: '#c2410c', plain: true },
+  { id: 'rate', title: 'قسم التقييم', icon: 'star', color: '#d97706', plain: true },
   { id: 'best', title: 'إعداداتي الممتازة', icon: 'star', color: '#b45309', maybe: true },
   { id: 'modems', title: 'الشرايح الثانية', icon: 'phone', color: '#475569', maybe: true },
   { id: 'temp', title: 'حرارة الراوتر', icon: 'fire', color: '#f43f5e', maybe: true },
   { id: 'ports', title: 'منافذ الأنتنا', icon: 'antenna', color: '#0ea5b7', maybe: true },
   { id: 'esim', title: 'الشريحة الإلكترونية', icon: 'phone', color: '#4f46e5', maybe: true },
-  { id: 'autopilot', title: 'الضبط الشامل', icon: 'spark', color: '#7c5cff', tile: true },
-  { id: 'family', title: 'العائلة', icon: 'clock', color: '#db2777', tile: true },
-  { id: 'quick', title: 'مساعد Bandly', icon: 'mic', color: '#0e7d93', tile: true },
-  { id: 'hunt', title: 'صيد الإشارة', icon: 'aim', color: '#2f6bff', tile: true },
-  { id: 'towers', title: 'الأبراج', icon: 'tower', color: '#12b76a', tile: true },
-  { id: 'finder', title: 'أفضل إعداد', icon: 'spark', color: '#f97316', tile: true },
-  { id: 'games', title: 'مُحسّن الألعاب', icon: 'game', color: '#ec4899', tile: true },
+  // أدوات الراوتر — ٣ بالصف (ترتيب حسن ٢٧ ديسمبر)
+  { id: 'autopilot', title: 'الضبط الشامل', icon: 'spark', color: '#1656d8', group: 'tools', tile: true },
+  { id: 'reboot', title: 'إعادة تشغيل الراوتر', icon: 'power', color: '#6a2fd0', group: 'tools', tile: true },
+  { id: 'finder', title: 'أفضل إعداد', icon: 'trend', color: '#0f8577', group: 'tools', tile: true },
+  { id: 'lock', title: 'قفل البرج (التثبيت)', icon: 'tower', color: '#0f8038', group: 'tools', tile: true },
+  { id: 'band', title: 'تغيير التردد يدوياً', icon: 'layers', color: '#b85a10', group: 'tools', tile: true },
+  { id: 'family', title: 'العائلة', icon: 'clock', color: '#a81f6a', group: 'tools', tile: true },
+  { id: 'reset', title: 'إعادة ضبط الإعدادات', icon: 'refresh', color: '#1656d8', group: 'tools', tile: true, keep: true },
+  { id: 'details', title: 'تحليل الشبكة', icon: 'trend', color: '#a81f6a', group: 'pro', tile: true },
+  { id: 'speed', title: 'اختبار السرعة', icon: 'speed', color: '#0f8577', group: 'pro', tile: true },
+  { id: 'games', title: 'مُحسّن الألعاب', icon: 'game', color: '#6a2fd0', group: 'pro', tile: true },
+  { id: 'techs', title: 'قسم الفنيين', icon: 'user', color: '#b85a10', group: 'tech', tile: true },
+  { id: 'hunt', title: 'صيد الإشارة', icon: 'aim', color: '#1656d8', group: 'tech', tile: true },
   { id: 'usage', title: 'استهلاك الباقة', icon: 'chart', color: '#16a34a', maybe: true },
   { id: 'all', title: 'كل المزايا', icon: 'grid', color: '#4f46e5', keep: true },
+  { id: 'manage', title: 'إدارة الراوتر', icon: 'settings', color: '#475569', keep: true, plain: true },
 ];
+/** deck = صفحة 4G/5G (فيها بطاقات الأدوات). الفايبر والواي فاي: كل شي في الصفحة مباشرة. المضاف من «كل المزايا» ← مع أدوات الراوتر */
+export const groupOf = (id: CardId, deck: boolean): Group => (!deck ? 'page' : isFeat(id) ? 'tools' : INFO.get(id)?.group ?? 'page');
+/** الإعلان مكانه ثابت وما يتحرك مع ترتيب العضو: بعد نفس عدد البطاقات اللي قبله في الترتيب الأصلي */
+const BEFORE_AD: CardId[] = ['ca', 'net', 'gamecard', 'guide', 'combo', 'tools', 'pro'];
+export const adIndex = (page: CardId[]) => page.filter(i => BEFORE_AD.includes(i)).length;
+/** توزيع الأزرار على صفوف متقاربة — بدون زر يتيم في الأخير (٧ ← ٣+٢+٢) */
+export function toolRows<T>(items: T[], cols: number): T[][] {
+  const n = Math.ceil(items.length / cols), out: T[][] = [];
+  for (let r = 0, i = 0; r < n; r++) { const k = Math.ceil((items.length - i) / (n - r)); out.push(items.slice(i, i + k)); i += k; }
+  return out;
+}
 const INFO = new Map(CARDS.map(c => [c.id, c]));
 export const cardInfo = (id: CardId): Omit<CardInfo, 'id'> =>
   isFeat(id) ? { title: featKey(id), icon: 'grid', color: '#2563eb', tile: true } : INFO.get(id)!;
@@ -71,11 +106,11 @@ export const sameOrder = (l: HomeLayout) => {
 };
 export const isDefault = (l: HomeLayout) => sameOrder(l) && !l.order.some(isFeat) && !l.hidden.length && !Object.keys(l.colors).length;
 
-/** إضافة ميزة: بعد آخر بلاطة (جنب أخواتها) — يسحبها بعدها وين ما يبي */
+/** إضافة ميزة: بعد «مُحسّن الألعاب» وآخر المضاف ← آخر زر في «أدوات الراوتر» — يسحبها بعدها وين ما يبي */
 export function addFeat(l: HomeLayout, id: FeatId): HomeLayout {
   if (l.order.includes(id)) return l;
   let at = -1;
-  l.order.forEach((x, i) => { if (cardInfo(x).tile) at = i; });
+  l.order.forEach((x, i) => { if (x === 'games' || isFeat(x)) at = i; });
   const order = l.order.slice();
   order.splice(at + 1, 0, id);
   return { ...l, order };
