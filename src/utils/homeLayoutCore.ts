@@ -17,7 +17,7 @@ export interface CardInfo { id: BaseId; title: string; icon: string; color: stri
 
 /** الترتيب الأصلي */
 export const CARDS: CardInfo[] = [
-  { id: 'combo', title: 'الأساسي والثانوي', icon: 'layers', color: '#2f6bff' },
+  { id: 'combo', title: 'تردداتك الحين', icon: 'layers', color: '#2f6bff' },
   { id: 'best', title: 'إعداداتي الممتازة', icon: 'star', color: '#b45309', maybe: true },
   { id: 'modems', title: 'الشرايح الثانية', icon: 'phone', color: '#475569', maybe: true },
   { id: 'temp', title: 'حرارة الراوتر', icon: 'fire', color: '#f43f5e', maybe: true },

@@ -137,7 +137,7 @@ export async function runUnlockTest(io: UnlockIo, step: (i: number) => void): Pr
   }
   const u2 = await up(60_000);
   t(`الترددات ${restored ? 'رجعت' : 'ما رجعت'} · ${u2 ? 'متصل' : 'لسا ما اتصل'}`);
-  const tail = (restored ? '' : ' ⚠️ ترددات 4G ما رجعت كاملة، رجّعها من شاشة الترددات.') + (u2 ? '' : ' النت لسا ما رجع، انتظر دقيقة.');
+  const tail = (restored ? '' : ' ⚠️ ترددات 4G ما رجعت كاملة، رجّعها من شاشة «تثبيت الترددات».') + (u2 ? '' : ' النت لسا ما رجع، انتظر دقيقة.');
   if (moved && !held) return done('likely', `الراوتر انتقل لخلية ${moved.split('/')[0]} بعد أمر الفك، بس ما شفنا القفل محفوظ قبله، فما نقدر نحسمها.${tail}`);
   if (moved) return done('proven', `✅ نجح أمر الفك: الراوتر ترك خليته ${hp} وانتقل لخلية ${moved.split('/')[0]}.${tail}`);
   if (!ok(cut)) return done('likely', `الخدمة رجعت بعد أمر الفك، بس الراوتر ما قبل تغيير الترددات عشان نتأكد.${tail}`);

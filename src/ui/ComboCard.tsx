@@ -157,7 +157,7 @@ export function ComboCard({ r, tint }: { r: SavedRouter; tint?: string }) {
           <Icon name="layers" size={21} color="#ffffff" />
         </LinearGradient>
         <View style={{ flex: 1, alignItems: 'flex-end' }}>
-          <Text style={s.title}>الأساسي والثانوي</Text>
+          <Text style={s.title}>تردداتك الحين</Text>
           <Text style={s.sub} numberOfLines={1}>{fromWoke ? 'الدمج وقت التحميل (قريناه بتحميل قصير)' : 'التردد اللي يمسك الاتصال، واللي ينضم معه'}</Text>
         </View>
         {total > 0 && (
@@ -340,7 +340,7 @@ export function ComboCard({ r, tint }: { r: SavedRouter; tint?: string }) {
 
       {/* الزر */}
       <LinearGradient colors={['#2f6bff', '#6a4cff']} start={{ x: 1, y: 0 }} end={{ x: 0, y: 0 }} style={s.btn}>
-        <Text style={s.btnTxt}>غيّر الأساسي والثانوي</Text>
+        <Text style={s.btnTxt}>غيّر التردد</Text>
         <View style={{ transform: [{ scaleX: -1 }] }}>
           <Icon name="chevron" size={16} color="#ffffff" />
         </View>

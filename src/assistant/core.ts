@@ -105,7 +105,7 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   open_wifich: { id: 'open_wifich', label: 'قناة الواي فاي', risk: 'none', route: 'wifich', screen: 'قناة الواي فاي' },
   open_control: { id: 'open_control', label: 'مركز التحكم', risk: 'none', route: 'control', screen: 'مركز التحكم' },
   open_details: { id: 'open_details', label: 'التفاصيل', risk: 'none', route: 'details', screen: 'التفاصيل' },
-  open_bands: { id: 'open_bands', label: 'الترددات', risk: 'none', route: 'bands', screen: 'الترددات' },
+  open_bands: { id: 'open_bands', label: 'تثبيت الترددات', risk: 'none', route: 'bands', screen: 'تثبيت الترددات' },
   reboot: { id: 'reboot', label: 'أعد تشغيل الراوتر', risk: 'write' },
   /** داخلي: ينفّذ بعد ما يأكد المستخدم — ما له كلمات */
   reboot_now: { id: 'reboot_now', label: 'إيه، أعد التشغيل', risk: 'write' },

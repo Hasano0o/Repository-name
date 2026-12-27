@@ -67,7 +67,7 @@ const PAUSES: { label: string; mins: number | null }[] = [
 const LOOK: Partial<Record<ActionId, { icon: IconName; color: string; sub: string }>> = {
   autopilot: { icon: 'spark', color: '#7c5cff', sub: 'فحص واختيار أفضل تردد وبرج وقناة — وأي شي صار أسوأ يرجع' },
   check_signal: { icon: 'antenna', color: '#2f6bff', sub: 'قوة وصفاء' },
-  my_band: { icon: 'bands', color: '#7c5cff', sub: 'الأساسي والثانوي' },
+  my_band: { icon: 'bands', color: '#7c5cff', sub: 'تردداتك الحين' },
   temp: { icon: 'sun', color: '#f97316', sub: 'هل هو حار؟' },
   open_speed: { icon: 'speed', color: '#12b76a', sub: 'تنزيل ورفع' },
   best_band: { icon: 'spark', color: '#7c5cff', sub: 'يجرّب ويختار' },

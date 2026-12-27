@@ -67,7 +67,7 @@ export async function runCaGuard(r: SavedRouter, online = true): Promise<boolean
 
   if (act === 'warn') {
     diag('[caGuard] الدمج عالق — تنبيه');
-    notify('الدمج نايم 💤', `${r.name}: الترددات المدموجة ما رجعت حتى مع التحميل. افتح Bandly ← «الأساسي والثانوي» ← «نشّط الدمج».`, r.id);
+    notify('الدمج نايم 💤', `${r.name}: الترددات المدموجة ما رجعت حتى مع التحميل. افتح Bandly ← «غيّر التردد» ← «نشّط الدمج».`, r.id);
     return true;
   }
 

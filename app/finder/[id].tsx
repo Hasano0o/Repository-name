@@ -80,7 +80,7 @@ const SECTIONS: Section[] = [
         key: 'bands',
         icon: 'bands',
         color: tFg('#2f6bff'),
-        title: 'قفل الترددات',
+        title: 'تثبيت الترددات',
         sub: 'اختيار يدوي كامل + وضع الشبكة',
         path: 'bands',
       },

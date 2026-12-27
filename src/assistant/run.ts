@@ -32,7 +32,7 @@ export interface Reply {
 }
 
 const ADVICE_SCREEN: Record<ActionRoute, string> = {
-  towers: 'الأبراج', optimize: 'المُحسِّن التلقائي', aim: 'توجيه الأنتنا', bands: 'الترددات',
+  towers: 'الأبراج', optimize: 'المُحسِّن التلقائي', aim: 'توجيه الأنتنا', bands: 'تثبيت الترددات',
   ping: 'مُحسّن الألعاب', report: 'تقرير الاتصال', speed: 'اختبار السرعة',
 };
 
@@ -139,12 +139,12 @@ export async function runAction(id: ActionId, r: SavedRouter, say: (s: string) =
         lte.forEach((b, i) => rows.push({ label: i === 0 ? 'الأساسي' : 'الثانوي 4G', value: bandText('LTE', b), color: i === 0 ? ROLE_COLOR.primary : ROLE_COLOR.lte2 }));
         nr.forEach(b => rows.push({ label: '5G', value: bandText('NR', b), color: ROLE_COLOR.nr }));
       }
-      if (!rows.length) return { text: 'الراوتر ما رجّع الترددات الحين — افتح «الترددات» تشوف التفاصيل.', open: { route: 'bands', screen: 'الترددات' }, tone: 'warn' };
+      if (!rows.length) return { text: 'الراوتر ما رجّع الترددات الحين — افتح «تثبيت الترددات» تشوف التفاصيل.', open: { route: 'bands', screen: 'تثبيت الترددات' }, tone: 'warn' };
       const has5g = rows.some(x => x.color === ROLE_COLOR.nr);
       return {
         card: { title: rows.length > 1 ? `متصل على ${rows.length} ترددات مدموجة` : 'متصل على تردد واحد', color: has5g ? ROLE_COLOR.nr : ROLE_COLOR.primary, rows },
         text: has5g ? 'عندك 5G شغّال ✓' : 'ما فيه 5G الحين — لو منطقتك فيها 5G جرّب «أفضل تردد».',
-        open: { route: 'bands', screen: 'الترددات' },
+        open: { route: 'bands', screen: 'تثبيت الترددات' },
         chips: ['best_band', 'best_tower'],
       };
     }
