@@ -132,6 +132,7 @@ export class DlinkDriver implements RouterDriver {
     const k = await this.req('GET', 'getLoginKey', { username: user }, { raw: true });
     if (Number(k?.errcode ?? 0)) {
       if (Number(k.errcode) === 22) throw new Error('الراوتر قفل الدخول بعد ٥ محاولات غلط — انتظر شوي وجرّب');
+      if (Number(k.errcode) === 8 && user.toLowerCase() !== 'admin') throw new Error('الراوتر ما يعرف اسم المستخدم اللي كتبته — اكتبه admin، والكلمة اللي على الملصق تحت الراوتر');
       throw new Error(`getLoginKey: الراوتر رفض (${k.errcode}${k.msg ? ' ' + String(k.msg).slice(0, 60) : ''}) — تأكد من اسم المستخدم (غالباً admin)`);
     }
     const pub = String(k?.info?.PublicKey ?? ''), ch = String(k?.info?.Challenge ?? '');

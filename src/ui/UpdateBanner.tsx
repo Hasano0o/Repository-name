@@ -62,7 +62,9 @@ export function UpdateBanner() {
       if (Date.now() - lastCheck.current < minGap) return;
       lastCheck.current = Date.now();
       // فشل التحقق (الشبكة/حد Expo/القناة) كان ينبلع — الحين يوصل للمطوّر (reportError يكتم التكرار بنفس اليوم)
-      Updates.checkForUpdateAsync().then(() => { grab(); }).catch((e: any) => {
+      // أول طلب بعد الرجوع للتطبيق يفشل كثير (الواي فاي لسا يصحى) ← نعيد مرة بعد ١٥ ث قبل ما نحسبه خطأ (٢٧ ديسمبر)
+      Updates.checkForUpdateAsync().catch(() => new Promise(r => setTimeout(r, 15_000)).then(() => Updates.checkForUpdateAsync()))
+        .then(() => { grab(); }).catch((e: any) => {
         import('../services/errors').then(m => m.reportError('ota-auto', `${String(e?.message ?? e)} · قناة ${Updates.channel ?? '؟'} · runtime ${Updates.runtimeVersion ?? '؟'}`)).catch(() => {});
       });
     };
