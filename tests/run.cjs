@@ -50,6 +50,8 @@ const files = [
   'src/utils/bestFindCore.ts',
   'src/utils/caGuardCore.ts',
   'src/utils/caView.ts',
+  'src/services/caWake.ts',
+  'src/store/caGuard.ts',
   'src/utils/fupCore.ts',
   'src/utils/format.ts',
   'src/utils/fupReport.ts',

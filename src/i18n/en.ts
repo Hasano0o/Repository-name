@@ -4,6 +4,11 @@
  * نص ما له ترجمة يطلع عربي — فزيد هنا بأي وقت.
  */
 export const EN: Record<string, string> = {
+  'الدمج وقت التحميل (آخر ١٠ دقايق)': 'Aggregation while downloading (last 10 minutes)',
+  'الترددات الشغّالة وقت القياس': 'Bands active during the test',
+  'ما اشتغل تردد ثانوي حتى مع التحميل. البرج هو اللي يشغّل الدمج، فغالباً ما يدمج تردداتك المختارة الحين.': 'No secondary band became active even under load. The tower controls aggregation, so it is probably not combining your chosen bands right now.',
+  'الثانوي النايم صار تطلع أرقامه': 'Sleeping secondary bands now show readings',
+  'قِس السرعة وبنقول لك أي ترددات اشتغلت وقتها وقوتها': 'Run a speed test to see which bands were active and how strong they were',
   'الراوتر يعيد التشغيل. ياخذ من دقيقة إلى ٣ دقايق...': 'The router is restarting. This takes 1 to 3 minutes...',
   'الراوتر رجع. ننتظر يتصل بالشبكة...': 'The router is back. Waiting for it to connect...',
   'الراوتر قفل الدخول مؤقتاً بعد إعادة التشغيل. ننتظره يفتح (لين ٦ دقايق)، وما فيه شي معلّق.': 'The router locked sign-in for a while after restarting. We are waiting for it (up to 6 minutes). Nothing is stuck.',

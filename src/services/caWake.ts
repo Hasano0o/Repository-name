@@ -31,10 +31,35 @@ export function getWoke(id: string): WokeCa | null {
   const w = cache.get(id);
   return w && Date.now() - w.at < WOKE_FRESH ? w : null;
 }
+/** تثبيت جديد انطبق ← قراءة الدمج القديمة ما عاد تنطبق */
+export function forgetWoke(id: string): void {
+  if (!cache.delete(id)) return;
+  subs.forEach(f => { try { f(id); } catch {} });
+}
 export function onWoke(fn: (id: string) => void): () => void {
   subs.add(fn);
   return () => { subs.delete(fn); };
 }
+
+/**
+ * دمج شفناه شغّال من أي قراءة (البطاقة، قياس السرعة) ← ينعرض ١٠ دقايق مثل قراءة التحميل.
+ * (عضو فايبرهوم ٢٧ ديسمبر: سوّى سبيد تست وما طلعت أرقام الثانوي — كنا نقرا مرة وقت فتح الشاشة بس)
+ */
+export function noteCarriers(id: string, carriers: Carrier[], signal: Signal | null = null): boolean {
+  const n = realScc(carriers).length;
+  if (!n) return false;
+  const old = getWoke(id);
+  if (old && realScc(old.carriers).length > n && samePcc(old.carriers, carriers)) return true;
+  misses.delete(id);
+  cache.set(id, { carriers, signal: signal ?? old?.signal ?? null, at: Date.now() });
+  noteCaSeen(id, n).catch(() => {});
+  subs.forEach(f => { try { f(id); } catch {} });
+  return true;
+}
+const samePcc = (a: Carrier[], b: Carrier[]) => {
+  const x = a.find(c => c.role === 'PCC'), y = b.find(c => c.role === 'PCC');
+  return !!x && !!y && x.tech === y.tech && x.band === y.band;
+};
 
 const scc = (l: Carrier[]) => l.filter(c => c.role === 'SCC').length;
 

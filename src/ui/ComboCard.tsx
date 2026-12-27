@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator } from 'react-native';
+import { ActivityIndicator, AppState } from 'react-native';
 import { View, Text, Pressable } from '../i18n/rn';
 import { useFocusEffect, router, Href } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SavedRouter } from '../store/routers';
-import { withSession } from '../store/sessions';
+import { withSession, isRouterBusy } from '../store/sessions';
 import { Carrier } from '../drivers/types';
-import { getWoke, onWoke } from '../services/caWake';
+import { getWoke, onWoke, noteCarriers } from '../services/caWake';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { bandLabel, freqLabel } from '../utils/bands';
 import { Icon } from './Icon';
@@ -40,18 +40,33 @@ export function ComboCard({ r }: { r: SavedRouter }) {
   const [idle, setIdle] = useState<Carrier[]>([]);
   const alive = useRef(true);
 
-  const reload = useCallback(() => {
+  const polling = useRef(false);
+  const hasSec = useRef(false);
+  /** quiet = تحديث دوري: لو فشلت القراءة نخلي المعروض */
+  const reload = useCallback((quiet = false) => {
+    if (polling.current) return;
+    polling.current = true;
     withSession(r, async d => {
       const l = d.getCarriers ? await d.getCarriers() : [];
       return { l, idle: d.idleCarriers?.() ?? [] };
-    })
-      .catch(() => ({ l: [] as Carrier[], idle: [] as Carrier[] }))
-      .then(x => { if (alive.current) { setList(x.l); setIdle(x.idle); } });
+    }, !quiet)
+      .catch(() => (quiet ? null : { l: [] as Carrier[], idle: [] as Carrier[] }))
+      .then(x => {
+        if (!x || (quiet && !x.l.length)) return;
+        hasSec.current = noteCarriers(r.id, x.l);
+        if (alive.current) { setList(x.l); setIdle(x.idle); }
+      })
+      .finally(() => { polling.current = false; });
   }, [r]);
   useFocusEffect(useCallback(() => {
     alive.current = true;
     reload();
-    return () => { alive.current = false; };
+    // الثانوي يصحى وينام مع التحميل: نقرا كل ٨ث لين نشوفه (وبعدها كل ٢٤ث)، وأول ما يرجع للتطبيق من سبيد تست
+    let n = 0;
+    const tick = () => { if (AppState.currentState === 'active' && !isRouterBusy(r)) reload(true); };
+    const t = setInterval(() => { n++; if (!hasSec.current || n % 3 === 0) tick(); }, 8000);
+    const sub = AppState.addEventListener('change', x => { if (x === 'active') tick(); });
+    return () => { alive.current = false; clearInterval(t); sub.remove(); };
   }, [reload]));
 
   // الدمج وقت التحميل (services/caWake — صفحة الراوتر تقراه بتحميل قصير): لو الحين بدون ثانوي ونفس الأساسي ← نعرضه
@@ -108,7 +123,7 @@ export function ComboCard({ r }: { r: SavedRouter }) {
           <Icon name="layers" size={32} color={isDark ? '#dfe7ff' : BLUE} stroke={2} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={s.title}>تردداتك الحين</Text>
-            <Text style={s.sub} numberOfLines={2}>{fromWoke ? 'الدمج وقت التحميل (قريناه بتحميل قصير)' : 'قراءة وتحليل الترددات النشطة على الراوتر'}</Text>
+            <Text style={s.sub} numberOfLines={2}>{fromWoke ? 'الدمج وقت التحميل (آخر ١٠ دقايق)' : 'قراءة وتحليل الترددات النشطة على الراوتر'}</Text>
           </View>
           {total > 0 && (
             <View style={s.total}>

@@ -12,13 +12,17 @@ import Svg, { Path, Circle, Line, Defs, LinearGradient as SvgGrad, Stop, Text as
 import { noteSpeed } from '../../src/store/speedPast';
 import { runSpeedTest, SpeedResult, SpeedProgress, SpeedPhase, ratingsFor } from '../../src/utils/speedtest';
 import { getRouter } from '../../src/store/routers';
-import { withSession } from '../../src/store/sessions';
+import { withSession, isRouterBusy } from '../../src/store/sessions';
+import { noteCarriers } from '../../src/services/caWake';
+import { realScc } from '../../src/utils/caView';
+import { bandLabel } from '../../src/utils/bands';
+import type { Carrier } from '../../src/drivers/types';
 import { reportSpeed } from '../../src/services/community';
 import { selfLanIp } from '../../src/services/selfIp';
 import { sameLan } from '../../src/utils/gameNet';
 import { Icon, IconName } from '../../src/ui/Icon';
 import { C, R, S, tBg, tBd, tFg } from '../../src/ui/theme';
-import { sheet } from '../../src/i18n';
+import { sheet, tr } from '../../src/i18n';
 
 const DOWN = '#2f6bff';
 const DOWN2 = '#22c3e6';
@@ -144,6 +148,8 @@ export default function SpeedScreen() {
   const [res, setRes] = useState<SpeedResult | null>(null);
   const [err, setErr] = useState('');
   const [op, setOp] = useState<string | undefined>();
+  /** الترددات اللي شغّلها البرج وقت القياس */
+  const [ca, setCa] = useState<Carrier[] | null>(null);
   const alive = useRef(true);
   const cancel = useRef(false);
 
@@ -175,12 +181,32 @@ export default function SpeedScreen() {
     } catch {}
   };
 
+  /** وقت التنزيل البرج يصحّي الثانوي ← أنسب وقت نقرا فيه أرقامه. قراءة بس، مرتين، وبس لو الجوال على واي فاي الراوتر */
+  const readCa = async () => {
+    try {
+      const rt = id ? await getRouter(id) : null;
+      if (!rt || rt.host === 'demo' || rt.host === 'device' || sameLan(await selfLanIp(rt.host), rt.host) === false) return;
+      let best: Carrier[] = [];
+      for (const w of [1500, 2000]) {
+        await new Promise(r => setTimeout(r, w));
+        if (cancel.current || !alive.current || isRouterBusy(rt)) return;
+        const l = await withSession(rt, async d => (d.getCarriers ? d.getCarriers() : []), false).catch(() => [] as Carrier[]);
+        if (l.length && (!best.length || realScc(l).length > realScc(best).length)) best = l;
+      }
+      if (!best.length) return;
+      noteCarriers(rt.id, best);
+      if (alive.current) setCa(best);
+    } catch {}
+  };
+
   const run = useCallback(async () => {
     if (running) return;
     cancel.current = false;
+    let asked = false;
+    setCa(null);
     setRunning(true); setErr(''); setRes(null); setProg({ phase: 'meta' });
     try {
-      const r = await runSpeedTest(p => { if (alive.current) setProg(p); }, () => cancel.current || !alive.current);
+      const r = await runSpeedTest(p => { if (p.phase === 'download' && !asked) { asked = true; readCa(); } if (alive.current) setProg(p); }, () => cancel.current || !alive.current);
       if (alive.current) setRes(r);
       // آخر نتيجة لكل راوتر (صفحة الفايبر تعرضها — الراوتر ما يعطي السرعة لحظياً)
       if (id) noteSpeed(id, r.downloadMbps).catch(() => {});
@@ -268,6 +294,16 @@ export default function SpeedScreen() {
         <View style={[s.note2, { borderColor: tBd('#e5484d66'), backgroundColor: tBg('#e5484d10') }]}>
           <Text style={[s.note2Txt, { color: C.red, fontWeight: '800' }]}>تعذّر إكمال الاختبار</Text>
           <Text style={s.note2Txt}>{err}</Text>
+        </View>
+      )}
+
+      {!!ca && (
+        <View style={[s.note2, { borderColor: tBd('#f9731655'), backgroundColor: tBg('#f9731610') }]}>
+          <Text style={[s.note2Txt, { fontWeight: '800' }]}>الترددات الشغّالة وقت القياس</Text>
+          {ca.map((c, i) => (
+            <Text key={i} style={s.note2Txt}>{`${tr(c.role === 'PCC' ? 'أساسي' : 'ثانوي')}: \u2066${[bandLabel(c.tech, c.band), c.rsrp !== undefined ? `RSRP ${c.rsrp}` : '', c.sinr !== undefined ? `SINR ${Math.round(c.sinr)}` : ''].filter(Boolean).join(' · ')}\u2069`}</Text>
+          ))}
+          {!realScc(ca).length && <Text style={s.note2Txt}>ما اشتغل تردد ثانوي حتى مع التحميل. البرج هو اللي يشغّل الدمج، فغالباً ما يدمج تردداتك المختارة الحين.</Text>}
         </View>
       )}
 

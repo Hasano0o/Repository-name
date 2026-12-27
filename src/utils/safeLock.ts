@@ -5,6 +5,7 @@ import { SavedRouter } from '../store/routers';
 import { withSession, withSessionPatient, withRouterLock, dropSession, RouterOp, isRouterBusyAnywhere, reachable, wakeLan } from '../store/sessions';
 import { reportError, reportStat } from '../services/errors';
 import { diag } from '../services/diag';
+import { forgetWoke } from '../services/caWake';
 import { getBaseline } from '../store/baseline';
 import { driverById } from '../drivers/registry';
 import { trafficBurst, burstStuck } from './nrprobe';
@@ -724,6 +725,7 @@ export function safeApply(o: SafeApplyOpts): Promise<TrialResult> {
     try {
       return await safeApplyInner({ ...o, op, onStatus: say }, t);
     } finally {
+      forgetWoke(o.r.id);
       t.end();
     }
   }, { op: o.op, label: o.label });
