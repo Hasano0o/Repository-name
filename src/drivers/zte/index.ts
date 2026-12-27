@@ -1355,7 +1355,7 @@ export class ZteDriver implements RouterDriver {
     // نرجّع الأصلي لو ما فيه 3G، وإلا 4G + 5G
     const origMode = (this.orig?.net_select || '').trim();
     const mode = origMode && !/^WL|WCDMA|GSM/i.test(origMode) ? origMode : CODE_TO_ZTE['0803'];
-    await step('mode', () => this.act({ goformId: 'SET_BEARER_PREFERENCE', BearerPreference: mode }));
+    await step('mode', () => this.putMode(mode));
     this.log('restoreAll ok:', ok.join(','));
     if (!ok.length) throw new Error('الراوتر ما قبل أي أمر — تأكد إنك متصل بالواي فاي حقه وجرّب مرة ثانية');
     // ٥. إعادة تشغيل عشان كل شي يتطبّق
@@ -1409,12 +1409,30 @@ export class ZteDriver implements RouterDriver {
     return { supported, locked, nrSupported, nrLocked, nrPreferred, mode, modes };
   }
 
+  /**
+   * كتابة وضع الشبكة. بعض الفيرموير يرد «failure» وهو مطبّق (netmode-1227-074820: Only_LTE ← WL_AND_5G والقراءة بعدها
+   * WL_AND_5G) — كنا نعيده بكل صيغ التوقيع ونقول «رفض». نرسل مرة، نقرأ net_select، وبعدها الطريق الكامل لو ما تغيّر.
+   */
+  private async putMode(v: string): Promise<string> {
+    const body = { goformId: 'SET_BEARER_PREFERENCE', BearerPreference: v };
+    const applied = async () => ((await this.get(['net_select']).catch(() => ({} as Record<string, string>))).net_select || '').trim() === v;
+    let out = await this.act(body, { once: true });
+    if (/success/i.test(out)) return out;
+    for (let i = 0; i < 3; i++) {
+      await new Promise(r => setTimeout(r, 600));
+      if (await applied()) { diag(`[zte] وضع الشبكة ${v}: الرد failure بس انطبق`); return '{"result":"success"}'; }
+    }
+    out = await this.act(body);
+    if (!/success/i.test(out) && await applied()) return '{"result":"success"}';
+    return out;
+  }
+
   /** وضع الشبكة: 00 تلقائي، 0803 = 4G+5G، 03 = 4G فقط، 08 = 5G فقط (SA) — أو القيمة الأصلية كما هي */
   async setNetworkMode(mode: string): Promise<void> {
     await this.ensure();
     const v = CODE_TO_ZTE[mode] ?? mode;
     { const ng = await this.ubusFirst(); if (ng) { try { await ng.setNetworkMode(v); return; } catch (e) { this.log('ubus write failed → goform', (e as any)?.message); } } }
-    const out = await this.act({ goformId: 'SET_BEARER_PREFERENCE', BearerPreference: v });
+    const out = await this.putMode(v);
     if (!/success/i.test(out)) {
       const ng = (await this.identify())?.pinned ? null : await this.ngWriter();
       if (ng) { await ng.setNetworkMode(v); return; }
@@ -2259,7 +2277,7 @@ export class ZteDriver implements RouterDriver {
     let switched = '';
     for (const temp of ['Only_WCDMA', 'Only_5G']) {
       if (temp === orig) continue;
-      await this.act({ goformId: 'SET_BEARER_PREFERENCE', BearerPreference: temp }).catch(() => '');
+      await this.putMode(temp).catch(() => '');
       await wait(1500);
       if (((await read(['net_select'])).net_select || '').trim() === temp) { switched = temp; break; }
     }
@@ -2269,7 +2287,7 @@ export class ZteDriver implements RouterDriver {
     } finally {
       let ok = false;
       for (let i = 0; i < 5 && !ok; i++) {
-        await this.act({ goformId: 'SET_BEARER_PREFERENCE', BearerPreference: orig }).catch(() => '');
+        await this.putMode(orig).catch(() => '');
         await wait(2000);
         ok = ((await read(['net_select'])).net_select || '').trim() === orig;
       }
@@ -2314,7 +2332,7 @@ export class ZteDriver implements RouterDriver {
     const cur = ((await this.get(['net_select']).catch(() => ({} as Record<string, string>))).net_select || '').trim();
     const want = this.reattachOrig && this.reattachOrig !== cur ? this.reattachOrig
       : /WCDMA|GSM/i.test(cur) && !/LTE|5G/i.test(cur) ? CODE_TO_ZTE['0803'] : '';
-    if (want) await this.act({ goformId: 'SET_BEARER_PREFERENCE', BearerPreference: want }).catch(() => '');
+    if (want) await this.putMode(want).catch(() => '');
     this.reattachOrig = '';
   }
 
@@ -2360,7 +2378,7 @@ export class ZteDriver implements RouterDriver {
     if (await u30SetBands(io, lte, nr)) changed = true;
     const origMode = (baseline?.net_select || '').trim();
     const mode = origMode && !/^WL|WCDMA|GSM/i.test(origMode) ? origMode : CODE_TO_ZTE['0803'];
-    try { await this.act({ goformId: 'SET_BEARER_PREFERENCE', BearerPreference: mode }); } catch {}
+    try { await this.putMode(mode); } catch {}
     if (changed) await this.rebootAndWait();
   }
 
