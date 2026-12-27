@@ -5,14 +5,17 @@
  *  ٣) تواصل مع المطوّر: سطر واحد بأربع أيقونات (آخر شي)
  */
 import { ReactNode, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Alert, Platform } from 'react-native';
+import { ActivityIndicator, Linking, Alert, Platform, StyleSheet } from 'react-native';
 import { View, Text, Pressable } from '../i18n/rn';
 import Svg, { Circle, Path } from 'react-native-svg';
 import * as Updates from 'expo-updates';
+import Constants from 'expo-constants';
+import { LinearGradient } from 'expo-linear-gradient';
+import { D, DeckCard } from './deck';
 import { router, Href } from 'expo-router';
 import { Icon, IconName } from './Icon';
 import { P } from './Pro';
-import { THEME_PREF, ThemePref, setThemePref, tBg, tBd, tFg, isDark } from './theme';
+import { THEME_PREF, ThemePref, setThemePref, tBg, isDark } from './theme';
 import { desktop } from '../desktop/bridge';
 import { invite } from './InviteCard';
 import { sheet, LANG, Lang, setLang, EN_MODE } from '../i18n';
@@ -32,14 +35,14 @@ function PeopleIcon({ c = '#ffffff' }: { c?: string }) {
   );
 }
 
-function Tile({ title, sub, colors, icon, onPress }: {
-  title: string; sub: string; colors: [string, string]; icon: ReactNode; onPress: () => void;
-}) {
+function Tile({ title, sub, color, icon, onPress }: { title: string; sub: string; color: string; icon: (c: string) => ReactNode; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [s.tile, pressed && s.pressed]}>
-      <View style={[s.tileIcon, { backgroundColor: tBg(colors[1] + '1f'), borderColor: tBd(colors[1] + '33') }]}>{icon}</View>
-      <Text style={s.tileTitle} numberOfLines={1}>{title}</Text>
-      <Text style={s.tileSub} numberOfLines={1}>{sub}</Text>
+    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [{ flex: 1, minWidth: 0 }, pressed && s.pressed]}>
+      <DeckCard line={isDark ? color + '66' : D.line} style={s.tile}>
+        <View style={[s.tileIcon, { backgroundColor: color + (isDark ? '2b' : '1c') }]}>{icon(color)}</View>
+        <Text style={s.tileTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{title}</Text>
+        <Text style={s.tileSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{sub}</Text>
+      </DeckCard>
     </Pressable>
   );
 }
@@ -85,8 +88,8 @@ function Seg<T extends string>({ items, value, onPick }: {
           <Pressable key={it.id} onPress={() => !on && onPick(it.id)} accessibilityLabel={it.a11y} hitSlop={3}
             style={({ pressed }) => [s.segBtn, on && s.segOn, pressed && { opacity: 0.7 }]}>
             {it.icon
-              ? <Icon name={it.icon} size={16} color={on ? P.blue : P.sub} stroke={2.2} />
-              : <Text style={[s.segTxt, on && { color: P.blue }]}>{it.text}</Text>}
+              ? <Icon name={it.icon} size={16} color={on ? SEG_ON : D.sub} stroke={2.2} />
+              : <Text style={[s.segTxt, on && { color: SEG_ON }]}>{it.text}</Text>}
           </Pressable>
         );
       })}
@@ -94,6 +97,7 @@ function Seg<T extends string>({ items, value, onPick }: {
   );
 }
 
+const SEG_ON = isDark ? '#1d3fc4' : '#ffffff';
 const THEMES: { id: ThemePref; icon: IconName; a11y: string }[] = [
   { id: 'light', icon: 'sun', a11y: 'فاتح' },
   { id: 'dark', icon: 'moon', a11y: 'داكن' },
@@ -163,7 +167,7 @@ export function VersionRow() {
   }
   if (!Updates.isEnabled) return null;
 
-  const version = Updates.isEmbeddedLaunch ? 'النسخة الأصلية' : `تحديث ${when(Updates.createdAt)}`;
+  const version = Updates.isEmbeddedLaunch ? 'النسخة الأصلية' : `تحديث ${Constants.expoConfig?.version ?? ''} (${when(Updates.createdAt)})`;
   const check = async () => {
     setBusy(true); setMsg('');
     try {
@@ -211,39 +215,40 @@ export const REVIEW_URL = Platform.OS === 'android' ? PLAY_URL : APPSTORE_REVIEW
 
 export function HomeFooter({ onExplore }: { onExplore: () => void }) {
   const themeLabel = THEMES.find(t => t.id === THEME_PREF)?.a11y ?? '';
+  const back = <View style={{ transform: [{ scaleX: -1 }] }}><Icon name="chevron" size={18} color={D.text} stroke={2.6} /></View>;
   return (
-    <View style={{ gap: 12, marginTop: 4 }}>
+    <View style={{ gap: 12, marginTop: 2 }}>
+      <View style={s.head}>
+        <Svg width={20} height={20} viewBox="0 0 24 24"><Path d="M13.5 2L4.5 13.5h6L9.5 22l10-12.5h-6.5z" fill="#fdb528" stroke="#fdb528" strokeWidth={1.5} strokeLinejoin="round" /></Svg>
+        <Text style={s.headTxt}>أدوات سريعة</Text>
+      </View>
       <View style={s.tiles}>
-        <Tile title="وضع الفني" sub="عميل عن بُعد" colors={['#22c3e6', '#0b86a1']}
-          icon={<Icon name="aim" size={22} color={tFg('#0b86a1')} stroke={2.2} />}
+        <Tile title="وضع الفني" sub="تحليل وتفاصيل" color={isDark ? '#22c8ff' : '#0b95e0'} icon={c => <Icon name="aim" size={24} color={c} stroke={2.4} />}
           onPress={() => (desktop?.openTech ? desktop.openTech() : router.push('/tech' as Href))} />
-        <Tile title="مو مدعوم؟" sub="نضيف راوترك" colors={['#fdba74', '#ea580c']}
-          icon={<Icon name="compass" size={22} color={tFg('#ea580c')} stroke={2.2} />} onPress={onExplore} />
-        <Tile title="ادعُ ربعك" sub="شارك الرابط" colors={['#f472b6', '#c0389b']}
-          icon={<PeopleIcon c={tFg('#c0389b')} />} onPress={invite} />
-        <Tile title="حلول المشاكل" sub="قروب الدعم" colors={['#f87171', '#dc2626']}
-          icon={<Icon name="settings" size={22} color={tFg('#dc2626')} stroke={2.2} />} onPress={() => openWay('https://t.me/BandlyHelp')} />
+        <Tile title="مو مدعوم؟" sub="اطلب إضافة راوتر" color={isDark ? '#ffa040' : '#e8620a'} icon={c => <Icon name="compass" size={24} color={c} stroke={2.4} />} onPress={onExplore} />
+        <Tile title="ادعُ صديقك" sub="شارك الرابط" color={isDark ? '#c165ff' : '#9333ea'} icon={c => <PeopleIcon c={c} />} onPress={invite} />
+        <Tile title="حلول المشاكل" sub="وقروب الدعم" color={isDark ? '#ff5c8a' : '#e11d55'} icon={c => <Icon name="settings" size={24} color={c} stroke={2.4} />} onPress={() => openWay('https://t.me/BandlyHelp')} />
       </View>
 
-      {/* تقييم في App Store / Google Play — بطاقة صغيرة بسطر واحد بنفس حجم «تواصل مع المطوّر» (طلب الأعضاء ٥ ديسمبر) */}
+      {/* تقييم في App Store / Google Play (الويندوز ما له متجر) */}
       {(Platform.OS === 'ios' || (Platform.OS === 'android' && !desktop)) && (
-        <Pressable onPress={() => openWay(REVIEW_URL)}
-          style={({ pressed }) => [s.card, s.contact, pressed && s.pressed]}>
-          <View style={[s.way, { backgroundColor: '#f5a524' }]}>
-            <Text style={{ fontSize: 16 }}>⭐</Text>
-          </View>
-          <View style={s.rowTxt}>
-            <Text style={s.rowLabel}>قيّم Bandly</Text>
-            <Text style={s.rowValue} numberOfLines={1}>{Platform.OS === 'android'
-              ? 'صار في Google Play — قيّمه وحدّث منه'
-              : 'تقييمك في App Store يساعدنا نوصل لناس أكثر'}</Text>
-          </View>
-          <View style={{ transform: [{ scaleX: -1 }] }}><Icon name="chevron" size={16} color={P.faint} /></View>
+        <Pressable onPress={() => openWay(REVIEW_URL)} accessibilityRole="button" style={({ pressed }) => pressed && s.pressed}>
+          <DeckCard line={D.lineV} style={s.rate}>
+            <LinearGradient colors={isDark ? ['#2a1a5e', '#111b42'] : ['#ddd3fd', '#f3effe']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
+            <View style={[s.rowIcon, { backgroundColor: isDark ? '#5a3a12' : '#ffe9bd' }]}>
+              <Svg width={22} height={22} viewBox="0 0 24 24"><Path d="M12 2.6l2.9 6 6.5.9-4.7 4.6 1.1 6.5L12 17.5l-5.8 3.1 1.1-6.5L2.6 9.5l6.5-.9z" fill="#f7a81b" stroke="#f7a81b" strokeWidth={1.4} strokeLinejoin="round" /></Svg>
+            </View>
+            <View style={s.rowTxt}>
+              <Text style={s.rowLabel}>قيّم Bandly</Text>
+              <Text style={s.rowValue} numberOfLines={1}>{Platform.OS === 'android' ? 'شاركنا رأيك في Google Play' : 'شاركنا رأيك في App Store'}</Text>
+            </View>
+            {back}
+          </DeckCard>
         </Pressable>
       )}
 
-      {/* المظهر واللغة والتحديث ظاهرة في الرئيسية مثل قبل (طلب حسن ٢٩ نوفمبر) — وباقي الخيارات في شاشة الإعدادات */}
-      <View style={s.card}>
+      {/* المظهر واللغة والتحديث ظاهرة في الرئيسية (طلب حسن ٢٩ نوفمبر) — وباقي الخيارات في شاشة الإعدادات */}
+      <DeckCard style={s.card}>
         <Row icon="sun" tint="#f59e0b" label="المظهر" value={themeLabel}>
           <Seg items={THEMES} value={THEME_PREF} onPick={t => { setThemePref(t); }} />
         </Row>
@@ -256,21 +261,18 @@ export function HomeFooter({ onExplore }: { onExplore: () => void }) {
         {(desktop || Updates.isEnabled) && <View style={s.sep} />}
         <VersionRow />
         <View style={s.sep} />
-        <Pressable onPress={() => router.push('/settings' as Href)} accessibilityRole="button"
-          style={({ pressed }) => [s.contact, { minHeight: 48 }, pressed && s.pressed]}>
-          <View style={[s.rowIcon, { backgroundColor: tBg('#6b7796' + '22') }]}><Icon name="settings" size={17} color={P.sub} stroke={2.2} /></View>
-          <View style={s.rowTxt}>
-            <Text style={s.rowLabel}>كل الإعدادات</Text>
-            <Text style={s.rowValue} numberOfLines={1}>سيرفر اللعبة · المراقبة · مدينتي</Text>
-          </View>
-          <View style={{ transform: [{ scaleX: -1 }] }}><Icon name="chevron" size={16} color={P.sub} /></View>
+        <Pressable onPress={() => router.push('/settings' as Href)} accessibilityRole="button" style={({ pressed }) => pressed && s.pressed}>
+          <Row icon="settings" tint={isDark ? '#a9b6dc' : '#5b6796'} label="كل الإعدادات" value="سيرفر اللعبة · المراقبة · مدينتي">{back}</Row>
         </Pressable>
-      </View>
+      </DeckCard>
 
       {/* تواصل مع المطوّر — تحت بطاقة المظهر واللغة (ملاحظة الأعضاء ٥ ديسمبر) */}
-      <View style={[s.card, s.contact]}>
+      <DeckCard style={s.contact}>
+        <View style={[s.rowIcon, { backgroundColor: isDark ? '#3a1f63' : '#f3e4fd' }]}>
+          <Svg width={20} height={20} viewBox="0 0 24 24"><Path d="M4 14v-2a8 8 0 0 1 16 0v2M4 13h3v6H5a1 1 0 0 1-1-1zM20 13h-3v6h2a1 1 0 0 0 1-1zM19 19c0 2-2 2.5-5 2.5" stroke={isDark ? '#c58bff' : '#9333ea'} strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round" fill="none" /></Svg>
+        </View>
         <View style={s.rowTxt}>
-          <Text style={s.rowLabel}>تواصل مع المطوّر</Text>
+          <Text style={s.rowLabel} numberOfLines={1} adjustsFontSizeToFit>تواصل مع المطوّر</Text>
           <Text style={s.rowValue}>اقتراح أو مشكلة؟</Text>
         </View>
         <View style={s.ways}>
@@ -281,45 +283,40 @@ export function HomeFooter({ onExplore }: { onExplore: () => void }) {
             </Pressable>
           ))}
         </View>
-      </View>
-
+      </DeckCard>
     </View>
   );
 }
 
-const SOFT = isDark
-  ? { borderWidth: 1, borderColor: P.border }
-  : { borderWidth: 0, shadowColor: '#1b2b5c', shadowOpacity: 0.09, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 4 };
-
 const s = sheet({
   pressed: { opacity: 0.8, transform: [{ scale: 0.97 }] },
+  head: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6, paddingHorizontal: 4 },
+  headTxt: { color: D.text, fontSize: 15.5, lineHeight: 23, fontWeight: '800' },
   tiles: { flexDirection: 'row-reverse', gap: 8 },
-  tile: {
-    flex: 1, alignItems: 'center', gap: 3, paddingVertical: 14, paddingHorizontal: 4,
-    backgroundColor: P.card, borderRadius: 22, ...SOFT,
-  },
-  tileIcon: { width: 44, height: 44, borderRadius: 15, borderWidth: 1, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
-  tileTitle: { color: P.text, fontSize: 12, fontWeight: '800' },
-  tileSub: { color: P.sub, fontSize: 10, fontWeight: '600' },
+  tile: { alignItems: 'center', gap: 2, paddingVertical: 11, paddingHorizontal: 3 },
+  tileIcon: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', marginBottom: 3 },
+  tileTitle: { color: D.text, fontSize: 12, lineHeight: 18, fontWeight: '800' },
+  tileSub: { color: D.sub, fontSize: 10, lineHeight: 15, fontWeight: '500' },
+  rate: { flexDirection: 'row-reverse', alignItems: 'center', gap: 11, paddingHorizontal: 13, paddingVertical: 10 },
 
-  card: { backgroundColor: P.card, borderRadius: 22, ...SOFT, paddingHorizontal: 14, paddingVertical: 4 },
-  contact: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10, paddingVertical: 12 },
+  card: { paddingHorizontal: 13, paddingVertical: 4, gap: 0 },
+  contact: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10, paddingHorizontal: 13, paddingVertical: 12 },
   ways: { flexDirection: 'row-reverse', gap: 7 },
   way: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
 
   row: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10, paddingVertical: 10 },
-  rowIcon: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  rowIcon: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   rowTxt: { flex: 1, minWidth: 0 },
-  rowLabel: { color: P.text, fontSize: 13.5, fontWeight: '800', textAlign: 'right' },
-  rowValue: { color: P.sub, fontSize: 11, fontWeight: '600', textAlign: 'right', marginTop: 1 },
-  sep: { height: 1, backgroundColor: P.border, opacity: 0.6 },
+  rowLabel: { color: D.text, fontSize: 13.5, fontWeight: '800', textAlign: 'right' },
+  rowValue: { color: D.sub, fontSize: 11, fontWeight: '600', textAlign: 'right', marginTop: 1 },
+  sep: { height: 1, backgroundColor: D.div, opacity: 0.45 },
 
-  seg: { flexDirection: 'row-reverse', backgroundColor: P.soft, borderRadius: 12, padding: 3, gap: 2 },
-  segBtn: { minWidth: 36, height: 30, paddingHorizontal: 8, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
-  segOn: { backgroundColor: P.card, borderWidth: 1, borderColor: tBd('#c7d7fe') },
+  seg: { flexDirection: 'row-reverse', backgroundColor: isDark ? '#1b2450' : '#e3eaf8', borderRadius: 99, padding: 3, gap: 2 },
+  segBtn: { minWidth: 36, height: 30, paddingHorizontal: 8, borderRadius: 99, alignItems: 'center', justifyContent: 'center' },
+  segOn: { backgroundColor: isDark ? '#cdd8ff' : '#2f74f0' },
   segTxt: { color: P.sub, fontSize: 13, fontWeight: '800' },
 
-  mini: { borderWidth: 1.2, borderColor: P.blue, borderRadius: 10, paddingVertical: 6, paddingHorizontal: 12, minWidth: 64, alignItems: 'center' },
+  mini: { borderWidth: 1.2, borderColor: P.blue, borderRadius: 11, paddingVertical: 6, paddingHorizontal: 12, minWidth: 70, alignItems: 'center' },
   miniOn: { backgroundColor: P.blue },
   miniTxt: { color: P.blue, fontSize: 12, fontWeight: '800' },
   warn: { color: P.red, fontSize: 11.5, textAlign: 'right', lineHeight: 17, paddingBottom: 8 },

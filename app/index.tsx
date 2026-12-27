@@ -1,5 +1,5 @@
-import { useCallback, useRef, useState } from 'react';
-import { FlatList, ActivityIndicator, RefreshControl, Alert } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { FlatList, RefreshControl, Alert } from 'react-native';
 import { View, Text, Pressable } from '../src/i18n/rn';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect, Href } from 'expo-router';
@@ -8,15 +8,12 @@ import { SavedRouter, listRouters, getPassword, deleteRouter } from '../src/stor
 import { withSession } from '../src/store/sessions';
 import { Carrier, Signal } from '../src/drivers/types';
 import { bandChips } from '../src/utils/bandChips';
-import { BandChips } from '../src/ui/BandChips';
-import { OperatorBadge } from '../src/ui/OperatorBadge';
-import { brandOf, brandColor } from '../src/utils/operatorBrand';
+import { brandOf } from '../src/utils/operatorBrand';
 import { Icon, IconName } from '../src/ui/Icon';
 import { SkeletonRouterCard, EmptyState } from '../src/ui/States';
 import { isNoService, scoreLevel, LEVEL_LABEL, connScore, connLevel, connReading } from '../src/utils/signal';
 import {
   P, shadow, PrimaryBtn,
-  lvlColor,
 } from '../src/ui/Pro';
 
 import { tBd, tBg, tFg, isDark } from '../src/ui/theme';
@@ -29,7 +26,10 @@ import { WhatsNew } from '../src/ui/WhatsNew';
 import { StoreUpdate } from '../src/ui/StoreUpdate';
 import { LangAsk, LangLink } from '../src/ui/LangPicker';
 import { HomeFooter } from '../src/ui/HomeFooter';
-import { HomeHeader, HeaderChip, HeaderTone } from '../src/ui/HomeHeader';
+import { HeaderTone, HOME_BG, HomeHero, HomeNav, NAV_SPACE, RouterRow } from '../src/ui/HomeDeck';
+import { D } from '../src/ui/deck';
+import { usePro } from '../src/ui/proGate';
+import { loadHistory, summarize } from '../src/store/history';
 import { hostLabel } from '../src/drivers/device';
 import { addDemoRouter } from '../src/drivers/demo';
 import { sheet } from '../src/i18n';
@@ -49,6 +49,10 @@ interface Status {
   carriers?: Carrier[];
 }
 
+const isNoServiceOf = (x: Status) => !x.noCell && isNoService(x.signal, x.online, x.mode);
+/** أقل قراءات نقول بعدها «المعتاد» */
+const USUAL_MIN = 20;
+
 /** الخطأ جا من الراوتر نفسه (رمز رقمي أو رفض كلمة) — يعني الاتصال شغال */
 const routerSaid = (e: string) => /\(\d{3,6}\)|كلمة|المستخدم|محاولات|رفض الكلمة/.test(e) && !/تعذر الاتصال|ما رد/.test(e);
 
@@ -59,6 +63,11 @@ export default function RoutersList() {
   const [refreshing, setRefreshing] = useState(false);
   const insets = useSafeAreaInsets();
   const alive = useRef(true);
+  const listRef = useRef<FlatList<SavedRouter>>(null);
+  const heroH = useRef(300);
+  const pro = usePro();
+  /** متوسط إشارة أفضل راوتر من سجله */
+  const [usual, setUsual] = useState<{ id: string; avg: number } | null>(null);
 
   const probe = useCallback(async (r: SavedRouter) => {
     setStatus(s => ({ ...s, [r.id]: { ...(s[r.id] ?? {}), loading: true } }));
@@ -117,6 +126,22 @@ export default function RoutersList() {
       if (alive.current) setLoaded(true);
     }
   }, [probe]);
+
+  // أفضل راوتر متصل ← متوسط سجله
+  const bestId = items.reduce<string | undefined>((b, i) => {
+    const x = status[i.id];
+    if (!x?.signal || x.error || isNoServiceOf(x)) return b;
+    return !b || connScore(x.signal) > connScore(status[b]?.signal) ? i.id : b;
+  }, undefined);
+  useEffect(() => {
+    if (!bestId) return;
+    let on = true;
+    loadHistory(bestId).then(h => {
+      const sum = summarize(h);
+      if (on) setUsual(h.filter(x => x.rsrp !== undefined).length >= USUAL_MIN && sum.rsrpAvg !== undefined ? { id: bestId, avg: sum.rsrpAvg } : null);
+    }).catch(() => {});
+    return () => { on = false; };
+  }, [bestId]);
 
   // ═══ المدينة: شارة 📍 في الترويسة ← «أفضل شركة في منطقتك» (أو نختارها لو ما حددها) ═══
   const [statsCity, setStatsCity] = useState<string | null>(null);
@@ -251,53 +276,58 @@ export default function RoutersList() {
   const down = statuses.filter(x => x && !x.loading && !x.error && !x.noCell && isNoService(x.signal, x.online, x.mode)).length;
   const live = statuses.filter(x => x?.signal && !x.error && !isNoService(x.signal, x.online, x.mode));
   const best = live.reduce<Status | undefined>((b, x) => (!b || connScore(x.signal) > connScore(b.signal) ? x : b), undefined);
+  // الراوتر اللي تفتحه أزرار الشريط السفلي: الأقوى المتصل، وإلا أول واحد
+  const main = items.find(i => best && status[i.id] === best) ?? items[0];
+  const line = live.length ? { text: `${live.length} من ${items.length} متصل`, ok: true } : undefined;
   const header = (() => {
-    const chips: HeaderChip[] = [];
     if (best?.signal) {
       const sig = best.signal;
       const score = connScore(sig);
-      const nr = sig.nrRsrp !== undefined || !!sig.nrBand;
-      const bands = bandChips(best.carriers, sig);
-      if (best.operator) {
-        const b = brandOf(best.operator);
-        chips.push({ text: b.label, bg: brandColor(best.operator) });
-        // الفعالية (مثل HAJJ EXPO) حبة بيضاء بخط بلون الشركة
-        if (b.event) chips.push({ text: `🎉 ${b.event}`, bg: '#ffffff', fg: brandColor(best.operator) });
-      }
-      chips.push({ text: nr ? '5G' : '4G', tone: 'violet' });
-      if (items.length > 1) chips.push({ text: `${live.length} من ${items.length} متصل`, tone: 'green' });
-      if (down) chips.push({ text: `${down} بلا شبكة`, tone: 'red' });
       const lvl = scoreLevel(score);
-      return { score, tone: lvl as HeaderTone, loading: false, lead: 'اتصالك', word: LEVEL_LABEL[lvl], chips, bands };
+      return {
+        score, tone: lvl as HeaderTone, loading: false, lead: 'اتصالك', word: LEVEL_LABEL[lvl],
+        line: down ? { text: `${down} بلا شبكة`, ok: false } : line,
+        bands: bandChips(best.carriers, sig), operator: best.operator, event: best.operator ? brandOf(best.operator).event : '',
+        tech: sig.nrRsrp !== undefined || sig.nrBand ? '5G' : '4G',
+      };
     }
-    if (down) return { score: 0, tone: 'down' as HeaderTone, loading: false, lead: 'الراوتر', word: 'بلا شبكة', chips: [{ text: 'الأبراج منقطعة', tone: 'red' as const }] };
+    if (down) return { score: 0, mark: '!', tone: 'down' as HeaderTone, loading: false, lead: 'الراوتر', word: 'بلا شبكة', line: { text: 'الأبراج منقطعة', ok: false } };
     const wired = statuses.filter(x => x?.noCell && !x.loading && !x.error);
     if (wired.length) {
       return wired.some(x => x!.online !== false)
-        ? { score: 1, mark: '✓', tone: 'excellent' as HeaderTone, loading: false, lead: 'الراوتر', word: 'متصل', chips }
-        : { score: 0, mark: '!', tone: 'down' as HeaderTone, loading: false, lead: '', word: 'النت مقطوع', chips: [{ text: 'ادخل وشيك خط الإنترنت' }] };
+        ? { score: 1, mark: '✓', tone: 'excellent' as HeaderTone, loading: false, lead: 'الراوتر', word: 'متصل' }
+        : { score: 0, mark: '!', tone: 'down' as HeaderTone, loading: false, lead: '', word: 'النت مقطوع', line: { text: 'ادخل وشيك خط الإنترنت', ok: false } };
     }
-    if (anyLoading) return { score: 0, tone: 'unknown' as HeaderTone, loading: true, lead: '', word: 'نقرأ الإشارة…', chips };
+    if (anyLoading) return { score: 0, tone: 'unknown' as HeaderTone, loading: true, lead: '', word: 'نقرأ الإشارة…' };
     const said = items.map(r => status[r.id]?.error).find(e => e && routerSaid(e));
-    if (said) return { score: 0, tone: 'unknown' as HeaderTone, loading: false, lead: 'الراوتر', word: 'رفض الدخول', chips: [{ text: 'اضغط الراوتر وصحّح الكلمة' }] };
-    return { score: 0, tone: 'unknown' as HeaderTone, loading: false, lead: '', word: 'تعذّر الوصول للراوتر', chips: [{ text: 'تأكد إنك على شبكته' }] };
+    if (said) return { score: 0, mark: '!', tone: 'down' as HeaderTone, loading: false, lead: 'الراوتر', word: 'رفض الدخول', line: { text: 'اضغط الراوتر وصحّح الكلمة', ok: false } };
+    return { score: 0, mark: '!', tone: 'down' as HeaderTone, loading: false, lead: '', word: 'تعذّر الوصول للراوتر', line: { text: 'تأكد إنك على شبكته', ok: false } };
   })();
+  // «أعلى من المعتاد»: القراءة الحين مقابل متوسط سجل نفس الراوتر (٣ dB فرق = تغيّر حقيقي)
+  const cmp = usual && usual.id === main.id && best?.signal?.rsrp !== undefined ? best.signal.rsrp - usual.avg : undefined;
+  const pill = cmp !== undefined
+    ? { text: cmp >= 3 ? 'جودة الإشارة: أعلى من المعتاد' : cmp <= -3 ? 'جودة الإشارة: أقل من المعتاد' : 'جودة الإشارة: مثل المعتاد', onPress: () => router.push(`/history/${main.id}` as Href) }
+    : placeCity ? { text: `${placeCity} · أفضل شركة هنا`, onPress: () => router.push('/carriers' as Href) }
+    : statsCity !== null && statsCity !== '' ? { text: 'حدد مدينتك', onPress: () => setCityOpen(true) } : undefined;
+  const attention = statuses.some(x => x && !x.loading && (!!x.error || isNoServiceOf(x)));
 
   return (
-    <View style={{ flex: 1, backgroundColor: P.bg }}>
+    <LinearGradient colors={HOME_BG} style={{ flex: 1 }}>
       <WhatsNew />
       <StoreUpdate />
       <FlatList
+        ref={listRef}
         data={items}
         keyExtractor={i => i.id}
-        contentContainerStyle={[s.list, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 90 }]}
+        contentContainerStyle={[s.list, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + NAV_SPACE }]}
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={
           <View style={{ gap: 12, marginBottom: 4 }}>
-          <HomeHeader {...header} onAdd={add} onExplore={explore} onSettings={() => router.push('/settings' as Href)}
-            place={placeCity
-              ? { text: placeCity, set: true, onPress: () => router.push('/carriers' as Href) }
-              : statsCity !== null && statsCity !== '' ? { text: 'حدد مدينتك', set: false, onPress: () => setCityOpen(true) } : undefined} />
+          <View onLayout={e => { heroH.current = e.nativeEvent.layout.height; }}>
+            <HomeHero {...header} pill={pill} pro={pro.pro} alert={attention}
+              onPro={() => router.push('/pro' as Href)} onBell={() => router.push('/monitor' as Href)}
+              onAdd={add} onExplore={explore} onSettings={() => router.push('/settings' as Href)} />
+          </View>
           <CityPicker visible={cityOpen} onClose={() => setCityOpen(false)} onPick={pickCity} />
           <LangAsk />
           <CityAsk city={statsCity} onPick={pickCity} />
@@ -312,7 +342,6 @@ export default function RoutersList() {
           const st = status[item.id];
           const sig = st?.signal;
           const level = connLevel(sig);
-          const color = lvlColor(level);
           const chipsOf = sig ? bandChips(st?.carriers, sig) : [];
           const hasNr = sig?.nrRsrp !== undefined || !!sig?.nrBand;
           const hasPw = st?.hasPw !== false;
@@ -323,17 +352,16 @@ export default function RoutersList() {
           // هنا بس: مين الراوتر + حالته بسطر + الإعدادات. البطاقة كلها تنضغط وتفتح الراوتر.
           const wired = !!st?.noCell && !st.error && !loading;
           const noService = !st?.error && !loading && !wired && isNoService(sig, st?.online, st?.mode);
-          const tone = loading && !sig ? P.sub : st?.error || noService ? P.red : sig ? color : P.sub;
           const tech = noService ? undefined : hasNr ? '5G' : sig ? (sig.network?.match(/\b[2-5]G\b/)?.[0] ?? '4G') : undefined;
           // الراوتر رد بس رفض (كلمة غلط/قفل/رمز خطأ) — نعرض سببه الحقيقي بدل «تعذّر الوصول» اللي يوهم إنه مو متصل
           const line = st?.error ? (routerSaid(st.error) ? st.error : 'تعذّر الوصول — تأكد إنك على واي فاي الراوتر')
             : noService ? 'بلا شبكة — اضغط ورجّع الإشارة'
-            : sig ? ['متصل', tech].filter(Boolean).join(' · ')
+            : sig ? 'متصل'
             : loading ? 'نقرأ الإشارة…' : wired ? (st?.online === false ? 'النت مقطوع' : 'متصل') : '—';
           // تصميم حسن ٢٢ نوفمبر: البطاقة كلها تدخل (بدون زر «دخول») · الترس والحذف في ⋯ · «متصل» أخضر دايماً،
           // ولون المستوى على رقم الإشارة بس (كان الأحمر على «متصل» يلخبط)
           const ok = !st?.error && !noService && (!!sig || (wired && st?.online !== false));
-          const stateCol = st?.error || noService || (wired && st?.online === false) ? P.red : ok ? P.green : P.sub;
+          const stateCol = st?.error || noService || (wired && st?.online === false) ? D.red : ok ? (isDark ? '#2fe07a' : '#0f9d4a') : D.muted;
           // نفس قراءة «اتصالك» (5G لو شغال) — عشان الرقم والكلمة يطابقون صفحة الراوتر
           const rsrp = connReading(sig)?.rsrp ?? sig?.rsrp;
           const goIn = () => (hasPw && !/\(1080\d\d\)|كلمة/.test(st?.error ?? '') ? open(item.id) : edit(item.id));
@@ -343,58 +371,28 @@ export default function RoutersList() {
             { text: 'إلغاء', style: 'cancel' },
           ]);
           return (
-            <View style={[s.card, s.rCard]}>
-            <Pressable onPress={goIn} accessibilityRole="button" accessibilityLabel={item.name}
-              style={({ pressed }) => [{ gap: 10 }, pressed && { opacity: 0.85 }]}>
-              <View style={s.row}>
-                <View style={[s.rAvatar, { backgroundColor: tBg(stateCol + '1c') }]}>
-                  {loading && !sig
-                    ? <ActivityIndicator size="small" color={stateCol} />
-                    : <Icon name={item.driverId === 'demo' ? 'spark' : 'wifi'} size={22} color={stateCol} stroke={2.3} />}
-                </View>
-                <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-                  <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
-                    <Text style={s.name} numberOfLines={1}>{item.name}</Text>
-                    {item.driverId === 'demo' && <View style={s.demoTag}><Text style={s.demoTagTxt}>تجريبي</Text></View>}
-                  </View>
-                  <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 6 }}>
-                    <View style={[s.stateDot, { backgroundColor: stateCol }]} />
-                    <Text style={[s.slimLine, { color: stateCol }]} numberOfLines={1}>{line}</Text>
-                    {!!st?.operator && ok && <OperatorBadge name={st.operator} small />}
-                  </View>
-                </View>
-                <View style={s.moreSpace} />
-                <View style={s.flip}><Icon name="chevron" size={18} color={P.faint} stroke={2.4} /></View>
-              </View>
-              {ok && (chipsOf.length > 0 || rsrp !== undefined) && (
-                <View style={s.rFoot}>
-                  {chipsOf.length > 0 && <BandChips chips={chipsOf} />}
-                  {rsrp !== undefined && (
-                    <Text style={[s.rSig, { color: color }]} numberOfLines={1}>{`⁦${rsrp} dBm⁩ · ${LEVEL_LABEL[level]}`}</Text>
-                  )}
-                </View>
-              )}
-              {(!ok || wired) && <Text style={s.metaTxt} numberOfLines={1}>{hostLabel(item.host)}</Text>}
-            </Pressable>
-            {/* زر الدخول رجع (حسن ٢٢ نوفمبر: «لازم زر دخول») — أنحف من القديم */}
-            <PrimaryBtn
-              small
-              text={hasPw ? (loading ? 'يتصل…' : 'دخول للراوتر') : 'إضافة بيانات الدخول'}
-              icon={hasPw ? 'login' : 'lock'}
-              busy={loading}
-              disabled={loading}
-              colors={hasPw ? [P.heroA, P.heroB] : [P.amber, tBg('#f97316')]}
-              onPress={goIn}
+            <RouterRow
+              name={item.name} driverId={item.driverId} demo={item.driverId === 'demo'} loading={loading && !sig}
+              tint={st?.error || noService || (wired && st?.online === false) ? 'red' : hasNr ? 'blue' : ok ? 'cyan' : 'blue'}
+              state={line} stateColor={stateCol} tech={ok ? tech : undefined} operator={ok ? st?.operator : undefined}
+              chips={ok ? chipsOf : []} rsrp={ok ? rsrp : undefined}
+              level={level === 'excellent' ? 4 : level === 'good' ? 3 : level === 'fair' ? 2 : 1}
+              host={hostLabel(item.host)}
+              btn={{ text: hasPw ? (loading ? 'يتصل…' : 'دخول للراوتر') : 'إضافة بيانات الدخول', icon: hasPw ? 'login' : 'lock', warn: !hasPw, busy: loading }}
+              onPress={goIn} onMore={more}
             />
-            {/* ⋯ برا زر البطاقة (زر داخل زر يخرب في الويب/الويندوز) */}
-            <Pressable onPress={more} hitSlop={10} accessibilityRole="button" accessibilityLabel="خيارات الراوتر" style={s.moreBtn}>
-              <Text style={s.moreDots}>⋯</Text>
-            </Pressable>
-            </View>
           );
         }}
       />
-    </View>
+      <HomeNav
+        bottom={insets.bottom}
+        onTools={() => router.push(`/features/${main.id}` as Href)}
+        onRouters={() => listRef.current?.scrollToOffset({ offset: heroH.current + 8, animated: true })}
+        onHome={() => { listRef.current?.scrollToOffset({ offset: 0, animated: true }); onRefresh(); }}
+        onStats={() => router.push(`/history/${main.id}` as Href)}
+        onMe={() => router.push('/pro' as Href)}
+      />
+    </LinearGradient>
   );
 }
 
@@ -402,99 +400,7 @@ export default function RoutersList() {
 
 
 const s = sheet({
-  cardSlim: { paddingVertical: 14, gap: 10 },
-  rCard: { paddingVertical: 13, gap: 10 },
-  rAvatar: { width: 48, height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  moreSpace: { width: 32 },
-  moreBtn: { position: 'absolute', top: 21, left: 40, width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: P.soft },
-  moreDots: { color: P.sub, fontSize: 20, fontWeight: '900', lineHeight: 22 },
-  rFoot: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
-  rSig: { fontSize: 12, fontWeight: '800' },
-  pwAsk: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6, alignSelf: 'flex-end', backgroundColor: tBg('#f9731614'), borderRadius: 10, paddingHorizontal: 10, paddingVertical: 5 },
-  pwAskTxt: { color: tFg('#c2410c'), fontSize: 12, fontWeight: '800' },
-  slimLine: { fontSize: 13, fontWeight: '800', flexShrink: 1, textAlign: 'right' },
-  iconBtnSm: { width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: P.border, backgroundColor: P.soft },
-  theme: {
-    backgroundColor: P.card, borderColor: P.border, borderWidth: 1.5, borderRadius: 18,
-    paddingVertical: 12, paddingHorizontal: 14, flexDirection: 'row-reverse', alignItems: 'center', gap: 12,
-  },
-  themeTitle: { color: P.text, fontWeight: '800', fontSize: 14 },
-  themeSub: { color: P.sub, fontSize: 11.5, marginTop: 2 },
-  themeRow: { flexDirection: 'row-reverse', gap: 8 },
-  themeOpt: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: P.soft, borderWidth: 1.5, borderColor: P.soft },
-  themeOn: { borderColor: P.blue, backgroundColor: P.blueSoft },
   list: { padding: 16, gap: 14 },
-  flip: { transform: [{ scaleX: -1 }] },
-
-  heroTop: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10 },
-  hello: { color: tFg('rgba(255,255,255,0.75)'), fontSize: 12, fontWeight: '700', letterSpacing: 1.5 },
-  heroTitle: { color: tFg('#fff'), fontSize: 28, fontWeight: '800', textAlign: 'right', marginTop: -2 },
-  addBtn: {
-    height: 40, borderRadius: 14, backgroundColor: tBg('#fff'), paddingHorizontal: 14,
-    flexDirection: 'row-reverse', alignItems: 'center', gap: 6,
-  },
-  addTxt: { color: P.blue, fontSize: 14, fontWeight: '800' },
-
-  stats: {
-    flexDirection: 'row-reverse', marginTop: 18, backgroundColor: tBg('rgba(255,255,255,0.14)'),
-    borderRadius: 18, paddingVertical: 12, borderWidth: 1, borderColor: tBd('rgba(255,255,255,0.18)'),
-  },
-  stat: { flex: 1, alignItems: 'center', gap: 2 },
-  statSep: { width: 1, backgroundColor: tBg('rgba(255,255,255,0.22)'), marginVertical: 4 },
-  statVal: { color: tFg('#fff'), fontSize: 20, fontWeight: '800', lineHeight: 26 },
-  statUnit: { color: tFg('rgba(255,255,255,0.8)'), fontSize: 10.5, fontWeight: '700' },
-  statLbl: { color: tFg('rgba(255,255,255,0.8)'), fontSize: 11, fontWeight: '600' },
-
-  card: { backgroundColor: P.card, borderRadius: 24, padding: 14, gap: 12, ...(isDark ? { borderWidth: 1, borderColor: P.border } : { ...shadow, shadowOpacity: 0.09, shadowRadius: 14, elevation: 4 }) },
-  row: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12 },
-  avatar: { width: 52, height: 52, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
-  name: { color: P.text, fontSize: 17, fontWeight: '800', textAlign: 'right', flexShrink: 1 },
-  state: { flexDirection: 'row-reverse', alignItems: 'center', gap: 5, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },
-  stateDot: { width: 7, height: 7, borderRadius: 4 },
-  stateTxt: { fontSize: 11, fontWeight: '800' },
-  metaRow: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 6 },
-  meta: { flexDirection: 'row-reverse', alignItems: 'center', gap: 4, backgroundColor: P.soft, borderRadius: 14, paddingHorizontal: 7, paddingVertical: 3 },
-  metaTxt: { color: P.sub, fontSize: 11.5, fontWeight: '700' },
-
-  status: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12, borderRadius: 18, padding: 12 },
-  statusIcon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  statusTitle: { fontSize: 16, fontWeight: '800' },
-  statusSub: { color: P.sub, fontSize: 11.5, fontWeight: '600' },
-  techBadge: { borderWidth: 1.5, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 4 },
-  techBadgeTxt: { fontSize: 18, fontWeight: '900' },
-
-  tiles: { flexDirection: 'row-reverse', gap: 6 },
-  tile: { flex: 1, borderRadius: 14, paddingVertical: 8, paddingHorizontal: 4, alignItems: 'center' },
-  tileLbl: { color: P.sub, fontSize: 10.5, fontWeight: '800', letterSpacing: 0.3 },
-  tileVal: { fontSize: 18, fontWeight: '800', marginTop: 2 },
-  tileUnit: { color: P.sub, fontSize: 9.5, fontWeight: '600' },
-
-  btnRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8 },
-  iconBtn: {
-    width: 46, height: 46, borderRadius: 15, backgroundColor: P.soft,
-    borderWidth: 1.5, borderColor: P.border, alignItems: 'center', justifyContent: 'center',
-  },
-  delBtn: { backgroundColor: P.redSoft, borderColor: tBd('#ffdde2') },
-  pwRow: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 5, marginTop: -4 },
-  pwTxt: { color: P.faint, fontSize: 10.5, fontWeight: '600' },
-
-  tech: {
-    flexDirection: 'row-reverse', alignItems: 'center', gap: 12, marginTop: 4,
-    borderRadius: 20, padding: 14, backgroundColor: tBg('#0ea5c6'),
-    borderWidth: 1.5, borderColor: tBd('#0b86a1'),
-  },
-  techIcon: { width: 42, height: 42, borderRadius: 14, backgroundColor: tBg('rgba(255,255,255,0.2)'), alignItems: 'center', justifyContent: 'center' },
-  techTitle: { color: tFg('#fff'), fontSize: 14.5, fontWeight: '800' },
-  techSub: { color: tFg('rgba(255,255,255,0.85)'), fontSize: 11.5, marginTop: 1 },
-  explore: {
-    flexDirection: 'row-reverse', alignItems: 'center', gap: 12,
-    borderRadius: 20, padding: 14, borderWidth: 1.5, borderStyle: 'dashed', borderColor: tBd('#cfc3fb'),
-    backgroundColor: tBg('#faf8ff'),
-  },
-  exploreIcon: { width: 42, height: 42, borderRadius: 14, backgroundColor: P.violetSoft, alignItems: 'center', justifyContent: 'center' },
-  exploreTitle: { color: P.violet, fontSize: 14, fontWeight: '800' },
-  exploreSub: { color: P.sub, fontSize: 11.5, marginTop: 1 },
-
   unsup: {
     flexDirection: 'row-reverse', alignSelf: 'center', alignItems: 'center', gap: 6, marginTop: 12,
     paddingVertical: 10, paddingHorizontal: 16, borderRadius: 999,
@@ -503,8 +409,6 @@ const s = sheet({
   unsupTxt: { color: tFg('#c2410c'), fontWeight: '800', fontSize: 13.5 },
   link: { flexDirection: 'row-reverse', alignSelf: 'center', alignItems: 'center', gap: 6, paddingVertical: 14, paddingHorizontal: 14 },
   linkTxt: { color: P.violet, fontWeight: '700', fontSize: 13 },
-  demoTag: { backgroundColor: tBg('#f3edff'), borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
-  demoTagTxt: { color: tFg('#5b34c9'), fontSize: 11, fontWeight: '800' },
   helpBtn: {
     alignSelf: 'stretch', alignItems: 'center', marginBottom: 10, paddingVertical: 14, paddingHorizontal: 12, borderRadius: 16,
     borderWidth: 1.5, borderColor: tBd('#12b76a66'), backgroundColor: tBg('#12b76a14'),
