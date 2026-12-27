@@ -310,3 +310,13 @@ test('MC888 بنسخة ما تعرض القفل: نلغيه ونقول للعض�
   assert.deepEqual(cells(r), ['LTE:120/1850', 'LTE:1/1']);
   assert.equal(ev[0].stage, 'readback');
 });
+
+test('«فك الكل»: 4G رفض الفك و5G نظيف ← خطأ صريح وتقرير، مو «تم»', async () => {
+  const ev = events();
+  const r = router('mu5001', 'refuse');
+  const d = drv();
+  r.st.pci = '426'; r.st.ear = '1300';   // بدون خلية أصلية محفوظة
+  await assert.rejects(d.unlockCell());
+  assert.equal(r.st.pci, '426');
+  assert.equal(ev[0].stage, 'refused'); assert.equal(ev[0].ok, false);
+});

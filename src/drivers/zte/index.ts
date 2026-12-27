@@ -1975,7 +1975,17 @@ export class ZteDriver implements RouterDriver {
       if (h) { o1 = await this.relockHome(h); home = true; ct?.note(`رجّعناه مثبّت على خليته ${h.pci}/${h.earfcn}`); }
     }
     if ((!tech || tech === 'NR') && !/success/i.test(o2) && this.homeNr() && had.some(h => h.tech === 'NR')) { o2 = await this.relockHomeNr(); home = true; ct?.note('رجّعناه على خلية 5G الأصلية'); }
-    if (!/success/i.test(o1) && !/success/i.test(o2)) { ct?.end('refused'); throw this.rejected('فك التثبيت', o1 || o2); }
+    // كل تقنية كانت مثبّتة لازم تنفك — قبل: رفض 4G و5G نظيف = «تم»، فيبقى مثبّت والتطبيق ما يدري (٢٧ ديسمبر)
+    const bad = had.length
+      ? had.some(h => !/success/i.test(h.tech === 'NR' ? o2 : o1))
+      : !/success/i.test(o1) && !/success/i.test(o2);
+    if (bad) {
+      // تقنية انفكت والثانية لا ← اللي انفك يحتاج إعادة التشغيل عشان يتطبّق
+      const part = had.some(h => /success/i.test(h.tech === 'NR' ? o2 : o1));
+      if (part && rebootToApply.has(this.host)) await this.rebootAndWait();
+      ct?.end('refused');
+      throw this.rejected('فك التثبيت', had.some(h => h.tech !== 'NR' && !/success/i.test(o1)) ? o1 : o2);
+    }
     if (had.length && rebootToApply.has(this.host)) await this.rebootAndWait();
     if (ct) { const s = await this.cellService(ct); ct.end(home && s === 'ok' ? 'home' : s); }
     } catch (e) {
