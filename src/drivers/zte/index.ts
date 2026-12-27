@@ -827,9 +827,11 @@ export class ZteDriver implements RouterDriver {
    * العادي — ملف FULL ٣١ أكتوبر: نفس توقيع الصفحة md5(md5(wa+cr)+RD) بالضبط، والرفض بس على قطع الاتصال).
    * ما ندوّر الصيغ عليه وما نعلّم الراوتر «يرفض كل الأوامر» بسببه — الأوامر الثانية تكمل عادي.
    */
-  private async act(body: Record<string, string>, opts?: { noAdCycle?: boolean }): Promise<string> {
+  private async act(body: Record<string, string>, opts?: { noAdCycle?: boolean; once?: boolean }): Promise<string> {
     let out = await this.post(body);
     this.log('write', body.goformId, '→', classifyZteWrite(out));
+    // once: الراوتر ممكن يرد «failure» وهو يطبّق (setAccessPointInfo) — اللي ناداه يتأكد بالقراءة قبل أي إعادة
+    if (opts?.once) return out;
     if (/success/i.test(out) || !this.password) return out;
     try { await this.login(this.host, '', this.password); } catch {}
     out = await this.post(body);
@@ -2363,7 +2365,7 @@ export class ZteDriver implements RouterDriver {
   }
 
   private io(): ZteIo {
-    return { get: f => this.get(f), getRaw: f => this.getRaw(f), act: b => this.act(b) };
+    return { get: f => this.get(f), getRaw: f => this.getRaw(f), act: (b, o) => this.act(b, o) };
   }
   /** «مزايا تجريبية» — أولوية السرعة · تبديل الأنتنا · اختيار الشبكة (zte/labs.ts) */
   private labs?: ZteLabs;

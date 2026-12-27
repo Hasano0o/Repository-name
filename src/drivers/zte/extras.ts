@@ -13,7 +13,8 @@ import type { RouterExtras } from '../types';
 export interface ZteIo {
   get(fields: string[]): Promise<Record<string, string>>;
   getRaw(field: string): Promise<Record<string, unknown> | null>;
-  act(body: Record<string, string>): Promise<string>;
+  /** once: إرسال مرة وحدة بدون دخول جديد ولا تدوير صيغ التوقيع */
+  act(body: Record<string, string>, opts?: { once?: boolean }): Promise<string>;
 }
 
 const ok = (out: string) => /success|"result"\s*:\s*"?0"?/i.test(out);
@@ -113,6 +114,8 @@ export async function zteSetLedNight(io: ZteIo, on: boolean, start: string, end:
   if (!ok(out)) throw fail('وضع الليل', out);
 }
 
+/** الجوال انفصل وسط الأمر — غيرها (مثل noChange في U30) خطأ حقيقي يطلع للعضو */
+const NET_DROP = /تعذر الاتصال|ما رد|timeout|timed out|network|fetch|abort/i;
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 /**
@@ -131,17 +134,28 @@ async function switchAp(io: ZteIo, chip: string, idx: string, on: boolean, extra
     AccessPointSwitchStatus: want,
     ...extra,
   };
-  const out = await io.act(body);
-  let readOk = false;
-  for (let i = 0; i < 8; i++) {
-    await sleep(1500);
-    const list = await accessPoints(io).catch(() => null);
-    if (!list?.length) continue; // الجوال انفصل لأنه على نفس الشبكة — نحكم بالقراءة الجاية
-    readOk = true;
-    const now = list.find(a => a.ChipIndex === chip && a.AccessPointIndex === idx);
-    if (now?.AccessPointSwitchStatus === want) return;
-  }
-  if (!readOk) return;
+  // مرة وحدة ثم قراءة (٢٧ ديسمبر، تقرير control-1226-231550): الرد «failure» كان ينحسب توقيع غلط، فينرسل الأمر
+  // ٤ مرات ورا بعض ← الواي فاي يعيد التشغيل كل مرة، الجوال ينفصل، ويطلع خطأ والتغيير منطبّق أصلاً.
+  let lost = false;
+  const send = (once: boolean) => { lost = false; return io.act(body, once ? { once: true } : undefined).catch(e => { if (!NET_DROP.test(String(e?.message ?? e))) throw e; lost = true; return ''; }); };
+  /** done = انطبق · same = الراوتر يرد وما تغيّر شي · gone = الجوال انفصل */
+  const check = async (tries: number): Promise<'done' | 'same' | 'gone'> => {
+    const end = Date.now() + 25_000;
+    let seen = false;
+    for (let i = 0; i < tries && Date.now() < end; i++) {
+      await sleep(1500);
+      const list = await accessPoints(io).catch(() => null);
+      if (!list?.length) continue;
+      seen = true;
+      if (list.find(a => a.ChipIndex === chip && a.AccessPointIndex === idx)?.AccessPointSwitchStatus === want) return 'done';
+    }
+    return seen ? 'same' : 'gone';
+  };
+  let out = await send(true);
+  let r = await check(ok(out) || lost ? 8 : 5);
+  // ما تغيّر شي والراوتر يرد ← رفض حقيقي: الطريق الكامل (دخول جديد + صيغ التوقيع)
+  if (r === 'same' && !ok(out)) { out = await send(false); r = await check(8); }
+  if (r !== 'same') return;
   // قبل: «الراوتر رفض … (success)» — يلخبط. الراوتر قبل الأمر وأعاد تشغيل الواي فاي بس المفتاح رجع مثل ما كان
   // (U30 Pro، تقرير ٢٥ أكتوبر: شريحة ٢٫٤ «0» و٥ «1» بعد الأمر — غالباً جيب يشغّل نطاق واحد بالمرة)
   if (ok(out)) throw new Error('الراوتر قبل الأمر وأعاد تشغيل الواي فاي، بس الشبكة رجعت مثل ما كانت — موديلك غالباً يغيّرها بطريقة ثانية (أو يشغّل نطاق واحد بالمرة). غيّرها من صفحة الراوتر، وأرسل «جهاز جديد» عشان نضيفها.');
@@ -270,6 +284,13 @@ export async function zteSetWifiNames(io: ZteIo, names: { index: string; name: s
       EncrypType: psk ? (ap!.EncrypType || 'CCMP') : 'NONE',
     };
     if (psk) body.Password = password ? btoa(password) : (ap!.Password ?? '');
+    let lost = false;
+    const out = await io.act(body, { once: true }).catch(() => { lost = true; return ''; });
+    await sleep(2500);
+    if (ok(out) || lost) continue;
+    // «failure»: لو انطبق أو الجوال انفصل ما نعيد — الإعادة تقطع الواي فاي مرة ثانية
+    const now = (await accessPoints(io).catch(() => [] as Ap[])).find(a => a.ChipIndex === n.index && a.AccessPointIndex === '0');
+    if (!now || (now.SSID === n.name && (!password || now.Password === btoa(password)))) continue;
     await io.act(body).catch(() => '');
     await sleep(2500);
   }

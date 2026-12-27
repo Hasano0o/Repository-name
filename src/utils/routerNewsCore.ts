@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings' | 'pro';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-27', drivers: ['zte'], text: 'إصلاح: تشغيل شبكة الضيوف وإطفاؤها بدون خطأ' },
   { at: '2026-12-27', drivers: ['aurora'], text: 'مركز التحكم: اسم وكلمة الواي فاي، شبكة الضيوف، وعدد الأجهزة' },
   { at: '2026-12-27', drivers: '*', go: 'router', icon: '🏷️', title: '«غيّر التردد» اسم أوضح', text: 'بطاقة «الأساسي والثانوي» صار اسمها «تردداتك الحين»' },
   { at: '2026-12-27', drivers: ['zte'], text: 'MC801A وMC888: تثبيت الخلية وفكها، تفتحها من «مزايا تجريبية»' },

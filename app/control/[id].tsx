@@ -18,6 +18,9 @@ import { P, shadow } from '../../src/ui/Pro';
 import { C, tBg, tBd, tFg } from '../../src/ui/theme';
 
 import { sheet, tr } from '../../src/i18n';
+/** تغييرها يعيد تشغيل الواي فاي — الجوال ينفصل وسطها */
+const RADIO: string[] = ['guest', 'b2.4', 'b5'];
+const NET_DROP = /تعذر الاتصال|ما رد|ما قدرنا نوصل|timeout|network|fetch|abort/i;
 type Key = 'nat' | 'upnp' | 'dmz' | 'led' | 'reboot' | 'guest' | 'b2.4' | 'b5' | 'rule' | 'url' | 'recover' | 'sleep' | 'wifi' | 'reset' | 'power' | 'watch';
 
 const hhmm = (mins: number) => `${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')}`;
@@ -184,7 +187,16 @@ export default function ControlCenter() {
     try {
       await withSession(info, fn, false);
       await new Promise(r => setTimeout(r, 1200));
-      const v = await read(info);
+      let v = await read(info).catch(e => { if (!RADIO.includes(key) || !NET_DROP.test(String(e?.message ?? e))) throw e; return null; });
+      // الواي فاي نفسه أعاد التشغيل ← الجوال ينفصل ثواني. هذا مو فشل: ننتظر رجوعه ثم نتأكد
+      for (let i = 0; !v && i < 3 && mounted.current; i++) {
+        await new Promise(r => setTimeout(r, 4000));
+        v = await read(info).catch(() => null);
+      }
+      if (!v) {
+        Alert.alert('أرسلنا التغيير', 'الواي فاي يعيد التشغيل وجوالك انفصل عنه. اتصل بالشبكة من جديد وافتح مركز التحكم تتأكد.');
+        return;
+      }
       if (!check(v)) reportError('control', `ما انحفظ: ${key}`, info);
       if (!check(v)) Alert.alert('ما انحفظ', 'الراوتر رد بموافقة بس الإعداد ما تغيّر. ممكن موديلك ما يسمح بهالتعديل من خارج صفحته.');
     } catch (e: any) {
