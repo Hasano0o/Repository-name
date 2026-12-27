@@ -190,6 +190,13 @@ Bandly: تطبيق Expo (SDK 57، expo-router، TypeScript strict) يدير را
 ## ZTE — تغيير الواي فاي (٢٧ ديسمبر ٢٠٢٦، من تقرير control-1226-231550)
 - `setAccessPointInfo` يرد «failure» وهو يطبّق (MU5001). `act()` كان يحسبه توقيع غلط ← يعيده ٤ مرات ← الواي فاي يعيد التشغيل كل مرة والجوال ينفصل ← خطأ. الحين `act(b,{once:true})` ثم قراءة، والطريق الكامل بس لو الراوتر يرد وما تغيّر شي. مركز التحكم ينتظر رجوع الجوال قبل ما يعرض خطأ. اختبار `tests/zteWifiOnce.test.ts`. ما انجرّب حي.
 
+## فحص تقارير الأعضاء (٢٧ ديسمبر ٢٠٢٦، العصر) — ما انجرّب حي
+- **هواوي «آي بي جديد»:** الفصل يحط NetworkMode=08، ولو الجوال انفصل كان `reattachOrig` يضيع مع الجلسة ويبقى الراوتر بلا إشارة. الحين اللقطة تنحفظ في `pendingRestore` (مفتاح `newip`) وترجع بـ `restoreLockState`.
+- **ZTE وضع الشبكة:** `putMode()` — الرد failure وnet_select تغيّر = نجاح (netmode-1227-074820).
+- **هواوي قناة الواي فاي:** `ensureSession` يرمي 125002/125003 ← دخول من جديد بدل «ما لقينا إعداد القناة».
+- **D-Link DWR-3000M:** getLoginKey errcode 8 = اسم مستخدم مو معروف. **ota-auto:** إعادة بعد ١٥ ث قبل التقرير.
+- **مفتوح:** ZTE G5C يرفض LTE_AND_5G/Only_5G والقراءة ما تتغير (netmode-1227-150822) · ZTE 4G (net_select فاضي) يرفض BAND_SELECT بكل الصيغ (nrdual-1227-103040، الموديل مو معروف) · H155 دخول ناجح والقراءة 100003 (add-login-1227-153254) · TL-MR6400 login ret=-1 (setup-login-1227-123430).
+
 ## العائلة — حجب التطبيقات (١٩ ديسمبر ٢٠٢٦ — طلب حسن من صورة منافس)
 - `app/family/[id].tsx` · المنطق والحفظ `src/utils/appBlockCore.ts` (`saveBlocks`: قراءة ← كتابة ← تأكد ← إرجاع القديم لو ما انحفظ) · `src/services/appBlock.ts`.
 - الحجب = نطاقات التطبيق في `urlBlocks`. هواوي `security/url-filter` لكل جهاز (`devicemacs`؛ نص صفحته «Designated device»، ومجرّب على H158-381 من مركز التحكم)؛ ZTE `URL_FILTER_ADD/DELETE` على الكل و١٠ خانات (`urlFilterMax`). MC801A ما يدعم (`noUrlFilter`).
