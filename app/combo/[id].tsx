@@ -14,10 +14,11 @@ import { bandLabel, freqLabel } from '../../src/utils/bands';
 import { saveProfile } from '../../src/store/profiles';
 import { useOperatorBands } from '../../src/store/operator';
 import { C } from '../../src/ui/theme';
-import { GlassCard } from '../../src/ui/GlassCard';
+import {
+  F, FreqApply, FreqFilterPill, FreqGrid, FreqHero, FreqReset, FreqSection, FreqTab, FreqTabs, FreqTile, useNarrow,
+} from '../../src/ui/FreqDeck';
 
-import { sheet } from '../../src/i18n';
-import { SEC_ORANGE } from '../../src/ui/ComboCard';
+import { L, sheet } from '../../src/i18n';
 import { modeWaitMs } from '../../src/utils/netMode';
 import { saFailText } from '../../src/utils/saTrial';
 import { comboPlan } from '../../src/utils/comboPlan';
@@ -36,8 +37,6 @@ function bestBySeen(cells: CellTower[], tech: 'LTE' | 'NR') {
   return m;
 }
 
-const rsrpCol = (v?: number) => (v === undefined ? C.sub : v >= -85 ? C.green : v >= -100 ? '#e0a100' : C.red);
-
 export default function ComboScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
@@ -45,6 +44,9 @@ export default function ComboScreen() {
   const [cfg, setCfg] = useState<BandConfig | null>(null);
   const op = useOperatorBands(id);
   const [allBands, setAllBands] = useState(false);
+  /** فلتر العرض فوق (كل/4G/5G) — ما يغيّر الاختيار ولا الراوتر */
+  const [tab, setTab] = useState<FreqTab>('all');
+  const narrow = useNarrow();
   const [cells, setCells] = useState<CellTower[]>([]);
   const [carriers, setCarriers] = useState<Carrier[] | null>(null);
   const [primary, setPrimary] = useState<number | null>(null);
@@ -268,34 +270,12 @@ export default function ComboScreen() {
   const nrList = nrAll.filter(keepNr);
   const hiddenCount = op && !allBands ? (lteAll.length - lteList.length) + (nrAll.length - nrList.length) : 0;
 
-  /** نفس تصميم أزرار شاشة الترددات: مربع صح + الاسم والتردد — وتحتها قوة الإشارة */
-  const Tile = ({ label, sub, sig, on, onPress, color, faint }: {
-    label: string; sub?: string; sig?: number; on: boolean; onPress: () => void; color: string; faint?: boolean;
-  }) => (
-    <Pressable
-      style={[s.tile, on && { backgroundColor: color, borderColor: color }, faint && !on && s.tileFaint, busy && s.dim]}
-      onPress={onPress}
-      disabled={busy}
-    >
-      <View style={[s.miniCheck, on && s.miniCheckOn]}>
-        {on && <Text style={[s.checkMark, { color }]}>✓</Text>}
-      </View>
-      <View style={{ flex: 1, alignItems: 'flex-end' }}>
-        <Text style={[s.tileName, on && { color: C.onAccent }]} numberOfLines={1}>{label}</Text>
-        {!!sub && <Text style={[s.tileSub, on && { color: C.onAccentSoft }]} numberOfLines={1}>{sub}</Text>}
-        {sig !== undefined && <Text style={[s.tileSig, { color: on ? C.onAccent : rsrpCol(sig) }]}>{sig} dBm</Text>}
-      </View>
-    </Pressable>
-  );
-
-  const SA_COLOR = '#0ea5a4';
-
   /** الخيارات الستة من صفحة المطورين — بالقفل الآمن وترجع لو ما اتصل */
   const applyStd = (target: NetStandard) => {
     if (!info || !std || target === std) return;
     const prev = std;
-    const L = STANDARD_LABEL[target];
-    const label = `${L.title} (${L.sub.split(' — ')[0]})`;
+    const std1 = STANDARD_LABEL[target];
+    const label = `${std1.title} (${std1.sub.split(' — ')[0]})`;
     const risky = target === 'sa' || target === 'lte_tdd' || target === 'lte_fdd';
     Alert.alert(label, (risky
       ? 'إذا برجك أو شريحتك ما تدعم هالوضع بينقطع النت، ونرجّعك لوضعك خلال دقيقة تقريباً.'
@@ -415,15 +395,42 @@ export default function ComboScreen() {
     ]);
   };
 
+  /** الشرح الطويل كان يزحم الصفحة — صار ورا زر المعلومات */
+  const showInfo = () => Alert.alert('كيف تختار؟', [
+    '⭐ الأساسي: واحد بس، هو اللي يمسك الاتصال. الرقم تحت التردد = قوة أقرب برج عليه، وكل ما قرب من الصفر أقوى.',
+    cfg?.bandRoles
+      ? '📶 الثانوي 4G: ترددات يدمجها البرج مع الأساسي. راوترك يخليها «ثانوي بس»، فالأساسي اللي اخترته يبقى ثابت.'
+      : '📶 الثانوي 4G: ترددات يدمجها البرج مع الأساسي. لو سمحت بأكثر من تردد، ممكن الراوتر يختار واحد منها أساسي بدل اللي اخترته.',
+    '⚡ الثانوي 5G: ينضاف للسرعة. تقدر تختار أكثر من واحد، والبرج يقرر أي واحد يشغّل.',
+    '🛡️ نقيس قبل وبعد التطبيق، ولو صار أسوأ أو انقطع النت نرجّع إعدادك لحاله.',
+  ].join('\n\n'));
+
+  /** نفس التردد مع نفسه: ما يحتاج اختيار — تثبيت B3 يسمح لحاله بـ B3 + B3 لو البرج فيه قناتين */
+  const sameBand = () => {
+    if (primary === null) return;
+    const b = bandLabel('LTE', primary);
+    Alert.alert(`${b} هو الأساسي`, 'لو البرج فيه قناتين على نفس التردد، الراوتر يدمجها لحاله وما يحتاج تختاره هنا. تبي نفحص هل برجك يدعمها؟', [
+      { text: 'لا', style: 'cancel' },
+      { text: 'افحص', onPress: () => router.push(`/nrdual/${id}?t=lte` as Href) },
+    ]);
+  };
+
+  // راوتر 4G (ما فيه 5G أبداً): لا تبويبات ولا قسم 5G
+  const has5g = !!cfg && (cfg.nrSupported.length > 0 || nrModes || cfg.nrLockable === false);
+  const showLte = !has5g || tab !== 'nr';
+  const showNr = has5g && tab !== 'lte';
+  const manyNr = Array.isArray(nr) && nr.length > 1;
+
   return (
-    <LinearGradient colors={[C.bgTop, C.bgBottom]} style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={[s.page, { paddingBottom: insets.bottom + 40 }]}>
-        {loading && <View style={s.center}><ActivityIndicator size="large" color={C.blue} /></View>}
+    <LinearGradient colors={F.page} style={{ flex: 1 }}>
+      <FreqHero top={insets.top} onBack={() => router.back()} onInfo={cfg ? showInfo : undefined} />
+      <ScrollView contentContainerStyle={[s.page, narrow && { paddingHorizontal: 10 }, { paddingBottom: insets.bottom + 40 }]}>
+        {loading && <View style={s.center}><ActivityIndicator size="large" color={F.link} /></View>}
         {!!error && <View style={s.errBox}><Text style={s.err}>{error}</Text></View>}
         {!!status && (
           <View style={s.statusBox}>
             <Text style={s.statusText}>{status}</Text>
-            <ActivityIndicator color={C.blue} />
+            <ActivityIndicator color={F.link} />
           </View>
         )}
 
@@ -431,12 +438,114 @@ export default function ComboScreen() {
 
         {!loading && cfg && (
           <>
+            {has5g && <FreqTabs value={tab} onChange={setTab} />}
+
+            {showLte && (
+              <FreqSection tone="g4" icon="star" title="1. الأساسي (4G)" sub="التردد الرئيسي للاتصال، القوة تحت كل تردد من الأبراج.">
+                <FreqGrid n={lteList.length}>
+                  {lteList.map(b => (
+                    <FreqTile key={b} radio label={bandLabel('LTE', b)} sub={freqLabel('LTE', b) || undefined} sig={lteSeen.get(b)}
+                      on={primary === b} busy={busy}
+                      onPress={() => { setPrimary(b); setExtra(x => x.filter(y => y !== b)); }} />
+                  ))}
+                </FreqGrid>
+              </FreqSection>
+            )}
+
+            {/* ١٩ ديسمبر (عضو SRT858M: «ما أقدر أختار 1 و3 و20 مع بعض»): لازم يبان إنه يقبل أكثر من تردد */}
+            {showLte && (
+              <FreqSection tone="g4p" icon="layers" title="2. الثانوي (4G)" sub="تقدر تختار أكثر من تردد، مثل B1 + B3 + B20 لدمج الترددات.">
+                <FreqGrid n={lteList.length + (cfg.bandRoles ? 1 : 0)}>
+                  {!!cfg.bandRoles && (
+                    <FreqTile solid label={L('أي ثانوي', 'Any')} sub="تلقائي" on={autoSec} busy={busy}
+                      onPress={() => { setAutoSec(v => !v); setExtra([]); }} />
+                  )}
+                  {lteList.map(b => (
+                    <FreqTile key={b} label={bandLabel('LTE', b)} sub={freqLabel('LTE', b) || undefined} sig={lteSeen.get(b)}
+                      on={b !== primary && extra.includes(b)} busy={busy}
+                      onPress={() => {
+                        if (b === primary) { sameBand(); return; }
+                        setAutoSec(false); setExtra(x => (x.includes(b) ? x.filter(y => y !== b) : [...x, b]));
+                      }} />
+                  ))}
+                </FreqGrid>
+                {!!cfg.bandRoles && primary !== null && !autoSec && extra.length === 0 && (
+                  <Text style={[s.hint, { color: F.warn }]}>⚠️ بدون ثانوي = {bandLabel('LTE', primary)} لحاله والدمج ينقطع. تبي الأساسي ثابت والباقي يدمج؟ اختر «أي ثانوي».</Text>
+                )}
+              </FreqSection>
+            )}
+
+            {showNr && (
+              <FreqSection tone="g5" icon="bolt" title="3. الثانوي (5G)" sub="التردد الذي يضاف للسرعة، تقدر تختار أكثر من واحد.">
+                <FreqGrid n={nrList.length + 1}>
+                  <FreqTile solid label="أي 5G" sub="تلقائي" on={nr === 'any'} busy={busy} onPress={() => setNr('any')} />
+                  {nrList.map(b => (
+                    <FreqTile key={b} label={bandLabel('NR', b)} sub={freqLabel('NR', b) || undefined} sig={nrSeen.get(b)}
+                      on={nrHas(nr, b)} busy={busy}
+                      onPress={() => setNr(p => {
+                        if (!Array.isArray(p)) return [b];
+                        if (p.includes(b)) return p.length === 1 ? 'any' : p.filter(x => x !== b);
+                        return [...p, b];
+                      })} />
+                  ))}
+                </FreqGrid>
+                {nrModes && (
+                  <View style={s.row}>
+                    <FreqTile wide label="بدون 5G" sub="(يعمل على 4G فقط)" on={nr === 'none'} busy={busy} onPress={() => setNr('none')} />
+                  </View>
+                )}
+                {manyNr && (
+                  <Text style={s.hint}>✓ اخترت {nr.length} ترددات 5G — الراوتر يستخدم الأقوى منها. دمجها مع بعض يعتمد على الشركة والبرج (غالباً في وضع SA)، وبعد التطبيق نقولك وش اشتغل فعلاً.</Text>
+                )}
+                {!!cfg.bandRoles && manyNr && (
+                  <>
+                    <Text style={s.hint}>⭐ أساسي 5G (اختياري) — الباقي ينضاف «ثانوي بس»:</Text>
+                    <FreqGrid n={nr.length + 1}>
+                      <FreqTile radio solid label="البرج يختار" sub="تلقائي" on={nrPrimary === null || !nr.includes(nrPrimary)} busy={busy} onPress={() => setNrPrimary(null)} />
+                      {nr.map(b => (
+                        <FreqTile key={b} radio label={bandLabel('NR', b)} sub="أساسي" on={nrPrimary === b} busy={busy} onPress={() => setNrPrimary(b)} />
+                      ))}
+                    </FreqGrid>
+                  </>
+                )}
+                {cfg.nrLockable === false && (
+                  <Text style={s.hint}>⚡ راوترك ما يقبل تثبيت تردد 5G معيّن — يا تخليه «أي 5G» (البرج يختار) يا «بدون 5G».</Text>
+                )}
+                {cfg.nrLockable === false && info?.driverId === 'huawei-lte' && (
+                  <Pressable onPress={() => router.push(`/devmode/${id}` as Href)} hitSlop={8} accessibilityRole="button">
+                    <Text style={s.link}>افتح تثبيت 5G من خيارات المطوّر ‹</Text>
+                  </Pressable>
+                )}
+              </FreqSection>
+            )}
+
+            {!!op && (hiddenCount > 0 || allBands) && (
+              <FreqFilterPill
+                info={allBands ? 'معروض كل ترددات الراوتر' : `معروض ترددات ${op.name} فقط`}
+                action={allBands ? `اعرض ترددات ${op.name} بس` : `اعرض كل ترددات الراوتر (+${hiddenCount})`}
+                onPress={() => setAllBands(v => !v)}
+              />
+            )}
+
+            {/* الأساسي ناقص والعضو على تبويب 5G ← نفتح له 4G بدل زر ميّت */}
+            <FreqApply text={primary === null ? 'اختر الأساسي أول' : 'تطبيق الترددات'} ready={primary !== null} busy={busy}
+              onPress={() => (primary === null ? setTab('all') : apply())} />
+
+            {verdict && (
+              <View style={[s.verdict, { borderColor: verdict.ok ? F.good : F.mid }]}>
+                <Text style={[s.verdictTitle, { color: verdict.ok ? F.good : F.mid }]}>
+                  {verdict.ok ? 'البرج طبّق اختيارك 👌' : 'انطبق جزئياً'}
+                </Text>
+                <Text style={s.verdictTxt}>{verdict.text}</Text>
+                <Text style={s.hint}>وانحفظ في «الملفات» عشان ترجع له بضغطة</Text>
+              </View>
+            )}
+
+            <FreqReset busy={busy} onPress={reset} />
+
             {(hasSa || !!std || fullModes) && (
-              <View style={[s.saCard, onSa && { borderColor: SA_COLOR }]}>
-                <View style={s.saHead}>
-                  <View style={[s.saBadge, { backgroundColor: SA_COLOR }]}><Text style={s.saBadgeTxt}>جديد</Text></View>
-                  <Text style={s.saTitle}>وضع الشبكة</Text>
-                </View>
+              <LinearGradient colors={F.card} style={s.modeCard}>
+                <Text style={s.modeTitle}>وضع الشبكة</Text>
                 <Text style={s.hint}>
                   {fullModes
                     ? `أنت الحين على: ${cfg.modes.find(m => m.value === cfg.mode)?.label ?? cfg.mode}. نفس خيارات صفحة راوترك.`
@@ -445,147 +554,32 @@ export default function ComboScreen() {
                     : onSa ? 'أنت الحين على 5G لحاله — الـ 5G هو الأساسي' : 'أنت على 4G + 5G: الأساسي 4G والـ 5G ثانوي. جرّب SA عشان يصير الـ 5G هو الأساسي'}
                 </Text>
                 {fullModes ? (
-                  <View style={s.grid}>
+                  <FreqGrid n={cfg.modes.length} cols={2}>
                     {cfg.modes.map(m => (
-                      <Tile key={m.value} label={m.label} on={cfg.mode === m.value}
-                        color={/SA/.test(m.label) || m.value === '00' ? SA_COLOR : m.value === '03' ? C.sub : C.blue}
-                        onPress={() => !busy && applyMode(m.value, m.label)} />
+                      <FreqTile key={m.value} cols={2} radio label={m.label} on={cfg.mode === m.value} busy={busy}
+                        onPress={() => applyMode(m.value, m.label)} />
                     ))}
-                  </View>
+                  </FreqGrid>
                 ) : std ? (
-                  <View style={s.grid}>
+                  <FreqGrid n={NET_STANDARDS.length} cols={2}>
                     {NET_STANDARDS.map(x => (
-                      <Tile key={x} label={STANDARD_LABEL[x].title} sub={STANDARD_LABEL[x].sub} on={std === x}
-                        color={x === 'sa' || x === 'sa_nsa' ? SA_COLOR : x === 'nsa' ? C.blue : C.sub}
-                        onPress={() => !busy && applyStd(x)} />
+                      <FreqTile key={x} cols={2} radio label={STANDARD_LABEL[x].title} sub={STANDARD_LABEL[x].sub} on={std === x} busy={busy}
+                        onPress={() => applyStd(x)} />
                     ))}
-                  </View>
+                  </FreqGrid>
                 ) : (
-                <View style={s.grid}>
-                  <Tile label="4G + 5G" sub="NSA — الحالي عند أغلب الناس" on={!onSa} color={C.blue} onPress={() => onSa && applySa(false)} />
-                  <Tile label="5G فقط" sub="SA — الـ 5G أساسي" on={onSa} color={SA_COLOR} onPress={() => !onSa && applySa(true)} />
-                </View>
+                  <FreqGrid n={2} cols={2}>
+                    <FreqTile cols={2} radio label="4G + 5G" sub="NSA — الحالي عند أغلب الناس" on={!onSa} busy={busy} onPress={() => { if (onSa) applySa(false); }} />
+                    <FreqTile cols={2} radio label="5G فقط" sub="SA — الـ 5G أساسي" on={onSa} busy={busy} onPress={() => { if (!onSa) applySa(true); }} />
+                  </FreqGrid>
                 )}
                 {!fullModes && !onSa && saTrial?.verdict === 'noconn' && Date.now() - saTrial.at < 14 * 86400000 && (
-                  <Text style={[s.hint, { color: C.red }]}>
+                  <Text style={[s.hint, { color: F.bad }]}>
                     جرّبنا SA {Date.now() - saTrial.at < 86400000 ? 'اليوم' : 'قبل أيام'} وما اتصل — غالباً البرج عندك يدعم 5G بنظام NSA بس (فوق 4G)، أو شريحتك ما فيها SA.
                   </Text>
                 )}
-              </View>
+              </LinearGradient>
             )}
-
-            <GlassCard title="١. الأساسي (4G)" icon="⭐" tint={C.blueSoft} collapsible={false}>
-              <Text style={s.hint}>التردد اللي يمسك الاتصال. القوة تحت كل تردد من الأبراج اللي يشوفها راوترك الحين</Text>
-              <Text style={s.hint}>💡 أساسي واحد بس (هذا من الشبكة). ولو برجك فيه قناتين على نفس التردد (مثل B1 + B1)، الراوتر يدمجها لحاله — جرّبها من «دمج 4G المزدوج».</Text>
-              <View style={s.grid}>
-                {lteList.map(b => (
-                  <Tile key={b} label={bandLabel('LTE', b)} sub={freqLabel('LTE', b) || undefined} sig={lteSeen.get(b)} faint={!lteSeen.has(b)}
-                    color={C.blue} on={primary === b}
-                    onPress={() => { setPrimary(b); setExtra(x => x.filter(y => y !== b)); }} />
-                ))}
-              </View>
-            </GlassCard>
-
-            {/* ١٩ ديسمبر (عضو SRT858M: «ما أقدر أختار 1 و3 و20 مع بعض»): كان مقفول واسمه «دمج 4G إضافي» وما ينشاف */}
-            <GlassCard title="٢. الثانوي (4G)" icon="➕" tint={C.goldSoft} collapsible={false}>
-              <Text style={s.hint}>تقدر تختار أكثر من تردد، مثل B1 + B3 + B20</Text>
-              <Text style={s.hint}>
-                {cfg?.bandRoles
-                  ? 'ترددات 4G ثانية يُسمح للبرج يدمجها مع الأساسي — تنضاف «ثانوي بس»، فالراوتر ما يختار واحد منها أساسي بدل اللي اخترته'
-                  : 'ترددات 4G ثانية يُسمح للبرج يدمجها مع الأساسي. ⚠️ لما تسمح بأكثر من تردد، ممكن الراوتر يختار واحد منها كأساسي بدل اللي اخترته'}
-              </Text>
-              {/* نفس التردد مع نفسه: ما يحتاج اختيار — تثبيت B3 يسمح لحاله بـ B3 + B3 لو البرج فيه قناتين */}
-              {primary !== null && (
-                <Pressable onPress={() => router.push(`/nrdual/${id}?t=lte` as Href)} accessibilityRole="button"
-                  style={({ pressed }) => [s.sameBand, pressed && { opacity: 0.8 }]}>
-                  <Text style={s.sameTitle}>✓ {bandLabel('LTE', primary)} + {bandLabel('LTE', primary)} مسموح تلقائياً</Text>
-                  <Text style={s.sameSub}>
-                    تبي {bandLabel('LTE', primary)} مع نفسه بس؟ اختر {bandLabel('LTE', primary)} أساسي وخلّ هالقسم فاضي — لو البرج فيه قناتين على {bandLabel('LTE', primary)} يدمجها لحاله. اضغط هنا نفحص هل برجك يدعمها ←
-                  </Text>
-                </Pressable>
-              )}
-              <View style={s.grid}>
-                {!!cfg?.bandRoles && (
-                  <Tile label="أي ثانوي" sub="تلقائي — الدمج مفتوح" color={SEC_ORANGE} on={autoSec}
-                    onPress={() => { setAutoSec(v => !v); setExtra([]); }} />
-                )}
-                {lteList.filter(b => b !== primary).map(b => (
-                  <Tile key={b} label={bandLabel('LTE', b)} sub={freqLabel('LTE', b) || undefined} sig={lteSeen.get(b)} faint={!lteSeen.has(b)}
-                    color={SEC_ORANGE} on={autoSec || extra.includes(b)}
-                    onPress={() => { setAutoSec(false); setExtra(x => (x.includes(b) ? x.filter(y => y !== b) : [...x, b])); }} />
-                ))}
-              </View>
-              {!!cfg?.bandRoles && primary !== null && !autoSec && extra.length === 0 && (
-                <Text style={[s.hint, { color: SEC_ORANGE }]}>⚠️ بدون ثانوي = {bandLabel('LTE', primary)} لحاله والدمج ينقطع. تبي الأساسي ثابت والباقي يدمج؟ اختر «أي ثانوي».</Text>
-              )}
-            </GlassCard>
-
-            <GlassCard title="٣. الثانوي (5G)" icon="⚡" tint={C.violetSoft} collapsible={false}>
-              <Text style={s.hint}>التردد اللي ينضاف للسرعة. تقدر تختار أكثر من واحد — البرج هو اللي يقرر يشغّل أي واحد ويدمج كم</Text>
-              <View style={s.grid}>
-                <Tile label="أي 5G" sub="تلقائي" color={C.violet} on={nr === 'any'} onPress={() => setNr('any')} />
-                {nrList.map(b => (
-                  <Tile key={b} label={bandLabel('NR', b)} sub={freqLabel('NR', b) || undefined} sig={nrSeen.get(b)} faint={!nrSeen.has(b)}
-                    color={C.violet} on={nrHas(nr, b)}
-                    onPress={() => setNr(p => {
-                      if (!Array.isArray(p)) return [b];
-                      if (p.includes(b)) return p.length === 1 ? 'any' : p.filter(x => x !== b);
-                      return [...p, b];
-                    })} />
-                ))}
-                {nrModes && (
-                  <Tile label="بدون 5G" sub="4G فقط" color={C.sub} on={nr === 'none'} onPress={() => setNr('none')} />
-                )}
-              </View>
-              {Array.isArray(nr) && nr.length > 1 && (
-                <Text style={s.hint}>✓ اخترت {nr.length} ترددات 5G — الراوتر يستخدم الأقوى منها. دمجها مع بعض يعتمد على الشركة والبرج (غالباً في وضع SA)، وبعد التطبيق نقولك وش اشتغل فعلاً.</Text>
-              )}
-              {!!cfg?.bandRoles && Array.isArray(nr) && nr.length > 1 && (
-                <>
-                  <Text style={s.hint}>⭐ أساسي 5G (اختياري) — الباقي ينضاف «ثانوي بس»:</Text>
-                  <View style={s.grid}>
-                    <Tile label="البرج يختار" sub="تلقائي" color={C.violet} on={nrPrimary === null || !nr.includes(nrPrimary)} onPress={() => setNrPrimary(null)} />
-                    {nr.map(b => (
-                      <Tile key={b} label={`${bandLabel('NR', b)} ⭐`} sub="أساسي" color={C.violet} on={nrPrimary === b} onPress={() => setNrPrimary(b)} />
-                    ))}
-                  </View>
-                </>
-              )}
-              {cfg?.nrLockable === false && (
-                <Text style={s.hint}>⚡ راوترك ما يقبل تثبيت تردد 5G معيّن — يا تخليه «أي 5G» (البرج يختار) يا «بدون 5G».</Text>
-              )}
-              {cfg?.nrLockable === false && info?.driverId === 'huawei-lte' && (
-                <Pressable onPress={() => router.push(`/devmode/${id}` as Href)} hitSlop={8} accessibilityRole="button">
-                  <Text style={[s.moreTxt, { textAlign: 'right', paddingVertical: 6 }]}>افتح تثبيت 5G من خيارات المطوّر ‹</Text>
-                </Pressable>
-              )}
-            </GlassCard>
-
-            {!!op && (hiddenCount > 0 || allBands) && (
-              <Pressable onPress={() => setAllBands(v => !v)} hitSlop={6} style={s.moreRow}>
-                <Text style={s.moreTxt}>
-                  {allBands ? `اعرض ترددات ${op.name} بس` : `معروض ترددات ${op.name} بس · اعرض كل ترددات الراوتر (+${hiddenCount})`}
-                </Text>
-              </Pressable>
-            )}
-
-            <Pressable style={[s.btn, (busy || primary === null) && s.dim]} onPress={apply} disabled={busy || primary === null}>
-              <Text style={s.btnTxt}>{primary === null ? 'اختر الأساسي أول' : 'طبّق وتأكد من الدمج'}</Text>
-            </Pressable>
-
-            {verdict && (
-              <View style={[s.verdict, { borderColor: verdict.ok ? C.green : '#e0a100' }]}>
-                <Text style={[s.verdictTitle, { color: verdict.ok ? C.green : '#e0a100' }]}>
-                  {verdict.ok ? 'البرج طبّق اختيارك 👌' : 'انطبق جزئياً'}
-                </Text>
-                <Text style={s.verdictTxt}>{verdict.text}</Text>
-                <Text style={s.hint}>وانحفظ في «الملفات» عشان ترجع له بضغطة</Text>
-              </View>
-            )}
-
-            <Pressable style={[s.btnGhost, { borderColor: C.sub }, busy && s.dim]} onPress={reset} disabled={busy}>
-              <Text style={[s.btnGhostTxt, { color: C.sub }]}>رجوع للتلقائي (فك كل الأقفال)</Text>
-            </Pressable>
           </>
         )}
       </ScrollView>
@@ -594,46 +588,18 @@ export default function ComboScreen() {
 }
 
 const s = sheet({
-  sameBand: { borderWidth: 1.5, borderStyle: 'dashed', borderColor: SEC_ORANGE + '88', backgroundColor: SEC_ORANGE + '12', borderRadius: 14, padding: 12, gap: 4, marginBottom: 4 },
-  sameTitle: { color: SEC_ORANGE, fontWeight: '900', fontSize: 14.5, textAlign: 'right' },
-  sameSub: { color: C.sub, fontSize: 12.5, lineHeight: 19, textAlign: 'right' },
-  page: { padding: 16, gap: 14 },
+  page: { paddingHorizontal: 14, paddingTop: 8, gap: 11 },
   center: { alignItems: 'center', paddingVertical: 40 },
-  hint: { color: C.muted, fontSize: 12, textAlign: 'right', lineHeight: 19 },
-  moreRow: { alignSelf: 'center', paddingVertical: 6, paddingHorizontal: 10 },
-  moreTxt: { color: C.blue, fontSize: 12.5, fontWeight: '700', textAlign: 'center' },
+  row: { flexDirection: 'row-reverse' },
+  hint: { color: F.sub, fontSize: 11.5, textAlign: 'right', lineHeight: 18 },
+  link: { color: F.link, fontSize: 12.5, fontWeight: '700', textAlign: 'right', paddingVertical: 6 },
   errBox: { backgroundColor: C.redSoft, borderRadius: 14, padding: 12 },
   err: { color: C.red, fontWeight: '700', textAlign: 'right' },
-  statusBox: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 10, backgroundColor: C.blueSoft, borderRadius: 14, padding: 12 },
-  statusText: { color: C.blue, fontWeight: '700', textAlign: 'right', flexShrink: 1 },
-  grid: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8 },
-  tile: {
-    flexBasis: '31%', flexGrow: 1, flexDirection: 'row-reverse', alignItems: 'center', gap: 6,
-    paddingVertical: 8, paddingHorizontal: 9, borderRadius: 14,
-    backgroundColor: C.rowBg, borderWidth: 1.5, borderColor: C.line,
-  },
-  tileFaint: { opacity: 0.55 },
-  miniCheck: { width: 18, height: 18, borderRadius: 5, borderWidth: 1.8, borderColor: C.line, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' },
-  miniCheckOn: { borderColor: C.card },
-  checkMark: { fontWeight: '900', fontSize: 12, lineHeight: 13 },
-  tileName: { color: C.text, fontWeight: '800', fontSize: 14, lineHeight: 16 },
-  tileSub: { color: C.muted, fontSize: 10, marginTop: 1 },
-  tileSig: { fontSize: 10, fontWeight: '800', marginTop: 1 },
-  saCard: { backgroundColor: C.card, borderRadius: 20, borderWidth: 2, borderColor: '#0ea5a455', padding: 14, gap: 10 },
-  saHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  saTitle: { color: C.text, fontWeight: '900', fontSize: 16, textAlign: 'right' },
-  saBadge: { borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 },
-  saBadgeTxt: { color: '#fff', fontWeight: '800', fontSize: 11 },
-  carr: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10, backgroundColor: C.rowBg, borderRadius: 12, padding: 10 },
-  carrRole: { color: C.sub, fontWeight: '800', fontSize: 12, minWidth: 64, textAlign: 'right' },
-  carrName: { flex: 1, color: C.text, fontWeight: '900', fontSize: 15, textAlign: 'right' },
-  carrSig: { fontWeight: '800', fontSize: 13 },
-  btn: { backgroundColor: C.blue, borderRadius: 16, padding: 15, alignItems: 'center' },
-  btnTxt: { color: C.onAccent, fontWeight: '900', fontSize: 15 },
-  btnGhost: { borderWidth: 1, borderColor: C.blue, borderRadius: 14, padding: 12, alignItems: 'center' },
-  btnGhostTxt: { color: C.blue, fontWeight: '800', fontSize: 14 },
-  dim: { opacity: 0.45 },
-  verdict: { borderWidth: 2, borderRadius: 16, padding: 12, gap: 6, backgroundColor: C.card },
-  verdictTitle: { fontWeight: '900', fontSize: 15, textAlign: 'right' },
-  verdictTxt: { color: C.text, fontSize: 13, textAlign: 'right', lineHeight: 22 },
+  statusBox: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 10, backgroundColor: F.bar, borderWidth: 1, borderColor: F.barLine, borderRadius: 14, padding: 12 },
+  statusText: { color: F.link, fontWeight: '700', textAlign: 'right', flexShrink: 1 },
+  modeCard: { borderRadius: 20, borderWidth: 1.2, borderColor: F.barLine, padding: 12, gap: 8 },
+  modeTitle: { color: F.text, fontWeight: '800', fontSize: 15.5, textAlign: 'right' },
+  verdict: { borderWidth: 1.5, borderRadius: 18, padding: 12, gap: 6, backgroundColor: F.bar },
+  verdictTitle: { fontWeight: '800', fontSize: 15, textAlign: 'right' },
+  verdictTxt: { color: F.text, fontSize: 13, textAlign: 'right', lineHeight: 22 },
 });
