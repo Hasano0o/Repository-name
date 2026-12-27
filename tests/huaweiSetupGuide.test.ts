@@ -294,3 +294,31 @@ test('هواوي: privacyNeed بدون change_status — أي علم = 1 يكف�
   assert.equal(privacyNeed('{"IsPrivacyPolicyUpdate":0,"IsEULAUpdate":0}'), null);
   assert.equal(privacyNeed('{"IsPrivacyPolicyUpdate":1,"IsEULAUpdate":1,"change_status":"x"}'), null);
 });
+
+test('هواوي: الراوتر على المعالج ← الدخول التلقائي يوقف لين تتغيّر العلامة (1227-071552: ٢٥ دخول بدقيقة)', async () => {
+  OS = 'ios';
+  const r = router({ rds: '1', guide: true });
+  const d = await driver();
+  const logins = () => r.count('POST user/authentication_login');
+  await assert.rejects(d.login('192.168.8.1', 'admin', PW), SETUP);
+  assert.equal(logins(), 1);
+  for (let i = 0; i < 3; i++) await assert.rejects(d.login('192.168.8.1', 'admin', PW), SETUP);
+  assert.equal(logins(), 1, 'ما ندخل والعضو يكمّل من المتصفح');
+  await assert.rejects(d.login('192.168.8.1', 'admin', PW, { fresh: true }), SETUP);
+  assert.equal(logins(), 2, 'العضو ضغط بنفسه ← نجرّب');
+  r.st.rds = '0'; r.st.guide = false;
+  await d.login('192.168.8.1', 'admin', PW);
+  assert.equal((await d.getSignal()).pci, '134', 'كمّله من المتصفح ← ندخل على طول');
+});
+
+test('هواوي: firstlogin=0 والقراءة ممنوعة ← رسالة «كلمة دخول جديدة»، والدخول التلقائي يوقف', async () => {
+  OS = 'ios';
+  const r = router({ rds: '0', guide: true });
+  const d = await driver();
+  await assert.rejects(d.login('192.168.8.1', 'admin', PW, { fresh: true }), (e: any) => {
+    assert.equal(e.code, 'LIMITED'); assert.equal(e.needPw, true);
+    assert.match(e.message, /كلمة المصنع/); return true;
+  });
+  await assert.rejects(d.login('192.168.8.1', 'admin', PW), /كلمة المصنع/);
+  assert.equal(r.count('POST user/authentication_login'), 1);
+});

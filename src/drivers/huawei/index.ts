@@ -21,7 +21,7 @@ import { getWifiRadios, setWifiChannel, wifiDebug } from './wifi';
 import * as extras from './extras';
 import * as more from './more';
 import { identifyHuawei, ModelProfile } from '../models';
-import { wrongPassHint } from './loginHint';
+import { wrongPassHint, needsNewPassword, limitedMsg } from './loginHint';
 import { hwDevKeys, hwDevLine } from './devStat';
 import { isH168, h168LoginUser } from './h168';
 import { isBadPassword, markBadPassword } from '../zte/formulaStore';
@@ -210,7 +210,7 @@ function lockedError(host: string): HuaweiError {
     `الراوتر قافل الدخول مؤقتاً بسبب محاولات سابقة (108007). انتظر ${mins(left)} دقيقة وجرّب مرة وحدة بس — كل محاولة وهو قافل تمدّد القفل. لو صفحة الراوتر أو تطبيق هواوي مفتوح في جهاز ثاني، سكّره.`);
 }
 /** للاختبارات بس */
-export function _resetHuaweiGate() { gate.clear(); okAt.clear(); lockUntil.clear(); badPw.clear(); manualHosts.clear(); jarHosts.clear(); devDeadHosts.clear(); }
+export function _resetHuaweiGate() { gate.clear(); okAt.clear(); lockUntil.clear(); badPw.clear(); holdAt.clear(); manualHosts.clear(); jarHosts.clear(); devDeadHosts.clear(); }
 /**
  * راوتر ثاني على 192.168.8.1 يرجّع صفحته (HTML) لأي رابط بـ 200 — كنا نحسب الدخول «نجح» والقراءات فاضية
  * (ملف FULL ٣١ أكتوبر ١٢:٣٧: كل /api/* ← 1027 بايت index.html، صفحة layui/jQuery مو هواوي)
@@ -242,8 +242,23 @@ const GUARDED_GET = /^(device\/signal|net\/net-mode)$/;
 const setupError = (host: string) => new HuaweiError('SETUP',
   `راوترك على إعدادات المصنع وما اكتمل إعداده الأولي — يقبل الدخول ويمنع القراءة لين يكتمل. افتح صفحة الراوتر من المتصفح (${host || '192.168.8.1'}) وكمّل خطوات الإعداد لين توصل الصفحة الرئيسية، وبعدها ارجع لـ Bandly وجرّب.`);
 /** الجلسة داخلة بس الراوتر يمنع القراءة (مو معالج، مو بيان خصوصية) — رسالة بدون كود الجلسة عشان ما تنحسب طرد */
-const limitedError = (host: string) => new HuaweiError('LIMITED',
-  `الراوتر قبل الدخول بس يمنع قراءة الإشارة — غالباً ينتظر خطوة في صفحته. افتح صفحة الراوتر من المتصفح (${host || '192.168.8.1'})، ادخل بنفس الكلمة، وكمّل أي طلب يطلع لك (تغيير كلمة المرور أو موافقة)، وبعدها ارجع لـ Bandly وجرّب. لو غيّرت الكلمة اكتب الجديدة هنا.`);
+const limitedError = (host: string, state: string) => {
+  const needPw = needsNewPassword(state);
+  return Object.assign(new HuaweiError('LIMITED', limitedMsg(host || '192.168.8.1', needPw)), { needPw });
+};
+/**
+ * الراوتر واقف على خطوة من العضو (المعالج / كلمة جديدة) ← ما نعيد الدخول لحالنا كل ٥ ث (تقرير 1227-071552: ٢٥ دخول بدقيقة،
+ * وهواوي مدير واحد = كل دخول ممكن يطلّع العضو من المتصفح وهو يكمّل). ندخل لما تتغيّر العلامة (تنقرا بدون دخول)، أو كل ٥ دقايق.
+ */
+const HOLD_MS = 5 * 60_000;
+const holdAt = new Map<string, { key: string; at: number; err: HuaweiError; flag: string }>();
+const holdFlag = async (base: string, code: string): Promise<string | null> => {
+  const [p, k] = code === 'SETUP' ? ['device/basic_information', 'restore_default_status'] : ['user/state-login', 'firstlogin'];
+  try {
+    const r = await rawHttp(`${base}/api/${p}`, { credentials: 'omit' } as RequestInit, 3000);
+    return tag(await r.text(), k) ?? null;
+  } catch { return null; }
+};
 /** أوامر حفظ بطيئة (المودم يعيد الاتصال وهو يطبّقها) — مهلتها أطول */
 const SLOW_POST = /^net\/(lock-freq|net-mode)$/;
 
@@ -749,10 +764,10 @@ export class HuaweiDriver implements RouterDriver {
    * حية ← الراوتر يمنع هالجلسة لسبب في صفحته (تغيير كلمة المرور الإجباري / حساب ثاني بصلاحيات أقل…) —
    * تبديل الكوكي وإعادة الدخول ما تفيد (كانت تنتهي بسيل 125003 و«يطلّع التطبيق»). نسجّل أعلام state-login للتشخيص.
    */
-  private async sessionAliveButLimited(): Promise<boolean> {
-    if (this.limitedTried) return false;
+  private async sessionAliveButLimited(): Promise<string | null> {
+    if (this.limitedTried) return null;
     this.limitedTried = true;
-    let alive = false;
+    let alive = false, state = '';
     try {
       const r = await this.http(this.url('device/information'), { headers: this.headers() }, 4000);
       const x = await r.text();
@@ -760,9 +775,15 @@ export class HuaweiDriver implements RouterDriver {
     } catch {}
     try {
       const r = await this.http(this.url('user/state-login'), { headers: this.headers() }, 4000);
-      diag(`[huawei] جلسة محدودة؟ device/information ${alive ? '✓' : '✗'} · ${stateFlags(await r.text())}`);
+      state = await r.text();
+      diag(`[huawei] جلسة محدودة؟ device/information ${alive ? '✓' : '✗'} · ${stateFlags(state)}`);
     } catch { diag(`[huawei] جلسة محدودة؟ device/information ${alive ? '✓' : '✗'}`); }
-    return alive;
+    return alive ? state : null;
+  }
+  /** نسجّل إن الراوتر ينتظر خطوة من العضو (HOLD_MS) */
+  private hold(e: HuaweiError, flag: string): HuaweiError {
+    if (this.creds) holdAt.set(this.host, { key: `${this.host}\u0000${this.creds.u}\u0000${this.creds.p}`, at: Date.now(), err: e, flag });
+    return e;
   }
   private async get(p: string, retry = true, again = true): Promise<string> {
     // إعادة دخول وضع المطوّر شغالة (خروج ← دخول): قراءة بينهم تنرفض وتنحسب «طرد» — ننتظرها تخلص
@@ -787,7 +808,7 @@ export class HuaweiDriver implements RouterDriver {
       // دخلنا وولا قراءة محمية نجحت: هل الراوتر على إعدادات المصنع؟ (مرة لكل دخول) ← رسالة واضحة بدل «طرد»
       if (code === '100003' && GUARDED_GET.test(p) && !this.guardedOk) {
         if (this.setupState === null) this.setupState = await this.inSetupGuide();
-        if (this.setupState) throw setupError(this.host);
+        if (this.setupState) throw this.hold(setupError(this.host), '1');
         // مو على المعالج: يمكن بيان الخصوصية ما انقبل (فيرموير Vue بعد ضبط المصنع) — نوافق مثل الصفحة ونعيد القراءة مرة
         if (again && await this.acceptPrivacyIfNeeded()) {
           await new Promise(res => setTimeout(res, 800));
@@ -797,11 +818,16 @@ export class HuaweiDriver implements RouterDriver {
           await new Promise(res => setTimeout(res, 500));
           return this.get(p, false, false);
         }
-        if (this.setupState === false && await this.sessionAliveButLimited()) { await this.leaveQuietly(); throw limitedError(this.host); }
+        const lim = this.setupState === false ? await this.sessionAliveButLimited() : null;
+        if (lim !== null) {
+          await this.leaveQuietly();
+          const e = limitedError(this.host, lim);
+          throw e.needPw ? this.hold(e, '0') : e;
+        }
       }
       throw new HuaweiError(code);
     }
-    if (GUARDED_GET.test(p)) this.guardedOk = true;
+    if (GUARDED_GET.test(p)) { this.guardedOk = true; holdAt.delete(this.host); }
     this.devNote(p, xml);
     return xml;
   }
@@ -924,6 +950,12 @@ export class HuaweiDriver implements RouterDriver {
     if (!opts?.fresh && bad?.key === key && Date.now() - bad.at < BAD_PW_MS) {
       diag('[huawei] الكلمة المحفوظة انرفضت قبل شوي — ما نعيدها (ما نحرق محاولات)');
       throw new HuaweiError('108006', 'الراوتر رفض كلمة المرور المحفوظة (108006). عدّلها من إعدادات الراوتر في التطبيق — ما نعيد المحاولة لحالنا عشان الراوتر ما يقفل.');
+    }
+    const held = holdAt.get(host);
+    if (!opts?.fresh && !this.finishSetupOnce && held?.key === key && Date.now() - held.at < HOLD_MS
+      && await holdFlag(this.host === host ? this.base() : `http://${host}`, held.err.code) === held.flag) {
+      diag('[huawei] الراوتر لسا ينتظر خطوة من العضو — ما ندخل لين تتغيّر');
+      throw held.err;
     }
     const prev = gate.get(host) ?? Promise.resolve();
     let release!: () => void;

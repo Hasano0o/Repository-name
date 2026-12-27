@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings' | 'pro';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-27', drivers: ['huawei-lte'], text: 'لو راوترك لسا على كلمة المصنع ويمنع القراءة، نقول لك وش تسوي بالضبط' },
   { at: '2026-12-27', drivers: ['zte'], text: 'إصلاح: تشغيل شبكة الضيوف وإطفاؤها بدون خطأ' },
   { at: '2026-12-27', drivers: ['zte'], text: 'إصلاح: تغيير وضع الشبكة ينجح بدون رسالة رفض غلط' },
   { at: '2026-12-27', drivers: ['huawei-lte'], text: 'إصلاح: «آي بي جديد» يرجّع وضع شبكتك حتى لو انقطع الواي فاي' },

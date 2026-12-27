@@ -651,6 +651,7 @@ export default function AddRouterScreen() {
               over?.finishSetup ? [] : [{ text: 'كمّل الإعداد', onPress: () => { onSave({ ...over, host: h, username: u, password, finishSetup: true }); } }]);
             return;
           }
+          if (isHw && (e as any)?.needPw) { failAlert('الراوتر يبي كلمة دخول جديدة', msg); return; }
           const hwTip = isHw && /غلط|108006|incorrect|password/i.test(msg) ? modelLine(hwModel) : '';
           // نفس كلمة راوتر ثاني محفوظ (٤ ديسمبر: كلمة BE3 انكتبت للأنتينا WIS) ← كل جهاز له كلمته
           const twin = /غلط|108006|incorrect|password/i.test(msg) ? await samePasswordAs(password, editId) : null;
