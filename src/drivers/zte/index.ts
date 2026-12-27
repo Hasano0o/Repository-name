@@ -551,7 +551,7 @@ export class ZteDriver implements RouterDriver {
    * دخول باسم مستخدم — نفس دالة الدخول في صفحة الراوتر: LOGIN_MULTI_USER {user, password: صيغة config.js} + توقيع AD
    * (الصفحة تستثني LOGIN وSET_WEB_LANGUAGE بس من AD). محاولة وحدة بصيغة الصفحة: الرفض بعدها = الاسم أو الكلمة.
    */
-  private async loginMulti(host: string, password: string, lastTry: boolean): Promise<void> {
+  private async loginMulti(host: string, password: string, lastTry: boolean, cmd: 'LOGIN_MULTI_USER' | 'LOGIN' = 'LOGIN_MULTI_USER'): Promise<void> {
     const user = this.username || 'admin';
     // البصمة فيها الاسم: لو صحّح الاسم بنفس الكلمة ما نعتبرها «مرفوضة قبل»
     const fp = sha256Hex('bandly:' + user + '\n' + password);
@@ -569,9 +569,10 @@ export class ZteDriver implements RouterDriver {
       throw new Error('تعذر الاتصال بالراوتر وقت الدخول (ما رد على طلب الرمز) — ما جرّبنا كلمة المرور عشان ما تنحرق محاولات. تأكد إنك على شبكته وجرّب بعد شوي.');
     }
     const c = this.loginCandidates(password, v.LD || '', '').find(x => x.name === name)!;
-    const out = await this.post({ goformId: 'LOGIN_MULTI_USER', user, password: c.val });
+    // LOGIN باسم (MC7010): الحقل username، والصفحة ما توقّعه بـ AD
+    const out = await this.post(cmd === 'LOGIN' ? { goformId: cmd, username: user, password: c.val } : { goformId: cmd, user, password: c.val });
     const res = out.match(/"result"\s*:\s*"?([\w-]+)"?/)?.[1] ?? '';
-    diag(`[zte] LOGIN_MULTI_USER → ${res || 'رد غير مفهوم'}`);
+    diag(`[zte] ${cmd} باسم مستخدم → ${res || 'رد غير مفهوم'}`);
     if (res === '0' || res === '4' || /^success$/i.test(res)) {
       GOOD_FORMULA.set(host, name);
       await saveFormula(host, name);
@@ -648,6 +649,7 @@ export class ZteDriver implements RouterDriver {
       }
     }
     if (this.multiCache.get(host) || (await this.identify())?.multiUser) return this.loginMulti(host, password, lastTry);
+    if (this.profile?.loginUser) return this.loginMulti(host, password, lastTry, 'LOGIN');
     this.log('login: LD=' + (ld ? ld.slice(0, 12) + '..' : ldFailed ? '✗ ما رد' : '∅'),
              'RD=' + (rd ? rd.slice(0, 12) + '..' : '∅'));
     const knownFormula = GOOD_FORMULA.get(host) ?? await loadFormula(host);
@@ -682,6 +684,7 @@ export class ZteDriver implements RouterDriver {
     // • باقي الصيغ (رش) بس لو باقي ٣ أو أكثر.
     // بعض الفيرموير ما يقول كم باقي — وقتها ما نتعدى ٣ محاولات فاشلة
     let blindFails = 0;
+    let dropped = 0;
 
     for (const [idx, c] of list.entries()) {
       const leftNow = await this.attemptsLeft();
@@ -703,8 +706,11 @@ export class ZteDriver implements RouterDriver {
         out = await this.post({ goformId: 'LOGIN', password: c.val });
       } catch (e) {
         this.log('login:', c.name, 'THREW', (e as any)?.message ?? String(e));
+        // انقطع مرتين ورا بعض = الراوتر/الاتصال راح، مو الصيغة ← ما نكمّل باقي الصيغ عليه (MC7010: ١١ طلب على صفحة واقفة)
+        if (++dropped >= 2) throw new Error('الراوتر قطع الاتصال وقت الدخول، فما قدرنا نتأكد من الكلمة. انتظر دقيقة وتأكد إنك على شبكته، وجرّب. لو تكرر اضغط «أرسل الخطأ للمطوّر».');
         continue;
       }
+      dropped = 0;
       this.log('login:', c.name, '→', out.slice(0, 120));
 
       // ✅ نجاح صريح — نرجع فوراً بدون انتظار verifyLogin

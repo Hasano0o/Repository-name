@@ -45,6 +45,8 @@ export interface ModelProfile {
   pageBands?: { lte: number[]; nr: number[] };
   /** ZTE: الدخول باسم مستخدم + كلمة (goformId LOGIN_MULTI_USER) — الأمر LOGIN العادي مو موجود ويرد failure */
   multiUser?: boolean;
+  /** ZTE: أمر LOGIN العادي بس لازم معه username — بدونه سيرفر الصفحة ينهار (MC7010D) */
+  loginUser?: boolean;
   /** ZTE: تثبيت خلية 4G الآمن ينفتح بس لو العضو شغّل التجربة بنفسه (مزايا تجريبية) — لين يثبت ميداني */
   cellTrial?: boolean;
   /** ZTE: خدمات صفحة G5C Ooredoo (zte/g5c.ts) — إيقاف جهاز · لمبات الليل · إعادة تشغيل مجدولة · أوقات */
@@ -108,6 +110,10 @@ export const MODELS = {
       { value: 'WCDMA_AND_LTE', label: '4G/3G' },
       { value: '03', label: '4G فقط' },
     ] }),
+  // MC7010 (أنتينا خارجية 5G، نسخة Three بريطانيا H3G_GB_MC7010DV1.0.0B08، 192.168.254.1) — ملفات عضو ٢٦–٢٧ ديسمبر:
+  // LOGIN {username, password}. كنا نرسل بدون username ← الاتصال ينقطع والصفحة ترفض كل شي ثواني (dumps/…1227-1859).
+  // service.js: BAND_SELECT · WAN_PERFORM_NR5G_BAND_LOCK · LTE_LOCK_CELL_SET · SET_BEARER_PREFERENCE (بدون واي فاي). AD عادي.
+  mc7010: P({ id: 'zte-mc7010', label: 'ZTE MC7010', brand: 'zte', tech: '5G', write: 'goform', nrLock: true, noUrlFilter: true, noWifiSleep: true, loginUser: true }),
   zteG5: P({ id: 'zte-g5', label: 'ZTE (G5)', brand: 'zte', tech: '5G', write: 'ubus', nrLock: true }),
   // VORTEX-3 موديل M49 (Shenzhen WeWins، جيب 4G على 192.168.8.1) — ملف عضو ٢١ نوفمبر (dumps/mwqpc8524zk9yg):
   // صفحة ZTE goform (config.js: MODEL MF295N · DEVICE cpe/MF283U · نسخة النظام V3.Mobile.R…) — الدخول LD + WEB_ATTR_IF_SUPPORT_SHA256 مثل باقي ZTE.
@@ -148,6 +154,7 @@ export function identifyZte(wa?: string, web?: string, hw?: string): ModelProfil
   if (/U10S\s*Pro/i.test(s)) return MODELS.u10sPro;
   if (/VORTEX|MF295N|V3\.Mobile/i.test(s)) return MODELS.vortexM49;
   if (/MF253V/i.test(s)) return MODELS.mf253v;
+  if (/MC7010/i.test(s)) return MODELS.mc7010;
   if (/MC801A\s*Pro/i.test(s)) return MODELS.mc801aPro;
   // قبل فحص G5 العام (web_version يطلع بعد الدخول وفيه G5 ← كان ينحسب ubus)
   if (/_ORD[A-Z]*G5C/i.test(s)) return MODELS.g5cOoredoo;

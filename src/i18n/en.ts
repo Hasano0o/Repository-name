@@ -1971,6 +1971,8 @@ export const EN: Record<string, string> = {
   'انقطع الرد، نتأكد أي كلمة شغالة…': "No reply, checking which password works…",
   'تغيّرت ✓ — ندخل بالجديدة…': "Changed ✓ — signing in with the new one…",
   'H155 على كلمة المصنع ويمنع القراءة؟ حط له كلمة دخول جديدة من التطبيق': "H155 still on its factory password and blocking readings? Set a new login password from the app",
+  'إصلاح الدخول لراوتر ZTE MC7010 الخارجي (باسم المستخدم والكلمة)': 'Fixed sign-in for the ZTE MC7010 outdoor router (username and password)',
+  'الراوتر قطع الاتصال وقت الدخول، فما قدرنا نتأكد من الكلمة. انتظر دقيقة وتأكد إنك على شبكته، وجرّب. لو تكرر اضغط «أرسل الخطأ للمطوّر».': 'The router dropped the connection during sign-in, so we could not check the password. Wait a minute, make sure you are on its network, and try again. If it repeats, tap "Send the error to the developer".',
   'الراوتر يبي كلمة دخول جديدة': 'The router wants a new login password',
   'لو راوترك لسا على كلمة المصنع ويمنع القراءة، نقول لك وش تسوي بالضبط': 'If your router still uses its factory password and blocks readings, we tell you exactly what to do',
   'كلمتك صحيحة ✓ بس راوترك لسا على كلمة المصنع، وغالباً يمنع قراءة الإشارة لين تحط له كلمة دخول جديدة. افتح 192.168.8.1 من المتصفح وادخل بنفس الكلمة، وغيّر كلمة الدخول من إعدادات الجهاز. احفظ الجديدة عندك، وبعدها اكتبها هنا.': 'Your password is correct ✓ but the router still uses its factory password, and most likely blocks signal readings until you set a new one. Open 192.168.8.1 in your browser, sign in with the same password, and change the login password in the device settings. Save the new one, then type it here.',

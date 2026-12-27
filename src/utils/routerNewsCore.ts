@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings' | 'pro';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-27', drivers: ['zte'], text: 'إصلاح الدخول لراوتر ZTE MC7010 الخارجي (باسم المستخدم والكلمة)' },
   { at: '2026-12-27', drivers: ['tplink-mr'], text: 'رسالة أوضح لو الراوتر رفض الدخول لسبب غير الكلمة' },
   { at: '2026-12-27', drivers: ['huawei-lte'], text: 'H155 على كلمة المصنع ويمنع القراءة؟ حط له كلمة دخول جديدة من التطبيق' },
   { at: '2026-12-27', drivers: ['huawei-lte'], text: 'لو راوترك لسا على كلمة المصنع ويمنع القراءة، نقول لك وش تسوي بالضبط' },
