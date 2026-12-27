@@ -16,7 +16,8 @@ import { SavedRouter, getRouter } from '../../src/store/routers';
 import { reportError } from '../../src/services/errors';
 import { diag } from '../../src/services/diag';
 import { withSession, withSessionPatient } from '../../src/store/sessions';
-import { waitOnline, freeRelease } from '../../src/utils/safeLock';
+import { waitOnline, freeRelease, readSnapOrStop } from '../../src/utils/safeLock';
+import { savePending, clearPending } from '../../src/store/pendingRestore';
 import { C, R, S, tBg, tBd, tFg } from '../../src/ui/theme';
 import { measureUrl, regionUrls, selectedRegion, GameRegion } from '../../src/utils/latency';
 import { HuntTry, HuntGoal, huntTargets, huntStop, huntBest, huntHit, huntFastest, autoTarget } from '../../src/utils/ipHunt';
@@ -250,7 +251,7 @@ export default function NewIp() {
                 setDetachSecs(null);
                 try {
                   diag(`newip detach start driver=${info.driverId} lab=${lab ? 1 : 0}`);
-                  await withSession(info, d => d.reattach!(10), false);
+                  await detach(info);
                   await sleep(5000);
                   fresh = await settle(90000).catch(async e3 => {
                     // ما رجع يمسك برج: نطلّعه من الوضع المؤقت ونفك التثبيتات — ما نخليه بلا نت
@@ -276,9 +277,6 @@ export default function NewIp() {
                     AsyncStorage.setItem(`newip.nodetach2.${info.id}`, '1').catch(() => {});
                     setCanDetach(false);
                   } else reportError('newip-detach', e2, info);
-                  // لو علق في الوضع المؤقت نرجّعه قبل أي شي
-                  setStatus('نرجّع وضع الشبكة...');
-                  await withSessionPatient(info, d => (d.wakeRadio ? d.wakeRadio() : Promise.resolve()), 60_000).catch(() => {});
                   setStep('quick');
                   if (!canQuick) throw e2;
                   fresh = await readIps(info).catch(() => fresh);
@@ -314,6 +312,26 @@ export default function NewIp() {
         },
       },
     ]);
+  };
+
+  /**
+   * الفصل عن البرج يحط الراوتر مؤقتاً على وضع بدون خدمة. لو الجوال انفصل وسطه كان يبقى عليه بلا إشارة
+   * (newip-detach-1227-152842: «5G فقط» وما رجع). الحين إعداد العضو ينحفظ على الجوال قبله، ونرجّعه هنا —
+   * ولو ما قدرنا يرجع لحاله أول ما ينفتح التطبيق على شبكة الراوتر (pendingRecovery).
+   */
+  const detach = async (r: SavedRouter) => {
+    const keep = await readSnapOrStop(r);
+    if (keep) await savePending(r.id, keep, 'newip', 'آي بي جديد');
+    try {
+      await withSession(r, d => d.reattach!(10), false);
+      if (keep) await clearPending(r.id);
+    } catch (e: any) {
+      if (/ما يسمح بالفصل/.test(String(e?.message ?? e))) { if (keep) await clearPending(r.id); throw e; }
+      if (mounted.current) setStatus('نرجّع وضع الشبكة...');
+      await withSessionPatient(r, d => (d.wakeRadio ? d.wakeRadio() : Promise.resolve()), 60_000).catch(() => {});
+      if (keep) await withSessionPatient(r, d => d.restoreLockState!(keep), 90_000).then(() => clearPending(r.id)).catch(() => {});
+      throw e;
+    }
   };
 
   // ═══ «دوّر لي على آي بي ممتاز» — يكرر آي بي جديد + قياس بنق لين يوصل الهدف (utils/ipHunt) ═══
@@ -381,7 +399,7 @@ export default function NewIp() {
                     await withSession(info, d => d.reboot!(), false);
                     await sleep(30000);
                   } else if (huntWay === 'detach') {
-                    await withSession(info, d => d.reattach!(10), false);
+                    await detach(info);
                     await sleep(5000);
                   } else {
                     try {
