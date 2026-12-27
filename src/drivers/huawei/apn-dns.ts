@@ -15,7 +15,9 @@ export async function ensureSession(io: Io): Promise<void> {
   try {
     await io.get('device/information');
   } catch (e: any) {
-    if (String(e?.code ?? e?.message ?? e).includes('100003') || /صلاحية/.test(String(e?.message))) throw e;
+    // 125002/125003 = الجلسة راحت (بعد تغيير القناة الراوتر يطلّعنا — wifich-1227-141735): بدونها كل قراءة ترجع خطأ
+    // ونقول «ما لقينا إعداد القناة» والتغيير ناجح
+    if (/^(100003|125002|125003)$/.test(String(e?.code ?? '')) || /صلاحية|100003/.test(String(e?.message))) throw e;
   }
 }
 
