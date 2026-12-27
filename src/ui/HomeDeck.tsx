@@ -171,7 +171,7 @@ function Alt({ icon, text, onPress }: { icon: IconName; text: string; onPress: (
 }
 
 // ═══ ٢) بطاقة الراوتر ═══
-const ART = {
+export const ART = {
   mifi: { src: require('../../assets/images/home-rt-box.webp'), r: 322 / 327, w: 76 },
   box: { src: require('../../assets/images/home-rt-ant.webp'), r: 340 / 354, w: 84 },
   cpe: { src: require('../../assets/images/home-rt-flat.webp'), r: 259 / 380, w: 90 },

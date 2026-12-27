@@ -85,6 +85,7 @@ const SCREENS: [string, string][] = [
   ['lag/[id]', 'كاشف اللاق'],
   ['auto/[id]', 'التبديل حسب الوقت'],
   ['combo/[id]', 'تغيير الترددات'],
+  ['details/[id]', 'التفاصيل التقنية'],
   ['probe', 'استكشاف جهاز'],
   ['newdevice', 'نضيف راوترك'],
   ['record', 'سجّل صفحة راوترك'],
@@ -132,12 +133,12 @@ const SCREENS: [string, string][] = [
 ];
 
 // اسم الشاشة بالعربي من أول جزء في المسار (/towers/abc ← الأبراج) — للإحصائيات
-const SCREEN_NAME: Record<string, string> = { details: 'التفاصيل', ...Object.fromEntries(SCREENS.map(([k, t]) => [k.split('/')[0], t])) };
+const SCREEN_NAME: Record<string, string> = { ...Object.fromEntries(SCREENS.map(([k, t]) => [k.split('/')[0], t])), details: 'التفاصيل' };
 
 // شاشات فيها عنوان كبير داخل الصفحة — ما نكرره في الشريط العلوي
 const OWN_TITLE = new Set(['aim/[id]', 'antenna/[id]']);
 // شاشات لها ترويسة كاملة خاصة (فيها زر الرجوع) — نخفي الشريط العلوي
-const NO_HEADER = new Set(['combo/[id]', 'hunt/[id]', 'features/[id]', 'router/[id]', 'techhub', 'techs', 'technician', 'signalpro/[id]', 'family/[id]', 'autopilot/[id]', 'assistant/[id]']);
+const NO_HEADER = new Set(['details/[id]', 'combo/[id]', 'hunt/[id]', 'features/[id]', 'router/[id]', 'techhub', 'techs', 'technician', 'signalpro/[id]', 'family/[id]', 'autopilot/[id]', 'assistant/[id]']);
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({

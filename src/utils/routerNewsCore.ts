@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings' | 'pro';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-27', drivers: '*', go: 'router', icon: '📊', title: 'صفحة «التفاصيل التقنية» بشكل جديد', text: 'كل قياسات 4G و5G والتشخيص وبرجك على الخريطة، نهاري وليلي' },
   { at: '2026-12-27', drivers: '*', icon: '🏠', title: 'الشاشة الرئيسية بشكل جديد', text: 'راوتراتك وحالتها وأدواتك من أول نظرة، وشريط سفلي للتنقل' },
   { at: '2026-12-27', drivers: '*', go: 'router', icon: '✨', title: 'صفحة الراوتر بشكل جديد كامل', text: 'الإشارة والإنترنت والبنق وتردداتك وأدواتك مرتبة، نهاري وليلي' },
   { at: '2026-12-27', drivers: '*', go: 'router', icon: '📶', title: 'صفحة «تغيير الترددات» بشكل جديد', text: 'الأساسي والثانوي و5G في ثلاث أقسام واضحة، نهاري وليلي' },

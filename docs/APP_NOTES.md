@@ -261,3 +261,8 @@ Bandly: تطبيق Expo (SDK 57، expo-router، TypeScript strict) يدير را
 - السبب ١: `fetch().blob()` في Expo SDK 57 = `arrayBuffer()` (ByteBuffer مباشر ما يتحرر لين Hermes ينظّف) + نسخة للمخزن الأصلي. السبب ٢: `speedLive.ts` (XHR blob) ما كان يقرا `response` ← كل قطعة ٢٥ ميقا خلصت تبقى لين يقفل التطبيق (أندرويد وآيفون).
 - الحل `src/utils/drain.ts`: ‏`drainGet` (بأندرويد XHR blob + `close()` على طول، وغيره fetch مثل قبل) و`capChunk` (٥ ميقا بأندرويد) و`releaseBlob`. أي تنزيل جديد «نقيسه ونرميه» يستخدمها — لا `blob()` ولا `arrayBuffer()` مباشرة.
 - المتابعة: Play Console ← الأعطال، النسبة لازم تنزل خلال أسبوع أو أسبوعين (الحد السيئ عند قوقل 1.09%).
+
+## تصميم ٢٧ ديسمبر ٢٠٢٦ (أربع شاشات من صور حسن، نهاري وليلي)
+- الألوان والإطار المشترك: `src/ui/deck.tsx` (D · DeckCard · TECH_G). الرئيسية `HomeDeck.tsx` (+ الشريط السفلي `HomeNav`) · صفحة الراوتر `RouterDeck.tsx` + `ComboCard.tsx` · الترددات `FreqDeck.tsx` · التفاصيل `DetailsDeck.tsx`.
+- صور الترويسات والراوترات مقصوصة من صور حسن (`assets/images/freq-* home-* details-* ad-house-*`) بدون شعارات شركات.
+- `deck.tsx` ما يستورد شاشات (RouterDeck يستورد HomeFooter ← استيراد دائري).

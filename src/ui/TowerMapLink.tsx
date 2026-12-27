@@ -10,7 +10,10 @@ import { withSession } from '../store/sessions';
 import { getCity } from '../services/stats';
 import { carrierOf } from '../utils/recharge';
 import { enbOf, cellMapperUrl, SaCarrier, CARRIER_NAME } from '../utils/towerMap';
-import { C, tBd, tBg, tFg } from './theme';
+import Svg, { Circle, Path } from 'react-native-svg';
+import { isDark } from './theme';
+import { FONT } from './fonts';
+import { TowerIcon } from './ReadingsHero';
 import { sheet } from '../i18n';
 import { QuickTile } from './QuickTile';
 import { HP } from './TowersHero';
@@ -50,16 +53,20 @@ export function TowerMapLink({ router, signal, tile }: { router: SavedRouter; si
   if (tile) return <QuickTile icon="🗺️" color={HP.cyan} title="برجك على الخريطة" sub={`eNB ${enb}`} onPress={press} />;
 
   return (
-    <Pressable onPress={press} style={({ pressed }) => [s.row, pressed && { opacity: 0.85 }]}>
-      <Text style={s.txt}>📍 وين برجي على الخريطة؟</Text>
-      <View style={s.tag}><Text style={s.tagTxt}>eNB {enb}</Text></View>
+    <Pressable onPress={press} accessibilityRole="button" style={({ pressed }) => [s.row, pressed && { opacity: 0.85 }]}>
+      <Svg width={19} height={22} viewBox="0 0 20 24"><Path d="M10 1a8.5 8.5 0 0 0-8.5 8.5C1.5 15.5 10 23 10 23s8.5-7.5 8.5-13.5A8.5 8.5 0 0 0 10 1z" fill="#f02347" /><Circle cx={10} cy={9.5} r={3.2} fill="#fff" /></Svg>
+      <Text style={s.txt} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>وين برجي على الخريطة؟</Text>
+      <View style={s.div} />
+      <TowerIcon color={GREEN} size={19} />
+      <Text style={s.enb} numberOfLines={1}>{`\u2066eNB ${enb}\u2069`}</Text>
     </Pressable>
   );
 }
 
+const GREEN = isDark ? '#3fe37e' : '#0b8a3e';
 const s = sheet({
-  row: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between', gap: 8, backgroundColor: tBg('#ecfdf3'), borderColor: tBd('#a7f3d0'), borderWidth: 1.5, borderRadius: 16, paddingVertical: 12, paddingHorizontal: 14 },
-  txt: { color: tFg('#047857'), fontSize: 14, fontWeight: '800', textAlign: 'right', flexShrink: 1 },
-  tag: { backgroundColor: C.card, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 },
-  tagTxt: { color: C.sub, fontSize: 11.5, fontWeight: '800' },
+  row: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8, minHeight: 46, backgroundColor: isDark ? '#0a3522' : '#e2fbe9', borderColor: isDark ? '#1f9a52' : '#b0ebc3', borderWidth: 1.2, borderRadius: 14, paddingHorizontal: 12 },
+  txt: { flex: 1, color: isDark ? '#ffffff' : '#0b6b32', fontSize: 13.5, lineHeight: 20, fontWeight: '800', textAlign: 'right' },
+  div: { width: 1, height: 20, backgroundColor: GREEN, opacity: 0.5 },
+  enb: { color: isDark ? '#ffffff' : '#0b6b32', fontSize: 13.5, lineHeight: 19, fontFamily: FONT.num },
 });
