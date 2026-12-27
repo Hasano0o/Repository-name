@@ -25,7 +25,7 @@ import { scrubLive } from '../../services/routerDump';
 import { isBadPassword, markBadPassword } from '../zte/formulaStore';
 import type { ModelProfile } from '../models';
 import { TpState, tpGenKeys, tpHash, tpBody, tpAesEncrypt, tpAesDecrypt, tpSign, tpParm, tpRsa, tpB64 } from '../tplink/crypto';
-import { tpPageVars } from '../tplink/parse';
+import { tpBusy, tpPageVars } from '../tplink/parse';
 import { mrIsLoginPage, mrGdprFlag, mrLoginViaGdpr, mrHasUserField, mrPadFlag, mrAdminOnly, mrHasLte, mrReq, mrParse, mrRet, mrToken, mrSignal, mrOperator, MR_ERR_PWD, MR_READ_OIDS, ACT, MrAct } from './parse';
 
 /** صفحات تغيّر شي — ما تنفتح */
@@ -40,6 +40,9 @@ const MR_DANGER = /reboot|reset|restore|factory|upgrade|firmware|logout|backup|c
 interface MrShared { st: TpState | null; token: string; gdpr: boolean; fp: string; at: number; user: string; noLte: boolean }
 const SHARED = new Map<string, MrShared>();
 const SHARED_AGE = 4 * 60 * 1000;
+/** رفض لسبب غير الكلمة (ret غير 0 و71233): الدخول التلقائي يهدأ دقيقة — بدون ما نحسب الكلمة غلط */
+const REFUSED = new Map<string, { fp: string; at: number; msg: string }>();
+const REFUSED_MS = 60_000;
 
 export class TplinkMrDriver implements RouterDriver {
   readonly id = 'tplink-mr';
@@ -149,6 +152,8 @@ export class TplinkMrDriver implements RouterDriver {
     if (!opts?.fresh && !opts?.lastTry && await isBadPassword(key, fp)) {
       throw new Error('كلمة المرور المحفوظة رفضها الراوتر قبل — ما جرّبناها مرة ثانية عشان ما ينقفل. عدّلها من إعدادات الراوتر.');
     }
+    const ref = REFUSED.get(host);
+    if (!opts?.fresh && !opts?.lastTry && ref?.fp === fp && Date.now() - ref.at < REFUSED_MS) throw new Error(ref.msg);
     // جلسة قائمة من نسخة ثانية (نفس الراوتر والكلمة) ← نكمّل عليها بدون دخول جديد
     const sh = SHARED.get(host);
     if (sh && !opts?.fresh && sh.fp === fp && Date.now() - sh.at < SHARED_AGE) {
@@ -216,6 +221,13 @@ export class TplinkMrDriver implements RouterDriver {
     } else {
       url = `/cgi/login?UserName=${tpRsa('admin', p.nn, p.ee)}&Passwd=${tpRsa(tpB64(password), p.nn, p.ee)}&Action=1&LoginStatus=0`;
     }
+    // مثل doLogin في صفحة MR6400: getBusy أول، ولو الراوتر مشغول بجلسة ثانية تنتظر ثانية وتعيد (مرتين بالكثير) وبعدها تدخل
+    try {
+      const busy = async () => tpBusy((await this.raw('/cgi/getBusy', { method: 'POST' }, 5000)).text);
+      let b = await busy();
+      diag(`[tpmr] getBusy: داخل=${b.logined ? 1 : 0} مشغول=${b.busy ? 1 : 0}`);
+      for (let i = 0; i < 2 && b.logined && b.busy; i++) { await new Promise(res => setTimeout(res, 1000)); b = await busy(); }
+    } catch {}
     let r: { status: number; text: string };
     try { r = await this.raw(url, { method: 'POST' }, 15000); }
     catch (e: any) { throw new Error(`الراوتر ما رد على الدخول — ${String(e?.message ?? e).slice(0, 60)}`); }
@@ -226,14 +238,21 @@ export class TplinkMrDriver implements RouterDriver {
   }
 
   private async afterLogin(r: { status: number; text: string }, ret: number | null, user: string, password: string, fp: string, key: string): Promise<void> {
-    if (ret === MR_ERR_PWD || (ret !== null && ret !== 0)) {
+    if (ret === MR_ERR_PWD) {
       await markBadPassword(key, fp);
       const after = tpPageVars((await this.raw('/', {}, 6000).catch(() => ({ text: '' }))).text);
       const left = after.authTimes !== undefined ? (after.maxAuthTimes ?? 10) - after.authTimes : undefined;
-      throw new Error(ret === MR_ERR_PWD
-        ? `${user !== 'admin' ? 'اسم المستخدم أو ' : ''}كلمة المرور غلط — اكتب ${user !== 'admin' ? 'الاسم و' : ''}كلمة دخول صفحة الراوتر (الافتراضية admin أو اللي غيّرتها أول مرة)${left !== undefined && left >= 0 ? ` · باقي ${left} محاولات` : ''}`
-        : `الراوتر رفض الدخول (رمز ${ret}) — اضغط «أرسل الخطأ للمطوّر»`);
+      throw new Error(`${user !== 'admin' ? 'اسم المستخدم أو ' : ''}كلمة المرور غلط — اكتب ${user !== 'admin' ? 'الاسم و' : ''}كلمة دخول صفحة الراوتر (الافتراضية admin أو اللي غيّرتها أول مرة)${left !== undefined && left >= 0 ? ` · باقي ${left} محاولات` : ''}`);
     }
+    // صفحة الراوتر نفسها ما تحسب إلا 71233 «كلمة غلط» (setup-login-1227-123430: MR6400 رد -1) ← ما نوسم الكلمة المحفوظة
+    if (ret !== null && ret !== 0) {
+      const after = tpPageVars((await this.raw('/', {}, 6000).catch(() => ({ text: '' }))).text);
+      diag(`[tpmr] رفض برمز ${ret} · authTimes=${after.authTimes ?? '؟'} forbidTime=${after.forbidTime ?? '؟'}`);
+      const msg = `الراوتر رفض الدخول (رمز ${ret})، وما قال إن الكلمة خطأ. سكّر صفحة الراوتر وتطبيق Tether لو مفتوحين، وجرّب بعد دقيقة. لو تكرر اضغط «أرسل الخطأ للمطوّر».`;
+      REFUSED.set(this.host, { fp, at: Date.now(), msg });
+      throw new Error(msg);
+    }
+    REFUSED.delete(this.host);
     // TokenID من الصفحة بعد الدخول
     try { this.token = mrToken((await this.raw('/', {}, 10000)).text) ?? ''; } catch {}
     diag(`[tpmr] TokenID ${this.token ? '✓' : '✗'}`);

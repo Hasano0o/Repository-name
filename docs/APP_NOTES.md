@@ -196,7 +196,7 @@ Bandly: تطبيق Expo (SDK 57، expo-router، TypeScript strict) يدير را
 - **ZTE وضع الشبكة:** `putMode()` — الرد failure وnet_select تغيّر = نجاح (netmode-1227-074820).
 - **هواوي قناة الواي فاي:** `ensureSession` يرمي 125002/125003 ← دخول من جديد بدل «ما لقينا إعداد القناة».
 - **D-Link DWR-3000M:** getLoginKey errcode 8 = اسم مستخدم مو معروف. **ota-auto:** إعادة بعد ١٥ ث قبل التقرير.
-- **مفتوح:** ZTE G5C يرفض LTE_AND_5G/Only_5G والقراءة ما تتغير (netmode-1227-150822) · ZTE 4G (net_select فاضي) يرفض BAND_SELECT بكل الصيغ (nrdual-1227-103040، الموديل مو معروف) · TL-MR6400 login ret=-1 (setup-login-1227-123430).
+- **مفتوح (بعد متابعة ٢٧ ديسمبر العصر):** *ZTE G5C Ooredoo*: `SET_BEARER_PREFERENCE` بـ LTE_AND_5G/Only_5G مطابق لصفحته (AUTO_MODES في config/cpe/MC888x) والراوتر يرفض (netmode-1227-150822) ← مو خلل صيغة، نحتاج العضو يجرّب من الصفحة نفسها. *G5C السعودي (ATEEBSAG5C)*: صفحته قيمها غير: WL_AND_5G · 4G_AND_5G (مكتوبة «5G Only») · Only_LTE · Only_WCDMA — القائمة العامة عندنا تعرض LTE_AND_5G/Only_5G؛ ما غيّرناها (ما فيه تقرير فشل). *ZTE مجهول*: BAND_SELECT مرفوض بكل الصيغ (nrdual-1227-103040؛ ومسك 5G ENDC فهو مو 4G بس) ← نحتاج FULL. *TL-MR6400 رمز -1* (setup-login-1227-123430): أضفنا getBusy قبل الدخول وما نوسم الكلمة غلط؛ السبب مو معروف ← نراقب سطر `getBusy` و`رفض برمز`.
 
 ## العائلة — حجب التطبيقات (١٩ ديسمبر ٢٠٢٦ — طلب حسن من صورة منافس)
 - `app/family/[id].tsx` · المنطق والحفظ `src/utils/appBlockCore.ts` (`saveBlocks`: قراءة ← كتابة ← تأكد ← إرجاع القديم لو ما انحفظ) · `src/services/appBlock.ts`.

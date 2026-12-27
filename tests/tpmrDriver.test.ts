@@ -48,7 +48,7 @@ const INDEX = `<html><head><script src="../js/jquery-1.8.3.min.js"></script><scr
 <script>INCLUDE_MULTI_LANGUAGE?($.loadScript("../locale/language.js")):0,INCLUDE_LOGIN_GDPR_ENCRYPT&&($.loadScript("../js/cryptoJS.min.js"),$.loadScript("../js/tpEncrypt.js"))</script></head>
 <body><script type="text/javascript">var us=1; var authTimes=0; var forbidTime=0; var modelName="TL-MR100"; var modelDesc="300Mbps Wireless N 4G LTE Router";</script></body></html>`;
 
-function router(o: { password?: string; netFields?: string } = {}) {
+function router(o: { password?: string; netFields?: string; refuse?: boolean } = {}) {
   const seq = 846253911;
   const st = { key: '', iv: '', hash: '', logged: false, fails: 0, posts: [] as string[], tokenSeen: '' };
   const res = (status: number, text: string) => ({ ok: status < 400, status, url: 'http://192.168.1.1/', headers: { get: () => null }, text: async () => text } as any);
@@ -60,6 +60,8 @@ function router(o: { password?: string; netFields?: string } = {}) {
     if (u.pathname === '/js/lib.js') return res(200, 'var INCLUDE_LOGIN_GDPR_ENCRYPT=1,INCLUDE_X=0;');
     if (u.pathname === '/js/oid_str.js') return res(200, 'var LTE_NET_STATUS="LTE_NET_STATUS";');
     if (u.pathname === '/cgi/getParm') return res(200, `var ee="${eeHex}";\nvar nn="${nnHex}";\nvar seq="${seq}";\n$.ret=0;`);
+    if (u.pathname === '/cgi/getBusy') return res(200, 'var isLogined=0;\nvar isBusy=0;\n$.ret=0;');
+    if (u.pathname === '/cgi/login' && o.refuse) return res(200, '$.ret=-1;\n');
     if (u.pathname === '/cgi/login') {
       const data = decodeURIComponent(u.searchParams.get('data') ?? '');
       const sign = unsign(u.searchParams.get('sign') ?? '');
@@ -138,6 +140,21 @@ test('MR: كلمة غلط (71233) ← رسالة واضحة، وما نعيده�
   await assert.rejects(d.login('192.168.1.1', '', 'wrong'), /غلط/);
   await assert.rejects(d.login('192.168.1.1', '', 'wrong'), /رفضها الراوتر قبل/);
   assert.equal(st.fails, 1);
+});
+
+test('MR6400: رمز -1 مو «كلمة غلط» ← ما نوسم الكلمة، ونهدأ بالخلفية، والعضو يقدر يعيد', async () => {
+  const o = { refuse: true, password: 'pw-1227' };
+  const st = router(o);
+  const d = new TplinkMrDriver();
+  await d.detect('192.168.1.77');
+  await assert.rejects(d.login('192.168.1.77', '', 'pw-1227', { fresh: true }), (e: any) => /رمز -1/.test(e.message) && !/غلط|كلمة المرور|password/i.test(e.message));
+  assert.ok(st.posts.indexOf('/cgi/getBusy') >= 0 && st.posts.indexOf('/cgi/getBusy') < st.posts.indexOf('/cgi/login'), 'getBusy قبل الدخول مثل الصفحة');
+  const n = st.posts.filter(p => p === '/cgi/login').length;
+  await assert.rejects(d.login('192.168.1.77', '', 'pw-1227'), /رمز -1/);
+  assert.equal(st.posts.filter(p => p === '/cgi/login').length, n, 'الخلفية ما تعيد خلال دقيقة');
+  o.refuse = false;
+  await d.login('192.168.1.77', '', 'pw-1227', { fresh: true });
+  assert.equal((await d.getSignal()).rsrp, -97);
 });
 
 test('MR: الجامع ما يفتح الخطر، وردود الأوامر تطلع', async () => {

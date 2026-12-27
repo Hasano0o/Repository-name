@@ -1947,6 +1947,7 @@ export const EN: Record<string, string> = {
   'غيّرها': 'Change it',
   'أرسلنا التغيير': 'Change sent',
   'إصلاح: تغيير وضع الشبكة ينجح بدون رسالة رفض غلط': 'Fixed: changing network mode no longer shows a false rejection',
+  'رسالة أوضح لو الراوتر رفض الدخول لسبب غير الكلمة': 'Clearer message when the router refuses sign-in for a reason other than the password',
   'الراوتر يبي كلمة دخول جديدة': 'The router wants a new login password',
   'لو راوترك لسا على كلمة المصنع ويمنع القراءة، نقول لك وش تسوي بالضبط': 'If your router still uses its factory password and blocks readings, we tell you exactly what to do',
   'كلمتك صحيحة ✓ بس راوترك لسا على كلمة المصنع، وغالباً يمنع قراءة الإشارة لين تحط له كلمة دخول جديدة. افتح 192.168.8.1 من المتصفح وادخل بنفس الكلمة، وغيّر كلمة الدخول من إعدادات الجهاز. احفظ الجديدة عندك، وبعدها اكتبها هنا.': 'Your password is correct ✓ but the router still uses its factory password, and most likely blocks signal readings until you set a new one. Open 192.168.8.1 in your browser, sign in with the same password, and change the login password in the device settings. Save the new one, then type it here.',
