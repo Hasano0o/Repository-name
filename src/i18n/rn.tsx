@@ -25,8 +25,14 @@ function trChildren(children: any): any {
   return Children.map(children, c => (typeof c === 'string' ? tr(c) : c)) ?? children;
 }
 
+/**
+ * أندرويد: adjustsFontSizeToFit بدون حد أدنى يصغّر النص لين ٤ نقاط لو ارتفاع السطر أكبر من مكانه (بانر «قسم الفنيين» ٢٨ ديسمبر).
+ * من هنا كل نص له حد أدنى ٦٠٪ من حجمه.
+ */
+const MIN_FIT = 0.6;
+const fit = (p: any) => (p.adjustsFontSizeToFit && p.minimumFontScale === undefined ? { minimumFontScale: MIN_FIT } : null);
 function TextW(p: any) {
-  return <RNText {...p} style={fx(p.style)}>{trChildren(p.children)}</RNText>;
+  return <RNText {...p} {...fit(p)} style={fx(p.style)}>{EN_MODE ? trChildren(p.children) : p.children}</RNText>;
 }
 function ViewW(p: any) {
   return <RNView {...p} style={edgeFix(EN_MODE ? fx(p.style) : p.style)} />;
@@ -46,7 +52,7 @@ const ScrollViewW = forwardRef<RNScrollView, any>(function ScrollViewW(p, ref) {
   return <RNScrollView ref={ref} {...p} style={fx(p.style)} contentContainerStyle={fx(p.contentContainerStyle)} />;
 });
 
-export const Text = (EN_MODE ? TextW : RNText) as unknown as typeof RNText;
+export const Text = TextW as unknown as typeof RNText;
 export const View = (EN_MODE || isDark ? ViewW : RNView) as unknown as typeof RNView;
 export const TextInput = (EN_MODE ? TextInputW : RNTextInput) as unknown as typeof RNTextInput;
 export const Pressable = (EN_MODE || isDark ? PressableW : RNPressable) as unknown as typeof RNPressable;

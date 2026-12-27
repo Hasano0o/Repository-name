@@ -24,8 +24,8 @@ function useRateDue(): string {
 
 /** أماكن النص كنسبة من الصورة (x, y, عرض, ارتفاع) */
 const B = isDark
-  ? { img: require('../../assets/images/tech-banner-dark.webp'), r: 1200 / 340, title: [0.385, 0.27, 0.46, 0.32], sub: [0.385, 0.57, 0.46, 0.2], fg: '#ffffff', sfg: '#d3d8f5', dot: '#a855f7' }
-  : { img: require('../../assets/images/tech-banner-light.webp'), r: 1200 / 380, title: [0.4, 0.24, 0.47, 0.3], sub: [0.415, 0.56, 0.445, 0.17], fg: '#0b1f63', sfg: '#14246b', dot: '#7a22e6' };
+  ? { img: require('../../assets/images/tech-banner-dark.webp'), r: 1200 / 340, title: [0.385, 0.24, 0.46, 0.38], sub: [0.385, 0.57, 0.46, 0.2], fg: '#ffffff', sfg: '#d3d8f5', dot: '#a855f7' }
+  : { img: require('../../assets/images/tech-banner-light.webp'), r: 1200 / 380, title: [0.4, 0.2, 0.47, 0.38], sub: [0.415, 0.56, 0.445, 0.17], fg: '#0b1f63', sfg: '#14246b', dot: '#7a22e6' };
 
 /** لو عند العميل خدمة ما قيّمها، البانر يذكّره ويفتح «طلباتي» */
 export function TechStrip({ rid }: { rid?: string }) {
@@ -42,7 +42,7 @@ export function TechStrip({ rid }: { rid?: string }) {
       <Image source={B.img} resizeMode="stretch" style={{ width: w, height: h }} />
       <RNView pointerEvents="none" style={[box(B.title), row, { gap: 7 * z }]}>
         <Helmet size={33 * z} />
-        <Text style={[s.title, { fontSize: (EN_MODE ? 20 : 25) * z, lineHeight: 37 * z, color: B.fg }]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1}>قسم الفنيين</Text>
+        <Text style={[s.title, { fontSize: (EN_MODE ? 20 : 25) * z, lineHeight: 36 * z, color: B.fg }]} numberOfLines={1} maxFontSizeMultiplier={1}>قسم الفنيين</Text>
       </RNView>
       <RNView pointerEvents="none" style={[box(B.sub), row, { gap: 7 * z }]}>
         {due ? <Text style={sub} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1}>{`⭐ كيف كانت خدمة ${due}؟ قيّمها`}</Text> : (
