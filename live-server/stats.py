@@ -407,12 +407,14 @@ async def report(req: Request, day: str | None = None):
     return {"text": _with_pro(_fmt(build_summary(day)), day)}
 
 
-def _send_owner(text: str) -> None:
+def _send_owner(text: str, kb: list | None = None) -> None:
     tok = _secret("bot_token")
     owner = int((_load(DATA / "config.json", {}) or {}).get("owner_id") or 0)
     if not tok or not owner:
         return
-    body = json.dumps({"chat_id": owner, "text": text, "parse_mode": "HTML"}).encode()
+    # الأزرار (bi:…) يستقبلها البوت نفسه — miniapp/netguide_intel.py
+    mk = {"reply_markup": {"inline_keyboard": [[{"text": b["t"], "callback_data": b["c"]} for b in r] for r in kb]}} if kb else {}
+    body = json.dumps({"chat_id": owner, "text": text, "parse_mode": "HTML", **mk}).encode()
     rq = urllib.request.Request(f"https://api.telegram.org/bot{tok}/sendMessage", body,
                                 {"Content-Type": "application/json"})
     try:
@@ -425,7 +427,7 @@ def _send_owner(text: str) -> None:
         return
     # تيليجرام رفض التنسيق ← نرسله نص عادي بدل ما يضيع تقرير اليوم
     plain = html.unescape(re.sub(r"<[^>]+>", "", text))[:4000]
-    rq = urllib.request.Request(f"https://api.telegram.org/bot{tok}/sendMessage", json.dumps({"chat_id": owner, "text": plain}).encode(),
+    rq = urllib.request.Request(f"https://api.telegram.org/bot{tok}/sendMessage", json.dumps({"chat_id": owner, "text": plain, **mk}).encode(),
                                 {"Content-Type": "application/json"})
     try:
         urllib.request.urlopen(rq, timeout=15).read()
@@ -451,7 +453,21 @@ async def daily_loop() -> None:
             sent = day
             try:
                 text = _with_pro(_fmt(build_summary(day)), day)
-                await asyncio.to_thread(_send_owner, text)
+                await asyncio.to_thread(_send_owner, text, _intel.daily_kb() if _intel else None)
+                # الأسبوعي ليلة الأحد، والشهري آخر يوم في الشهر
+                for d in ([7] if now.weekday() == 5 else []) + ([30] if (now + timedelta(days=1)).day == 1 else []):
+                    if _intel:
+                        x = await asyncio.to_thread(_intel.page, "smart", d)
+                        await asyncio.to_thread(_send_owner, x["text"], x["kb"])
                 await asyncio.to_thread(_prune)
             except Exception:
                 pass
+
+
+# Bandly Intelligence (/live-api/stats/insights) — لو ملفها مو موجود التقرير يكمل بدونها
+try:
+    import insights as _intel
+    router.include_router(_intel.router)
+except Exception as _ex:
+    _intel = None
+    print(f"[stats] insights: {_ex}", flush=True)
