@@ -91,3 +91,14 @@ test('القفل ما بقى بعد إعادة التشغيل: ما نقول ن�
   const { io } = sim('sentinel', { dropsLock: true });
   assert.equal((await runUnlockTest(io, () => {})).verdict, 'likely');
 });
+
+test('النافذة تقول وش ننتظر: إعادة التشغيل · قفل الدخول (مع وقت زيادة) · الإنقاذ', async () => {
+  const n: [string, number | undefined][] = [];
+  const a = sim('sentinel', { loginLock: 2 });
+  assert.equal((await runUnlockTest(a.io, () => {}, (m, x) => n.push([m, x]))).verdict, 'proven');
+  assert.ok(n.some(([m]) => /يعيد التشغيل/.test(m)));
+  assert.deepEqual(n.filter(([m]) => /قفل الدخول/.test(m)).map(x => x[1]), [300]);
+  n.length = 0;
+  await runUnlockTest(sim('fake').io, () => {}, (m, x) => n.push([m, x]));
+  assert.ok(n.some(([m]) => /خليتك الأصلية/.test(m)));
+});

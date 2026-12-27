@@ -31,10 +31,18 @@ export type UnlockVerdict = 'proven' | 'likely' | 'still-locked' | 'refused' | '
 export interface UnlockResult { verdict: UnlockVerdict; msg: string; trace: string }
 
 export const UNLOCK_STEPS = ['نتأكد من وضع الراوتر', 'نثبّت على خليتك الحالية ونعيد التشغيل', 'نرسل أمر الفك ونعيد التشغيل', 'نثبت إنه انفك', 'نرجّع ترددات 4G مثل ما كانت'];
+export const UNLOCK_NOTES = {
+  reboot: 'الراوتر يعيد التشغيل. ياخذ من دقيقة إلى ٣ دقايق...',
+  net: 'الراوتر رجع. ننتظر يتصل بالشبكة...',
+  locked: 'الراوتر قفل الدخول مؤقتاً بعد إعادة التشغيل. ننتظره يفتح (لين ٦ دقايق)، وما فيه شي معلّق.',
+  rescue: 'ما فيه خدمة بعد أمر الفك. نرجّعك على خليتك الأصلية...',
+};
 const ok = (s: string) => /success/i.test(s);
 const stop = (m: string) => Object.assign(new Error(m + ' ما غيّرنا أي شي.'), { noChange: true });
 
-export async function runUnlockTest(io: UnlockIo, step: (i: number) => void): Promise<UnlockResult> {
+export async function runUnlockTest(io: UnlockIo, step: (i: number) => void, note: (msg: string, extraSecs?: number) => void = () => {}): Promise<UnlockResult> {
+  // النافذة كانت ساكتة دقايق وكأنها علّقت (حسن ٢٧ ديسمبر ١١:١٣ م) ← نقول وش ننتظر
+  const reboot = () => { note(UNLOCK_NOTES.reboot); return io.reboot(); };
   const trace: string[] = [];
   const t = (s: string) => { trace.push(s); io.log(`[unlock-test] ${s}`); };
   const done = (verdict: UnlockVerdict, msg: string): UnlockResult => { t(verdict); return { verdict, msg, trace: trace.join(' › ') }; };
@@ -46,11 +54,12 @@ export async function runUnlockTest(io: UnlockIo, step: (i: number) => void): Pr
   };
   /** true = فيه خدمة · false = الراوتر يرد وبدون خدمة · null = ما نوصله */
   const up = async (ms: number): Promise<boolean | null> => {
+    note(UNLOCK_NOTES.net);
     let talked = false, waited = false, end = io.clock() + ms;
     while (io.clock() < end) {
       try { const s = await io.now(); talked = true; if (s.up) return true; } catch (e) {
         // تجربة ٢٧ ديسمبر ٠٢:٣٦: بعد إعادة التشغيل LOGIN رد 5 (قفل دخول مؤقت) وحسبناه «ما نوصل الراوتر»
-        if (!waited && /قفل تسجيل الدخول|محاولات كثيرة/.test(String((e as any)?.message ?? e))) { waited = true; end = Math.max(end, io.clock() + 360_000); t('الراوتر قافل الدخول مؤقتاً — ننتظره'); }
+        if (!waited && /قفل تسجيل الدخول|محاولات كثيرة/.test(String((e as any)?.message ?? e))) { waited = true; end = Math.max(end, io.clock() + 360_000); note(UNLOCK_NOTES.locked, 300); t('الراوتر قافل الدخول مؤقتاً — ننتظره'); }
       }
       await io.sleep(3000);
     }
@@ -78,7 +87,7 @@ export async function runUnlockTest(io: UnlockIo, step: (i: number) => void): Pr
     let l = await lock();
     for (let i = 0; i < 5 && l !== `${hp}/${he}`; i++) { await io.sleep(2000); l = await lock(); }
     t(`تثبيت ${hp}/${he} ← يقرا ${l}`);
-    await io.reboot();
+    await reboot();
     const u = await up(60_000);
     t(`بعد التشغيل: ${u === null ? 'ما نوصله' : u ? 'متصل' : 'بدون خدمة'}`);
     if (u === null) return done('lost', `${LOST} الراوتر الحين مثبّت على خليتك ${hp}.`);
@@ -92,12 +101,13 @@ export async function runUnlockTest(io: UnlockIo, step: (i: number) => void): Pr
   const out = await LTE('1', '1');
   if (!ok(out)) return done('refused', `الراوتر رفض أمر الفك 1/1 (${out.slice(0, 60)}). هو الحين مثبّت على خليته ${hp}، وما يفكه إلا ضبط المصنع.`);
   t(`1/1 ← يقرا ${await lock().catch(() => '؟')}`);
-  await io.reboot();
+  await reboot();
   const u1 = await up(90_000);
   const l1 = await lock().catch(() => '؟');
   t(`بعد الفك والتشغيل: ${u1 === null ? 'ما نوصله' : u1 ? 'متصل' : 'بدون خدمة'} · يقرا ${l1}`);
   if (u1 === null) return done('lost', LOST);
   if (!u1) {
+    note(UNLOCK_NOTES.rescue, 180);
     // الراوتر حسبها خلية حقيقية ← نرجّعه على خليته بدل ما يعلق
     const back = await LTE(hp, he).catch(() => '');
     t(`إنقاذ ${hp}/${he}: ${ok(back) ? 'انقبل' : 'انرفض'}`);

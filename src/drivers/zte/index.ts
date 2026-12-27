@@ -2438,7 +2438,7 @@ export class ZteDriver implements RouterDriver {
         bandsOf: m => bandsFromMask(m), maskOf: b => maskFromBands(b), bandOfEarfcn: e => lteBandOf(num(e)),
         allBands: () => this.baseLte() ?? DEFAULT_LTE,
         sleep: async ms => { await sleep(ms); }, clock: () => Date.now(), log: s => diag(s),
-      }, i => devLab.onStep?.(i));
+      }, i => devLab.onStep?.(i), (m, x) => devLab.onNote?.(m, x));
       return `${x.msg}\n${x.trace}`;
     }
     if (id === 'cell-trial' && this.profile?.cellTrial) return this.setTrial(value === '1');

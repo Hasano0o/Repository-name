@@ -4,6 +4,10 @@
  * نص ما له ترجمة يطلع عربي — فزيد هنا بأي وقت.
  */
 export const EN: Record<string, string> = {
+  'الراوتر يعيد التشغيل. ياخذ من دقيقة إلى ٣ دقايق...': 'The router is restarting. This takes 1 to 3 minutes...',
+  'الراوتر رجع. ننتظر يتصل بالشبكة...': 'The router is back. Waiting for it to connect...',
+  'الراوتر قفل الدخول مؤقتاً بعد إعادة التشغيل. ننتظره يفتح (لين ٦ دقايق)، وما فيه شي معلّق.': 'The router locked sign-in for a while after restarting. We are waiting for it (up to 6 minutes). Nothing is stuck.',
+  'ما فيه خدمة بعد أمر الفك. نرجّعك على خليتك الأصلية...': 'No service after the unlock command. Returning you to your original cell...',
   'مركز التحكم: اسم وكلمة الواي فاي، شبكة الضيوف، وعدد الأجهزة': 'Control centre: Wi-Fi name and password, guest network and device limit',
   'لقينا راوترك، بس الآيفون منعنا': 'We found your router, but iPhone blocked us',
   'اتصالك بالواي فاي سليم. راوترك يفتح صفحته باسم خاص، ونسخة التطبيق الحالية على الآيفون ما يُسمح لها تفتحه. نحلها في نسخة جاية من المتجر، ومن جوال أندرويد تقدر تضيفه الحين.': 'Your Wi-Fi connection is fine. Your router opens its page under a special name that the current iPhone version is not allowed to open. We will fix it in an upcoming store version. You can add it now from an Android phone.',

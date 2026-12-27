@@ -5,7 +5,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const KEY = 'bandly.lab.dns';
-export const devLab: { zteDns: boolean; onStep?: (i: number) => void } = { zteDns: false };
+export const devLab: { zteDns: boolean; onStep?: (i: number) => void; onNote?: (msg: string, extraSecs?: number) => void } = { zteDns: false };
 /** تجربة أمر فك الخلية (zte/cellUnlockTest.ts) — نفس مفتاح التجربة، MU5001 بس */
 export const UNLOCK_TEST_ID = 'cell-unlock-test';
 

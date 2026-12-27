@@ -73,10 +73,14 @@ export default function LabsScreen() {
       // تجربة المطوّر الطويلة: نافذة خطوات (الشاشة ما تنطفي) + تقرير كامل بالنتيجة
       const test = it.id === UNLOCK_TEST_ID;
       const track = test ? progress.start(it.title, UNLOCK_STEPS, 420) : null;
-      if (track) devLab.onStep = i => track.step(i);
+      if (track) {
+        devLab.onStep = i => track.step(i);
+        devLab.onNote = (m, x) => { track.note(m); if (x) track.extend(x); };
+      }
       const finish = (msg: string) => {
         if (!track) return;
         devLab.onStep = undefined;
+        devLab.onNote = undefined;
         track.end();
         Alert.alert(it.title, msg.split('\n')[0]);
         sendSupportReport(UNLOCK_TEST_ID, diagText(`${UNLOCK_TEST_ID}: ${msg}`, info), info)
