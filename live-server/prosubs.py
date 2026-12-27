@@ -228,21 +228,28 @@ def summary(day: str | None = None, now_ms: int | None = None) -> str:
     try:
         if not c.execute("select 1 from ev where sandbox=0 and kind!='test' limit 1").fetchone():
             return ""
-        act = c.execute("select store,plan,trial from sub where sandbox=0 and exp>?", (now,)).fetchall()
+        act = c.execute("select store,plan,trial,renew,exp from sub where sandbox=0 and exp>?", (now,)).fetchall()
         n = dict(c.execute("select kind,count(*) from ev where sandbox=0 and day=? group by kind", (day,)).fetchall())
         usd = lambda w, a: c.execute(f"select coalesce(sum(usd),0) from ev where sandbox=0 and {w}", a).fetchone()[0] * USD_SAR
         today, month = usd("day=?", (day,)), usd("day like ?", (day[:7] + "-%",))
     finally:
         c.close()
     paid = [a for a in act if not a[2]]
+    trial = [a for a in act if a[2]]
+    going = [a for a in trial if a[3]]                       # ما ألغوا التجديد ← ينخصم منهم آخر التجربة
+    soon = sum(1 for a in going if a[4] <= now + 86_400_000)
     ios = sum(1 for a in act if a[0] != "PLAY_STORE")
-    return (f"⭐ <b>Bandly Pro</b>\n"
-            f"  • مشتركين: {len(paid)} مدفوع (شهري {sum(a[1] == 'شهري' for a in paid)} · سنوي {sum(a[1] == 'سنوي' for a in paid)})"
-            f" · {len(act) - len(paid)} بالتجربة\n"
-            f"  • 🍎 {ios} · 🤖 {len(act) - ios}\n"
-            f"  • اليوم: {n.get('trial', 0)} تجربة · {n.get('new', 0) + n.get('converted', 0)} مدفوع جديد · "
-            f"{n.get('renewal', 0)} تجديد · {n.get('cancel', 0)} إلغاء · {n.get('refund', 0)} استرجاع\n"
-            f"  • المبيعات تقريباً (قبل الضريبة وعمولة المتجر): اليوم {today:.0f} ريال · الشهر {month:.0f} ريال")
+    out = [f"⭐ <b>Bandly Pro</b>",
+           f"  • مشتركين: <b>{len(paid)} مدفوع</b> (شهري {sum(a[1] == 'شهري' for a in paid)} · سنوي {sum(a[1] == 'سنوي' for a in paid)})",
+           f"  • {len(trial)} بالتجربة" + (f": {len(going)} مكمّل · {len(trial) - len(going)} ألغى" if trial else "")]
+    if soon:
+        out.append(f"  • ⏰ <b>{soon}</b> تجربتهم تنتهي خلال 24 ساعة وينخصم منهم")
+    out.append(f"  • 🍎 {ios} · 🤖 {len(act) - ios}")
+    ev = [(n.get("trial", 0), "تجربة"), (n.get("new", 0) + n.get("converted", 0), "دفع"), (n.get("renewal", 0), "تجديد"),
+          (n.get("cancel", 0), "إلغاء"), (n.get("billing", 0), "فشل دفع"), (n.get("refund", 0), "استرجاع")]
+    out.append("  • اليوم: " + (" · ".join(f"{v} {t}" for v, t in ev if v) or "ما فيه عمليات"))
+    out.append(f"  • المبيعات تقريباً: اليوم {today:.0f} ريال · الشهر {month:.0f} ريال")
+    return "\n".join(out)
 
 
 if __name__ == "__main__" and "--stats" in sys.argv:

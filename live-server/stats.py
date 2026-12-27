@@ -10,11 +10,13 @@
 وكل يوم الساعة ١١:٥٠ مساءً (توقيت الرياض) يوصل للمالك ملخص اليوم في البوت.
 """
 import asyncio
+import html
 import json
 import re
 import subprocess
 from functools import lru_cache
 import time
+import urllib.error
 import urllib.request
 from collections import Counter
 from datetime import datetime, timedelta, timezone
@@ -176,7 +178,9 @@ def _os(r: dict) -> str:
 
 
 # شاشات ما لها عنوان في SCREENS بالتطبيق — تنرسل باسم المسار
-_SCREEN_FIX = {"details": "التفاصيل", "hunt": "صيد الإشارة"}
+# والأسماء القديمة (قبل ٢٧ ديسمبر) تنجمع مع الجديدة عشان الأداة ما تطلع مرتين
+_SCREEN_FIX = {"details": "التفاصيل", "hunt": "صيد الإشارة",
+               "الأساسي والثانوي": "غيّر التردد", "الترددات": "تثبيت الترددات"}
 
 
 def build_summary(day: str | None = None) -> dict:
@@ -286,78 +290,91 @@ async def summary(req: Request, day: str | None = None):
     return build_summary(day)
 
 
+MONTH_AR = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"]
+STEP_AR = {"never": "ما فتح «إضافة راوتر»", "opened": "فتحها وطلع", "notfound": "مو على واي فاي الراوتر",
+           "found": "لقينا راوتره وما ضغط «اتصل»", "tried": "طلع قبل النتيجة", "failed": "فشل الدخول"}
+BLOCK_AR = {"none": "ما عنده راوتر الحين", "unsupported": "راوتره مو موجود", "howto": "ما عرف كيف يضيفه", "browsing": "يتفرج بس"}
+
+
+def _pct(a: int, b: int) -> str:
+    return f"{round(a / b * 100)}%" if b else "—"
+
+
+def _fold(title: str, rows: list[str]) -> str:
+    """قسم مطوي في تيليجرام — تطلع أول ثلاث سطور والباقي بضغطة"""
+    return f"<blockquote expandable><b>{title}</b>\n" + "\n".join(rows) + "</blockquote>" if rows else ""
+
+
 def _fmt(s: dict) -> str:
-    def lines(pairs):
-        return "\n".join(f"  • {k}: {v}" for k, v in pairs) or "  —"
+    """التقرير اليومي (ترتيب ٢٧ ديسمبر، طلب حسن): الخلاصة فوق، والتفاصيل أقسام مطوية.
+    الاشتراكات تنحط بعد العنوان مباشرة (_with_pro). حد تيليجرام ٤٠٩٦ حرف."""
+    e = lambda x: html.escape(str(x), quote=False)
+    pairs = lambda ps: [f"{e(k)}: {v}" for k, v in ps or []]
+    dt = datetime.strptime(s["day"], "%Y-%m-%d")
     hist = s.get("history") or []
+    y = hist[0] if hist and hist[0]["day"] == (dt - timedelta(days=1)).strftime("%Y-%m-%d") else None
 
-    def diff(now: int, before: int | None) -> str:
-        if before is None:
+    def diff(now: int, key: str) -> str:
+        if not y:
             return ""
-        d = now - before
-        return f" ({'↑' if d > 0 else '↓'}{abs(d)} عن أمس)" if d else " (نفس أمس)"
+        d = now - y[key]
+        return f" ({'↑' if d > 0 else '↓'}{abs(d)})" if d else " (=)"
 
-    y = hist[0] if hist and hist[0]["day"] == (datetime.strptime(s["day"], "%Y-%m-%d") - timedelta(days=1)).strftime("%Y-%m-%d") else None
-    past = ""
-    if hist:
-        top = max([s["active_today"]] + [h["active"] for h in hist]) or 1
-        bar = lambda v: "▇" * max(1, round(v / top * 8)) if v else "·"
-        rows = "\n".join(f"  {h['wd']} {h['day'][5:]}: {bar(h['active'])} {h['active']} نشط · {h['new']} جديد" for h in hist)
-        avg = round(sum(h["active"] for h in hist) / len(hist))
-        past = f"\n\n📈 <b>الأيام السابقة</b> (متوسط {avg} نشط باليوم):\n{rows}"
+    act = s["active_today"]
+    os_ = s["os"]
+    out = [f"📊 <b>Bandly — {WD_AR[dt.weekday()]} {dt.day} {MONTH_AR[dt.month - 1]}</b>",
+           f"👥 <b>الأعضاء</b>\n"
+           f"  • نشط اليوم: <b>{act}</b>{diff(act, 'active')}\n"
+           f"  • جديد اليوم: <b>{s['new_today']}</b>{diff(s['new_today'], 'new')}\n"
+           f"  • آخر 7 أيام: {s['active_7d']} · الكل: {s['total_devices']}\n"
+           f"  • 🍎 {os_['ios']} ({_pct(os_['ios'], act)}) · 🤖 {os_['android']} ({_pct(os_['android'], act)})"]
+
     fu = s.get("funnel") or {}
-    fun = ""
-    if fu.get("tracked"):
-        fun = (
-            f"🔐 <b>الدخول الحقيقي للراوتر</b> (من {fu['tracked']} جهاز على النسخة الجديدة):\n"
-            f"  • دخلوا راوترهم اليوم: <b>{fu['logged_today']}</b>\n"
-            + "".join(f"     – {k}: {v}\n" for k, v in fu.get("by_router") or [])
-            + f"  • دخلوا ولو مرة: {fu['logged_ever']}\n"
-            f"  • أضافوا راوتر حقيقي وما قدروا يدخلون: {fu['added_no_login']}\n"
-            f"  • التجريبي بس: {fu['demo_only']}\n"
-            f"  • ما أضافوا شي: {fu['none']}\n"
-        )
-        STEP = {"never": "ما فتح «إضافة راوتر» أبداً", "opened": "فتحها وطلع بسرعة", "notfound": "ما لقينا راوتر من جواله (غالباً مو على واي فاي الراوتر)",
-                "found": "تعرّفنا على راوتره وما ضغط «اتصل»", "tried": "ضغط «اتصل» وطلع قبل النتيجة", "failed": "حاول وفشل الدخول"}
-        st = fu.get("steps") or []
-        if st and any(k != "never" for k, _ in st):
-            fun += "  🪜 وين وقفوا (اللي ما دخلوا راوترهم):\n" + "".join(f"     – {STEP.get(k, k)}: {v}\n" for k, v in st)
-        fun += "\n"
-    BL = {"none": "ما عنده راوتر الحين", "unsupported": "راوتره مو موجود", "howto": "ما عرف كيف يضيفه", "browsing": "يتفرج بس"}
-    bl = s.get("blockers") or []
-    blk = ""
-    if bl:
-        blk = "🚧 <b>ليش ما أضافوا راوتر؟</b> (آخر ٧ أيام — اللي لسا ما دخلوا):\n" + "\n".join(f"  • {BL.get(k, k)}: {v}" for k, v in bl)
-        solved = s.get("blockers_solved") or []
+    steps = dict(fu.get("steps") or [])
+    n = fu.get("tracked") or 0
+    if n:
+        out.append(f"🔐 <b>دخول الراوتر</b>\n"
+                   f"  • دخلوا اليوم: <b>{fu['logged_today']}</b> من {n} ({_pct(fu['logged_today'], n)})\n"
+                   f"  • دخلوا ولو مرة: {fu['logged_ever']} ({_pct(fu['logged_ever'], n)})\n"
+                   f"  • ما دخلوا أبداً: <b>{n - fu['logged_ever']}</b>")
+
+    sc = s.get("screens") or []
+    if sc:
+        out.append("🧭 <b>أكثر 5 أدوات</b> (آخر 7 أيام)\n" + "\n".join(
+            f"  {i}. {e(k)} — {u} جهاز" for i, (k, _v, u) in enumerate(sorted(sc, key=lambda x: -x[2])[:5], 1)))
+
+    # ═══ التفاصيل ═══
+    det = []
+    if steps:
+        rows = [f"{STEP_AR.get(k, e(k))}: {v}" for k, v in fu["steps"]]
+        bl = s.get("blockers") or []
+        if bl:
+            rows.append("السبب بكلامهم (آخر 7 أيام):")
+            rows += [f"  {BLOCK_AR.get(k, e(k))}: {v}" for k, v in bl]
+        solved = sum(v for _, v in s.get("blockers_solved") or [])
         if solved:
-            blk += "\n  ✅ جاوبوا وبعدين دخلوا راوترهم: " + "، ".join(f"{BL.get(k, k)} {v}" for k, v in solved)
+            rows.append(f"✅ جاوبوا وبعدين دخلوا: {solved}")
         notes = s.get("blocker_notes") or []
         if notes:
-            blk += "\n  راوترات طلبوها: " + "، ".join(f"{n} ({c})" for n, c in notes)
-        blk += "\n\n"
-    sc = s.get("screens") or []
-    tools = ""
-    if sc:
-        tools = "🧭 <b>الأدوات الأكثر استخداماً</b> (آخر ٧ أيام · فتحات · أجهزة):\n" + "\n".join(
-            f"  {i}. {k}: {v} · {u} جهاز" for i, (k, v, u) in enumerate(sc, 1)) + "\n\n"
-    return (
-        f"📊 <b>إحصائيات Bandly — {s['day']}</b>\n\n"
-        f"👥 نشطين اليوم: <b>{s['active_today']}</b>{diff(s['active_today'], y['active'] if y else None)}\n"
-        f"🆕 جدد اليوم: <b>{s['new_today']}</b>{diff(s['new_today'], y['new'] if y else None)}\n"
-        f"📅 نشطين آخر ٧ أيام: <b>{s['active_7d']}</b>\n"
-        f"📱 كل الأجهزة: <b>{s['total_devices']}</b>\n\n"
-        f"🌍 الدول:\n{lines(s.get('countries') or [])}\n\n"
-        f"🏙️ المدن:\n{lines(s['cities'])}\n\n"
-        f"📶 الراوترات:\n{lines(s['routers'])}\n\n"
-        f"{fun}"
-        f"{blk}"
-        f"{tools}"
-        f"📲 الأنظمة:\n  • 🍎 آيفون: {s['os']['ios']}\n  • 🤖 أندرويد: {s['os']['android']}\n\n"
-        f"🏷️ الجوالات:\n{lines(s['brands'])}\n\n"
-        f"🍎 نسخ iOS:\n{lines(s['ios_ver'])}\n\n"
-        f"🤖 نسخ أندرويد:\n{lines(s['android'])}"
-        f"{past}"
-    )
+            rows.append("طلبوا: " + "، ".join(f"{e(t)} ({c})" for t, c in notes))
+        det.append(_fold("🪜 ليش ما دخلوا؟", rows))
+    det.append(_fold("📶 الراوترات", pairs(s.get("routers")) + (
+        ["دخلوا فعلاً اليوم:"] + ["  " + x for x in pairs(fu.get("by_router"))] if fu.get("by_router") else [])))
+    det.append(_fold("🌍 الدول والمدن", pairs(s.get("countries")) + ["المدن:"] + ["  " + x for x in pairs(s.get("cities"))]
+                     if s.get("countries") or s.get("cities") else []))
+    det.append(_fold("🧭 كل الأدوات (أجهزة · فتحات)", [f"{i}. {e(k)}: {u} · {v}" for i, (k, v, u) in enumerate(sorted(sc, key=lambda x: -x[2]), 1)]))
+    j = lambda ps: " · ".join(f"{e(k)} ({v})" for k, v in ps or []) or "—"
+    det.append(_fold("📱 الجوالات والنسخ", [f"الشركات: {j(s.get('brands'))}", f"🍎 {j(s.get('ios_ver'))}", f"🤖 {j(s.get('android'))}"]))
+    if hist:
+        avg = round(sum(h["active"] for h in hist) / len(hist))
+        det.append(_fold(f"📈 آخر {len(hist)} أيام (متوسط {avg})",
+                         [f"{h['wd']} {int(h['day'][8:])}/{int(h['day'][5:7])}: {h['active']} نشط · {h['new']} جديد" for h in hist]))
+    det = [x for x in det if x]
+    text = "\n\n".join(out)
+    # لو طال (نادر) ننقص من الأقسام الأخيرة بدل ما يرفض تيليجرام الرسالة كلها — نخلي مكان للاشتراكات
+    while det and len(re.sub(r"<[^>]+>", "", text + "\n".join(det))) > 3500:
+        det.pop()
+    return text + ("\n\n" + "\n".join(det) if det else "")
 
 
 def _with_pro(text: str, day: str | None) -> str:
@@ -365,7 +382,11 @@ def _with_pro(text: str, day: str | None) -> str:
     try:
         from prosubs import summary
         x = summary(day)
-        return f"{text}\n\n{x}" if x else text
+        if not x:
+            return text
+        # بعد العنوان على طول (الاشتراكات أهم سطر) — ولو النص غير التقرير تنضاف في الآخر
+        head, sep, rest = text.partition("\n\n")
+        return f"{head}\n\n{x}\n\n{rest}" if sep and head.startswith("📊") else f"{text}\n\n{x}"
     except Exception:
         return text
 
@@ -389,6 +410,18 @@ def _send_owner(text: str) -> None:
         return
     body = json.dumps({"chat_id": owner, "text": text, "parse_mode": "HTML"}).encode()
     rq = urllib.request.Request(f"https://api.telegram.org/bot{tok}/sendMessage", body,
+                                {"Content-Type": "application/json"})
+    try:
+        urllib.request.urlopen(rq, timeout=15).read()
+        return
+    except urllib.error.HTTPError as ex:
+        if ex.code != 400:
+            return
+    except Exception:
+        return
+    # تيليجرام رفض التنسيق ← نرسله نص عادي بدل ما يضيع تقرير اليوم
+    plain = html.unescape(re.sub(r"<[^>]+>", "", text))[:4000]
+    rq = urllib.request.Request(f"https://api.telegram.org/bot{tok}/sendMessage", json.dumps({"chat_id": owner, "text": plain}).encode(),
                                 {"Content-Type": "application/json"})
     try:
         urllib.request.urlopen(rq, timeout=15).read()

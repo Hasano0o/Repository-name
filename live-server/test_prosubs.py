@@ -53,7 +53,7 @@ assert post(ev("CANCELLATION", at=T0 + 9 * D, cancel_reason="UNSUBSCRIBE", expir
 assert "2 مدفوع" in P.summary(day, T0 + 10 * D)
 assert post(ev("EXPIRATION", at=T0 + 37 * D, expiration_reason="UNSUBSCRIBE", expiration_at_ms=T0 + 37 * D)) == 200
 assert post(ev("RENEWAL", at=T0 + 8 * D, expiration_at_ms=T0 + 99 * D)) == 200
-assert "1 مدفوع" in P.summary(day, T0 + 38 * D)
+assert "<b>0 مدفوع" in P.summary(day, T0 + 38 * D)   # الاثنين منتهين، والتجديد المتأخر ما رجّع A
 assert post(ev("CANCELLATION", "B", at=T0 + 10 * D, store="APP_STORE", cancel_reason="CUSTOMER_SUPPORT", price=-21.33, price_in_purchased_currency=-79.99)) == 200
 assert "استرجاع" in sent[-1] and "0 مدفوع" in P.summary(day, T0 + 38 * D)
 
@@ -66,5 +66,11 @@ assert post(ev("RENEWAL", "Z", environment="SANDBOX", at=T0 + 300000, expiration
 k = len(sent); assert post(ev("TRANSFER")) == 200 and post(ev("NEW_THING")) == 200 and len(sent) == k
 assert post(ev("INITIAL_PURCHASE", "Y", product_id="<b>x", country_code=None, currency=None, price=None, store=None, expiration_at_ms=None)) == 200
 assert "&lt;b&gt;" in sent[-1]
+# التجربة: مين مكمّل (ينخصم منه) ومين ألغى، وكم تنتهي خلال ٢٤ ساعة
+for o in ("T1", "T2", "T3"):
+    assert post(ev("INITIAL_PURCHASE", o, at=T0 + 50 * D, period_type="TRIAL", price=0, expiration_at_ms=T0 + 57 * D)) == 200
+assert post(ev("CANCELLATION", "T3", at=T0 + 51 * D, period_type="TRIAL", cancel_reason="UNSUBSCRIBE", expiration_at_ms=T0 + 57 * D)) == 200
+x = P.summary(P._day(T0 + 51 * D), T0 + 52 * D); assert "3 بالتجربة: 2 مكمّل · 1 ألغى" in x and "⏰" not in x and "اليوم: 1 إلغاء" in x, x
+x = P.summary(P._day(T0 + 56 * D), T0 + 56.5 * D); assert "⏰ <b>2</b>" in x and "ما فيه عمليات" in x, x
 P.summary_ok = S._with_pro("تقرير", day); assert P.summary_ok.startswith("تقرير\n\n⭐")
 print("ok prosubs"); print(next(x for x in sent if "تجربة مجانية" in x)); print(); print(P.summary(day, T0 + D))
