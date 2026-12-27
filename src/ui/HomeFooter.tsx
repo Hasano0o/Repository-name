@@ -15,6 +15,8 @@ import { D, DeckCard } from './deck';
 import { router, Href } from 'expo-router';
 import { Icon, IconName } from './Icon';
 import { P } from './Pro';
+import { setTextSize, TEXT_SIZE } from './textSize';
+import { TEXT_SIZES } from '../utils/textScaleCore';
 import { THEME_PREF, ThemePref, setThemePref, tBg, isDark } from './theme';
 import { desktop } from '../desktop/bridge';
 import { invite } from './InviteCard';
@@ -97,6 +99,8 @@ function Seg<T extends string>({ items, value, onPick }: {
   );
 }
 
+/** مقاسات حرف A في اختيار حجم الخط (رسمة ← ما تتأثر بالحجم نفسه) */
+const AA = [10, 13, 16.5, 20];
 const SEG_ON = isDark ? '#1d3fc4' : '#ffffff';
 const THEMES: { id: ThemePref; icon: IconName; a11y: string }[] = [
   { id: 'light', icon: 'sun', a11y: 'فاتح' },
@@ -255,6 +259,21 @@ export function HomeFooter({ onExplore }: { onExplore: () => void }) {
         <View style={s.sep} />
         <Row icon="globe" tint="#2f6bff" label="اللغة" value={LANG === 'en' ? 'English' : 'العربية'}>
           <Seg items={LANGS} value={LANG} onPick={l => { setLang(l); }} />
+        </Row>
+        <View style={s.sep} />
+        {/* طلب حسن ٢٨ ديسمبر: تكبير وتصغير الخط — نفس الحرف بأربع أحجام */}
+        <Row icon="text" tint="#0d9488" label="حجم الخط" value={TEXT_SIZES.find(t => t.id === TEXT_SIZE)!.name}>
+          <View style={s.seg} accessibilityRole="radiogroup" accessibilityLabel="حجم الخط">
+            {TEXT_SIZES.map((t, i) => {
+              const on = t.id === TEXT_SIZE;
+              return (
+                <Pressable key={t.id} onPress={() => { if (!on) setTextSize(t.id); }} hitSlop={3} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={t.name}
+                  style={({ pressed }) => [s.segBtn, on && s.segOn, pressed && { opacity: 0.7 }]}>
+                  <Svg width={AA[i]} height={AA[i]} viewBox="0 0 24 24"><Path d="M4 20L12 3l8 17M7 14.500h10" stroke={on ? SEG_ON : D.sub} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" fill="none" /></Svg>
+                </Pressable>
+              );
+            })}
+          </View>
         </Row>
         <View style={s.sep} />
         <DiagRow />

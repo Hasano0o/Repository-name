@@ -5724,4 +5724,11 @@ export const EN_PATTERNS: Record<string, string> = {
   "قسم الفنيين — قيّم خدمة {0}": "Technicians — rate {0}'s service",
   "«قسم الفنيين» بشكل جديد": "A new look for Technicians",
   "الفنيين ووزن الإشارة وصيد الإشارة في صفحة وحدة، نهاري وليلي": "Technicians, signal weighing and Signal Hunt on one page, light and dark",
+  "حجم الخط": "Text size",
+  "صغير": "Small",
+  "كبير جداً": "Extra large",
+  "كبير": "Large",
+  "كبّر الخط أو صغّره": "Bigger or smaller text",
+  "أربع أحجام من آخر الشاشة الرئيسية أو من الإعدادات": "Four sizes, at the bottom of Home or in Settings",
+  "تغيير المظهر أو اللغة أو حجم الخط يعيد تشغيل التطبيق ثانية وحدة.": "Changing the theme, language or text size restarts the app for a second.",
 };

@@ -13,6 +13,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, IconName } from '../src/ui/Icon';
 import { P } from '../src/ui/Pro';
+import { setTextSize, TEXT_SIZE } from '../src/ui/textSize';
+import { TEXT_SIZES } from '../src/utils/textScaleCore';
 import { THEME_PREF, ThemePref, setThemePref, isDark, tBd } from '../src/ui/theme';
 import { sheet, LANG, Lang, setLang } from '../src/i18n';
 import { REGIONS, REGION_KEY, regionById } from '../src/utils/latency';
@@ -172,7 +174,7 @@ export default function Settings() {
         </Section>
       )}
 
-      <Section title="العرض" note="تغيير المظهر أو اللغة يعيد تشغيل التطبيق ثانية وحدة.">
+      <Section title="العرض" note="تغيير المظهر أو اللغة أو حجم الخط يعيد تشغيل التطبيق ثانية وحدة.">
         <View style={[s.block, { paddingTop: 12 }]}>
           <View style={s.blockHead}><IconBadge name="sun" tint={P.amber} /><Text style={s.rowLabel}>المظهر</Text></View>
           <Segmented label="المظهر" items={THEMES} value={THEME_PREF} onPick={t => { setThemePref(t); }} />
@@ -180,6 +182,10 @@ export default function Settings() {
         <View style={[s.block, s.rowSep]}>
           <View style={s.blockHead}><IconBadge name="globe" tint={P.blue} /><Text style={s.rowLabel}>اللغة</Text></View>
           <Segmented label="اللغة" items={LANGS} value={LANG} onPick={l => { setLang(l); }} />
+        </View>
+        <View style={[s.block, s.rowSep]}>
+          <View style={s.blockHead}><IconBadge name="text" tint={P.cyan} /><Text style={s.rowLabel}>حجم الخط</Text></View>
+          <Segmented label="حجم الخط" items={TEXT_SIZES.map(t => ({ id: t.id, text: t.name }))} value={TEXT_SIZE} onPick={v => { setTextSize(v); }} />
         </View>
       </Section>
 

@@ -5,10 +5,12 @@
  */
 import { Children, forwardRef } from 'react';
 import {
-  View as RNView, Text as RNText, TextInput as RNTextInput, Pressable as RNPressable, ScrollView as RNScrollView,
+  View as RNView, Text as RNText, TextInput as RNTextInput, Pressable as RNPressable, ScrollView as RNScrollView, StyleSheet,
 } from 'react-native';
 import { EN_MODE, fx, tr, edgeFix } from './index';
 import { isDark } from '../ui/theme';
+import { TEXT_K } from '../ui/textSize';
+import { fitMin, isGlyph, scaleText } from '../utils/textScaleCore';
 
 const AR = /[؀-ۿ]/;
 
@@ -30,15 +32,22 @@ function trChildren(children: any): any {
  * من هنا كل نص له حد أدنى ٦٠٪ من حجمه.
  */
 const MIN_FIT = 0.6;
-const fit = (p: any) => (p.adjustsFontSizeToFit && p.minimumFontScale === undefined ? { minimumFontScale: MIN_FIT } : null);
+/** حجم الخط (الإعدادات ← حجم الخط): يكبّر النص بس. السطر المحدود لو ما كفاه مكانه يرجع لحجمه الأصلي بدل ما ينقطع */
 function TextW(p: any) {
-  return <RNText {...p} {...fit(p)} style={fx(p.style)}>{EN_MODE ? trChildren(p.children) : p.children}</RNText>;
+  let style = fx(p.style), grew = 1;
+  if (TEXT_K !== 1 && !isGlyph(p.children)) {
+    const flat: any = StyleSheet.flatten(style) ?? {}, out: any = scaleText(flat, TEXT_K, p.maxFontSizeMultiplier);
+    if (out !== flat) { style = out; grew = out.fontSize / flat.fontSize; }
+  }
+  const fit = p.adjustsFontSizeToFit ? { minimumFontScale: fitMin(grew, p.minimumFontScale ?? MIN_FIT) }
+    : grew > 1 && p.numberOfLines ? { adjustsFontSizeToFit: true, minimumFontScale: fitMin(grew) } : null;
+  return <RNText {...p} {...fit} style={style}>{EN_MODE ? trChildren(p.children) : p.children}</RNText>;
 }
 function ViewW(p: any) {
   return <RNView {...p} style={edgeFix(EN_MODE ? fx(p.style) : p.style)} />;
 }
 function TextInputW(p: any) {
-  return <RNTextInput {...p} style={fx(p.style)} placeholder={typeof p.placeholder === 'string' ? tr(p.placeholder) : p.placeholder} />;
+  return <RNTextInput {...p} style={TEXT_K === 1 ? fx(p.style) : scaleText(StyleSheet.flatten(fx(p.style)) ?? {}, TEXT_K)} placeholder={typeof p.placeholder === 'string' ? tr(p.placeholder) : p.placeholder} />;
 }
 function PressableW(p: any) {
   const st = p.style;
@@ -54,7 +63,7 @@ const ScrollViewW = forwardRef<RNScrollView, any>(function ScrollViewW(p, ref) {
 
 export const Text = TextW as unknown as typeof RNText;
 export const View = (EN_MODE || isDark ? ViewW : RNView) as unknown as typeof RNView;
-export const TextInput = (EN_MODE ? TextInputW : RNTextInput) as unknown as typeof RNTextInput;
+export const TextInput = (EN_MODE || TEXT_K !== 1 ? TextInputW : RNTextInput) as unknown as typeof RNTextInput;
 export const Pressable = (EN_MODE || isDark ? PressableW : RNPressable) as unknown as typeof RNPressable;
 export const ScrollView = (EN_MODE ? ScrollViewW : RNScrollView) as unknown as typeof RNScrollView;
 // أنواع (useRef<View> وغيره)

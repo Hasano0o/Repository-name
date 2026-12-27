@@ -24,7 +24,7 @@ const files = [
   'src/utils/widgetSvg.ts',
   'src/utils/storeUpdateCore.ts',
   'src/utils/proCore.ts',
-  'src/utils/homeLayoutCore.ts', 'src/ui/featureGroups.ts',
+  'src/utils/textScaleCore.ts', 'src/utils/homeLayoutCore.ts', 'src/ui/featureGroups.ts',
   'src/utils/pageRecorderCore.ts',
   'src/utils/routerScanCore.ts',
   'src/utils/signalCore.ts',

@@ -402,9 +402,9 @@ export function DeckAd() {
     <Pressable onPress={() => openWay(WAYS[0].url)} accessibilityRole="link" accessibilityLabel="أعلن في Bandly" style={({ pressed }) => [s.ad, pressed && s.press]}>
       <View style={s.adImg}>
         <Image source={HOUSE} resizeMode="stretch" style={{ position: 'absolute', width: '100%', height: '100%' }} />
-        <Text style={s.adA} numberOfLines={1} adjustsFontSizeToFit>إعلانك <Text style={{ color: '#ffe11a' }}>هنا</Text></Text>
-        <Text style={s.adB} numberOfLines={1} adjustsFontSizeToFit>يوصل لمستخدمي Bandly كل يوم</Text>
-        <View style={s.adBtn}><Text style={s.adBtnTxt} numberOfLines={1}>تواصل معنا الآن</Text></View>
+        <Text maxFontSizeMultiplier={1} style={s.adA} numberOfLines={1} adjustsFontSizeToFit>إعلانك <Text maxFontSizeMultiplier={1} style={{ color: '#ffe11a' }}>هنا</Text></Text>
+        <Text maxFontSizeMultiplier={1} style={s.adB} numberOfLines={1} adjustsFontSizeToFit>يوصل لمستخدمي Bandly كل يوم</Text>
+        <View style={s.adBtn}><Text maxFontSizeMultiplier={1} style={s.adBtnTxt} numberOfLines={1}>تواصل معنا الآن</Text></View>
       </View>
     </Pressable>
   );

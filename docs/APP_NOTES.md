@@ -269,4 +269,5 @@ Bandly: تطبيق Expo (SDK 57، expo-router، TypeScript strict) يدير را
 - صور الترويسات والراوترات مقصوصة من صور حسن (`assets/images/freq-* home-* details-* ad-house-*`) بدون شعارات شركات.
 - **«رتّب صفحتي» يشمل الصفحة كلها** ما عدا القراءة والإعلان: كل بطاقة/زر جديد = سطر في `CARDS` (`homeLayoutCore.ts`) بمجموعته (page/tools/pro/tech) + شرطه في `haveCards` + رسمه في `homeCard` أو `TOOLS` (`app/router/[id].tsx`). الإعلان مكانه من `adIndex`.
 - **كل خيار بأيقونة وحدة:** اللي له زر في صفحة الراوتر لازم يكون في `featureGroups` بنفس المفتاح وفي `onPageKeys` ← ما يتكرر في «كل المزايا» لما تنفتح من الراوتر (`?page=1`)، والبحث يلقاه، ولو أخفاه العضو يرجع يطلع هناك.
+- **حجم الخط:** `src/ui/textSize.ts` + `utils/textScaleCore.ts`، يتطبق من `Text` في `i18n/rn.tsx`. نص مرسوم فوق صورة ← `maxFontSizeMultiplier={1}` عشان ما يكبر. لا تستخدم `adjustsFontSizeToFit` مع lineHeight أكبر من مكانه (أندرويد يصغّره).
 - `deck.tsx` ما يستورد شاشات (RouterDeck يستورد HomeFooter ← استيراد دائري).
