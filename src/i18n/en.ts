@@ -5508,4 +5508,5 @@ export const EN_PATTERNS: Record<string, string> = {
   "نثبت إنه انفك": "Proving it is unlocked",
   "نرجّع ترددات 4G مثل ما كانت": "Restoring your 4G bands",
   "تفعّل لراوتر ZTE MU5001 في هالجهاز بس. «تجربة أمر فك الخلية» في كل المزايا ← مزايا تجريبية، وDNS في كل المزايا ← الشبكة.": "Enabled for the ZTE MU5001 on this phone only. \"Cell unlock command test\" is in All features → Experimental, and DNS is in All features → Network.",
+  "MC801A وMC888: تثبيت الخلية وفكها، تفتحها من «مزايا تجريبية»": "MC801A and MC888: lock and unlock a cell, turn it on in Experimental",
 };

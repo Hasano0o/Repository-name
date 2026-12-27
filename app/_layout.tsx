@@ -40,10 +40,18 @@ import { runPendingRecovery } from '../src/services/pendingRecovery';
 import { initPro } from '../src/services/pro';
 import { assertPro, openPaywall, usePro } from '../src/ui/proGate';
 import { setLockGate } from '../src/utils/safeLock';
+import { setCellReporter, cellLine } from '../src/drivers/zte/cellLog';
+import { reportError, reportStat } from '../src/services/errors';
 import { routeFeature } from '../src/utils/proCore';
 
 // Bandly Pro: التثبيت يمر من بوابة الاشتراك (الإرجاع والفك مجانية)
 setLockGate(() => assertPro('lock'));
+// تثبيت/فك الخلية على ZTE: النجاح سطر إحصائية، والفشل تقرير كامل (الموديل، الفيرموير، رد الراوتر، وين وقف)
+setCellReporter(e => {
+  const r = { driverName: `ZTE ${e.model}` };
+  if (e.ok) void reportStat(`zte-cell-${e.op}:ok`, `${e.tech} · ${e.model} · ${e.fw}`, r.driverName);
+  else void reportError(`zte-cell-${e.op}:${e.stage}`, cellLine(e), r);
+});
 
 initNotificationHandler();
 patchAlert(); // بالإنجليزي: نوافذ التنبيه تنترجم

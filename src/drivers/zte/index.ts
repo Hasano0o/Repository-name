@@ -26,6 +26,7 @@ import { diag } from '../../services/diag';
 import { APN_FIELDS, DNS_PROFILE, MAX_APN, ZteApn, ZteApnState, readApnState, dnsOf, saveBody, defaultBody, deleteBody } from './apnDns';
 import { devLab, UNLOCK_TEST_ID } from '../../utils/devLab';
 import { runUnlockTest } from './cellUnlockTest';
+import { CellTrace, type CellStage } from './cellLog';
 import { classifyZteWrite, WRITE_ALLOWED_WHEN_UNVERIFIED } from './writeResult';
 import { zteSimState } from './simState';
 
@@ -166,6 +167,12 @@ const rebootToApply = new Set<string>();
  * نرجّعه مثبّت عليها (خلية حقيقية = ترجع الخدمة) بدل ما يعلق. 5G يبقى موقوف.
  */
 export const SAFE_CELL_MODELS = new Set<string>(['mu5001']);
+/**
+ * الفك الرسمي (٢٧ ديسمبر): زر unlockCell في hide/network_debug.js — 4G ‏1/1 و5G ‏1,1,1,1 ثم إعادة تشغيل.
+ * MC801A وMC888 من صفحتهم نفسها · MU5001 (4G بس) من تجربة حسن الحية: الخانات فضت والخدمة رجعت بدون ضبط مصنع.
+ */
+const OFFICIAL_UNLOCK_LTE = new Set<string>(['mu5001', 'mc801a', 'mc888']);
+const OFFICIAL_UNLOCK_NR = new Set<string>(['mc801a', 'mc888']);
 /**
  * الراوتر رد «5» على الدخول = قافله مؤقتاً (service.js) ← لين متى (لكل راوتر).
  * MU5001 (حسن ١٩ ديسمبر، control-1219-224429): login_lock_time ينزل والعدّاد psw_fail_num_str مو صفر،
@@ -1770,6 +1777,10 @@ export class ZteDriver implements RouterDriver {
     if (todo.includes('nr') && nrBands(d).length) await this.setNrBands(nrBands(d));
     let cellChanged = false;
     let homed = '', homedNr = '';
+    const cellTodo = todo.filter(x => x === 'lteCell' || x === 'nrCell');
+    const ct = cellTodo.length ? await this.cellStart('unlock', cellTodo.map(x => (x === 'nrCell' ? '5G' : '4G')).join('+')) : null;
+    ct?.note(`إرجاع ← ${lteCell(d)} ${nrCell(d)}`);
+    try {
     if (todo.includes('lteCell')) {
       const c = lteCell(d);
       let out = c === 'off'
@@ -1796,6 +1807,12 @@ export class ZteDriver implements RouterDriver {
       cellChanged = true;
     }
     if (cellChanged && rebootToApply.has(this.host)) await this.rebootAndWait();
+    if (ct) { if (homed || homedNr) ct.note(`على خليته ${homed || homedNr}`); const s = await this.cellService(ct); ct.end((homed || homedNr) && s === 'ok' ? 'home' : s); }
+    } catch (e) {
+      ct?.note(String((e as any)?.message ?? e));
+      ct?.end('refused');
+      throw e;
+    } finally { this.ct = null; }
     // الراوتر يحدّث lte_band_lock بعد لحظة من «success» — كنا نقرأ بعد ٥٠ms ونقول «ما رجع» (تقرير ٢٥ أكتوبر)
     let left = zteDiff(d, await read());
     for (let i = 0; i < 4 && left.length; i++) {
@@ -1824,6 +1841,9 @@ export class ZteDriver implements RouterDriver {
     // التجربة: بدون خلية أصلية محفوظة ما عندنا رجعة ← ما نثبّت
     if (this.profile?.cellTrial && t.tech !== 'NR' && !this.trial.home) throw noChange('ما قدرنا نحفظ خليتك الحالية عشان نرجع لها لو صار شي — ما ثبّتنا شي. خل الراوتر متصل على 4G وجرّب مرة ثانية.');
     if (this.profile?.cellTrial && t.tech === 'NR' && !this.trial.homeNr) throw noChange('ما قدرنا نحفظ خلية 5G الحالية عشان نرجع لها لو صار شي — ما ثبّتنا شي. خل الراوتر ماسك 5G وجرّب مرة ثانية.');
+    const ct = await this.cellStart('lock', t.tech === 'NR' ? '5G' : '4G');
+    ct.note(`هدف ${pci}/${arfcn}`);
+    try {
     let out: string;
     if (t.tech === 'NR') {
       if (!t.band) throw noChange('ما نعرف تردد 5G لهذا البرج');
@@ -1831,13 +1851,30 @@ export class ZteDriver implements RouterDriver {
     } else {
       out = await this.act({ goformId: 'LTE_LOCK_CELL_SET', lte_pci_lock: pci, lte_earfcn_lock: arfcn });
     }
-    if (!/success/i.test(out)) throw this.rejected('التثبيت على البرج', out);
+    if (!/success/i.test(out)) { ct.note(`انرفض: ${out || 'بدون رد'}`); ct.end('refused'); throw this.rejected('التثبيت على البرج', out); }
     this.log('cell-lock set', t.tech, pci, arfcn);
+    if ((t.tech === 'NR' ? OFFICIAL_UNLOCK_NR : OFFICIAL_UNLOCK_LTE).has(this.profile?.id ?? '')) {
+      const v = await this.waitCell(t.tech, x => x.startsWith(`${pci}/${arfcn}`));
+      ct.note(`انقبل ← يقرا ${v}`);
+      if (!v.startsWith(`${pci}/${arfcn}`)) {
+        // نسخة ثانية تحفظ القفل بخانات غير اللي نقراها ← ما نقدر نعرف متى انفك، فنلغيه الحين
+        const un = await this.officialUnlock(t.tech).catch(() => '');
+        ct.note(`ألغيناه: ${/success/i.test(un) ? 'انقبل' : 'انرفض'}`);
+        ct.end('readback');
+        throw new Error('الراوتر قال تم بس ما قدرنا نتأكد إن التثبيت انحفظ، فلغيناه. وصلنا الخطأ — استخدم تثبيت الترددات بداله.');
+      }
+    }
     // بعض الإصدارات تطبّقه فوراً — وأغلبها تحتاج إعادة تشغيل
-    if (!rebootToApply.has(this.host) && await this.waitServing(t.tech, pci, 12000)) return;
+    if (!rebootToApply.has(this.host) && await this.waitServing(t.tech, pci, 12000)) { ct.note('مسك بدون إعادة تشغيل'); ct.end('ok'); return; }
     rebootToApply.add(this.host);
     this.log('cell-lock needs reboot');
     await this.rebootAndWait();
+    ct.end(await this.cellService(ct));
+    } catch (e) {
+      ct.note(String((e as any)?.message ?? e));
+      ct.end('no-answer');
+      throw e;
+    } finally { this.ct = null; }
   }
 
   /** الخلية الأصلية: من اللقطة أول، وإلا المحفوظة لهالراوتر — بس للموديلات الآمنة */
@@ -1861,11 +1898,51 @@ export class ZteDriver implements RouterDriver {
    * و0/0 ينقبل بس بعد إعادة التشغيل علق الراوتر بدون خدمة لين ضبط المصنع — فشلناه (٤ ديسمبر).
    * أهم شي: **لو ما فيه قفل ما نرسل شي** — ليلة ١٧ أكتوبر «رجّع الإشارة» أرسل 0/0 لراوتر نظيف وعلّقه.
    */
+  /** سجل العملية الحالية (تثبيت/فك خلية) — ينرسل بسطر واحد (zte/cellLog.ts) */
+  private ct: CellTrace | null = null;
+  private async cellStart(op: 'lock' | 'unlock', tech: string): Promise<CellTrace> {
+    const v = await this.get(['wa_inner_version']).catch(() => ({} as Record<string, string>));
+    return (this.ct = new CellTrace(op, tech, this.profile?.id ?? '?', (v.wa_inner_version ?? '').slice(0, 40)));
+  }
+  /** بعد إعادة التشغيل: فيه خدمة؟ (يكتبها في السجل) */
+  private async cellService(ct: CellTrace): Promise<CellStage> {
+    const s = await this.getSignal().catch(() => null);
+    const up = !!s && (s.rsrp !== undefined || s.nrRsrp !== undefined) && !/LIMITED|NO[_ ]?SERVICE|EMERGENCY/i.test(s.network ?? '');
+    ct.note(s ? `${up ? 'فيه خدمة' : 'بدون خدمة'} (${s.network ?? '—'} · ${s.pci ?? '—'}/${s.earfcn ?? '—'})` : 'الراوتر ما يرد');
+    return up ? 'ok' : s ? 'no-service' : 'no-answer';
+  }
+  private async readCell(tech: 'LTE' | 'NR'): Promise<string> {
+    const r = await this.get(['lte_pci_lock', 'lte_earfcn_lock', 'nr5g_cell_lock']);
+    return tech === 'NR' ? nrCell(r) : lteCell(r);
+  }
+  /** الراوتر يحدّث خانات القفل بعد لحظة من success (تجربة ٠٢:٣٣) ← نقرا لين ٨ث */
+  private async waitCell(tech: 'LTE' | 'NR', want: (v: string) => boolean): Promise<string> {
+    let v = '؟';
+    for (let i = 0; i < 5; i++) {
+      if (i) await sleep(2000);
+      v = await this.readCell(tech).catch(() => '؟');
+      if (v !== '؟' && want(v)) break;
+    }
+    return v;
+  }
+  private async officialUnlock(tech: 'LTE' | 'NR'): Promise<string> {
+    const out = await this.act(tech === 'NR'
+      ? { goformId: 'NR5G_LOCK_CELL_SET', nr5g_cell_lock: '1,1,1,1' }
+      : { goformId: 'LTE_LOCK_CELL_SET', lte_pci_lock: '1', lte_earfcn_lock: '1' }, { noAdCycle: true });
+    if (!/success/i.test(out)) { this.ct?.note(`فك ${tech} انرفض: ${out || 'بدون رد'}`); return out || '{"result":"failure"}'; }
+    const v = await this.waitCell(tech, x => x === 'off');
+    this.ct?.note(`فك ${tech} انقبل ← يقرا ${v}`);
+    if (v !== 'off') return '{"result":"failure","why":"still locked"}';
+    rebootToApply.add(this.host);   // صفحته تطبّق الفك بإعادة التشغيل
+    return out;
+  }
   private async clearLteCell(): Promise<string> {
     const cur = await this.get(['lte_pci_lock', 'lte_earfcn_lock']).catch(() => null);
     const v = (x?: string) => (x ?? '').trim();
     if (cur && !v(cur.lte_earfcn_lock) && !v(cur.lte_pci_lock)) return '{"result":"success"}';
+    if (cur && v(cur.lte_earfcn_lock) === '1' && v(cur.lte_pci_lock) === '1') return '{"result":"success"}';
     if (cur && v(cur.lte_earfcn_lock) === '0' && v(cur.lte_pci_lock) === '0') return '{"result":"success"}';
+    if (cur && OFFICIAL_UNLOCK_LTE.has(this.profile?.id ?? '')) return this.officialUnlock('LTE');
     // ٤ ديسمبر: الراوتر غير المثبّت يرد بالخانات فاضية (MU5001 · MC801A — طول الرد ٦٠)، فـ 0/0 مو «فك» —
     // غالباً تثبيت على خلية PCI 0 / EARFCN 0 اللي ما لها وجود ← «بدون خدمة» لين ضبط المصنع (MU5001 حسن ١٨–١٩ أكتوبر).
     // ما نرسله أبداً: لو الفاضي انرفض نرجّع الرفض كما هو.
@@ -1874,7 +1951,8 @@ export class ZteDriver implements RouterDriver {
   private async clearNrCell(): Promise<string> {
     const cur = await this.get(['nr5g_cell_lock']).catch(() => null);
     const f = (cur?.nr5g_cell_lock ?? '').split(',').map(x => x.trim());
-    if (cur && (!f[0] || f.every(x => !x || x === '0'))) return '{"result":"success"}';
+    if (cur && (!f[0] || f.every(x => !x || x === '0') || f.every(x => x === '1'))) return '{"result":"success"}';
+    if (cur && OFFICIAL_UNLOCK_NR.has(this.profile?.id ?? '')) return this.officialUnlock('NR');
     // نفس سبب 4G: «0,0,0,0» ممكن ينقبل كتثبيت على خلية ما لها وجود — ما نرسله
     return this.act({ goformId: 'NR5G_LOCK_CELL_SET', nr5g_cell_lock: '' });
   }
@@ -1884,17 +1962,27 @@ export class ZteDriver implements RouterDriver {
     // U30: أمر وحيد يفك الكل (UNLOCK_ALL_CELL) وصفحته تعيد التشغيل بعده
     if (await this.isU30()) { if (await u30UnlockAll(this.io())) await this.rebootAndWait(); return; }
     const had = (await this.getCellLocks().catch(() => [] as CellLockState[])).filter(h => !tech || h.tech === tech);
+    const ct = had.length ? await this.cellStart('unlock', had.map(h => (h.tech === 'NR' ? '5G' : '4G')).join('+')) : null;
+    ct?.note(`قبل ${had.map(h => `${h.pci}/${h.arfcn}`).join(' ')}`);
+    let home = false;
     let o1 = '', o2 = '';
+    try {
     if (!tech || tech === 'LTE') o1 = await this.clearLteCell();
     if (!tech || tech === 'NR') o2 = await this.clearNrCell().catch(() => '');
     // التثبيت الآمن: الراوتر رفض الفك ← نرجّعه على خليته الأصلية لو نعرفها
     if ((!tech || tech === 'LTE') && !/success/i.test(o1) && had.some(h => h.tech === 'LTE')) {
       const h = this.homeOf(null);
-      if (h) { o1 = await this.relockHome(h); }
+      if (h) { o1 = await this.relockHome(h); home = true; ct?.note(`رجّعناه مثبّت على خليته ${h.pci}/${h.earfcn}`); }
     }
-    if ((!tech || tech === 'NR') && !/success/i.test(o2) && this.homeNr() && had.some(h => h.tech === 'NR')) o2 = await this.relockHomeNr();
-    if (!/success/i.test(o1) && !/success/i.test(o2)) throw this.rejected('فك التثبيت', o1 || o2);
+    if ((!tech || tech === 'NR') && !/success/i.test(o2) && this.homeNr() && had.some(h => h.tech === 'NR')) { o2 = await this.relockHomeNr(); home = true; ct?.note('رجّعناه على خلية 5G الأصلية'); }
+    if (!/success/i.test(o1) && !/success/i.test(o2)) { ct?.end('refused'); throw this.rejected('فك التثبيت', o1 || o2); }
     if (had.length && rebootToApply.has(this.host)) await this.rebootAndWait();
+    if (ct) { const s = await this.cellService(ct); ct.end(home && s === 'ok' ? 'home' : s); }
+    } catch (e) {
+      ct?.note(String((e as any)?.message ?? e));
+      ct?.end('no-answer');
+      throw e;
+    } finally { this.ct = null; }
   }
 
   async reboot(): Promise<void> {
@@ -2289,7 +2377,9 @@ export class ZteDriver implements RouterDriver {
       list.push({
         id: 'cell-trial', group: 'تثبيت الخلية', kind: 'toggle', cmd: 'LTE_LOCK_CELL_SET', value: on ? '1' : '0',
         title: 'تثبيت الخلية 4G و5G (تجربة)',
-        desc: 'مجرّب على MU5001 بس، وما انجرّب على راوترك. نحفظ خليتك الحالية ونرجّعه لها لو رفض الفك.',
+        desc: OFFICIAL_UNLOCK_LTE.has(this.profile.id)
+          ? 'التثبيت والفك من صفحة راوترك نفسه. جديدة على موديلك: كل تثبيت أو فك يعيد تشغيل الراوتر (دقيقة إلى دقيقتين)، والنتيجة توصلنا تلقائي.'
+          : 'مجرّب على MU5001 بس، وما انجرّب على راوترك. نحفظ خليتك الحالية ونرجّعه لها لو رفض الفك.',
         confirm: on ? undefined : 'تنبيه: لو علّق الراوتر «بدون خدمة» ممكن يحتاج ضبط مصنع، وإعداداته تنمسح. خل كلمة الملصق وإعدادات الشبكة (APN) عندك قبل. نكمل؟',
       });
     }

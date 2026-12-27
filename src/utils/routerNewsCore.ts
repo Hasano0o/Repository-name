@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings' | 'pro';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-27', drivers: ['zte'], text: 'MC801A وMC888: تثبيت الخلية وفكها، تفتحها من «مزايا تجريبية»' },
   { at: '2026-12-27', drivers: '*', go: 'router', icon: '⏱️', title: 'قرار البرج خلال ٢٠ ثانية', text: 'البرج اللي ما يتصل بسرعة نتركه ونرجّعك، مع عداد واضح قدامك' },
   { at: '2026-12-27', drivers: '*', go: 'router', icon: '⚡', title: '«رجّع الإشارة» أسرع', text: 'انتظار أقل بعد إعادة التشغيل، وزر «وقّف الانتظار» لو ما تبي تنتظر' },
   { at: '2026-12-26', drivers: '*', go: 'router', icon: '💡', title: 'وش أسوي؟ في صفحة الأبراج', text: 'نقول لك وش أفضل خطوة لإشارتك الحين، بزر واحد' },

@@ -23,11 +23,15 @@ Module._load = function (req: string, ...rest: unknown[]) {
 const VER: Record<string, string> = {
   mu5001: 'BD_STCMU5001V1.0.2B04',
   mc801a: 'BD_SASTCMC801AV1.0.0B15',
+  mc888: 'BD_STCMC888V1.0.0B05',
+  mc889: 'BD_XXMC889V1.0.0B01',
   g5c: 'BD_ORDTNG5CV1.0.0B07',
 };
 
 /** راوتر محاكى بحالة: القفل يتغيّر بالأوامر، والفك بالفاضي مرفوض (مثل MU5001 الحقيقي) */
-function router(model: 'mu5001' | 'mc801a' | 'g5c') {
+type Unlock11 = 'clears' | 'refuse' | 'sticky' | 'hidden';
+/** unlock11: وش يسوي الراوتر مع أمر الفك الرسمي 1/1 (hidden = ما يعرض القفل في خاناتنا أصلاً) */
+function router(model: 'mu5001' | 'mc801a' | 'mc888' | 'mc889' | 'g5c', unlock11: Unlock11 = 'refuse') {
   const st = { pci: '', ear: '', nr: '' };
   const sets: string[] = [];
   (globalThis as any).fetch = async (url: string, init?: any) => {
@@ -41,6 +45,11 @@ function router(model: 'mu5001' | 'mc801a' | 'g5c') {
         const pci = p.get('lte_pci_lock') ?? '', ear = p.get('lte_earfcn_lock') ?? '';
         sets.push(`LTE:${pci}/${ear}`);
         if (!pci && !ear) body = '{"result":"failure"}';
+        else if (unlock11 === 'hidden') body = '{"result":"success"}';
+        else if (pci === '1' && ear === '1') {
+          body = unlock11 === 'refuse' ? '{"result":"failure"}' : '{"result":"success"}';
+          if (unlock11 === 'clears') { st.pci = ''; st.ear = ''; }
+        }
         else { st.pci = pci; st.ear = ear; body = '{"result":"success"}'; }
       } else if (id === 'NR5G_LOCK_CELL_SET') {
         sets.push('NR:' + (p.get('nr5g_cell_lock') ?? ''));
@@ -71,15 +80,17 @@ function drv() {
   (d as any).host = '192.168.0.1';
   (d as any).password = 'x';
   (d as any).loggedIn = true;
+  (d as any).boots = 0;
+  (d as any).rebootAndWait = async () => { (d as any).boots++; };
   return d;
 }
 
-test('MU5001: التثبيت الآمن مفتوح بعد ما يتعرّف الموديل، و MC801A باقي موقوف', async () => {
+test('MU5001: التثبيت الآمن مفتوح بعد ما يتعرّف الموديل، و MC889 باقي موقوف', async () => {
   router('mu5001');
   const a = drv();
   await a.rawFields(['loginfo']);
   assert.equal(a.cellLockRisk, undefined);
-  router('mc801a');
+  router('mc889');
   const b = drv();
   await b.rawFields(['loginfo']);
   assert.ok(b.cellLockRisk && /موقوف/.test(b.cellLockRisk));
@@ -96,8 +107,8 @@ test('MU5001: اللقطة تحفظ الخلية الأصلية، والإرجا
   r.sets.length = 0;
   await d.restoreLockState(snap);
   const lte = r.sets.filter(s => s.startsWith('LTE'));
-  // الفك بالفاضي أول (act يعيده بعد الدخول)، وآخر شي الخلية الأصلية — بدون أي صفر
-  assert.ok(lte.length >= 2 && lte.slice(0, -1).every(s => s === 'LTE:/'), lte.join(' '));
+  // الفك الرسمي أول (act يعيده بعد الدخول)، وآخر شي الخلية الأصلية — بدون أي صفر
+  assert.ok(lte.length >= 2 && lte.slice(0, -1).every(s => s === 'LTE:1/1'), lte.join(' '));
   assert.equal(lte[lte.length - 1], 'LTE:120/1850');
   assert.ok(!r.sets.some(s => /:0\/0$|0,0,0,0/.test(s)));
   assert.equal(r.st.pci, '120');
@@ -111,8 +122,8 @@ test('MU5001: زر الفك المرفوض يرجّعه على خليته الأ
   r.sets.length = 0;
   await d.unlockCell('LTE');
   const lte = r.sets.filter(s => s.startsWith('LTE'));
-  // الفك بالفاضي أول (act يعيده بعد الدخول)، وآخر شي الخلية الأصلية — بدون أي صفر
-  assert.ok(lte.length >= 2 && lte.slice(0, -1).every(s => s === 'LTE:/'), lte.join(' '));
+  // الفك الرسمي أول (act يعيده بعد الدخول)، وآخر شي الخلية الأصلية — بدون أي صفر
+  assert.ok(lte.length >= 2 && lte.slice(0, -1).every(s => s === 'LTE:1/1'), lte.join(' '));
   assert.equal(lte[lte.length - 1], 'LTE:120/1850');
 });
 
@@ -123,8 +134,8 @@ test('MU5001: تثبيت 5G موقوف بدون أي أمر', async () => {
   assert.ok(!r.sets.some(s => s.startsWith('NR')));
 });
 
-test('MC801A: التثبيت موقوف وما ينرسل أي أمر', async () => {
-  const r = router('mc801a');
+test('MC889: التثبيت موقوف وما ينرسل أي أمر', async () => {
+  const r = router('mc889');
   const d = drv();
   await assert.rejects(d.lockCell({ tech: 'LTE', pci: '120', arfcn: '1850' }), (e: any) => e.noChange === true);
   assert.ok(!r.sets.some(s => s.startsWith('LTE')));
@@ -142,7 +153,7 @@ test('G5C Ooredoo: مقفول افتراضياً بدون أي أمر، والم
   const it = (await d.getLabs()).find((x: any) => x.id === 'cell-trial');
   assert.equal(it.value, '0');
   assert.match(it.confirm, /ضبط مصنع/);
-  router('mc801a');
+  router('mc889');
   assert.ok(!(await drv().getLabs()).some((x: any) => x.id === 'cell-trial'));
 });
 
@@ -224,4 +235,78 @@ test('تجربة أمر الفك: مخفية بدون مفتاح المطوّر�
     await assert.rejects(d.runLab(UNLOCK_TEST_ID), (e: any) => e.noChange === true);
     assert.ok(!r.sets.some(s => s.startsWith('LTE')));
   } finally { devLab.zteDns = false; }
+});
+
+// ═══ الفك الرسمي 1/1 (٢٧ ديسمبر) ═══
+const events = () => {
+  const { setCellReporter } = require('../src/drivers/zte/cellLog');
+  const ev: any[] = [];
+  setCellReporter((e: any) => ev.push(e));
+  return ev;
+};
+
+test('MU5001: الفك الرسمي يفضّي القفل ويعيد التشغيل مرة، وينكتب في السجل', async () => {
+  const ev = events();
+  const r = router('mu5001', 'clears');
+  const d = drv();
+  r.st.pci = '426'; r.st.ear = '1300';
+  await d.unlockCell('LTE');
+  assert.deepEqual(cells(r), ['LTE:1/1']);
+  assert.equal(r.st.pci, '');
+  assert.equal(d.boots, 1);
+  assert.equal(ev.length, 1);
+  assert.equal(ev[0].op, 'unlock'); assert.equal(ev[0].ok, true); assert.equal(ev[0].model, 'mu5001');
+  assert.match(ev[0].fw, /MU5001V1.0.2B04/); assert.match(ev[0].trace, /426\/1300/);
+});
+
+test('MU5001: إرجاع اللقطة يفك بالأمر الرسمي بدل ما يثبّته على خليته', async () => {
+  const r = router('mu5001', 'clears');
+  const d = drv();
+  const snap = await d.readLockState();
+  r.st.pci = '300'; r.st.ear = '3000';
+  await d.restoreLockState(snap);
+  assert.deepEqual(cells(r), ['LTE:1/1']);
+  assert.equal(d.boots, 1);
+});
+
+for (const m of ['mc801a', 'mc888'] as const) {
+  test(`${m}: مقفول لين العضو يفتحه، وبعدها يثبّت ويفك بالأمر الرسمي`, async () => {
+    const ev = events();
+    const r = router(m, 'clears');
+    const d = drv();
+    await assert.rejects(d.lockCell(target), /لسا تجربة/);
+    assert.equal(cells(r).length, 0);
+    assert.equal(ev.length, 0);
+    await d.runLab('cell-trial', '1');
+    await d.readLockState();
+    await d.lockCell(target);
+    await d.unlockCell('LTE');
+    assert.deepEqual(cells(r), ['LTE:120/1850', 'LTE:1/1']);
+    assert.deepEqual(ev.map(e => `${e.op}:${e.stage}`), ['lock:ok', 'unlock:ok']);
+    await d.runLab('cell-trial', '0');
+  });
+}
+
+test('MC801A: قبل 1/1 وما انفك ← ما نقول تم، نرجّعه على خليته، والتقرير يقول وين وقف', async () => {
+  const ev = events();
+  const r = router('mc801a', 'sticky');
+  const d = drv();
+  await d.runLab('cell-trial', '1');
+  await d.readLockState();
+  r.st.pci = '300'; r.st.ear = '3000'; r.sets.length = 0;
+  await d.unlockCell('LTE');
+  assert.equal(cells(r).pop(), 'LTE:120/1850');
+  assert.equal(ev[0].ok, false); assert.equal(ev[0].stage, 'home');
+  assert.match(ev[0].trace, /يقرا 300\/3000/);
+});
+
+test('MC888 بنسخة ما تعرض القفل: نلغيه ونقول للعضو، وما نتركه مثبّت بالعمى', async () => {
+  const ev = events();
+  const r = router('mc888', 'hidden');
+  const d = drv();
+  await d.runLab('cell-trial', '1');
+  await d.readLockState();
+  await assert.rejects(d.lockCell(target), /فلغيناه/);
+  assert.deepEqual(cells(r), ['LTE:120/1850', 'LTE:1/1']);
+  assert.equal(ev[0].stage, 'readback');
 });
