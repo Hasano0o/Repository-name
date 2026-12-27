@@ -27,7 +27,7 @@ const INDEX = '<script src="js/base/xml_helper.js?_=5G240401"></script><script s
 
 test('Aurora: md5 الصفحة · التوكن · جسم الطلب', () => {
   assert.equal(P.pageMd5('abc'), '900150983cd24fb0d6963f7d28e17f72'); // md5_vm_test في الصفحة
-  assert.equal(P.auroraPass('r4nd', '%FT^5L3s'), md5('r4nd%FT^5L3s'));
+  assert.equal(P.auroraPass('r4nd', '%Ab^1C2d'), md5('r4nd%Ab^1C2d'));
   assert.equal(P.auroraToken('', 5), '');
   assert.equal(P.auroraToken('tok', 1700000000), md5('tok|1700000000'));
   const b = JSON.parse(P.auroraBody({ a: 1, sms: { id: -1 } }, 'tok', 12));
@@ -79,7 +79,7 @@ test('Aurora: الرسائل · الواي فاي · إخفاء الأسرار',
   assert.equal(body.wifi_if_24G, undefined); assert.equal(body.mode, '2.4G 5G GUEST');
   const dual = P.auroraWifiBody({ ...cfg, mode: 'DUAL', wifi_if_DUAL: { ssid: 'D', key: 'kd' } }, '2.4', '11');
   assert.equal(dual.wifi_if_24G.channel, '11'); assert.equal(dual.wifi_if_5G.channel, '0'); assert.equal(dual.wifi_if_DUAL.ssid, 'D');
-  const m = P.auroraMask({ imei: '860556060106176', a: { key: 'pw', ssid: 'x', iccid: '8996601234567890123' }, n: '12345678901234567' });
+  const m = P.auroraMask({ imei: '490154203237518', a: { key: 'pw', ssid: 'x', iccid: '8996601234567890123' }, n: '12345678901234567' });
   assert.equal(m.imei, '«محذوف»'); assert.equal(m.a.key, '«محذوف»'); assert.equal(m.a.ssid, 'x'); assert.equal(m.n, '«محذوف»');
 });
 
@@ -131,10 +131,10 @@ function aurora(pw: string) {
 }
 
 test('Aurora: دخول ← الإشارة والشبكة والجهاز · الجلسة راحت ← دخول جديد', async () => {
-  const r = aurora('%FT^5L3s');
+  const r = aurora('%Ab^1C2d');
   const d = new AuroraDriver();
   assert.ok(await d.detect('192.168.8.1'));
-  await d.login('192.168.8.1', 'admin', '%FT^5L3s', { fresh: true });
+  await d.login('192.168.8.1', 'admin', '%Ab^1C2d', { fresh: true });
   const s = await d.getSignal();
   assert.equal(s.rsrp, -90); assert.equal(s.nrRsrp, -85); assert.equal(s.network, '5G NSA');
   const n = await d.getNetworkInfo();
