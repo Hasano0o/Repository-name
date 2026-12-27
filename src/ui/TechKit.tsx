@@ -94,7 +94,7 @@ export function GoldBadge({ text, small, mid }: { text: string; small?: boolean;
   );
 }
 /** خوذة الفني */
-function Helmet({ size }: { size: number }) {
+export function Helmet({ size }: { size: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
       <Path d="M3 16a9 9 0 0 1 18 0z" fill={K.gold} />

@@ -26,7 +26,7 @@ test('النقل: بطاقة ما يدعمها الراوتر ما تتحرك م
   assert.equal(sameOrder({ ...DEFAULT_LAYOUT, order: n }), false);
 });
 test('البلاطات المتجاورة في شبكة وحدة، والكاملة لحالها', () => {
-  assert.deepEqual(layoutRows(['hunt', 'lock', 'combo', 'games', 'all']), [['hunt', 'lock'], ['combo'], ['games'], ['all']]);
+  assert.deepEqual(layoutRows(['finder', 'lock', 'combo', 'games', 'all']), [['finder', 'lock'], ['combo'], ['games'], ['all']]);
   assert.deepEqual(layoutRows([]), []);
 });
 test('ألوان البطاقات: الأبيض فوقها مقروء', () => {
@@ -35,7 +35,7 @@ test('ألوان البطاقات: الأبيض فوقها مقروء', () => {
 });
 test('ميزة من «كل المزايا»: تنضاف جنب البلاطات، تنحفظ، وتنشال بلونها', () => {
   let l = addFeat(addFeat(DEFAULT_LAYOUT, 'f:speed'), 'f:newip');
-  assert.deepEqual(l.order.slice(l.order.indexOf('games')), ['games', 'f:speed', 'f:newip', 'techs', 'hunt', 'usage', 'all', 'manage']);
+  assert.deepEqual(l.order.slice(l.order.indexOf('games')), ['games', 'f:speed', 'f:newip', 'usage', 'all', 'manage']);
   assert.equal(addFeat(l, 'f:speed'), l, 'ما تتكرر');
   assert.equal(sameOrder(l), true, 'العناوين تبقى');
   assert.equal(isDefault(l), false);
@@ -44,7 +44,7 @@ test('ميزة من «كل المزايا»: تنضاف جنب البلاطات�
   const top = { ...l, order: moveCard(l.order, l.order, l.order.indexOf('f:speed'), 0) };
   assert.equal(top.order[0], 'f:speed');
   assert.equal(sameOrder(top), false);
-  assert.deepEqual(layoutRows(['f:speed', 'hunt', 'combo']), [['f:speed', 'hunt'], ['combo']]);
+  assert.deepEqual(layoutRows(['f:speed', 'lock', 'combo']), [['f:speed', 'lock'], ['combo']]);
   assert.ok(isDefault(removeFeat(removeFeat(l, 'f:speed'), 'f:newip')));
   assert.equal(cleanLayout({ order: ['f:../x', 'f:', 'f:speed'] }).order.filter(i => i.startsWith('f:')).join(), 'f:speed');
 });
@@ -62,7 +62,6 @@ test('مجموعات الصفحة: ترتيب أدوات الراوتر من ح�
   const of = (g: string) => DEFAULT_LAYOUT.order.filter(c => groupOf(c, true) === g);
   assert.deepEqual(of('tools'), ['autopilot', 'reboot', 'finder', 'lock', 'bandinfo', 'family', 'reset']);
   assert.deepEqual(of('pro'), ['details', 'speed', 'games']);
-  assert.deepEqual(of('tech'), ['techs', 'hunt']);
   assert.equal(groupOf('f:newip', true), 'tools');
   assert.equal(groupOf('f:newip', false), 'page');
   assert.equal(groupOf('games', false), 'page');
@@ -98,10 +97,11 @@ test('«كل المزايا»: المفاتيح والأسماء ما تتكرر
   for (const k of skip) assert.ok(all.some(i => i.key === k), `${k} له زر في الصفحة وما يلقاه البحث`);
   const left = withoutKeys(buildFeatureGroups(info, flags, go, () => {}), skip).flatMap(g => g.items.map(i => i.key));
   for (const k of ['profiles', 'network']) assert.ok(left.includes(k), `${k} انشال من الصفحة ولازم يكون هنا`);
-  assert.ok(!left.includes('hunt'));
+  assert.ok(left.includes('hunt'), 'صيد الإشارة زرها داخل قسم الفنيين ← لازم تبقى هنا');
+  assert.ok(!left.includes('tech'));
 });
 test('زر أخفاه العضو يرجع يطلع في «كل المزايا»', () => {
-  assert.ok(!onPageKeys(info, flags, ['hunt']).has('hunt'));
+  assert.ok(!onPageKeys(info, flags, ['tech']).has('tech'));
   assert.ok(!onPageKeys(info, flags, ['tools']).has('lock'));
   assert.equal(onPageKeys(info, undefined, []).size, 0);
   assert.deepEqual([...onPageKeys(info, { cellular: false }, [])], ['games']);

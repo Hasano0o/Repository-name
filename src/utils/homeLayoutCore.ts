@@ -8,7 +8,7 @@ export type BaseId =
   | 'ca' | 'net' | 'gamecard' | 'guide' | 'combo' | 'tools' | 'pro' | 'tech' | 'rate'
   | 'best' | 'modems' | 'temp' | 'ports' | 'esim'
   | 'autopilot' | 'reboot' | 'finder' | 'lock' | 'bandinfo' | 'family' | 'reset'
-  | 'details' | 'speed' | 'games' | 'techs' | 'hunt'
+  | 'details' | 'speed' | 'games'
   | 'usage' | 'all' | 'manage';
 /** ميزة ضافها العضو من «كل المزايا» — «f:» + مفتاحها في featureGroups (اسمها وأيقونتها ولونها منه وقت العرض) */
 export type FeatId = `f:${string}`;
@@ -17,7 +17,7 @@ export const isFeat = (id: string): id is FeatId => /^f:[a-z0-9]{1,24}$/i.test(i
 export const featKey = (id: FeatId) => id.slice(2);
 
 /** page = بطاقة في الصفحة · الباقي أزرار داخل بطاقتها (صفحة 4G/5G بس) */
-export type Group = 'page' | 'tools' | 'pro' | 'tech';
+export type Group = 'page' | 'tools' | 'pro';
 export interface CardInfo {
   id: BaseId; title: string; icon: string; color: string; group?: Group;
   /** بلاطة نص عرض (لو كانت في الصفحة نفسها) */ tile?: boolean; /** تطلع بس لو الراوتر يعطيها */ maybe?: boolean;
@@ -33,7 +33,7 @@ export const CARDS: CardInfo[] = [
   { id: 'combo', title: 'تردداتك الحين', icon: 'layers', color: '#2f6bff', plain: true },
   { id: 'tools', title: 'أدوات الراوتر', icon: 'sliders', color: '#7c3aed', plain: true },
   { id: 'pro', title: 'أدوات متقدمة', icon: 'star', color: '#b45309', plain: true },
-  { id: 'tech', title: 'الفنيين وصيد الإشارة', icon: 'user', color: '#c2410c', plain: true },
+  { id: 'tech', title: 'قسم الفنيين', icon: 'user', color: '#c2410c', plain: true },
   { id: 'rate', title: 'قسم التقييم', icon: 'star', color: '#d97706', plain: true },
   { id: 'best', title: 'إعداداتي الممتازة', icon: 'star', color: '#b45309', maybe: true },
   { id: 'modems', title: 'الشرايح الثانية', icon: 'phone', color: '#475569', maybe: true },
@@ -51,8 +51,6 @@ export const CARDS: CardInfo[] = [
   { id: 'details', title: 'تحليل الشبكة', icon: 'trend', color: '#a81f6a', group: 'pro', tile: true },
   { id: 'speed', title: 'اختبار السرعة', icon: 'speed', color: '#0f8577', group: 'pro', tile: true },
   { id: 'games', title: 'مُحسّن الألعاب', icon: 'game', color: '#6a2fd0', group: 'pro', tile: true },
-  { id: 'techs', title: 'قسم الفنيين', icon: 'user', color: '#b85a10', group: 'tech', tile: true },
-  { id: 'hunt', title: 'صيد الإشارة', icon: 'aim', color: '#1656d8', group: 'tech', tile: true },
   { id: 'usage', title: 'استهلاك الباقة', icon: 'chart', color: '#16a34a', maybe: true },
   { id: 'all', title: 'كل المزايا', icon: 'grid', color: '#4f46e5', keep: true },
   { id: 'manage', title: 'إدارة الراوتر', icon: 'settings', color: '#475569', keep: true, plain: true },

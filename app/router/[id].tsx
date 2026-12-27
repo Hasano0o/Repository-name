@@ -59,7 +59,7 @@ import { FONT } from '../../src/ui/fonts';
 import { AllFeaturesCard, AllItem } from '../../src/ui/AllFeaturesCard';
 import { ManageBar } from '../../src/ui/ManageBar';
 import { StoreAd } from '../../src/ui/StoreAd';
-import { TechStrip, techHref, useRateDue } from '../../src/ui/TechStrip';
+import { TechStrip } from '../../src/ui/TechStrip';
 import { ComboCard } from '../../src/ui/ComboCard';
 import { D, DeckAd, DeckCa, DeckGames, DeckGuide, DeckHead, DeckNet, DeckRate, DeckSignal, DeckTool, DeckTools, shortDur, useDeckPing } from '../../src/ui/RouterDeck';
 import { BestLocksEntry } from '../../src/ui/BestLocksCard';
@@ -907,9 +907,7 @@ export default function RouterDashboard() {
   const haveCards = useMemo<CardId[]>(() => CARDS.map(c => c.id).filter(c => {
     switch (c) {
       case 'ca': return deck && feat.carriers;
-      case 'net': case 'gamecard': return deck;
-      // بدون أبراج الدليل يفتح «صيد الإشارة» نفسها ← زرها في بطاقة الفنيين يكفي
-      case 'guide': return deck && feat.cells;
+      case 'net': case 'gamecard': case 'guide': return deck;
       case 'autopilot': case 'combo': return cell && feat.bands;
       case 'bandinfo': return cell && feat.carriers;
       case 'reboot': return cell && feat.reboot;
@@ -919,7 +917,7 @@ export default function RouterDashboard() {
       case 'usage': return !!usage;
       default: return cell;
     }
-  }), [deck, cell, feat.carriers, feat.cells, feat.bands, feat.reboot, canReset, familyOn, usage]);
+  }), [deck, cell, feat.carriers, feat.bands, feat.reboot, canReset, familyOn, usage]);
   const titled = sameOrder(layout);
   /** الميزة المضافة لو صار لها زر أصلي هنا ← ما نكررها */
   const canShow = (c: CardId) => !layout.hidden.includes(c) && (isFeat(c) ? featItems.has(featKey(c)) && !haveCards.includes(featKey(c) as CardId) : haveCards.includes(c));
@@ -942,10 +940,10 @@ export default function RouterDashboard() {
         />
       );
       case 'gamecard': return <DeckGames ping={pings.game} tried={pings.done} onPress={go('ping')} />;
-      case 'guide': return <DeckGuide onPress={go('advisor')} />;
+      case 'guide': return <DeckGuide onPress={go(feat.cells ? 'advisor' : 'hunt')} />;
       case 'tools': return <DeckTools title="أدوات الراوتر" icon="tools" items={toolsOf('tools')} />;
       case 'pro': return <DeckTools title="أدوات متقدمة" icon="crown" items={toolsOf('pro')} small />;
-      case 'tech': return <DeckTools title="الفنيين وصيد الإشارة" icon="tech" items={toolsOf('tech')} wide />;
+      case 'tech': return <TechStrip rid={r.id} />;
       case 'rate': return <DeckRate />;
       case 'manage': return <ManageBar onEdit={() => router.push(`/add-router?id=${r.id}` as Href)} onDelete={onDelete} />;
       case 'combo': return <ComboCard r={r} />;
@@ -1023,7 +1021,6 @@ export default function RouterDashboard() {
   const lteCc = (carriers ?? []).filter(c => c.tech === 'LTE');
   const lteMhz = lteCc.length > 1 && lteCc.every(c => !!c.bandwidth) ? lteCc.reduce((a, c) => a + (c.bandwidth ?? 0), 0) : undefined;
   const to = (path: string) => () => { if (info) router.push(`/${path}/${info.id}` as Href); };
-  const rateName = useRateDue();
   /** أزرار بطاقات الأدوات — ترتيبها وألوانها من «رتّب صفحتي»، واللي ما يدعمه الراوتر ما يطلع */
   const TOOLS: Partial<Record<CardId, Omit<DeckTool, 'key'>>> = {
     autopilot: { a: 'الضبط', b: 'الشامل', icon: 'spark', tone: 'blue', onPress: to('autopilot') },
@@ -1036,10 +1033,8 @@ export default function RouterDashboard() {
     details: { a: 'تحليل الشبكة', b: 'تفاصيل متقدمة', icon: 'pulse', tone: 'pink', onPress: to('details') },
     speed: { a: 'اختبار السرعة', b: 'قياس الشبكة', icon: 'speed', tone: 'teal', onPress: to('speed') },
     games: { a: 'تحسين الألعاب', b: 'تقليل البنق', icon: 'game', tone: 'violet', onPress: to('ping') },
-    techs: { a: 'قسم الفنيين', b: rateName ? `⭐ قيّم خدمة ${rateName}` : 'اطلب · قيّم · سجّل', icon: 'user', tone: 'orange', onPress: () => router.push(techHref(rateName, info?.id)) },
-    hunt: { a: 'صيد الإشارة', b: 'أقوى اتجاه', icon: 'aim', tone: 'blue', onPress: to('hunt') },
   };
-  function toolsOf(g: 'tools' | 'pro' | 'tech'): DeckTool[] {
+  function toolsOf(g: 'tools' | 'pro'): DeckTool[] {
     return layout.order.filter(c => groupOf(c, true) === g && canShow(c)).flatMap((c): DeckTool[] => {
       const tint = layout.colors[c];
       if (!isFeat(c)) return TOOLS[c] ? [{ key: c, tint, ...TOOLS[c] }] : [];
@@ -1442,7 +1437,7 @@ export default function RouterDashboard() {
         )}
 
         {!feat.cellular && <StoreAd />}
-        {/* 4G/5G: الفنيين صاروا بطاقة مع «صيد الإشارة» */}
+        {/* 4G/5G: بانر الفنيين من ضمن بطاقات «رتّب صفحتي» */}
         {!loading && !cell && <TechStrip />}
       </ScrollView>
 

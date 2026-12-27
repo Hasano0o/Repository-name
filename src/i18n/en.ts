@@ -5715,4 +5715,13 @@ export const EN_PATTERNS: Record<string, string> = {
   "إعادة ضبط الإعدادات": "Reset settings",
   "أدواتك أقرب ومرتبة": "Your tools, closer and tidier",
   "الضبط الشامل وأفضل إعداد والعائلة صارت مع أدوات الراوتر": "Full tune-up, Best setup and Family are now with the router tools",
+  "صيد الإشارة يقرأ من الراوتر نفسه. اتصل بالواي فاي حقه وأضفه.": "Signal Hunt reads from the router itself. Connect to its Wi-Fi and add it.",
+  "دليلك لخدمات تركيب وصيانة الراوتر وتحسين الشبكة": "Your guide to router installation, repair and network tuning",
+  "تحديد أفضل اتجاه للبرج\nورفع قوة الإشارة خطوة بخطوة": "Find the best tower direction\nand raise signal step by step",
+  "تركيب": "Install",
+  "صيانة": "Repair",
+  "تحسين الشبكة": "Tune-up",
+  "قسم الفنيين — قيّم خدمة {0}": "Technicians — rate {0}'s service",
+  "«قسم الفنيين» بشكل جديد": "A new look for Technicians",
+  "الفنيين ووزن الإشارة وصيد الإشارة في صفحة وحدة، نهاري وليلي": "Technicians, signal weighing and Signal Hunt on one page, light and dark",
 };

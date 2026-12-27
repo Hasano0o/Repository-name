@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings' | 'pro';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-28', drivers: '*', go: 'router', icon: '👷', title: '«قسم الفنيين» بشكل جديد', text: 'الفنيين ووزن الإشارة وصيد الإشارة في صفحة وحدة، نهاري وليلي' },
   { at: '2026-12-28', drivers: '*', go: 'router', icon: '🔗', title: 'الثانوي النايم صار تطلع أرقامه', text: 'قِس السرعة وبنقول لك أي ترددات اشتغلت وقتها وقوتها' },
   { at: '2026-12-27', drivers: '*', go: 'router', icon: '🧰', title: 'أدواتك أقرب ومرتبة', text: 'الضبط الشامل وأفضل إعداد والعائلة صارت مع أدوات الراوتر' },
   { at: '2026-12-27', drivers: '*', go: 'router', icon: '📊', title: 'صفحة «التفاصيل التقنية» بشكل جديد', text: 'كل قياسات 4G و5G والتشخيص وبرجك على الخريطة، نهاري وليلي' },

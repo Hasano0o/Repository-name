@@ -264,6 +264,7 @@ Bandly: تطبيق Expo (SDK 57، expo-router، TypeScript strict) يدير را
 - المتابعة: Play Console ← الأعطال، النسبة لازم تنزل خلال أسبوع أو أسبوعين (الحد السيئ عند قوقل 1.09%).
 
 ## تصميم ٢٧ ديسمبر ٢٠٢٦ (أربع شاشات من صور حسن، نهاري وليلي)
+- **قسم الفنيين (٢٨ ديسمبر):** البانر `TechStrip.tsx` في صفحة الراوتر (بطاقة `tech`) والصفحة `app/techhub.tsx`؛ الصور `tech-banner-* tech-hub-hero-* tech-art-* tech-top-*` بدون كتابة والنص حي. «صيد الإشارة» داخلها وفي «كل المزايا».
 - الألوان والإطار المشترك: `src/ui/deck.tsx` (D · DeckCard · TECH_G). الرئيسية `HomeDeck.tsx` (+ الشريط السفلي `HomeNav`) · صفحة الراوتر `RouterDeck.tsx` + `ComboCard.tsx` · الترددات `FreqDeck.tsx` · التفاصيل `DetailsDeck.tsx` · نافذة التقدّم `Progress.tsx`.
 - صور الترويسات والراوترات مقصوصة من صور حسن (`assets/images/freq-* home-* details-* ad-house-*`) بدون شعارات شركات.
 - **«رتّب صفحتي» يشمل الصفحة كلها** ما عدا القراءة والإعلان: كل بطاقة/زر جديد = سطر في `CARDS` (`homeLayoutCore.ts`) بمجموعته (page/tools/pro/tech) + شرطه في `haveCards` + رسمه في `homeCard` أو `TOOLS` (`app/router/[id].tsx`). الإعلان مكانه من `adIndex`.

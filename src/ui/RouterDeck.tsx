@@ -363,10 +363,10 @@ function ToolBtn({ t, small }: { t: DeckTool; small?: boolean }) {
     </Pressable>
   );
 }
-export function DeckTools({ title, icon, items, small, wide }: { title: string; icon: 'tools' | 'crown' | 'tech'; items: DeckTool[]; small?: boolean; wide?: boolean }) {
+export function DeckTools({ title, icon, items, small }: { title: string; icon: 'tools' | 'crown'; items: DeckTool[]; small?: boolean }) {
   const { width } = useWindowDimensions();
   // الصغيرة: الأيقونة فوق النص عشان الاسم ينقرى كامل على الجوال
-  const cols = wide ? 2 : small ? 4 : width < 350 ? 2 : 3;
+  const cols = small ? 4 : width < 350 ? 2 : 3;
   if (!items.length) return null;
   const rows = toolRows(items, cols);
   return (
@@ -375,7 +375,6 @@ export function DeckTools({ title, icon, items, small, wide }: { title: string; 
         <View>
           {icon === 'crown'
             ? <Svg width={20} height={18} viewBox="0 0 24 20"><Path d="M2 4l5.5 5L12 1.5 16.5 9 22 4l-2 14H4z" fill="#f7a81b" stroke="#f7a81b" strokeWidth={1.5} strokeLinejoin="round" /></Svg>
-            : icon === 'tech' ? <TowerIcon color={D.orange} size={20} />
             : <Icon name="sliders" size={18} color={D.violet} stroke={2.4} />}
         </View>
         <Text style={s.titleTxt}>{title}</Text>

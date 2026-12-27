@@ -79,7 +79,7 @@ export function buildFeatureGroups(info: SavedRouter, f: FeatFlags | undefined, 
         notDevice && { key: 'wifi', title: 'شارك الواي فاي', icon: 'wifi', color: BLUE, onPress: go(`/wifi/${rid}`) },
         !!f?.sms && { key: 'sms', title: 'الرسائل', icon: 'sms', color: VIOLET, onPress: go(`/sms/${rid}`) },
         { key: 'profiles', title: 'نسخ الإعدادات', icon: 'folder', color: TEAL, find: 'ملفاتي', onPress: go(`/profiles/${rid}`) },
-        cell && { key: 'techs', title: 'قسم الفنيين', icon: 'user', color: ORANGE, onPress: go(`/techhub?rid=${rid}`) },
+        cell && { key: 'tech', title: 'قسم الفنيين', icon: 'user', color: ORANGE, onPress: go(`/techhub?rid=${rid}`) },
         !!f?.usage && { key: 'plan', title: 'باقتي', icon: 'chart', color: AMBER, onPress: go(`/plan/${rid}`) },
       ]),
     },
@@ -99,7 +99,7 @@ export function onPageKeys(info: SavedRouter, f: FeatFlags | undefined, hidden: 
     ...(off('tools') ? [] : ['autopilot', 'reboot', 'finder', 'lock', 'bandinfo', 'family']),
     ...(off('combo') ? [] : ['band']), // زر التغيير داخل بطاقة «تردداتك الحين»
     ...(off('pro') ? [] : ['details', 'speed', 'games']),
-    ...(off('tech') ? [] : ['techs', 'hunt']),
+    'tech', // بانر «قسم الفنيين»
   ].filter(k => !off(k));
   return new Set(f.quick ? [...keys, 'quick'] : keys); // المساعد زر عائم في الصفحة
 }

@@ -1,73 +1,65 @@
 /**
- * كرت تحت البنر: «قسم الفنيين» (app/techhub) — كل شي للفنيين والعملاء من مكان واحد (طلب حسن ١٩ ديسمبر)
+ * بانر «قسم الفنيين» في صفحة الراوتر — تصميم حسن ٢٨ ديسمبر ٢٠٢٦ (صورتين: ليلي ونهاري) ← يفتح app/techhub.
+ * الصورة (الفني والبرج والإطار والسهم) مقصوصة بدون كتابة، والنص حي فوقها عشان الإنجليزي وتذكير التقييم.
  */
 import { useCallback, useState } from 'react';
-import { Pressable, Text, View } from '../i18n/rn';
+import { Image, useWindowDimensions, View as RNView } from 'react-native';
+import { Pressable, Text } from '../i18n/rn';
 import { router, Href, useFocusEffect } from 'expo-router';
 import { loadOrders } from '../store/techOrders';
 import { rateState } from '../utils/techRank';
-import { LinearGradient } from 'expo-linear-gradient';
-import Svg, { Circle, Path } from 'react-native-svg';
-import { FONT } from './fonts';
-import { C, tBd, tBg, tFg } from './theme';
-
 import { sheet, EN_MODE } from '../i18n';
-/** دبوس موقع وفوقه موجات إشارة */
-function NearIcon() {
-  return (
-    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-      <Path d="M12 22s-6.5-5.6-6.5-10.6a6.5 6.5 0 0 1 13 0C18.5 16.4 12 22 12 22z" fill="#ffffff" />
-      <Circle cx={12} cy={11.3} r={2.4} fill="#ea580c" />
-      <Path d="M16.6 3.2a8 8 0 0 1 3.3 3.6" stroke="#ffffff" strokeWidth={1.8} strokeLinecap="round" />
-      <Path d="M18.8 1.2a11 11 0 0 1 4 5" stroke="#ffffff" strokeWidth={1.6} strokeLinecap="round" opacity={0.6} />
-    </Svg>
-  );
-}
-
-function Chevron({ color }: { color: string }) {
-  return (
-    <Svg width={13} height={13} viewBox="0 0 24 24" fill="none">
-      <Path d={EN_MODE ? 'M9 18l6-6-6-6' : 'M15 18l-6-6 6-6'} stroke={color} strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" />
-    </Svg>
-  );
-}
+import { Helmet } from './TechKit';
+import { FONT } from './fonts';
+import { isDark } from './theme';
 
 /** اسم الفني اللي خدمته تنتظر تقييم (أو فاضي) */
-export function useRateDue(): string {
+function useRateDue(): string {
   const [due, setDue] = useState('');
   useFocusEffect(useCallback(() => {
     loadOrders().then(l => setDue(l.find(o => rateState(o, Date.now()) === 'open')?.tech?.name ?? '')).catch(() => {});
   }, []));
   return due;
 }
-export const techHref = (due: string, rid?: string) => (due ? '/techs?tab=orders' : rid ? `/techhub?rid=${rid}` : '/techhub') as Href;
 
-/** كرت واحد يفتح كل القسم. لو عند العميل خدمة ما قيّمها، الكرت يذكّره ويفتح «طلباتي» */
+/** أماكن النص كنسبة من الصورة (x, y, عرض, ارتفاع) */
+const B = isDark
+  ? { img: require('../../assets/images/tech-banner-dark.webp'), r: 1200 / 340, title: [0.385, 0.27, 0.46, 0.32], sub: [0.385, 0.57, 0.46, 0.2], fg: '#ffffff', sfg: '#d3d8f5', dot: '#a855f7' }
+  : { img: require('../../assets/images/tech-banner-light.webp'), r: 1200 / 380, title: [0.4, 0.24, 0.47, 0.3], sub: [0.415, 0.56, 0.445, 0.17], fg: '#0b1f63', sfg: '#14246b', dot: '#7a22e6' };
+
+/** لو عند العميل خدمة ما قيّمها، البانر يذكّره ويفتح «طلباتي» */
 export function TechStrip({ rid }: { rid?: string }) {
   const due = useRateDue();
+  const { width } = useWindowDimensions();
+  const w = Math.min(width, 620) - 22, h = w / B.r, z = w / 368;
+  const box = ([x, y, bw, bh]: number[]) => ({ position: 'absolute' as const, left: x * w, top: y * h, width: bw * w, height: bh * h });
+  const row = { flexDirection: EN_MODE ? 'row' as const : 'row-reverse' as const, alignItems: 'center' as const, justifyContent: 'center' as const };
+  const sub = [s.sub, { fontSize: 11.5 * z, lineHeight: 18 * z, color: B.sfg }];
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel="قسم الفنيين"
-      onPress={() => router.push(techHref(due, rid))}
-      style={({ pressed }) => [s.tile, { borderColor: tBd('#fdba74') }, pressed && s.pressed]}>
-      <LinearGradient colors={['#fbbf24', '#f97316', '#db2777']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.icon}><NearIcon /></LinearGradient>
-      <View style={s.txt}>
-        <Text style={s.title} numberOfLines={1}>قسم الفنيين</Text>
-        <Text style={s.sub} numberOfLines={2}>{due ? `⭐ كيف كانت خدمة ${due}؟ قيّمها` : 'اطلب فني · قيّم الخدمة · وزن الإشارة · سجّل كفني'}</Text>
-      </View>
-      <View style={[s.chev, { backgroundColor: tBg('#ffedd5') }]}><Chevron color={tFg('#c2410c')} /></View>
+    <Pressable accessibilityRole="button" accessibilityLabel={due ? `قسم الفنيين — قيّم خدمة ${due}` : 'قسم الفنيين'}
+      onPress={() => router.push((due ? '/techs?tab=orders' : rid ? `/techhub?rid=${rid}` : '/techhub') as Href)}
+      style={({ pressed }) => [{ width: w, height: h, alignSelf: 'center' }, pressed && s.pressed]}>
+      <Image source={B.img} resizeMode="stretch" style={{ width: w, height: h }} />
+      <RNView pointerEvents="none" style={[box(B.title), row, { gap: 7 * z }]}>
+        <Helmet size={33 * z} />
+        <Text style={[s.title, { fontSize: (EN_MODE ? 20 : 25) * z, lineHeight: 37 * z, color: B.fg }]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1}>قسم الفنيين</Text>
+      </RNView>
+      <RNView pointerEvents="none" style={[box(B.sub), row, { gap: 7 * z }]}>
+        {due ? <Text style={sub} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1}>{`⭐ كيف كانت خدمة ${due}؟ قيّمها`}</Text> : (
+          <>
+            <Text style={sub} maxFontSizeMultiplier={1}>تركيب</Text><RNView style={[s.dot, { backgroundColor: B.dot }]} />
+            <Text style={sub} maxFontSizeMultiplier={1}>صيانة</Text><RNView style={[s.dot, { backgroundColor: B.dot }]} />
+            <Text style={sub} numberOfLines={1} maxFontSizeMultiplier={1}>تحسين الشبكة</Text>
+          </>
+        )}
+      </RNView>
     </Pressable>
   );
 }
 
 const s = sheet({
-  tile: {
-    flexDirection: 'row-reverse', alignItems: 'center', gap: 12, marginTop: 6, paddingVertical: 13, paddingHorizontal: 13,
-    borderRadius: 18, backgroundColor: C.card, borderWidth: 1.5,
-  },
-  pressed: { opacity: 0.85, transform: [{ scale: 0.985 }] },
-  icon: { width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  txt: { flex: 1, gap: 1 },
-  title: { fontFamily: FONT.bold, color: C.text, fontSize: 16.5, textAlign: 'right' },
-  sub: { fontFamily: FONT.medium, color: C.sub, fontSize: 12.5, lineHeight: 19, textAlign: 'right' },
-  chev: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  pressed: { opacity: 0.88, transform: [{ scale: 0.985 }] },
+  title: { fontFamily: FONT.bold, flexShrink: 1, textAlign: 'center' },
+  sub: { fontFamily: FONT.semibold, flexShrink: 1, textAlign: 'center' },
+  dot: { width: 5, height: 5, borderRadius: 3 },
 });

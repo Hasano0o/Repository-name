@@ -29,7 +29,7 @@ const EDGE = 110;
 const SPRING = { damping: 22, stiffness: 260 };
 
 const TABS: { id: Group; title: string }[] = [
-  { id: 'page', title: 'بطاقات الصفحة' }, { id: 'tools', title: 'أدوات الراوتر' }, { id: 'pro', title: 'أدوات متقدمة' }, { id: 'tech', title: 'الفنيين' },
+  { id: 'page', title: 'بطاقات الصفحة' }, { id: 'tools', title: 'أدوات الراوتر' }, { id: 'pro', title: 'أدوات متقدمة' },
 ];
 
 interface RowProps {
