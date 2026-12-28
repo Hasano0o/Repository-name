@@ -13,7 +13,7 @@ import { View, Text, Pressable } from '../i18n/rn';
 import { sheet } from '../i18n';
 import { Icon } from './Icon';
 import { DeckCtx } from './GlassCard';
-import { FONT } from './fonts';
+import { fitW, FONT } from './fonts';
 import { isDark } from './theme';
 import { L } from './LockDeck';
 
@@ -137,7 +137,7 @@ export function SceneBtn({ text, icon, onPress, busy, colors, flex, height = 46 
     <Pressable onPress={onPress} disabled={busy} accessibilityRole="button" accessibilityLabel={text} style={({ pressed }) => [s.btn, flex && { flex: 1 }, busy && { opacity: 0.5 }, pressed && { opacity: 0.85 }]}>
       <LinearGradient colors={colors ?? (isDark ? ['#2f9cff', '#4a2bf0', '#c05cff'] : ['#0a6cff', '#3a40f0', '#8a35f0'])} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0.3 }} style={[s.btnIn, { minHeight: height }]}>
         {icon}
-        <Text style={s.btnT} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{text}</Text>
+        <Text style={[s.btnT, { minWidth: 0, width: fitW(text, 16), textAlign: 'center' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{text}</Text>
       </LinearGradient>
     </Pressable>
   );

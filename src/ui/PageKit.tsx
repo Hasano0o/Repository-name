@@ -13,7 +13,7 @@ import { View, Text, Pressable, TextInput } from '../i18n/rn';
 import { EN_MODE, sheet } from '../i18n';
 import { Icon } from './Icon';
 import { DeckCtx } from './GlassCard';
-import { FONT } from './fonts';
+import { fitW, FONT } from './fonts';
 import { isDark } from './theme';
 
 type G3 = [string, string, ...string[]];
@@ -207,7 +207,7 @@ export function MainBtn({ text, icon, onPress, off, busy, flex }: { text: string
       style={({ pressed }) => [flex && { flex: 1, minWidth: 0 }, off && { opacity: 0.55 }, pressed && { opacity: 0.85, transform: [{ scale: 0.99 }] }]}>
       <LinearGradient colors={K.main} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0.25 }} style={[s.main, isDark && { borderWidth: 1, borderColor: '#d9b8ff99' }]}>
         {busy ? <ActivityIndicator color="#fff" /> : icon}
-        <Text style={s.mainT} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{text}</Text>
+        <Text style={[s.mainT, { minWidth: 0, width: fitW(text, 16), textAlign: 'center' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{text}</Text>
       </LinearGradient>
     </Pressable>
   );
@@ -217,7 +217,7 @@ export function SoftBtn({ text, icon, onPress, off, color, flex = true }: { text
     <Pressable onPress={onPress} disabled={off} accessibilityRole="button" accessibilityState={{ disabled: !!off }} accessibilityLabel={text}
       style={({ pressed }) => [s.soft, flex && { flex: 1, minWidth: 0 }, off && { opacity: 0.45 }, pressed && { opacity: 0.7 }]}>
       {icon}
-      <Text style={[s.softT, !!color && { color }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{text}</Text>
+      <Text style={[s.softT, { minWidth: 0, width: fitW(text, 14), textAlign: 'center' }, !!color && { color }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{text}</Text>
     </Pressable>
   );
 }

@@ -4,6 +4,7 @@
  * نص ما له ترجمة يطلع عربي — فزيد هنا بأي وقت.
  */
 export const EN: Record<string, string> = {
+  "ما فيه حجب محفوظ": "No saved blocks",
   'MikroTik بشريحة: الإشارة والأجهزة والتحكم. تثبيت الترددات والأبراج مو متاح للحين.': "MikroTik with a SIM: signal, devices and controls. Band and cell locking is not available yet.",
   'راوتر بدون شريحة، فما فيه إشارة ولا أبراج. المتاح: الأجهزة، الحظر، تحديد السرعة، الواي فاي، وإعادة التشغيل.': "No SIM in this router, so no signal or towers. Available: devices, blocking, speed limits, Wi-Fi and reboot.",
   'راوتر واي فاي من شاومي بدون شريحة، فما فيه إشارة ولا أبراج. المتاح: الأجهزة، الحظر، السرعة، الواي فاي، وإعادة التشغيل.': "A Xiaomi Wi-Fi router with no SIM, so no signal or towers. Available: devices, blocking, speed, Wi-Fi and reboot.",

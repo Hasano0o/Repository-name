@@ -1,5 +1,11 @@
 import React from 'react';
-import { Platform, Text, TextInput, StyleSheet } from 'react-native';
+import { PixelRatio, Platform, Text, TextInput, StyleSheet } from 'react-native';
+
+/**
+ * عرض مريح لنص داخل زر أو حبة: بعض جوالات أندرويد تقيس الخط العريض أضيق من حقيقته بشعرة فتطيح آخر كلمة
+ * («تطبيق الحظر على …» عند حسن ٢٨ ديسمبر). زيادة بسيطة بالعرض تمنعها، ومع flexShrink ما يطلع برا الزر.
+ */
+export const fitW = (text: string, size: number) => Math.ceil((text.length * size * 0.52 + 8) * PixelRatio.getFontScale());
 
 export const FONT = {
   regular: 'IBMPlexSansArabic_400Regular',

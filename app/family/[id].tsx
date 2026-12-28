@@ -19,7 +19,7 @@ import { APPS, appState, applyApps, blockedApps, blockedMacs, clearScope, Scope,
 import { NetPauseCard } from '../../src/ui/NetPauseCard';
 import { haptic } from '../../src/utils/haptic';
 import { Icon, IconName } from '../../src/ui/Icon';
-import { FONT } from '../../src/ui/fonts';
+import { fitW, FONT } from '../../src/ui/fonts';
 import { C, isDark } from '../../src/ui/theme';
 import { Panel } from '../../src/ui/LockDeck';
 import { CardHead, devGlyph, FK as K, SceneBtn, ScenePage, SG, Toggle, VIOLET } from '../../src/ui/SceneKit';
@@ -40,6 +40,8 @@ export default function Family() {
   const [scope, setScope] = useState<Scope | null>(null);
   const [draft, setDraft] = useState<Record<string, boolean>>({});
   const [pick, setPick] = useState(false);
+  /** «الحجب المحفوظ» مقفول من البداية — قائمته طويلة (طلب حسن ٢٨ ديسمبر) */
+  const [savedOpen, setSavedOpen] = useState(false);
   const [busy, setBusy] = useState<'' | 'load' | 'save'>('load');
   const [err, setErr] = useState('');
   const alive = useRef(true);
@@ -130,6 +132,9 @@ export default function Family() {
     ...(perDev ? [...devs.map(d => up(d.mac)), ...blockedMacs(list).filter(m => !devs.some(d => up(d.mac) === m))]
       .map(m => ({ key: m, sc: m, name: nameOf(m), ip: devs.find(d => up(d.mac) === m)?.ip ?? 'غير متصل' })) : []),
   ];
+  const held = rows.filter(r => blockedApps(list ?? [], r.sc).length > 0);
+  // اللي عليها حجب أول
+  const sorted = [...held, ...rows.filter(r => !held.includes(r))];
   const scopeName = scope === null ? 'اختر الجهاز' : scope === '' ? 'كل الأجهزة' : nameOf(scope);
 
   return (
@@ -193,12 +198,17 @@ export default function Family() {
             </Panel>
 
             <Panel style={{ gap: 9 }}>
-              <CardHead icon={<SG n="bookmark" size={25} color={VIOLET} w={2} />} title="الحجب المحفوظ" />
+              <Pressable onPress={() => setSavedOpen(o => !o)} accessibilityRole="button" accessibilityState={{ expanded: savedOpen }} accessibilityLabel="الحجب المحفوظ" hitSlop={8}>
+                <CardHead icon={<SG n="bookmark" size={25} color={VIOLET} w={2} />} title="الحجب المحفوظ"
+                  sub={held.length ? held.map(r => r.name).join(' · ') : 'ما فيه حجب محفوظ'}
+                  right={<View style={[s.arrow, { transform: [{ rotate: savedOpen ? '-90deg' : '90deg' }] }]}><Icon name="chevron" size={16} color={K.text} stroke={3} /></View>} />
+              </Pressable>
+              {savedOpen && <>
               <View style={[s.tr, s.thead]}>
                 <Text style={[s.th, s.c1]}>الجهاز</Text><Text style={[s.th, s.c2]}>الحجب</Text><Text style={[s.th, s.c3]}>إزالة</Text>
               </View>
               {!rows.length && <Text style={s.none}>ما فيه أجهزة متصلة.</Text>}
-              {rows.map(r => {
+              {sorted.map(r => {
                 const apps = blockedApps(list, r.sc);
                 return (
                   <View key={r.key} style={[s.tr, s.line]}>
@@ -210,7 +220,7 @@ export default function Family() {
                       </View>
                     </View>
                     <View style={[s.c2, s.names]}>
-                      {apps.length ? apps.map(a => <Text key={a.id} style={s.tag}>{a.name}</Text>) : <Text style={s.off}>ما فيه</Text>}
+                      {apps.length ? apps.map(a => <Text key={a.id} style={[s.tag, { minWidth: fitW(a.name, 11) + 10, textAlign: 'center' }]}>{a.name}</Text>) : <Text style={[s.off, { flex: 1, textAlign: 'right' }]}>ما فيه</Text>}
                     </View>
                     <View style={[s.c3, { alignItems: 'center' }]}>
                       {apps.length ? (
@@ -222,6 +232,7 @@ export default function Family() {
                   </View>
                 );
               })}
+              </>}
             </Panel>
           </>
         )}
@@ -274,6 +285,7 @@ const s = sheet({
   names: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 4 },
   tag: { color: K.text, backgroundColor: K.soft, fontSize: 11, fontWeight: '700', borderRadius: 999, overflow: 'hidden', paddingVertical: 3, paddingHorizontal: 8 },
   off: { color: K.sub, fontSize: 12.5 },
+  arrow: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: K.inner },
   del: { width: 40, height: 32, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: K.inner },
   back: { flex: 1, backgroundColor: 'rgba(8,12,30,0.5)' },
   sheet: { backgroundColor: C.card, borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 16, gap: 8 },
