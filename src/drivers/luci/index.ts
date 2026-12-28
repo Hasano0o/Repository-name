@@ -14,6 +14,7 @@ import { buildSnapshot } from '../../utils/snapshot';
 import { pro7Signal, pro7Network, Pro7Status } from './pro7';
 import { isSaltedLuci, saltedLoginBody, luciFormAction } from './cudy';
 import { ModInfo, modsFromHtml, modsFromMenu } from '../mods';
+import { OwNet, owChannels, owDevices, owExtras, owHasModem, owNets, owRadios, owRules, owRuleValues, owUplink, owWan, owZones } from './plain';
 import { qmSection, qmEntries, qmSignal, qmNetwork, qmOperator, qmNeighbours, qmBands, qmLocked, qmLockArg, qmPrefer, qmModes, qmScs, QmBandList, bandixRanking } from './qmodem';
 import { M5Json, M5Bands, m5Json, m5IsStatus, m5Signal, m5Network, m5Carriers, m5Neighbours, m5Temps, m5Antennas, m5Bands, m5Locked, m5CellState, m5CellWritable, m5SetAll, m5Mask } from './modem5g';
 import { SalamModem, salamSignal, salamNetwork, salamSim, salamMask, isSalamPage, salamWan, SALAM_WAN_IFS, SALAM_PROBE, salamProbeLine, SALAM_LOCK } from './salam';
@@ -35,6 +36,11 @@ import { WisInfo, WisConfig, WisCell, isWisPage, wisSignal, wisNetwork, wisIs5g,
  */
 /** 10 = NoobWRT: ردود 5gmodem (٢٦ ديسمبر) · 9 = سلام: فحص صفحات المودم المخفية (١١ ديسمبر) */
 const SW = 'luci-pages-10';
+
+/** دوال الشريحة — تنخفي لو الراوتر OpenWrt بدون مودم (KT · LG · شاومي المعدّلة) */
+const CELL_METHODS = ['getSignal', 'getSnapshot', 'getNetworkInfo', 'getCells', 'getBandConfig', 'setBand', 'setNetworkMode', 'getActiveLock', 'getCellLock', 'getCellLocks', 'lockCell', 'unlockCell',
+  'readLockState', 'restoreLockState', 'restoreAll', 'getUsage', 'getCarriers', 'getTemps', 'getAntennas', 'getLabs', 'runLab'] as const;
+const PLAIN_METHODS = ['getNetworkInfo', 'getDeviceDetails', 'getUplink', 'getTraffic', 'getDevices', 'reboot', 'getExtras', 'setBandOn', 'setWifiNames', 'getWifiRadios', 'setWifiChannel', 'getBlockedDevices', 'blockDevice'] as const;
 
 export class LuciDriver implements RouterDriver {
   readonly id = 'luci';
@@ -121,6 +127,7 @@ export class LuciDriver implements RouterDriver {
   async login(host: string, username: string, password: string): Promise<void> {
     if (!isLanHost(host)) throw new Error('العنوان لازم يكون محلي (192.168 / 10 / 172)');
     this.host = host;
+    this.detachPlain();
     this.stok = '';
     this.wis = false;
     this.salamUi = false;
@@ -195,7 +202,7 @@ export class LuciDriver implements RouterDriver {
         this.getTemps = async () => m5Temps(await this.m5Status());
         this.getAntennas = async () => m5Antennas(await this.m5Status());
         this.getDevices = async () => wisLeases(JSON.stringify({ leases: (await this.ubus('luci-rpc', 'getDHCPLeases', { family: 4 }))?.dhcp_leases }));
-      }
+      } else if (this.modern && !this.wis && !this.salamUi) await this.attachPlain().catch(e => diag(`[luci] فحص بدون شريحة: ${String(e?.message ?? e).slice(0, 80)}`));
       return;
     }
     if (passOnly) {
@@ -694,6 +701,103 @@ export class LuciDriver implements RouterDriver {
   async getMods(): Promise<ModInfo | null> {
     if (!this.modern) return this.home ? modsFromHtml(this.home) : null;
     return modsFromMenu(await (await http(`${this.base()}${this.root()}/admin/menu`, {}, 10000)).text());
+  }
+
+  // ═══════════ OpenWrt بدون شريحة (plain.ts) ═══════════
+  private plain = false;
+  private detachPlain(): void {
+    if (!this.plain) return;
+    this.plain = false;
+    for (const k of [...CELL_METHODS, ...PLAIN_METHODS]) delete (this as any)[k];
+    (this as any).capabilities = ['signal', 'cells', 'bandLock'];
+  }
+  /** مؤكد إن ما فيه مودم بس: لا QModem ولا 5gmodem ولا واجهة شبكة بشريحة. أي شك ← يبقى مثل قبل */
+  private async attachPlain(): Promise<void> {
+    if (await this.qmodem().catch(() => 'شك')) return;
+    const dump = () => this.ubus('network.interface', 'dump');
+    if (owHasModem(await dump()) !== false) return;
+    const board = await this.ubus('system', 'board').catch(() => null);
+    const model = String(board?.model ?? '').trim();
+    if (model) this.name = `${model} (OpenWrt)`;
+    this.plain = true;
+    diag(`[luci] OpenWrt بدون شريحة: ${model || '؟'} · ${board?.release?.version ?? '؟'}`);
+    const me = this as any;
+    for (const k of CELL_METHODS) me[k] = undefined;
+    me.capabilities = ['devices', 'traffic', 'reboot', 'block'];
+    const nets = async (): Promise<OwNet[]> => owNets(await this.ubus('luci-rpc', 'getWirelessDevices'));
+    me.getUplink = async () => owUplink(await dump());
+    me.getNetworkInfo = async () => ({ connected: owUplink(await dump())?.connected });
+    me.getDeviceDetails = async (): Promise<DeviceDetails> => {
+      const w = owWan(await dump());
+      return { model: model || this.name, software: board?.release?.description ?? board?.release?.version, hardware: board?.system, wanIp: w?.['ipv4-address']?.[0]?.address, dns: w?.['dns-server']?.slice(0, 2).join(', ') || undefined };
+    };
+    let last: { at: number; rx: number; tx: number } | null = null;
+    me.getTraffic = async (): Promise<Traffic> => {
+      const w = owWan(await dump());
+      const read = async () => { const x = (await this.ubus('network.device', 'status', { name: w?.l3_device ?? w?.device }))?.statistics; return { at: Date.now(), rx: Number(x?.rx_bytes) || 0, tx: Number(x?.tx_bytes) || 0 }; };
+      if (!last || Date.now() - last.at > 30000) { last = await read(); await new Promise(r => setTimeout(r, 1000)); }
+      const a = last, b = await read(), t = Math.max(0.2, (b.at - a.at) / 1000);
+      last = b;
+      return { downBytesPerSec: Math.max(0, b.rx - a.rx) / t, upBytesPerSec: Math.max(0, b.tx - a.tx) / t, connectedSecs: Number(w?.uptime) || 0 };
+    };
+    me.getDevices = async (): Promise<ConnectedDevice[]> => {
+      const [l, h, n, fw] = await Promise.all([this.ubus('luci-rpc', 'getDHCPLeases', { family: 4 }), this.ubus('luci-rpc', 'getHostHints').catch(() => null), nets().catch(() => []), this.ubus('uci', 'get', { config: 'firewall' }).catch(() => null)]);
+      const macs = (await Promise.all(n.filter(x => x.ifname).map(x => this.ubus('iwinfo', 'assoclist', { device: x.ifname }).catch(() => null)))).flatMap(a => (a?.results ?? []).map((x: any) => String(x?.mac ?? '')));
+      const off = new Set(owRules(fw).map(x => x.mac));
+      return owDevices(l, h, macs).filter(d => !off.has(d.mac));
+    };
+    me.reboot = async () => { await this.ubus('system', 'reboot').catch(() => null); };   // ممكن يقطع قبل ما يرد
+    me.getExtras = async () => { const [n, i] = await Promise.all([nets(), this.ubus('system', 'info').catch(() => null)]); return owExtras(n, Number(i?.uptime) || undefined); };
+
+    const must = async (method: string, p: Record<string, unknown>) => { const r = await this.ubus('uci', method, p); if (!r) throw new Error('الراوتر رفض حفظ الإعداد'); return r; };
+    /** مثل «Save & Apply» في LuCI. safe: يرجع لحاله لو ما أكدنا · الواي فاي بدونها لأن الجوال ينفصل وما يقدر يأكد */
+    const save = async (config: string, write: () => Promise<void>, safe: boolean) => {
+      try { await write(); } catch (e) { await this.ubus('uci', 'revert', { config }).catch(() => null); throw e; }
+      if (!safe) { await this.ubus('uci', 'apply', { rollback: false }).catch(() => null); return; }
+      await must('apply', { rollback: true, timeout: 60 });
+      for (let i = 0; i < 8; i++) { await new Promise(r => setTimeout(r, 1500)); if (await this.ubus('uci', 'confirm').catch(() => null)) return; }
+      throw new Error('ما قدرنا نأكد التغيير، فالراوتر يرجّع إعدادك لحاله خلال دقيقة.');
+    };
+    const set = (section: string, values: Record<string, unknown>) => must('set', { config: 'wireless', section, values }).then(() => {});
+    me.setBandOn = async (band: '2.4' | '5', on: boolean) => {
+      const n = (await nets()).filter(x => x.band === band);
+      if (!n.length) throw noChange('ما لقينا شبكة على هالتردد');
+      const main = [...new Map([...n].reverse().map(x => [x.radio, x])).values()];
+      await save('wireless', async () => { for (const x of main) { await set(x.radio, { disabled: on ? '0' : '1' }); if (on) await set(x.section, { disabled: '0' }); } }, false);
+    };
+    me.setWifiNames = async (names: { index: string; name: string }[], password?: string) => {
+      const n = await nets(), pick = names.map(x => ({ x, w: n.find(y => y.section === x.index) }));
+      if (!pick.length || pick.some(p => !p.w)) throw noChange('ما لقينا الشبكة في الراوتر — ما غيّرنا شي.');
+      if (password && pick.some(p => !p.w!.secured)) throw noChange('شبكتك مفتوحة بدون حماية — فعّل الحماية من صفحة الراوتر أول. ما غيّرنا شي.');
+      if (password && (password.length < 8 || password.length > 63)) throw noChange('كلمة الواي فاي من ٨ إلى ٦٣ خانة');
+      await save('wireless', async () => { for (const p of pick) await set(p.w!.section, { ssid: p.x.name, ...(password ? { key: password } : {}) }); }, false);
+    };
+    me.getWifiRadios = async () => {
+      const n = await nets(), radios = [...new Set(n.map(x => x.radio))];
+      const lists = await Promise.all(radios.map(r => this.ubus('iwinfo', 'freqlist', { device: r }).then(owChannels).catch(() => [])));
+      return owRadios(n, Object.fromEntries(radios.map((r, i) => [r, lists[i]])));
+    };
+    me.setWifiChannel = async (band: '2.4' | '5', channel: string) => {
+      const r = (await me.getWifiRadios()).find((x: any) => x.band === band), radio = (await nets()).find(x => x.band === band)?.radio;
+      if (!radio || !r?.writable || (channel !== '0' && !r.allowed?.includes(channel))) throw noChange('هالقناة مو في قائمة راوترك — ما غيّرنا شي.');
+      await save('wireless', () => set(radio, { channel: channel === '0' ? 'auto' : channel }), false);
+    };
+    const fwGet = () => this.ubus('uci', 'get', { config: 'firewall' });
+    if (!owZones(await fwGet().catch(() => null))) return;   // نقطة وصول بدون جدار ← الحظر ما يفيد
+    me.getBlockedDevices = async (): Promise<ConnectedDevice[]> => {
+      const [fw, h] = await Promise.all([fwGet(), this.ubus('luci-rpc', 'getHostHints').catch(() => null)]);
+      return owRules(fw).map(x => ({ mac: x.mac, name: h?.[x.mac]?.name || undefined, blocked: true }));
+    };
+    me.blockDevice = async (mac: string, block: boolean) => {
+      if (!/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(mac)) throw noChange('عنوان الجهاز (MAC) غير صحيح');
+      const mine = owRules(await fwGet()).filter(x => x.mac === mac.toUpperCase());
+      if (block === mine.length > 0) return;
+      await save('firewall', async () => {
+        if (block) await must('add', { config: 'firewall', type: 'rule', values: owRuleValues(mac) });
+        else for (const x of mine) await must('delete', { config: 'firewall', section: x.section });
+      }, true);
+      if (owRules(await fwGet()).some(x => x.mac === mac.toUpperCase()) !== block) throw new Error('الراوتر قبل الأمر بس القائمة ما تغيّرت');
+    };
   }
 
   /** sessionid الصفحة (LuCI الحديث) — من صفحة بعد الدخول */

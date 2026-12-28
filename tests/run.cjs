@@ -194,7 +194,7 @@ const files = [
   'src/drivers/hgont/x6.ts',
   'src/drivers/hgont/index.ts',
   'src/drivers/hwwifi/parse.ts',
-  'src/drivers/mikrotik/parse.ts', 'src/drivers/mikrotik/index.ts', 'src/drivers/miwifi/parse.ts', 'src/drivers/miwifi/index.ts',
+  'src/drivers/mikrotik/parse.ts', 'src/drivers/mikrotik/index.ts', 'src/drivers/miwifi/parse.ts', 'src/drivers/miwifi/index.ts', 'src/drivers/luci/plain.ts',
   'src/drivers/hwwifi/index.ts',
   'src/utils/uplinkSummary.ts',
   'src/utils/scanPick.ts',
