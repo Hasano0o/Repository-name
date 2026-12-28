@@ -30,6 +30,16 @@ export function setNick(all: DevNicks, mac: string, nick: DevNick | null): DevNi
   return out;
 }
 
+/** خانة الاسم تفتح وفيها الاسم الحالي جاهز للتعديل (اقتراح عضو ٢٨ ديسمبر) — اسم العضو، وإلا اسم الراوتر. */
+export function startName(nick: DevNick | undefined, routerName?: string): string {
+  return nick?.name || cleanNick(routerName);
+}
+/** ما غيّر اسم الراوتر (اختار أيقونة بس مثلاً) ← ما نحفظه، عشان لو تغيّر في الراوتر يتحدث عنده. */
+export function nameToSave(typed: string, routerName?: string): string | undefined {
+  const n = cleanNick(typed);
+  return n && n !== cleanNick(routerName) ? n : undefined;
+}
+
 export function nickOf(all: DevNicks, mac?: string): DevNick | undefined {
   const k = macKey(mac);
   return k ? all[k] : undefined;

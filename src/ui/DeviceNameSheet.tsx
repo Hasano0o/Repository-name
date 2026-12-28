@@ -8,8 +8,9 @@ import { View, Text, Pressable, TextInput } from '../i18n/rn';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConnectedDevice } from '../drivers/types';
 import { saveNick, useDevNicks } from '../store/devNames';
-import { NICK_ICONS, NICK_MAX, nickOf } from '../utils/devNames';
+import { nameToSave, NICK_ICONS, NICK_MAX, nickOf, startName } from '../utils/devNames';
 import { deviceIcon } from './DeviceRow';
+import { Icon } from './Icon';
 import { C } from './theme';
 import { sheet } from '../i18n';
 
@@ -22,14 +23,14 @@ export function DeviceNameSheet({ device, onClose }: { device: ConnectedDevice |
 
   useEffect(() => {
     if (!device) return;
-    setName(cur?.name ?? '');
+    setName(startName(cur, device.name));
     setIcon(cur?.icon);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [device?.mac]);
 
   if (!device) return null;
   const autoIcon = deviceIcon(device.name);
-  const save = async () => { await saveNick(device.mac, { name, icon }); onClose(); };
+  const save = async () => { await saveNick(device.mac, { name: nameToSave(name, device.name), icon }); onClose(); };
   const reset = async () => { await saveNick(device.mac, null); onClose(); };
 
   return (
@@ -45,17 +46,24 @@ export function DeviceNameSheet({ device, onClose }: { device: ConnectedDevice |
           </Text>
 
           <Text style={s.label}>الاسم</Text>
-          <TextInput
-            style={s.input}
-            value={name}
-            onChangeText={setName}
-            placeholder={device.name || 'مثال: جوال أبوي'}
-            placeholderTextColor={C.sub}
-            maxLength={NICK_MAX}
-            autoFocus={!cur}
-            returnKeyType="done"
-            onSubmitEditing={save}
-          />
+          <View style={s.inputRow}>
+            <TextInput
+              style={s.input}
+              value={name}
+              onChangeText={setName}
+              placeholder={device.name || 'مثال: جوال أبوي'}
+              placeholderTextColor={C.sub}
+              maxLength={NICK_MAX}
+              autoFocus={!cur}
+              returnKeyType="done"
+              onSubmitEditing={save}
+            />
+            {!!name && (
+              <Pressable onPress={() => setName('')} hitSlop={6} style={s.clear} accessibilityRole="button" accessibilityLabel="امسح الاسم">
+                <View style={{ transform: [{ rotate: '45deg' }] }}><Icon name="plus" size={18} color={C.sub} stroke={2.4} /></View>
+              </Pressable>
+            )}
+          </View>
 
           <Text style={s.label}>الأيقونة</Text>
           <View style={s.icons}>
@@ -92,7 +100,9 @@ const s = sheet({
   title: { color: C.text, fontSize: 18, fontWeight: '900', textAlign: 'right' },
   sub: { color: C.sub, fontSize: 12.5, lineHeight: 19, textAlign: 'right', marginBottom: 4 },
   label: { color: C.text, fontSize: 13, fontWeight: '800', textAlign: 'right', marginTop: 8 },
-  input: { backgroundColor: C.rowBg, borderRadius: 14, paddingHorizontal: 12, minHeight: 46, color: C.text, fontSize: 15, textAlign: 'right', borderWidth: 1, borderColor: C.cardBorder },
+  inputRow: { flexDirection: 'row-reverse', alignItems: 'center', backgroundColor: C.rowBg, borderRadius: 14, borderWidth: 1, borderColor: C.cardBorder },
+  input: { flex: 1, minWidth: 0, paddingHorizontal: 12, minHeight: 46, color: C.text, fontSize: 15, textAlign: 'right' },
+  clear: { width: 42, height: 46, alignItems: 'center', justifyContent: 'center' },
   icons: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8 },
   ic: { width: 44, height: 44, borderRadius: 12, backgroundColor: C.rowBg, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: 'transparent' },
   icOn: { borderColor: C.blue, backgroundColor: C.blueSoft },

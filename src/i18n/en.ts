@@ -5731,4 +5731,7 @@ export const EN_PATTERNS: Record<string, string> = {
   "كبّر الخط أو صغّره": "Bigger or smaller text",
   "أربع أحجام من آخر الشاشة الرئيسية أو من الإعدادات": "Four sizes, at the bottom of Home or in Settings",
   "تغيير المظهر أو اللغة أو حجم الخط يعيد تشغيل التطبيق ثانية وحدة.": "Changing the theme, language or text size restarts the app for a second.",
+  "امسح الاسم": "Clear the name",
+  "تعديل اسم الجهاز أسهل": "Easier device renaming",
+  "اسم الجهاز يطلع جاهز في الخانة، عدّل عليه بدون ما تكتبه من جديد": "The current device name is already filled in, so just edit it",
 };

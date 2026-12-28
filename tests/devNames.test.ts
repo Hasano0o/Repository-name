@@ -1,7 +1,7 @@
 /** أسماء الأجهزة المتصلة اللي يكتبها العضو */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { setNick, nickOf, shownName, parseNicks, cleanNick, macKey, NICK_MAX } from '../src/utils/devNames';
+import { setNick, nickOf, shownName, parseNicks, cleanNick, macKey, NICK_MAX, nameToSave, startName } from '../src/utils/devNames';
 
 test('الماك: حروف كبيرة وشرطة ← نقطتين، فنفس الجهاز يتطابق من أي راوتر', () => {
   assert.equal(macKey('aa-bb-cc-dd-ee-ff'), 'AA:BB:CC:DD:EE:FF');
@@ -31,4 +31,16 @@ test('الطول محدود والتخزين التالف ما يطيّح', () =
   assert.deepEqual(parseNicks('{bad'), {});
   assert.deepEqual(parseNicks('[1]'), {});
   assert.deepEqual(parseNicks(JSON.stringify({ 'aa:bb:cc:dd:ee:ff': { name: 'لابتوب' }, x: 5 })), { 'AA:BB:CC:DD:EE:FF': { name: 'لابتوب' } });
+});
+
+test('خانة الاسم تبدأ بالاسم الحالي، واللي ما تغيّر ما ينحفظ', () => {
+  assert.equal(startName(undefined, 'HONOR-X5b-Plus'), 'HONOR-X5b-Plus');
+  assert.equal(startName({ name: 'جوال أبوي' }, 'HONOR-X5b-Plus'), 'جوال أبوي');
+  assert.equal(startName({ icon: '📱' }, 'HONOR-X5b-Plus'), 'HONOR-X5b-Plus');
+  assert.equal(startName(undefined, undefined), '');
+  assert.equal(nameToSave('HONOR X5b Plus', 'HONOR-X5b-Plus'), 'HONOR X5b Plus');
+  assert.equal(nameToSave('HONOR-X5b-Plus ', 'HONOR-X5b-Plus'), undefined);
+  assert.equal(nameToSave('', 'HONOR-X5b-Plus'), undefined);
+  const long = 'x'.repeat(60);
+  assert.equal(nameToSave(startName(undefined, long), long), undefined, 'اسم طويل انقص للعرض بس');
 });
