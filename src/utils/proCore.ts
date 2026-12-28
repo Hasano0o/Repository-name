@@ -130,3 +130,7 @@ export function linkErrText(status: number): string {
     : status === 429 ? 'محاولات كثيرة. انتظر ١٠ دقايق وجرّب.'
     : 'ما قدرنا نتأكد الحين. شيّك على النت وجرّب بعد شوي.';
 }
+
+/** سعر المتجر بأرقام مثل باقي التطبيق: «٧٩٫٩٩ ر.س.» ← «79.99 ر.س.» — القيمة والعملة كما هي */
+export const priceText = (p: string) =>
+  p.replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/(\d)٬(?=\d)/g, '$1,').replace(/(\d)٫(?=\d)/g, '$1.');

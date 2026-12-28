@@ -1,7 +1,7 @@
 /** Bandly Pro — ١٣ ديسمبر */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanCode, linkUntil, proState, rcKey, routeFeature, yearlySave, perMonth, toMs } from '../src/utils/proCore';
+import { cleanCode, linkUntil, perMonth, priceText, proState, rcKey, routeFeature, toMs, yearlySave } from '../src/utils/proCore';
 
 const L = Date.parse('2026-12-20T00:00:00+03:00');
 const DAY = 24 * 3600_000;
@@ -72,4 +72,11 @@ test('cleanCode: أرقام عربية ومسافات', () => {
   assert.equal(cleanCode('١٢٣ ٤٥٦'), '123456');
   assert.equal(cleanCode('12-34-56789'), '123456');
   assert.equal(cleanCode('۱۲a'), '12');
+});
+
+test('priceText: أرقام المتجر العربية تصير 0-9 والقيمة ما تتغير', () => {
+  assert.equal(priceText('٧٩٫٩٩ ر.س.'), '79.99 ر.س.');
+  assert.equal(priceText('١٬٢٣٤٫٥٠ ر.س.'), '1,234.50 ر.س.');
+  assert.equal(priceText('SAR 9.99'), 'SAR 9.99');
+  assert.equal(priceText('9,99 €'), '9,99 €');
 });

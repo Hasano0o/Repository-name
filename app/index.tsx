@@ -10,13 +10,14 @@ import { Carrier, Signal } from '../src/drivers/types';
 import { bandChips } from '../src/utils/bandChips';
 import { brandOf } from '../src/utils/operatorBrand';
 import { Icon, IconName } from '../src/ui/Icon';
-import { SkeletonRouterCard, EmptyState } from '../src/ui/States';
+import { SkeletonRouterCard } from '../src/ui/States';
+import { WelcomeHome } from '../src/ui/WelcomeHome';
 import { isNoService, scoreLevel, LEVEL_LABEL, connScore, connLevel, connReading } from '../src/utils/signal';
 import {
   P, shadow, PrimaryBtn,
 } from '../src/ui/Pro';
 
-import { tBd, tBg, tFg, isDark } from '../src/ui/theme';
+import { isDark } from '../src/ui/theme';
 import { desktop } from '../src/desktop/bridge';
 import { CityAsk, CityPicker } from '../src/ui/CityAsk';
 import { getCity, setCity } from '../src/services/stats';
@@ -222,42 +223,8 @@ export default function RoutersList() {
 
   if (items.length === 0) {
     return (
-      <EmptyState
-        icon="tower"
-        title="أهلاً بك في Bandly 👋"
-        text="اتصل بواي فاي الراوتر واضغط «ابدأ» — نلقى راوترك لحالنا، وتقدر تختبر السرعة والبنق على طول."
-      >
-        <LangAsk />
-        {/* أسهل شي للي ما يعرف: المساعد يدوّر على الراوتر ويطلب كلمة المرور بس */}
-        <Pressable onPress={guided} accessibilityRole="button"
-          style={({ pressed }) => [s.helpBtn, pressed && { opacity: 0.8 }]}>
-          <Text style={s.helpTitle}>🚀 ابدأ</Text>
-          <Text style={s.helpSub}>اتصل بواي فاي الراوتر وبس — بدون كلمة مرور</Text>
-        </Pressable>
-        {canScanLabel ? (
-          <>
-            <Pressable style={s.demoBtn} onPress={addByLabel} accessibilityRole="button">
-              <Text style={s.demoTxt}>📷 {Platform.OS === 'ios' ? 'صوّر رمز الملصق' : 'صوّر ملصق الراوتر'}</Text>
-              <Text style={s.demoSub}>{Platform.OS === 'ios' ? 'نقرأ الواي فاي من الرمز' : 'نقرأ العنوان وكلمة المرور ويسجّل الدخول'}</Text>
-            </Pressable>
-            {/* بديل التصوير — بطاقة واضحة بنفس شكل «جرّب بدون راوتر» عشان ما تنفهم غلط */}
-            <Pressable style={s.demoBtn} onPress={add} accessibilityRole="button">
-              <Text style={s.demoTxt}>✍️ أدخل كلمة المرور بنفسك</Text>
-              <Text style={s.demoSub}>ما فيه ملصق أو الكاميرا ما قرأته؟ اكتب عنوان الراوتر وكلمة المرور يدوياً</Text>
-            </Pressable>
-          </>
-        ) : (
-          <PrimaryBtn text="إضافة راوتر" icon="plus" onPress={add} style={{ alignSelf: 'stretch' }} />
-        )}
-        <Pressable style={s.demoBtn} onPress={demo}>
-          <Text style={s.demoTxt}>جرّب بدون راوتر · Demo</Text>
-          <Text style={s.demoSub}>راوتر تجريبي تشوف فيه كل المزايا · Try without a router</Text>
-        </Pressable>
-        <Pressable style={s.unsup} onPress={explore} accessibilityRole="button">
-          <Icon name="compass" size={16} color={tFg('#c2410c')} />
-          <Text style={s.unsupTxt}>راوترك مو مدعوم؟ أرسل لنا ونضيفه</Text>
-        </Pressable>
-        <BlockerAsk onAdd={add} onExplore={explore} onHelp={guided} />
+      <WelcomeHome scan={canScanLabel} onStart={guided} onScan={addByLabel} onAdd={add} onDemo={demo} onExplore={explore} top={<LangAsk />}>
+        <BlockerAsk fold onAdd={add} onExplore={explore} onHelp={guided} />
         {desktop?.openTech && (
           // الويندوز: الفني غالباً ما عنده راوتر مضاف — نعطيه وضع الفني من البداية
           <Pressable style={s.link} onPress={() => desktop?.openTech?.()}>
@@ -266,7 +233,7 @@ export default function RoutersList() {
           </Pressable>
         )}
         <LangLink />
-      </EmptyState>
+      </WelcomeHome>
     );
   }
 
@@ -401,24 +368,6 @@ export default function RoutersList() {
 
 const s = sheet({
   list: { padding: 16, gap: 14 },
-  unsup: {
-    flexDirection: 'row-reverse', alignSelf: 'center', alignItems: 'center', gap: 6, marginTop: 12,
-    paddingVertical: 10, paddingHorizontal: 16, borderRadius: 999,
-    borderWidth: 1.5, borderColor: tBd('#f9731666'), backgroundColor: tBg('#f9731614'),
-  },
-  unsupTxt: { color: tFg('#c2410c'), fontWeight: '800', fontSize: 13.5 },
   link: { flexDirection: 'row-reverse', alignSelf: 'center', alignItems: 'center', gap: 6, paddingVertical: 14, paddingHorizontal: 14 },
   linkTxt: { color: P.violet, fontWeight: '700', fontSize: 13 },
-  helpBtn: {
-    alignSelf: 'stretch', alignItems: 'center', marginBottom: 10, paddingVertical: 14, paddingHorizontal: 12, borderRadius: 16,
-    borderWidth: 1.5, borderColor: tBd('#12b76a66'), backgroundColor: tBg('#12b76a14'),
-  },
-  helpTitle: { color: tFg('#0f9a5f'), fontWeight: '900', fontSize: 16, textAlign: 'center' },
-  helpSub: { color: P.sub, fontSize: 12.5, marginTop: 3, textAlign: 'center' },
-  demoBtn: {
-    alignSelf: 'stretch', alignItems: 'center', marginTop: 10, paddingVertical: 12, borderRadius: 16,
-    borderWidth: 1.5, borderColor: P.border, backgroundColor: P.card,
-  },
-  demoTxt: { color: P.blue, fontWeight: '800', fontSize: 15 },
-  demoSub: { color: P.sub, fontSize: 11.5, marginTop: 2 },
 });

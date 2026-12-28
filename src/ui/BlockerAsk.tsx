@@ -4,6 +4,9 @@ import { Linking } from 'react-native';
 import { View, Text, Pressable, TextInput } from '../i18n/rn';
 import { P } from './Pro';
 import { Icon } from './Icon';
+import { K, PG } from './PageKit';
+import { WelcomeRow } from './WelcomeHome';
+import { HeadsetArt } from './WelcomeArt';
 import { pingDaily } from '../services/stats';
 
 import { sheet } from '../i18n';
@@ -23,10 +26,11 @@ const OPTS: { id: Blocker; text: string }[] = [
   { id: 'browsing', text: 'أتفرج بس' },
 ];
 
-export function BlockerAsk({ onAdd, onExplore, onHelp }: { onAdd: () => void; onExplore: () => void; onHelp?: () => void }) {
+export function BlockerAsk({ onAdd, onExplore, onHelp, fold }: { onAdd: () => void; onExplore: () => void; onHelp?: () => void; /** صفحة البداية: مقفول، والضغطة تفتح الأسئلة */ fold?: boolean }) {
   const [state, setState] = useState<'loading' | 'ask' | 'note' | 'done' | 'hidden'>('loading');
   const [pick, setPick] = useState<Blocker | null>(null);
   const [note, setNote] = useState('');
+  const [open, setOpen] = useState(!fold);
 
   useEffect(() => {
     AsyncStorage.getItem(BLOCKER_KEY).then(v => setState(v ? 'hidden' : 'ask')).catch(() => setState('hidden'));
@@ -48,17 +52,19 @@ export function BlockerAsk({ onAdd, onExplore, onHelp }: { onAdd: () => void; on
 
   if (state === 'loading' || state === 'hidden') return null;
 
-  return (
-    <View style={s.box}>
+  const body = (
+    <>
       {state === 'ask' && (
         <>
-          <View style={s.head}>
-            <View style={s.icon}><Icon name="spark" size={17} color={P.violet} /></View>
-            <View style={{ flex: 1, alignItems: 'flex-end' }}>
-              <Text style={s.title}>وش اللي موقفك؟</Text>
-              <Text style={s.sub}>سؤال سريع يساعدنا نطوّر التطبيق</Text>
+          {!fold && (
+            <View style={s.head}>
+              <View style={s.icon}><Icon name="spark" size={17} color={P.violet} /></View>
+              <View style={{ flex: 1, alignItems: 'flex-end' }}>
+                <Text style={s.title}>وش اللي موقفك؟</Text>
+                <Text style={s.sub}>سؤال سريع يساعدنا نطوّر التطبيق</Text>
+              </View>
             </View>
-          </View>
+          )}
           <View style={s.grid}>
             {OPTS.map(o => (
               <Pressable key={o.id} onPress={() => choose(o.id)} style={({ pressed }) => [s.opt, pressed && { opacity: 0.7 }]}>
@@ -113,7 +119,14 @@ export function BlockerAsk({ onAdd, onExplore, onHelp }: { onAdd: () => void; on
           )}
         </>
       )}
-    </View>
+    </>
+  );
+  if (!fold) return <View style={s.box}>{body}</View>;
+  return (
+    <WelcomeRow art={<HeadsetArt w={54} />} title="وش اللي موقفك؟" sub="سؤال سريع يساعدنا نطوّر التطبيق" onPress={() => setOpen(o => !o)}
+      right={<View style={open && { transform: [{ rotate: '180deg' }] }}><PG n="chevD" size={22} color={K.text} w={2.6} /></View>}>
+      {open && <View style={{ paddingHorizontal: 14, paddingBottom: 14, gap: 10 }}>{body}</View>}
+    </WelcomeRow>
   );
 }
 

@@ -2,20 +2,23 @@
  * شاشة Bandly Pro (١٣ ديسمبر ٢٠٢٦) — الاشتراك الشهري/السنوي عن طريق آبل وقوقل (RevenueCat).
  * تنفتح من أي ميزة Pro (proGate.openPaywall) أو من الإعدادات.
  * المجاني دايماً: القراءات · توجيه الأنتنا · الأبراج · الأجهزة المتصلة.
+ * الشكل (٢٨ ديسمبر): إطار PageKit + ProArt. السعر اللي ينخصم لازم يبقى أكبر من «يعادل بالشهر» (شرط آبل 3.1.2).
  */
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Platform } from 'react-native';
-import { ScrollView, View, Text, Pressable } from '../src/i18n/rn';
+import { ReactNode, useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, Linking, Platform, Text as RNText } from 'react-native';
+import { View, Text, Pressable } from '../src/i18n/rn';
 import { router, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Icon, IconName } from '../src/ui/Icon';
-import { P } from '../src/ui/Pro';
-import { FONT } from '../src/ui/fonts';
-import { sheet, tr } from '../src/i18n';
+import { Glow, K, MainBtn, PG, WavePage } from '../src/ui/PageKit';
+import { CrownArt, GemArt, ProArt } from '../src/ui/ProArt';
+import { isDark } from '../src/ui/theme';
+import { fitW, FONT } from '../src/ui/fonts';
+import { EN_MODE, sheet, tr } from '../src/i18n';
 import { usePro } from '../src/ui/proGate';
 import { ProLinkCard } from '../src/ui/ProLinkCard';
 import { getPlans, buy, restore, redeemCode, manageSub, nativeOk, ProPlan } from '../src/services/pro';
-import { PRO_FEATURES, yearlySave, perMonth, ProFeature } from '../src/utils/proCore';
+import { PRO_FEATURES, yearlySave, perMonth, priceText, ProFeature } from '../src/utils/proCore';
 
 const FREE = ['القراءات والإشارة', 'توجيه الأنتنا', 'الأبراج حولك', 'الأجهزة المتصلة'];
 const PRIVACY = 'https://has-host.com/bandly-docs/privacy-ar.html';
@@ -89,134 +92,178 @@ export default function ProScreen() {
         ? 'كل المزايا مفتوحة لك حالياً'
         : null;
 
+  /** العملة بلغة التطبيق، والرقم كما هو من المتجر */
+  const money = (p: string) => (EN_MODE ? priceText(p).replace(/ر\.س\.?/, 'SAR') : priceText(p));
+  const cost = `${money(chosen?.price ?? '')} ${tr(chosen?.kind === 'annual' ? 'كل سنة' : 'كل شهر')}`;
+  const shop = tr(Platform.OS === 'ios' ? 'آبل' : 'قوقل بلاي');
+  const legal = chosen?.trialDays
+    ? `بعد التجربة ينخصم ${cost} من حسابك في ${shop}، ويتجدد تلقائياً لين تلغيه قبل نهاية المدة بـ٢٤ ساعة على الأقل من إعدادات المتجر.`
+    : `ينخصم ${cost} من حسابك في ${shop}، ويتجدد تلقائياً لين تلغيه قبل نهاية المدة بـ٢٤ ساعة على الأقل من إعدادات المتجر.`;
+  const buyLabel = chosen?.trialDays ? `ابدأ ${chosen.trialDays} أيام مجاناً` : 'اشترك الحين';
+  const store = Platform.OS === 'ios' ? 'App Store' : 'Google Play';
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: P.bg }} contentContainerStyle={s.wrap}>
-      <LinearGradient colors={['#1d2b64', '#6a45ec']} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={s.hero}>
-        <View style={s.ring} />
-        <View style={s.badge}><Icon name="star" size={26} color="#fff" stroke={2.2} /></View>
-        <Text style={s.kicker}>Bandly Pro</Text>
-        <Text style={s.title}>{why ? `«${why.title}» من مزايا Pro` : 'افتح كل مزايا Bandly'}</Text>
-        <Text style={s.sub}>سعر واحد لكل الراوترات، والتطبيق يفتح لك كل اللي يدعمه راوترك.</Text>
+    <WavePage title="Bandly Pro" icon={<CrownArt w={36} />}>
+      <Glow colors={isDark ? ['#2a1270', '#0a0a38'] : ['#ffffff', '#e4eeff']} edge={isDark ? ['#d05cff', '#5a3cd0', '#8a5cff'] : ['#ffffff', '#cfe0ff', '#ffffff']}>
+        <View style={s.hero}>
+          <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+            <LinearGradient colors={['#8a3cf0', '#4a35e8']} start={{ x: 1, y: 0 }} end={{ x: 0, y: 0 }} style={s.tag}>
+              <CrownArt w={17} /><RNText style={s.tagT} maxFontSizeMultiplier={1.1}>Bandly Pro</RNText>
+            </LinearGradient>
+            <Text style={s.title}>{why ? `«${why.title}» من مزايا Pro` : 'افتح كل مزايا Bandly'}</Text>
+            <Text style={s.sub}>سعر واحد لكل الراوترات، والتطبيق يفتح لك كل اللي يدعمه راوترك.</Text>
+          </View>
+          <ProArt w={128} />
+        </View>
         {!!status && <View style={s.pill}><Text style={s.pillTxt}>{status}</Text></View>}
-      </LinearGradient>
+      </Glow>
 
-      <View style={s.card}>
-        <Text style={s.cardTitle}>وش تاخذ مع Pro</Text>
-        {PRO_FEATURES.map(x => (
-          <View key={x.id} style={s.row}>
-            <View style={[s.ico, x.id === f && { backgroundColor: P.violetSoft }]}>
-              <Icon name={x.icon as IconName} size={17} color={P.violet} stroke={2.1} />
+      <Glow style={{ gap: 4 }}>
+        <View style={s.gemRow}><GemArt w={30} /><Text style={s.head}>وش تاخذ مع Pro</Text></View>
+        {PRO_FEATURES.map((x, i) => (
+          <View key={x.id} style={[s.feat, x.id === f && s.featOn]}>
+            <View style={s.fIco}><Icon name={x.icon as IconName} size={20} color={x.id === 'best' ? '#ffb01f' : K.violet} stroke={2.3} /></View>
+            <View style={[s.fLine, i === PRO_FEATURES.length - 1 && { borderBottomWidth: 0 }]}>
+              <Text style={s.featT}>{x.title}</Text>
+              <View style={s.ok}><Icon name="check" size={13} color="#fff" stroke={3.8} /></View>
             </View>
-            <Text style={[s.rowTxt, x.id === f && { fontFamily: FONT.bold }]}>{x.title}</Text>
           </View>
         ))}
-        <Text style={s.freeNote}>مجاني دايماً: {FREE.join(' · ')}</Text>
-      </View>
+      </Glow>
 
-      {st.why !== 'sub' && st.why !== 'link' && (
-        <View style={s.card}>
-          {plans === null ? (
-            <ActivityIndicator color={P.violet} style={{ marginVertical: 18 }} />
-          ) : !plans.length ? (
-            <Text style={s.soon}>
-              {nativeOk()
-                ? 'الاشتراكات بتفتح قريب — كل المزايا مفتوحة لك لين ذاك الوقت.'
-                : 'الاشتراك يحتاج آخر نسخة من المتجر — حدّث Bandly من المتجر.'}
-            </Text>
-          ) : (
-            <>
-              {[monthly, annual].filter(Boolean).map(p => {
-                const on = p!.id === pick;
-                return (
-                  <Pressable key={p!.id} onPress={() => setPick(p!.id)} accessibilityRole="radio" accessibilityState={{ selected: on }}
-                    style={({ pressed }) => [s.plan, on && s.planOn, pressed && { opacity: 0.85 }]}>
-                    <View style={[s.radio, on && s.radioOn]}>{on && <View style={s.dot} />}</View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={s.planName}>{p!.kind === 'annual' ? 'سنوي' : 'شهري'}</Text>
-                      <Text style={s.planSub}>
-                        {p!.kind === 'annual'
-                          ? `يعادل ${perMonth(p!.amount)} ${p!.currency} بالشهر`
-                          : 'تلغيه متى ما بغيت'}
-                        {p!.trialDays ? ` · أول ${p!.trialDays} أيام مجاناً` : ''}
-                      </Text>
-                    </View>
-                    <View style={{ alignItems: 'flex-start' }}>
-                      <Text style={s.price}>{p!.price}</Text>
-                      {p!.kind === 'annual' && save > 0 && <View style={s.save}><Text style={s.saveTxt}>وفّر {save}٪</Text></View>}
-                    </View>
-                  </Pressable>
-                );
-              })}
-              <Pressable onPress={doBuy} disabled={!chosen || busy} style={({ pressed }) => [s.btn, (!chosen || busy) && { opacity: 0.6 }, pressed && { opacity: 0.85 }]}>
-                {busy ? <ActivityIndicator color="#fff" /> : (
-                  <Text style={s.btnTxt}>{chosen?.trialDays ? `ابدأ ${chosen.trialDays} أيام مجاناً` : 'اشترك الحين'}</Text>
-                )}
-              </Pressable>
-              <Text style={s.legal}>
-                {chosen?.trialDays ? `بعد التجربة ينخصم ${chosen.price} ` : `ينخصم ${chosen?.price ?? ''} `}
-                {chosen?.kind === 'annual' ? 'كل سنة' : 'كل شهر'}
-                {' من حسابك في '}{Platform.OS === 'ios' ? 'آبل' : 'قوقل بلاي'}
-                {'، ويتجدد تلقائياً لين تلغيه قبل نهاية المدة بـ٢٤ ساعة على الأقل من إعدادات المتجر.'}
-              </Text>
-            </>
-          )}
+      <LinearGradient colors={isDark ? ['#35220f', '#1d1420'] : ['#fff1da', '#fff8ec']} style={s.free}>
+        <CrownArt w={36} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={s.freeT}>مجاني دايماً</Text>
+          <Text style={s.freeX}>{FREE.map(x => tr(x)).join(' · ')}</Text>
         </View>
-      )}
+      </LinearGradient>
+
+      {st.why !== 'sub' && st.why !== 'link' && (plans === null ? (
+        <ActivityIndicator color={K.violet} style={{ marginVertical: 18 }} />
+      ) : !plans.length ? (
+        <Glow>
+          <Text style={s.soon}>
+            {nativeOk()
+              ? 'الاشتراكات بتفتح قريب — كل المزايا مفتوحة لك لين ذاك الوقت.'
+              : 'الاشتراك يحتاج آخر نسخة من المتجر — حدّث Bandly من المتجر.'}
+          </Text>
+        </Glow>
+      ) : (
+        <>
+          {[monthly, annual].filter(Boolean).map(p => {
+            const on = p!.id === pick, year = p!.kind === 'annual';
+            return (
+              <Pressable key={p!.id} onPress={() => setPick(p!.id)} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${year ? tr('سنوي') : tr('شهري')} ${p!.price}`}
+                style={({ pressed }) => pressed && { opacity: 0.85 }}>
+                <LinearGradient colors={on ? (isDark ? ['#4a1fb8', '#1f0f68'] : ['#cfe3ff', '#e6f1ff']) : K.panel} style={[s.plan, on && s.planOn]}>
+                  <View style={[s.radio, on && s.radioOn]}>{on && <Icon name="check" size={15} color="#fff" stroke={3.8} />}</View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={s.planName}>{year ? 'سنوي' : 'شهري'}</Text>
+                    <Text style={s.planSub}>
+                      {year ? `يعادل ${perMonth(p!.amount)} ${p!.currency === 'SAR' ? tr('ر.س') : p!.currency} بالشهر` : 'تلغيه متى ما بغيت'}
+                    </Text>
+                    {!!p!.trialDays && <Text style={s.trial}>{`أول ${p!.trialDays} أيام مجاناً`}</Text>}
+                  </View>
+                  <View style={{ alignItems: 'center', gap: 3 }}>
+                    <RNText style={s.price} numberOfLines={1}>{money(p!.price)}</RNText>
+                    {year && save > 0 && <View style={s.save}><Text style={s.saveTxt} maxFontSizeMultiplier={1.1}>وفّر {save}٪</Text></View>}
+                  </View>
+                </LinearGradient>
+              </Pressable>
+            );
+          })}
+          <Pressable onPress={doBuy} disabled={!chosen || busy} accessibilityRole="button" accessibilityState={{ disabled: !chosen || busy }}
+            style={({ pressed }) => [(!chosen || busy) && { opacity: 0.6 }, pressed && { opacity: 0.88, transform: [{ scale: 0.99 }] }]}>
+            <LinearGradient colors={isDark ? ['#5a2cf0', '#a45cff'] : ['#0a6cff', '#1f7cff']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.buy}>
+              {busy ? <ActivityIndicator color="#fff" /> : <PG n="crown" size={27} color="#fff" fill="#fff" />}
+              <Text style={[s.buyT, { width: fitW(buyLabel, 19), flexShrink: 1 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{buyLabel}</Text>
+            </LinearGradient>
+          </Pressable>
+          <View style={s.legalRow}>
+            <View style={s.shield}><PG n="shieldOk" size={24} color={isDark ? '#a99bff' : '#3a55e0'} /></View>
+            <Text style={s.legal}>
+              {legal}
+            </Text>
+          </View>
+        </>
+      ))}
 
       {st.active && <ProLinkCard why={st.why} />}
 
-      <View style={s.links}>
-        <Link label="استعادة المشتريات" onPress={doRestore} />
-        <Link label="عندي كود" onPress={doCode} />
-        {st.why === 'sub' && <Link label="إدارة الاشتراك" onPress={() => { void manageSub(); }} />}
+      {st.why === 'sub' && <MainBtn text="إدارة الاشتراك" icon={<Icon name="settings" size={20} color="#fff" />} onPress={() => { void manageSub(); }} />}
+      <View style={{ flexDirection: 'row-reverse', gap: 8 }}>
+        <View style={s.act}>
+          <Link label="الخصوصية" onPress={() => { Linking.openURL(PRIVACY).catch(() => {}); }} />
+          <View style={{ height: 1, alignSelf: 'stretch', backgroundColor: K.div }} />
+          <Link label="شروط الاستخدام" onPress={() => { Linking.openURL(TERMS).catch(() => {}); }} />
+        </View>
+        <Act label="عندي كود" icon={<PG n="ticket" size={29} color={K.violet} />} onPress={doCode} />
+        <Act label="استعادة المشتريات" icon={<PG n="restore" size={29} color={isDark ? '#8fa0ff' : '#3a55e0'} />} onPress={doRestore} off={busy} />
       </View>
-      <View style={s.links}>
-        <Link small label="الخصوصية" onPress={() => { Linking.openURL(PRIVACY).catch(() => {}); }} />
-        <Link small label="شروط الاستخدام" onPress={() => { Linking.openURL(TERMS).catch(() => {}); }} />
-      </View>
-    </ScrollView>
+
+      <Glow colors={isDark ? ['#2a1270', '#0c0c40'] : undefined}>
+        <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 10 }}>
+          <PG n="info" size={31} color={isDark ? '#c9b4ff' : '#2f45d8'} />
+          <Text style={s.note}>{`تقدر تلغي أي وقت من ${store}، وتبقى المزايا شغالة لين نهاية المدة المدفوعة.`}</Text>
+        </View>
+      </Glow>
+    </WavePage>
   );
 }
 
-function Link({ label, onPress, small }: { label: string; onPress: () => void; small?: boolean }) {
+function Link({ label, onPress }: { label: string; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} hitSlop={8} style={({ pressed }) => [s.link, pressed && { opacity: 0.6 }]}>
-      <Text style={[s.linkTxt, small && { fontSize: 12.5, color: P.faint }]}>{label}</Text>
+    <Pressable onPress={onPress} accessibilityRole="link" accessibilityLabel={label} style={({ pressed }) => [s.link, pressed && { opacity: 0.6 }]}>
+      <Text style={s.actT} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{label}</Text>
+    </Pressable>
+  );
+}
+function Act({ label, icon, onPress, off }: { label: string; icon: ReactNode; onPress: () => void; off?: boolean }) {
+  return (
+    <Pressable onPress={onPress} disabled={off} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => [s.act, { gap: 5, paddingVertical: 10 }, pressed && { opacity: 0.7 }]}>
+      {icon}
+      <Text style={s.actT} numberOfLines={2}>{label}</Text>
     </Pressable>
   );
 }
 
 const s = sheet({
-  wrap: { padding: 16, paddingBottom: 40, gap: 14 },
-  hero: { borderRadius: 26, padding: 20, gap: 6, overflow: 'hidden', alignItems: 'flex-end' },
-  ring: { position: 'absolute', width: 200, height: 200, borderRadius: 100, borderWidth: 24, borderColor: 'rgba(255,255,255,0.07)', left: -60, top: -70 },
-  badge: { width: 50, height: 50, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
-  kicker: { fontFamily: FONT.medium, color: '#c7d2fe', fontSize: 13 },
-  title: { fontFamily: FONT.bold, color: '#fff', fontSize: 21, textAlign: 'right' },
-  sub: { fontFamily: FONT.regular, color: '#e0e7ff', fontSize: 13.5, lineHeight: 21, textAlign: 'right' },
-  pill: { marginTop: 6, backgroundColor: 'rgba(255,255,255,0.18)', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5 },
-  pillTxt: { fontFamily: FONT.medium, color: '#fff', fontSize: 12.5 },
-  card: { backgroundColor: P.card, borderRadius: 22, borderWidth: 1, borderColor: P.border, padding: 16, gap: 10 },
-  cardTitle: { fontFamily: FONT.bold, color: P.text, fontSize: 16, textAlign: 'right' },
-  row: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10 },
-  ico: { width: 32, height: 32, borderRadius: 10, backgroundColor: P.soft, alignItems: 'center', justifyContent: 'center' },
-  rowTxt: { flex: 1, fontFamily: FONT.medium, color: P.text, fontSize: 14, textAlign: 'right' },
-  freeNote: { fontFamily: FONT.regular, color: P.sub, fontSize: 12.5, lineHeight: 20, textAlign: 'right', marginTop: 4 },
-  soon: { fontFamily: FONT.medium, color: P.sub, fontSize: 14, lineHeight: 22, textAlign: 'center', paddingVertical: 8 },
-  plan: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12, borderWidth: 1.5, borderColor: P.border, borderRadius: 18, padding: 14, minHeight: 64 },
-  planOn: { borderColor: P.violet, backgroundColor: P.violetSoft },
-  radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: P.faint, alignItems: 'center', justifyContent: 'center' },
-  radioOn: { borderColor: P.violet },
-  dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: P.violet },
-  planName: { fontFamily: FONT.bold, color: P.text, fontSize: 15.5, textAlign: 'right' },
-  planSub: { fontFamily: FONT.regular, color: P.sub, fontSize: 12.5, textAlign: 'right' },
-  price: { fontFamily: FONT.bold, color: P.text, fontSize: 16 },
-  save: { marginTop: 3, backgroundColor: P.green, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
-  saveTxt: { fontFamily: FONT.bold, color: '#fff', fontSize: 11 },
-  btn: { marginTop: 4, backgroundColor: P.violet, borderRadius: 16, minHeight: 52, alignItems: 'center', justifyContent: 'center' },
-  btnTxt: { fontFamily: FONT.bold, color: '#fff', fontSize: 16 },
-  legal: { fontFamily: FONT.regular, color: P.faint, fontSize: 11.5, lineHeight: 18, textAlign: 'center' },
-  links: { flexDirection: 'row-reverse', justifyContent: 'center', gap: 18, flexWrap: 'wrap' },
-  link: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 },
-  linkTxt: { fontFamily: FONT.medium, color: P.blue, fontSize: 14 },
+  hero: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6 },
+  tag: { flexDirection: 'row-reverse', alignItems: 'center', gap: 5, alignSelf: 'flex-end', borderRadius: 999, paddingHorizontal: 11, paddingVertical: 3 },
+  tagT: { color: '#fff', fontSize: 12, lineHeight: 18, fontFamily: FONT.numSemi },
+  title: { color: K.text, fontSize: 19, lineHeight: 30, fontWeight: '800', textAlign: 'right' },
+  sub: { color: K.sub, fontSize: 12.5, lineHeight: 20, fontWeight: '500', textAlign: 'right' },
+  pill: { alignSelf: 'center', backgroundColor: isDark ? '#0a5a3a' : '#c9f5d9', borderRadius: 999, paddingHorizontal: 16, paddingVertical: 5 },
+  pillTxt: { color: isDark ? '#a8ffcf' : '#0a6a30', fontSize: 13, lineHeight: 20, fontWeight: '800', textAlign: 'center' },
+  gemRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10, marginBottom: 2 },
+  head: { flex: 1, color: K.text, fontSize: 18, lineHeight: 28, fontWeight: '800', textAlign: 'right' },
+  feat: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10, borderRadius: 13, borderWidth: 1.4, borderColor: 'transparent', paddingHorizontal: 3 },
+  featOn: { borderColor: '#ffc53d', backgroundColor: isDark ? '#35220f' : '#fff6e4' },
+  fIco: { width: 40, height: 34, borderRadius: 11, backgroundColor: isDark ? '#1b1a5c' : '#e4eafc', alignItems: 'center', justifyContent: 'center' },
+  fLine: { flex: 1, minWidth: 0, minHeight: 43, flexDirection: 'row-reverse', alignItems: 'center', gap: 8, borderBottomWidth: 1, borderBottomColor: K.div },
+  featT: { flex: 1, minWidth: 0, color: K.text, fontSize: 14, lineHeight: 22, fontWeight: '700', textAlign: 'right' },
+  ok: { width: 23, height: 23, borderRadius: 12, backgroundColor: '#12a04a', alignItems: 'center', justifyContent: 'center' },
+  free: { flexDirection: 'row-reverse', alignItems: 'center', gap: 11, borderRadius: 20, borderWidth: 1.4, borderColor: isDark ? '#c98a2a' : '#ffd08a', paddingHorizontal: 13, paddingVertical: 9 },
+  freeT: { color: isDark ? '#ffc53d' : '#5a2c00', fontSize: 15.5, lineHeight: 24, fontWeight: '800', textAlign: 'right' },
+  freeX: { color: isDark ? '#ffecc9' : '#6a4210', fontSize: 12.5, lineHeight: 20, fontWeight: '600', textAlign: 'right' },
+  soon: { color: K.sub, fontSize: 14, lineHeight: 23, fontWeight: '600', textAlign: 'center', paddingVertical: 8 },
+  plan: { flexDirection: 'row-reverse', alignItems: 'center', gap: 11, minHeight: 74, borderRadius: 20, borderWidth: 1.4, borderColor: K.innerLine, paddingHorizontal: 14, paddingVertical: 9 },
+  planOn: { borderWidth: 2, borderColor: isDark ? '#d05cff' : '#1f6cf5' },
+  radio: { width: 27, height: 27, borderRadius: 14, borderWidth: 2, borderColor: K.muted, alignItems: 'center', justifyContent: 'center' },
+  radioOn: { borderColor: isDark ? '#dba6ff' : '#1565f0', backgroundColor: isDark ? '#8a4bf0' : '#1565f0' },
+  planName: { color: K.text, fontSize: 18, lineHeight: 28, fontWeight: '800', textAlign: 'right' },
+  planSub: { color: K.sub, fontSize: 12.5, lineHeight: 20, fontWeight: '500', textAlign: 'right' },
+  trial: { color: K.green, fontSize: 12.5, lineHeight: 20, fontWeight: '800', textAlign: 'right' },
+  price: { color: K.text, fontSize: 21, lineHeight: 30, fontFamily: FONT.numHeavy },
+  save: { borderRadius: 999, backgroundColor: '#12a04a', paddingHorizontal: 12, paddingVertical: 1 },
+  saveTxt: { color: '#fff', fontSize: 12.5, lineHeight: 20, fontWeight: '800' },
+  buy: { minHeight: 58, borderRadius: 30, borderWidth: 1.2, borderColor: isDark ? '#dba6ff99' : '#6fb0ff', flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 10, marginTop: 3 },
+  buyT: { color: '#fff', fontSize: 19, lineHeight: 30, fontWeight: '800', textAlign: 'center' },
+  legalRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10, paddingHorizontal: 4 },
+  shield: { width: 40, height: 40, borderRadius: 13, backgroundColor: isDark ? '#12194c' : '#dfe8fc', alignItems: 'center', justifyContent: 'center' },
+  legal: { flex: 1, minWidth: 0, color: K.sub, fontSize: 12.5, lineHeight: 20, fontWeight: '500', textAlign: 'right' },
+  act: { flex: 1, minWidth: 0, minHeight: 88, borderRadius: 18, borderWidth: 1.2, borderColor: K.innerLine, backgroundColor: isDark ? '#0a1640' : '#ffffff', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  actT: { color: K.text, fontSize: 12.5, lineHeight: 19, fontWeight: '800', textAlign: 'center' },
+  link: { flex: 1, alignSelf: 'stretch', minHeight: 43, alignItems: 'center', justifyContent: 'center' },
+  note: { flex: 1, minWidth: 0, color: K.text, fontSize: 13, lineHeight: 22, fontWeight: '600', textAlign: 'right' },
 });

@@ -4,6 +4,16 @@
  * نص ما له ترجمة يطلع عربي — فزيد هنا بأي وقت.
  */
 export const EN: Record<string, string> = {
+  "📷 صوّر رمز الملصق": "📷 Scan the label code",
+  "📷 صوّر ملصق الراوتر": "📷 Scan the router label",
+  "ر.س": "SAR",
+  "ابدأ الحين": "Start now",
+  "اكتب عنوان الراوتر وكلمة المرور": "Type the router address and password",
+  "راوتر تجريبي تشوف فيه كل مزايا التطبيق": "A demo router that shows every feature",
+  "اتصل بواي فاي الراوتر واضغط «ابدأ»، ونلقى راوترك وتختبر السرعة والبنق على طول.": "Connect to your router's Wi-Fi and tap Start. We'll find your router so you can test speed and ping right away.",
+  "✏️ أدخل كلمة المرور بنفسك": "✏️ Enter the password yourself",
+  "🎮 جرّب بدون راوتر (Demo)": "🎮 Try without a router (Demo)",
+  "مجاني دايماً": "Always free",
   'نظام راوترك (RouterOS) غالباً أقدم من 7.9، والتحكم من التطبيق يحتاج 7.9 أو أحدث. كلمتك ما لها علاقة.': "Your router's system (RouterOS) is probably older than 7.9. App control needs 7.9 or newer. This isn't about your password.",
   "ما فيه حجب محفوظ": "No saved blocks",
   'MikroTik بشريحة: الإشارة والأجهزة والتحكم. تثبيت الترددات والأبراج مو متاح للحين.': "MikroTik with a SIM: signal, devices and controls. Band and cell locking is not available yet.",
@@ -4874,6 +4884,10 @@ export const EN: Record<string, string> = {
 };
 
 export const EN_PATTERNS: Record<string, string> = {
+  "بعد التجربة ينخصم {0} من حسابك في {1}، ويتجدد تلقائياً لين تلغيه قبل نهاية المدة بـ٢٤ ساعة على الأقل من إعدادات المتجر.": "After the trial, {0} is charged to your {1} account, and renews automatically until you cancel in the store settings at least 24 hours before the period ends.",
+  "ينخصم {0} من حسابك في {1}، ويتجدد تلقائياً لين تلغيه قبل نهاية المدة بـ٢٤ ساعة على الأقل من إعدادات المتجر.": "{0} is charged to your {1} account, and renews automatically until you cancel in the store settings at least 24 hours before the period ends.",
+  "تقدر تلغي أي وقت من {0}، وتبقى المزايا شغالة لين نهاية المدة المدفوعة.": "You can cancel anytime from {0}. Your features stay on until the end of the paid period.",
+  "أول {0} أيام مجاناً": "First {0} days free",
   'راوترك على RouterOS {0}، والتحكم من التطبيق يحتاج 7.9 أو أحدث. كلمتك ما لها علاقة.': "Your router runs RouterOS {0}. App control needs 7.9 or newer. This isn't about your password.",
   'الراوتر ما قبل الدخول (رمز {0}) — جرّب بعد دقيقة، ولو تكرر اضغط «أرسل الخطأ للمطوّر».': "The router didn't accept the sign-in (code {0}). Try again in a minute. If it keeps happening, tap “Send error to developer”.",
   "ما قدرنا نقرأ صفحة حظر الأجهزة من الراوتر — ما غيّرنا شي. ({0})": "We couldn't read the device-blocking page from the router. Nothing was changed. ({0})",

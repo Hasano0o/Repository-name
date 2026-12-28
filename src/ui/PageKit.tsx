@@ -64,6 +64,9 @@ const G = {
   target: 'M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 1.500V6M12 18v4.500M1.500 12H6M18 12h4.500',
   info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5.500M12 7.500v.1',
   link: 'M9 12h6M10 7.500H7.500a4.500 4.500 0 0 0 0 9H10M14 7.500h2.500a4.500 4.500 0 0 1 0 9H14',
+  shieldOk: 'M12 2.500l8 3v6c0 5-3.400 8.300-8 10-4.600-1.700-8-5-8-10v-6zM8.500 12l2.500 2.500 4.500-4.800',
+  ticket: 'M3.500 7h17v3.300a2 2 0 0 0 0 3.900V17.500h-17v-3.300a2 2 0 0 0 0-3.900zM14.500 7v2M14.500 11.200v2M14.500 15.500v2',
+  restore: 'M4.500 12a8 8 0 1 1 2.600 5.900M4 6.500V12h5.500M12 8v4.500l3 2',
   help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.300 9.500c0-3.500 5.400-3.400 5.400 0 0 2-2.700 2.200-2.700 4.200M12 16.800v.1',
 };
 export type PGlyph = keyof typeof G;
@@ -102,7 +105,7 @@ function Motif({ art }: { art: Exclude<TopArt, 'none'> }) {
     </Svg>
   );
 }
-function Waves({ w, h, navy }: { w: number; h: number; navy: boolean }) {
+export function Waves({ w, h, navy }: { w: number; h: number; navy: boolean }) {
   const deep = isDark || navy;
   const id = isDark ? 'd' : navy ? 'n' : 'l';
   return (

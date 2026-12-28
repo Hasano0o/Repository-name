@@ -138,7 +138,7 @@ const SCREEN_NAME: Record<string, string> = { ...Object.fromEntries(SCREENS.map(
 // شاشات فيها عنوان كبير داخل الصفحة — ما نكرره في الشريط العلوي
 const OWN_TITLE = new Set(['aim/[id]', 'antenna/[id]']);
 // شاشات لها ترويسة كاملة خاصة (فيها زر الرجوع) — نخفي الشريط العلوي
-const NO_HEADER = new Set(['towers/[id]', 'device/[id]', 'network/[id]', 'plan/[id]', 'profiles/[id]', 'wifi/[id]', 'finder/[id]', 'nsacombo/[id]', 'nrdual/[id]', 'nrprimary/[id]', 'calab/[id]', 'optimize/[id]', 'advisor/[id]', 'speed/[id]', 'ping/[id]', 'details/[id]', 'bands/[id]', 'carriers/[id]', 'combo/[id]', 'hunt/[id]', 'features/[id]', 'router/[id]', 'techhub', 'techs', 'technician', 'signalpro/[id]', 'family/[id]', 'autopilot/[id]', 'assistant/[id]']);
+const NO_HEADER = new Set(['pro', 'towers/[id]', 'device/[id]', 'network/[id]', 'plan/[id]', 'profiles/[id]', 'wifi/[id]', 'finder/[id]', 'nsacombo/[id]', 'nrdual/[id]', 'nrprimary/[id]', 'calab/[id]', 'optimize/[id]', 'advisor/[id]', 'speed/[id]', 'ping/[id]', 'details/[id]', 'bands/[id]', 'carriers/[id]', 'combo/[id]', 'hunt/[id]', 'features/[id]', 'router/[id]', 'techhub', 'techs', 'technician', 'signalpro/[id]', 'family/[id]', 'autopilot/[id]', 'assistant/[id]']);
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({

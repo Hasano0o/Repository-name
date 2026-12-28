@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert } from 'react-native';
 import { View, Text, TextInput, Pressable } from '../i18n/rn';
-import { P } from './Pro';
+import { Glow, Head, K, PG } from './PageKit';
 import { FONT } from './fonts';
 import { sheet, tr } from '../i18n';
 import { newLinkCode, linkedDevices, unlinkDevice, enterLinkCode, unlinkMe, LinkedDevice } from '../services/pro';
@@ -42,8 +42,8 @@ export function ProLinkCard({ why }: { why: ProWhy }) {
   ]);
 
   return (
-    <View style={s.card}>
-      <Text style={s.title}>{owner ? 'اربط جهاز ثاني' : why === 'link' ? 'هالجهاز مربوط' : 'مشترك من جهاز ثاني؟'}</Text>
+    <Glow>
+      <Head line={false} icon={<PG n="link" size={21} color="#fff" />} title={owner ? 'اربط جهاز ثاني' : why === 'link' ? 'هالجهاز مربوط' : 'مشترك من جهاز ثاني؟'} />
       <Text style={s.sub}>
         {owner
           ? 'اشتراكك يفتح على جهازين زيادة، آيفون أو أندرويد، بدون ما تدفع مرة ثانية.'
@@ -76,7 +76,7 @@ export function ProLinkCard({ why }: { why: ProWhy }) {
       {!owner && why !== 'link' && (
         <>
           <TextInput style={s.input} value={typed} onChangeText={v => setTyped(cleanCode(v))} keyboardType="number-pad"
-            placeholder="000000" placeholderTextColor={P.faint} accessibilityLabel={tr('كود الربط')} />
+            placeholder="000000" placeholderTextColor={K.muted} accessibilityLabel={tr('كود الربط')} />
           <Btn label="اربط" busy={busy} disabled={typed.length !== 6} onPress={() => run(async () => {
             await enterLinkCode(typed);
             setTyped('');
@@ -84,7 +84,7 @@ export function ProLinkCard({ why }: { why: ProWhy }) {
           })} />
         </>
       )}
-    </View>
+    </Glow>
   );
 }
 
@@ -92,24 +92,22 @@ function Btn({ label, onPress, busy, disabled, quiet }: { label: string; onPress
   return (
     <Pressable onPress={onPress} disabled={busy || disabled} accessibilityRole="button"
       style={({ pressed }) => [s.btn, quiet && s.btnQuiet, (busy || disabled) && { opacity: 0.5 }, pressed && { opacity: 0.8 }]}>
-      {busy ? <ActivityIndicator color={quiet ? P.violet : '#fff'} /> : <Text style={[s.btnTxt, quiet && { color: P.violet }]}>{label}</Text>}
+      {busy ? <ActivityIndicator color={quiet ? K.violet : '#fff'} /> : <Text style={[s.btnTxt, quiet && { color: K.violet }]}>{label}</Text>}
     </Pressable>
   );
 }
 
 const s = sheet({
-  card: { backgroundColor: P.card, borderRadius: 22, borderWidth: 1, borderColor: P.border, padding: 16, gap: 10 },
-  title: { fontFamily: FONT.bold, color: P.text, fontSize: 16, textAlign: 'right' },
-  sub: { fontFamily: FONT.regular, color: P.sub, fontSize: 13, lineHeight: 21, textAlign: 'right' },
-  codeBox: { backgroundColor: P.violetSoft, borderRadius: 18, padding: 14, gap: 6, alignItems: 'center' },
-  code: { fontFamily: FONT.bold, color: P.violet, fontSize: 34, letterSpacing: 6, writingDirection: 'ltr' },
-  hint: { fontFamily: FONT.regular, color: P.sub, fontSize: 12.5, lineHeight: 20, textAlign: 'center' },
-  dev: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10, borderTopWidth: 1, borderTopColor: P.border, paddingTop: 8 },
-  devName: { flex: 1, fontFamily: FONT.medium, color: P.text, fontSize: 14, textAlign: 'right' },
+  sub: { fontWeight: '500', color: K.sub, fontSize: 13, lineHeight: 21, textAlign: 'right' },
+  codeBox: { backgroundColor: K.inner, borderRadius: 18, padding: 14, gap: 6, alignItems: 'center' },
+  code: { fontFamily: FONT.num, color: K.violet, fontSize: 34, letterSpacing: 6, writingDirection: 'ltr' },
+  hint: { fontWeight: '500', color: K.sub, fontSize: 12.5, lineHeight: 20, textAlign: 'center' },
+  dev: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10, borderTopWidth: 1, borderTopColor: K.innerLine, paddingTop: 8 },
+  devName: { flex: 1, fontWeight: '700', color: K.text, fontSize: 14, textAlign: 'right' },
   unlink: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 6 },
-  unlinkTxt: { fontFamily: FONT.medium, color: '#e5484d', fontSize: 13.5 },
-  input: { borderWidth: 1.5, borderColor: P.border, borderRadius: 16, minHeight: 54, textAlign: 'center', fontFamily: FONT.bold, fontSize: 24, letterSpacing: 6, color: P.text },
-  btn: { backgroundColor: P.violet, borderRadius: 16, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
-  btnQuiet: { backgroundColor: P.violetSoft },
-  btnTxt: { fontFamily: FONT.bold, color: '#fff', fontSize: 15 },
+  unlinkTxt: { fontWeight: '700', color: '#e5484d', fontSize: 13.5 },
+  input: { borderWidth: 1.5, borderColor: K.innerLine, borderRadius: 16, minHeight: 54, textAlign: 'center', fontFamily: FONT.num, backgroundColor: K.inner, fontSize: 24, letterSpacing: 6, color: K.text },
+  btn: { backgroundColor: '#7a35f0', borderRadius: 16, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  btnQuiet: { backgroundColor: K.inner },
+  btnTxt: { fontWeight: '800', color: '#fff', fontSize: 15, lineHeight: 24 },
 });
