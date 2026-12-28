@@ -272,6 +272,9 @@ Bandly: تطبيق Expo (SDK 57، expo-router، TypeScript strict) يدير را
 - **كل خيار بأيقونة وحدة:** اللي له زر في صفحة الراوتر لازم يكون في `featureGroups` بنفس المفتاح وفي `onPageKeys` ← ما يتكرر في «كل المزايا» لما تنفتح من الراوتر (`?page=1`)، والبحث يلقاه، ولو أخفاه العضو يرجع يطلع هناك.
 - **حجم الخط:** `src/ui/textSize.ts` + `utils/textScaleCore.ts`، يتطبق من `Text` في `i18n/rn.tsx`. نص مرسوم فوق صورة ← `maxFontSizeMultiplier={1}` عشان ما يكبر. لا تستخدم `adjustsFontSizeToFit` مع lineHeight أكبر من مكانه (أندرويد يصغّره).
 - `deck.tsx` ما يستورد شاشات (RouterDeck يستورد HomeFooter ← استيراد دائري).
+- **«أفضل إعداد» وصفحات الدمج (٢٨ ديسمبر):** `src/ui/MergeKit.tsx` (البطل، الصفوف `MergeRow`، مربعات الترددات `BandPick`، زر البدء). يستخدمها finder · nsacombo · nrdual (4G و5G) · nrprimary · calab · optimize · advisor · `ManualPickCard`.
+  - صف التركيبة ينضغط قبل الفحص ← `safeApply` نفسه (قياس قبل وبعد ورجوع). في nrdual اللي طلع «مو مدعوم» ما ينضغط.
+  - وصف التركيبة (`comboNote`) من الترددات نفسها، بدون وعود مثل «مناسب للألعاب».
 - **«اختبار السرعة» و«العائلة» و«محسّن الألعاب» (٢٨ ديسمبر):** الإطار `src/ui/SceneKit.tsx` (`ScenePage` والأيقونات `SG`)، والترويسات `speed/family/game-top-*.webp`.
   - السرعة: زر «السجل» يقرا `speedLog` (`store/speedPast`، صار يحفظ الرفع والبنق).
   - الألعاب: المفتاح و«ألعاب» والزر الكبير = `useGamePrep` (نفس «جهّزني للعب»)، «موازنة» = يرجّع إعداد العضو، «تخصيص» = فحص الترددات، ضغطة على تردد = `applyFor` (نفس «ثبّت للعب»). بدون شعارات ألعاب (حقوق).

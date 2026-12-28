@@ -4,12 +4,12 @@
  * وبعدها «جرّب اختياري» (الشاشة تبني التركيبات منها) أو «ثبّت على طول» (safeApply في الشاشة).
  */
 import { useState } from 'react';
-import { View, Text, Pressable } from '../i18n/rn';
+import { Text, Pressable } from '../i18n/rn';
 import type { BandConfig } from '../drivers/types';
 import { useOperatorBands } from '../store/operator';
 import { freqLabel } from '../utils/bands';
-import { C, R, S } from './theme';
-import { sheet } from '../i18n';
+import { L, Panel } from './LockDeck';
+import { BandPick, MergeHead, MT, PickGrid, StartBtn } from './MergeKit';
 
 export interface ManualPickProps {
   routerId: string;
@@ -29,15 +29,17 @@ export interface ManualPickProps {
   needHint: string;
   onTry?: () => void;
   onApply?: () => void;
-  /** لون الشاشة */
-  accent: string;
+  /** تطلع مفتوحة */
+  defaultOpen?: boolean;
+  /** رسمة البرج جنب العنوان */
+  tower?: boolean;
   /** يطلع قسم 5G؟ (المُحسّن يقدر يجرّب 4G بس) */
   showNr?: boolean;
 }
 
 export function ManualPickCard(p: ManualPickProps) {
   const op = useOperatorBands(p.routerId);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(!!p.defaultOpen);
   const [allBands, setAllBands] = useState(false);
   const nrPool = p.cfg.nrPreferred?.length ? p.cfg.nrPreferred : p.cfg.nrSupported;
   const keepLte = (b: number) => allBands || !op || op.bands.lte.includes(b) || p.lteTop.includes(b) || p.pickLte.includes(b);
@@ -51,91 +53,40 @@ export function ManualPickCard(p: ManualPickProps) {
     set(list.includes(b) ? list.filter(x => x !== b) : [...list, b]);
 
   return (
-    <View style={s.card}>
-      <Pressable onPress={() => setOpen(v => !v)} hitSlop={6} style={s.head}>
-        <Text style={s.title}>✋ اختار بنفسي</Text>
-        <Text style={[s.toggle, { color: p.accent }]}>{open ? 'اخفِ' : 'افتح'}</Text>
-      </Pressable>
+    <Panel style={{ gap: 8 }}>
+      <MergeHead emoji="✋" title="اختار بنفسي" sub={p.intro} tower={p.tower} right={(
+        <Pressable onPress={() => setOpen(v => !v)} hitSlop={6} accessibilityRole="button" accessibilityState={{ expanded: open }} style={[MT.ghost, p.tower && { paddingHorizontal: 12 }]}><Text style={MT.ghostT}>{open ? 'اخفِ' : 'افتح'}</Text></Pressable>
+      )} />
       {open && (
         <>
-          <Text style={s.body}>{p.intro}</Text>
-          <Text style={s.pickTitle}>4G</Text>
-          <View style={s.chips}>
-            {lteChoices.map(b => {
-              const on = p.pickLte.includes(b);
-              return (
-                <Pressable key={'l' + b} disabled={p.running} onPress={() => toggle(p.pickLte, p.setPickLte, b)} style={[s.chip, on && s.chipOn]}>
-                  <Text style={[s.chipTxt, on && s.chipTxtOn]}>B{b}</Text>
-                  {!!freqLabel('LTE', b) && <Text style={[s.chipSub, on && s.chipTxtOn]}>{freqLabel('LTE', b)}</Text>}
-                </Pressable>
-              );
-            })}
-          </View>
+          <Text style={MT.strong}>4G</Text>
+          <PickGrid>
+            {lteChoices.map(b => <BandPick key={'l' + b} code={'B' + b} sub={freqLabel('LTE', b) || ''} on={p.pickLte.includes(b)} disabled={p.running} onPress={() => toggle(p.pickLte, p.setPickLte, b)} />)}
+          </PickGrid>
           {nrChoices.length > 0 && (
             <>
-              <Text style={s.pickTitle}>5G</Text>
-              <View style={s.chips}>
-                {nrChoices.map(b => {
-                  const on = p.pickNr.includes(b);
-                  return (
-                    <Pressable key={'n' + b} disabled={p.running} onPress={() => toggle(p.pickNr, p.setPickNr, b)} style={[s.chip, on && s.chipOnNr]}>
-                      <Text style={[s.chipTxt, on && s.chipTxtOn]}>n{b}</Text>
-                      {!!freqLabel('NR', b) && <Text style={[s.chipSub, on && s.chipTxtOn]}>{freqLabel('NR', b)}</Text>}
-                    </Pressable>
-                  );
-                })}
-              </View>
+              <Text style={MT.strong}>5G</Text>
+              <PickGrid>
+                {nrChoices.map(b => <BandPick key={'n' + b} nr code={'n' + b} sub={freqLabel('NR', b) || ''} on={p.pickNr.includes(b)} disabled={p.running} onPress={() => toggle(p.pickNr, p.setPickNr, b)} />)}
+              </PickGrid>
             </>
           )}
           {!!op && (hidden > 0 || allBands) && (
             <Pressable onPress={() => setAllBands(v => !v)} hitSlop={6}>
-              <Text style={[s.more, { color: p.accent }]}>{allBands ? `اعرض ترددات ${op.name} بس` : `معروض ترددات ${op.name} بس · اعرض كل ترددات الراوتر (+${hidden})`}</Text>
+              <Text style={MT.link}>{allBands ? `اعرض ترددات ${op.name} بس` : `معروض ترددات ${op.name} بس · اعرض كل ترددات الراوتر (+${hidden})`}</Text>
             </Pressable>
           )}
           {p.preview ? (
             <>
-              <Text style={s.meta}>{p.preview}</Text>
-              <View style={s.btnRow}>
-                {!!p.onTry && (
-                  <Pressable style={[s.btn, { backgroundColor: p.accent }, p.running && s.off]} disabled={p.running} onPress={p.onTry}>
-                    <Text style={s.btnText}>▶ جرّب اختياري</Text>
-                  </Pressable>
-                )}
-                {!!p.onApply && (
-                  <Pressable style={[s.btn, { backgroundColor: C.green }, p.running && s.off]} disabled={p.running} onPress={p.onApply}>
-                    <Text style={s.btnText}>ثبّت على طول</Text>
-                  </Pressable>
-                )}
-              </View>
+              <Text style={[MT.body, { color: L.text }]}>{p.preview}</Text>
+              {!!p.onTry && <StartBtn off={p.running} text="جرّب اختياري" onPress={p.onTry} />}
+              {!!p.onApply && <Pressable style={[MT.ghost, p.running && { opacity: 0.5 }]} disabled={p.running} onPress={p.onApply} accessibilityRole="button"><Text style={MT.ghostT}>ثبّت على طول</Text></Pressable>}
             </>
           ) : (
-            <Text style={s.note}>{p.needHint}</Text>
+            <Text style={MT.body}>{p.needHint}</Text>
           )}
         </>
       )}
-    </View>
+    </Panel>
   );
 }
-
-const s = sheet({
-  card: { backgroundColor: C.card, borderColor: C.cardBorder, borderWidth: 1.5, borderRadius: R.lg, padding: S.lg, gap: S.sm },
-  head: { flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center' },
-  title: { color: C.text, fontWeight: '800', fontSize: 17, textAlign: 'right' },
-  toggle: { fontWeight: '800', fontSize: 13 },
-  body: { color: C.sub, fontSize: 13, lineHeight: 21, textAlign: 'right' },
-  meta: { color: C.text, fontSize: 13, fontWeight: '700', textAlign: 'right' },
-  pickTitle: { color: C.text, fontWeight: '800', fontSize: 13, textAlign: 'right', marginTop: 4 },
-  chips: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 6 },
-  chip: { borderWidth: 1, borderColor: C.line, borderRadius: R.md, paddingVertical: 6, paddingHorizontal: 10, alignItems: 'center', minWidth: 58, backgroundColor: C.card },
-  chipOn: { backgroundColor: '#2f6bff', borderColor: '#2f6bff' },
-  chipOnNr: { backgroundColor: '#8b5cf6', borderColor: '#8b5cf6' },
-  chipTxt: { color: C.text, fontWeight: '800', fontSize: 13 },
-  chipSub: { color: C.muted, fontSize: 10 },
-  chipTxtOn: { color: '#ffffff' },
-  more: { fontSize: 12, fontWeight: '700', textAlign: 'right' },
-  btnRow: { flexDirection: 'row-reverse', gap: 8 },
-  btn: { flex: 1, borderRadius: R.md, paddingVertical: 13, alignItems: 'center', marginTop: 4 },
-  btnText: { color: C.onAccent, fontWeight: '800', fontSize: 14 },
-  off: { opacity: 0.5 },
-  note: { color: C.muted, fontSize: 11.5, textAlign: 'right', lineHeight: 17 },
-});

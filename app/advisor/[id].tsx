@@ -6,9 +6,8 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert } from 'react-native';
-import { ScrollView, View, Text, Pressable } from '../../src/i18n/rn';
+import { View, Text, Pressable } from '../../src/i18n/rn';
 import { useLocalSearchParams, router, Href } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SavedRouter, getRouter } from '../../src/store/routers';
 import { withSession } from '../../src/store/sessions';
 import { Carrier, CellLockState, CellTower, Signal } from '../../src/drivers/types';
@@ -21,7 +20,11 @@ import { friendlyBand } from '../../src/utils/bands';
 import {
   advise, mergeCellSamples, CurrentState, Candidate, Goal, Verdict, PingEvidence, CONF_LABEL, candidateName,
 } from '../../src/utils/advisor';
-import { C, tBg, tFg } from '../../src/ui/theme';
+import { isDark, tBg, tFg } from '../../src/ui/theme';
+import { Icon } from '../../src/ui/Icon';
+import { Glyph, L, Panel } from '../../src/ui/LockDeck';
+import { ScenePage, VIOLET } from '../../src/ui/SceneKit';
+import { InfoCard, MergeHero, MT, StartBtn } from '../../src/ui/MergeKit';
 import { sheet } from '../../src/i18n';
 
 const ROUNDS = 3;
@@ -50,7 +53,6 @@ const CONF_COLOR = { high: '#13B783', medium: '#f59e0b', low: '#94a3b8' } as con
 
 export default function Advisor() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const insets = useSafeAreaInsets();
   const [info, setInfo] = useState<SavedRouter | null>(null);
   const [goal, setGoal] = useState<Goal>('overall');
   const [scan, setScan] = useState<Scan | null>(null);
@@ -277,32 +279,24 @@ export default function Advisor() {
   const cur = scan?.current;
 
   return (
-    <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[s.page, { paddingBottom: insets.bottom + 40 }]}>
-        <View style={{ gap: 3 }}>
-          <Text style={s.lead}>وش الأفضل لي؟</Text>
-          <Text style={s.sub}>نقرأ وضعك والأبراج حولك ونقارن — وما نغيّر شي إلا بإذنك.</Text>
-        </View>
-
-        <View style={s.seg}>
-          {([['overall', 'أفضل أداء'], ['gaming', 'للألعاب']] as [Goal, string][]).map(([g, label]) => (
-            <Pressable key={g} onPress={() => setGoal(g)} style={[s.segBtn, goal === g && s.segOn]}>
-              <Text style={[s.segTxt, goal === g && s.segTxtOn]}>{label}</Text>
-            </Pressable>
-          ))}
-        </View>
-
-        <Pressable onPress={busy ? () => { cancel.current = true; } : run} disabled={!info} style={({ pressed }) => [s.main, pressed && { opacity: 0.85 }, !info && { opacity: 0.5 }]}>
-          {busy ? <ActivityIndicator color="#fff" /> : null}
-          <Text style={s.mainTxt}>{busy ? 'إلغاء' : scan ? 'افحص من جديد' : 'افحص الحين'}</Text>
-        </Pressable>
-        {!!step && <Text style={s.step}>{step}</Text>}
-        {!!error && <Text style={s.err}>{error}</Text>}
+    <ScenePage art="best" title="أقوى برج" sub="نقارن برجك بالأبراج حولك" icon={<Icon name="antenna" size={23} color={VIOLET} stroke={2.2} />}>
+        <MergeHero art="r4" emoji="🗼" title="وش الأفضل لي؟" text="نقرأ وضعك والأبراج حولك ونقارن — وما نغيّر شي إلا بإذنك.">
+          <View style={s.seg}>
+            {([['overall', 'أفضل أداء'], ['gaming', 'للألعاب']] as [Goal, string][]).map(([g, label]) => (
+              <Pressable key={g} onPress={() => setGoal(g)} accessibilityRole="button" accessibilityState={{ selected: goal === g }} style={[s.segBtn, goal === g && s.segOn]}>
+                <Text style={[s.segTxt, goal === g && s.segTxtOn]}>{label}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <StartBtn stop={busy} off={!info} icon={busy ? undefined : 'search'} text={busy ? 'إلغاء' : scan ? 'افحص من جديد' : 'افحص الحين'} onPress={busy ? () => { cancel.current = true; } : run} />
+          {!!step && <Text style={MT.status}>{step}</Text>}
+          {!!error && <Text style={MT.err}>{error}</Text>}
+        </MergeHero>
 
         {cur && v && (
           <>
             {/* الخلاصة */}
-            <View style={[s.card, { borderColor: (v.kind === 'switch' ? C.blue : v.kind === 'stay' ? '#13B783' : '#94a3b8') + '66' }]}>
+            <Panel line={(v.kind === 'switch' ? L.on : v.kind === 'stay' ? '#13B783' : '#94a3b8') + '66'} style={{ gap: 5 }}>
               <View style={s.row}>
                 <Text style={s.cardTitle}>{v.kind === 'switch' ? 'فيه خيار أفضل' : v.kind === 'stay' ? 'خلك على وضعك' : 'النتيجة غير حاسمة'}</Text>
                 <View style={[s.chip, { backgroundColor: CONF_COLOR[v.confidence] }]}>
@@ -320,10 +314,10 @@ export default function Advisor() {
                   {v.best.reasons.map(r => <Text key={r} style={s.reason}>• {r}</Text>)}
                 </>
               )}
-            </View>
+            </Panel>
 
             {/* الوضع الحالي */}
-            <View style={s.card}>
+            <Panel style={{ gap: 5 }}>
               <Text style={s.cardTitle}>وضعك الحالي</Text>
               <Text style={s.body}>
                 {cur.pci ? `برج ${cur.pci} — ` : ''}{cur.tech === 'NR' ? '5G' : '4G'} {friendlyBand(cur.tech, cur.band)}
@@ -341,11 +335,11 @@ export default function Advisor() {
                   : `ما قدرنا نقيس البنق لـ${scan!.region}`}
               </Text>
               <Text style={s.meta}>{cur.samples} قراءات · {pingAgo(scan!.at)}</Text>
-            </View>
+            </Panel>
 
             {/* المقارنة */}
             {v.ranked.length > 0 && (
-              <View style={s.card}>
+              <Panel style={{ gap: 5 }}>
                 <Text style={s.cardTitle}>المقارنة مع وضعك</Text>
                 {v.ranked.slice(0, 4).map(r => {
                   const pct = Math.round(r.gain * 100);
@@ -353,7 +347,7 @@ export default function Advisor() {
                     <View key={`${r.c.tech}${r.c.pci}${r.c.arfcn}`} style={s.cmp}>
                       <View style={s.row}>
                         <Text style={s.cmpName}>{candidateName(r.c)}</Text>
-                        <Text style={[s.cmpGain, { color: pct >= 8 ? '#13B783' : pct <= -8 ? '#dc2626' : C.muted }]}>
+                        <Text style={[s.cmpGain, { color: pct >= 8 ? '#13B783' : pct <= -8 ? '#dc2626' : L.muted }]}>
                           {pct > 0 ? '+' : ''}{pct}
                         </Text>
                       </View>
@@ -369,11 +363,11 @@ export default function Advisor() {
                   );
                 })}
                 <Text style={s.hint}>الرقم = الفرق عن وضعك الحالي من ١٠٠ (على نفس المقاييس المتوفرة عند الاثنين).</Text>
-              </View>
+              </Panel>
             )}
 
             {/* أفضل تجميعة جربناها */}
-            <View style={s.card}>
+            <Panel style={{ gap: 5 }}>
               <Text style={s.cardTitle}>تجميعة الترددات</Text>
               <Text style={s.body}>{cur.combo && cur.carriers > 1 ? `الحين مدموج: ${cur.combo}` : 'الحين بدون دمج ترددات'}</Text>
               {combos.length ? (
@@ -386,21 +380,21 @@ export default function Advisor() {
               ) : (
                 <Text style={s.meta}>ما عندنا تجربة دمج ناجحة حديثة نحكم منها — نتائج «مختبر الدمج» و«دمج 4G + 5G» تظهر هنا.</Text>
               )}
-            </View>
+            </Panel>
 
             {(v.missing.length > 0 || scan!.limits.length > 0 || v.excluded.length > 0) && (
-              <View style={s.card}>
+              <Panel style={{ gap: 5 }}>
                 <Text style={s.cardTitle}>وش ينقصنا</Text>
                 {v.missing.map(m => <Text key={m} style={s.reason}>• {m}</Text>)}
                 {scan!.limits.map(m => <Text key={m} style={s.reason}>• {m}</Text>)}
                 {v.excluded.slice(0, 4).map(e => (
                   <Text key={`${e.c.tech}${e.c.pci}${e.c.arfcn}`} style={s.reason}>• استبعدنا {candidateName(e.c)}: {e.reason}</Text>
                 ))}
-              </View>
+              </Panel>
             )}
 
             {scan!.canLock && trialTargets().length > 0 && (
-              <View style={[s.card, { borderColor: C.violet + '55' }]}>
+              <Panel line={VIOLET + '55'} style={{ gap: 5 }}>
                 <Text style={s.cardTitle}>جرّبها فعلياً</Text>
                 <Text style={s.meta}>
                   نثبّت على أفضل {trialTargets().length} بالدور، ونقيس الإشارة والنقاء والبنق وهو عليها — وبعدها نرجّعك لوضعك.
@@ -415,9 +409,7 @@ export default function Advisor() {
                     </Pressable>
                   </>
                 ) : (
-                  <Pressable onPress={runTrial} disabled={busy} style={({ pressed }) => [s.main, { backgroundColor: C.violet }, (pressed || busy) && { opacity: 0.8 }]}>
-                    <Text style={s.mainTxt}>جرّب أفضل {trialTargets().length} فعلياً</Text>
-                  </Pressable>
+                  <StartBtn off={busy} text={`جرّب أفضل ${trialTargets().length} فعلياً`} onPress={runTrial} />
                 )}
                 {!!trialNote && <Text style={s.reason}>{trialNote}</Text>}
                 {measured.map(m => (
@@ -427,13 +419,11 @@ export default function Advisor() {
                       : m.note}
                   </Text>
                 ))}
-              </View>
+              </Panel>
             )}
 
             {scan!.canLock && v.kind === 'switch' && v.best?.measured && !!v.best.c.arfcn && !trial && (
-              <Pressable onPress={applyBest} disabled={busy} style={({ pressed }) => [s.main, { backgroundColor: '#13B783' }, (pressed || busy) && { opacity: 0.8 }]}>
-                <Text style={s.mainTxt}>ثبّت الأفضل: {candidateName(v.best.c)}</Text>
-              </Pressable>
+              <StartBtn icon="lock" off={busy} text={`ثبّت الأفضل: ${candidateName(v.best.c)}`} onPress={applyBest} />
             )}
 
             {scan!.canLock && (
@@ -444,45 +434,30 @@ export default function Advisor() {
           </>
         )}
 
-        <Text style={s.note}>
-          🛡️ التحليل ما يغيّر شي في الراوتر إلا لما تضغط «جرّب» أو «ثبّت». التجربة ترجّعك لوضعك في الآخر، والتثبيت بالقفل الآمن: يقيس قبل وبعد ويرجّع لو صار أسوأ.
-        </Text>
-      </ScrollView>
-    </View>
+        <InfoCard icon={<Glyph n="shield" size={33} color={VIOLET} w={1.9} />} text="التحليل ما يغيّر شي في الراوتر إلا لما تضغط «جرّب» أو «ثبّت». التجربة ترجّعك لوضعك في الآخر، والتثبيت بالقفل الآمن: يقيس قبل وبعد ويرجّع لو صار أسوأ." />
+    </ScenePage>
   );
 }
 
 const s = sheet({
-  page: { padding: 16, gap: 14 },
-  lead: { color: C.text, fontSize: 22, fontWeight: '900', textAlign: 'right' },
-  sub: { color: C.muted, fontSize: 12.5, textAlign: 'right' },
-  seg: { flexDirection: 'row-reverse', backgroundColor: tBg('#E1E7F0'), borderRadius: 14, padding: 4, gap: 4 },
-  segBtn: { flex: 1, paddingVertical: 10, borderRadius: 11, alignItems: 'center' },
-  segOn: { backgroundColor: C.card },
-  segTxt: { color: C.muted, fontWeight: '800', fontSize: 13.5 },
-  segTxtOn: { color: C.blue },
-  main: {
-    flexDirection: 'row-reverse', gap: 8, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: C.blue, borderRadius: 16, paddingVertical: 15,
-  },
-  mainTxt: { color: '#fff', fontWeight: '900', fontSize: 15.5 },
-  step: { color: C.muted, fontSize: 12.5, textAlign: 'center' },
-  err: { color: '#dc2626', fontSize: 13, textAlign: 'right', lineHeight: 20 },
-  card: { backgroundColor: C.card, borderRadius: 20, padding: 14, gap: 6, borderWidth: 1.5, borderColor: C.cardBorder },
+  seg: { flexDirection: 'row-reverse', backgroundColor: isDark ? '#12215a' : '#e4ecfb', borderRadius: 14, padding: 3, gap: 4 },
+  segBtn: { flex: 1, paddingVertical: 7, borderRadius: 12, alignItems: 'center' },
+  segOn: { backgroundColor: '#6a35e8' },
+  segTxt: { color: L.muted, fontWeight: '800', fontSize: 13.5 },
+  segTxtOn: { color: '#fff' },
   row: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  cardTitle: { color: C.text, fontSize: 15.5, fontWeight: '900', textAlign: 'right' },
-  body: { color: C.text, fontSize: 14, lineHeight: 22, textAlign: 'right' },
-  meta: { color: C.muted, fontSize: 12, lineHeight: 18, textAlign: 'right' },
-  reason: { color: C.text, fontSize: 13, lineHeight: 20, textAlign: 'right' },
-  hint: { color: C.muted, fontSize: 11, lineHeight: 16, textAlign: 'right', marginTop: 2 },
+  cardTitle: { color: L.text, fontSize: 15.5, fontWeight: '800', textAlign: 'right' },
+  body: { color: L.text, fontSize: 14, lineHeight: 22, textAlign: 'right' },
+  meta: { color: L.muted, fontSize: 12, lineHeight: 18, textAlign: 'right' },
+  reason: { color: L.text, fontSize: 13, lineHeight: 20, textAlign: 'right' },
+  hint: { color: L.muted, fontSize: 11, lineHeight: 16, textAlign: 'right', marginTop: 2 },
   chip: { paddingHorizontal: 9, paddingVertical: 3, borderRadius: 8 },
-  chipTxt: { color: '#fff', fontSize: 11, fontWeight: '900' },
+  chipTxt: { color: '#fff', fontSize: 11, fontWeight: '800' },
   badge: { alignSelf: 'flex-end', paddingHorizontal: 9, paddingVertical: 4, borderRadius: 8 },
   badgeTxt: { fontSize: 11.5, fontWeight: '800' },
-  cmp: { backgroundColor: tBg('#E9EEF5'), borderRadius: 12, padding: 10, gap: 2 },
-  cmpName: { color: C.text, fontSize: 13.5, fontWeight: '800', textAlign: 'right', flex: 1 },
-  cmpGain: { fontSize: 15, fontWeight: '900' },
-  sec: { borderRadius: 14, paddingVertical: 13, alignItems: 'center', borderWidth: 1.5, borderColor: C.blue + '66' },
-  secTxt: { color: C.blue, fontWeight: '900', fontSize: 14 },
-  note: { color: C.muted, fontSize: 11.5, textAlign: 'right', lineHeight: 18, paddingHorizontal: 4 },
+  cmp: { backgroundColor: isDark ? '#12215a' : '#eef4ff', borderRadius: 12, padding: 9, gap: 2 },
+  cmpName: { color: L.text, fontSize: 13.5, fontWeight: '800', textAlign: 'right', flex: 1 },
+  cmpGain: { fontSize: 15, fontWeight: '800' },
+  sec: { borderRadius: 999, paddingVertical: 10, alignItems: 'center', borderWidth: 1.4, borderColor: VIOLET },
+  secTxt: { color: VIOLET, fontWeight: '800', fontSize: 13.5 },
 });

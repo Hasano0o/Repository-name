@@ -23,11 +23,15 @@ const TOP = isDark
       speed: { img: require('../../assets/images/speed-top-dark.webp'), w: 1024, h: 140, s0: 10, c0: '#010b2e', c1: '#0b1d6b', navy: true },
       family: { img: require('../../assets/images/family-top-dark.webp'), w: 852, h: 178, s0: 26, c0: '#05103c', c1: '#101a5c', navy: true },
       game: { img: require('../../assets/images/game-top-dark.webp'), w: 852, h: 143, s0: 12, c0: '#031549', c1: '#0c227c', navy: true },
+      merge: { img: require('../../assets/images/merge-top-dark.webp'), w: 852, h: 146, s0: 12, c0: '#020f3a', c1: '#031754', navy: true },
+      best: { img: require('../../assets/images/best-top-dark.webp'), w: 852, h: 142, s0: 8, c0: '#020d37', c1: '#061855', navy: true },
     }
   : {
       speed: { img: require('../../assets/images/speed-top-light.webp'), w: 887, h: 158, s0: 18, c0: '#021b60', c1: '#3463c8', navy: true },
       family: { img: require('../../assets/images/family-top-light.webp'), w: 1024, h: 149, s0: 4, c0: '#d7e6fb', c1: '#b9d6fb', navy: false },
       game: { img: require('../../assets/images/game-top-light.webp'), w: 852, h: 154, s0: 14, c0: '#dfebfd', c1: '#b9d6fb', navy: false },
+      merge: { img: require('../../assets/images/merge-top-light.webp'), w: 852, h: 147, s0: 10, c0: '#e5f1fd', c1: '#a8d4fc', navy: false },
+      best: { img: require('../../assets/images/best-top-light.webp'), w: 852, h: 146, s0: 10, c0: '#e0edfc', c1: '#a3d0fb', navy: false },
     };
 export type SceneArt = keyof typeof TOP;
 

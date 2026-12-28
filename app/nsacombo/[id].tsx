@@ -2,22 +2,22 @@ import { runRouterOp } from '../../src/utils/routerOp';
 import { useLeaveGuard } from '../../src/ui/useLeaveGuard';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, } from 'react-native';
-import { ScrollView, View, Text, Pressable } from '../../src/i18n/rn';
-import { LinearGradient } from 'expo-linear-gradient';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { View, Text, Pressable } from '../../src/i18n/rn';
 import { useLocalSearchParams, router, Href } from 'expo-router';
 import { SavedRouter, getRouter } from '../../src/store/routers';
 import { reportError } from '../../src/services/errors';
 import { withSession } from '../../src/store/sessions';
 import { BandConfig, Carrier, CellTower } from '../../src/drivers/types';
 import { snapshot, waitOnline, trialMessage, Snapshot, safeApply } from '../../src/utils/safeLock';
-import { C, R, S, tFg } from '../../src/ui/theme';
 import { trafficBurst } from '../../src/utils/nrprobe';
 import { ManualPickCard } from '../../src/ui/ManualPickCard';
 import { squashBands, manualCombos } from '../../src/utils/nsaPick';
+import { Icon } from '../../src/ui/Icon';
+import { L, Panel } from '../../src/ui/LockDeck';
+import { InfoDot } from '../../src/ui/PilotKit';
+import { ScenePage, VIOLET } from '../../src/ui/SceneKit';
+import { BandPills, comboNote, Facts, hueAt, InfoCard, MergeHead, MergeHero, MergeRow, MT, RL, StartBtn, Tag } from '../../src/ui/MergeKit';
 
-import { sheet } from '../../src/i18n';
-const ACCENT = '#f59e0b';
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 const COMBO_MAX_MS = 90_000;
 const TIMEOUT = Symbol('timeout');
@@ -66,7 +66,6 @@ function buildCombos(lteTop: number[], nrTop: number[]): Combo[] {
 
 export default function NsaCombo() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const insets = useSafeAreaInsets();
   const [info, setInfo] = useState<SavedRouter | null>(null);
   const [cfg, setCfg] = useState<BandConfig | null>(null);
   const [lteTop, setLteTop] = useState<number[]>([]);
@@ -77,6 +76,8 @@ export default function NsaCombo() {
   const [finished, setFinished] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  /** «افتح الكل»: كل ترددات الراوتر بدل التركيبات الجاهزة */
+  const [all, setAll] = useState(false);
   const cancel = useRef(false);
   /** «اختار بنفسي» — الترددات المختارة */
   const [pickLte, setPickLte] = useState<number[]>([]);
@@ -257,135 +258,87 @@ export default function NsaCombo() {
   const myCombos = manualCombos(pickLte, pickNr);
 
   return (
-    <LinearGradient colors={[C.bgTop, C.bgBottom]} style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={[s.page, { paddingBottom: insets.bottom + 40 }]}>
-        <View style={s.card}>
-          <Text style={s.title}>🔗 دمج 4G + 5G (NSA)</Text>
-          <Text style={s.body}>
-            الراوتر يقدر يدمج تردد 4G (المرساة) مع تردد 5G في نفس الوقت — هذا اللي يسمى NSA.
-            الاختيار الصحيح للثنائي يفرق كبير في السرعة. هنا نجرب عدة تركيبات ونقول لك الأسرع.
-          </Text>
-          {loading ? <ActivityIndicator color={ACCENT} /> : (
+    <ScenePage art="merge" title="دمج 4G + 5G" sub="دمج الترددات لسرعة أعلى وثبات أفضل" icon={<Icon name="layers" size={23} color={VIOLET} stroke={2.1} />}>
+      <MergeHero art="g5" emoji="🔗" title="دمج 4G + 5G (NSA)" text="الراوتر يدمج تردد 4G (المرساة) مع تردد 5G في نفس الوقت. اختيار الثنائي الصح يفرق كثير في السرعة، فنجرب كم تركيبة ونقول لك الأسرع.">
+        {loading ? <ActivityIndicator color={VIOLET} /> : lteTop.length && nrTop.length ? <BandPills lte={lteTop} nr={nrTop} /> : (
+          <Text style={MT.warn}>{!nrTop.length
+            ? 'راوترك ما يسمح نثبّت ترددات 5G — بس الـ5G يشتغل تلقائي فوق تردد 4G «مرساة». نجرب كل تردد 4G ونشوف أيها يفتح 5G.'
+            : 'ما لقينا ترددات 4G قوية — جرّب لاحقاً.'}</Text>
+        )}
+        {!loading && rows.length > 0 && <Facts items={[{ icon: 'layers', a: `${rows.length} تركيبات`, b: 'نجربها تلقائياً' }, { icon: 'bars', a: 'ينقطع الاتصال', b: 'لحظات' }, { icon: 'time', a: 'حوالي دقيقة', b: 'لكل تجربة' }]} />}
+        {!loading && rows.length > 0 && (
+          <StartBtn stop={running} text={running ? 'إيقاف (ونرجع إعدادك)' : finished ? 'أعد التجربة' : 'ابدأ التجربة'} onPress={running ? () => { cancel.current = true; } : () => start()} />
+        )}
+        {!loading && !error && !nrTop.length && (
+          <StartBtn icon="search" text="دوّر على المرساة — أي تردد 4G يفتح 5G؟" onPress={() => router.replace(`/anchor/${id}` as Href)} />
+        )}
+        {!!status && <Text style={MT.status}>{status}</Text>}
+        {!!error && <Text style={MT.err}>{error}</Text>}
+      </MergeHero>
+
+      {finished && (
+        <Panel line={best ? L.on : undefined} style={{ gap: 8 }}>
+          {best ? (
             <>
-              <Text style={s.meta}>
-                {lteTop.length && nrTop.length
-                  ? `4G: ${lteTop.map(b => 'B' + b).join('، ')}  ·  5G: ${nrTop.map(b => 'n' + b).join('، ')}`
-                  : !nrTop.length
-                    ? 'راوترك ما يسمح نثبّت ترددات 5G — بس الـ5G يشتغل تلقائي فوق تردد 4G «مرساة». نجرب كل تردد 4G ونشوف أيها يفتح 5G.'
-                    : 'ما لقينا ترددات 4G قوية — جرّب لاحقاً.'}
+              <Text style={MT.strong}>
+                🏆 أفضل تركيبة: {comboName(best)} — {best.snap?.nr ? 'اشتغل 5G ✓' : '5G ما اشتغل'} ({squashBands(best.snap?.bands || '—')})
               </Text>
-              <Text style={s.warn}>⏱ ياخذ ~دقيقة/تركيبة · 📶 ينقطع الاتصال · 📊 ~30 ميقا/تركيبة</Text>
-            </>
-          )}
-          {!loading && rows.length > 0 && (
-            <Pressable
-              style={[s.btn, running && { backgroundColor: C.red }]}
-              onPress={running ? () => { cancel.current = true; } : () => start()}
-            >
-              <Text style={s.btnText}>{running ? '⏹ إيقاف (ونرجع إعدادك)' : finished ? '🔁 أعد التجربة' : '▶ ابدأ التجربة'}</Text>
-            </Pressable>
-          )}
-          {!loading && !error && !nrTop.length && (
-            <Pressable style={s.btn} onPress={() => router.replace(`/anchor/${id}` as Href)}>
-              <Text style={s.btnText}>🔍 دوّر على المرساة — أي تردد 4G يفتح 5G؟</Text>
-            </Pressable>
-          )}
-          {!!status && <Text style={s.statusText}>{status}</Text>}
-          {!!error && <Text style={s.err}>{error}</Text>}
-        </View>
-
-        {!loading && !!cfg && !!info && nrTop.length > 0 && (
-          <ManualPickCard
-            routerId={info.id} cfg={cfg} lteTop={lteTop} nrTop={nrTop}
-            pickLte={pickLte} pickNr={pickNr} setPickLte={setPickLte} setPickNr={setPickNr}
-            running={running} accent={ACCENT}
-            intro="اختار تردد 4G (المرساة) وتردد 5G أو أكثر — تقدر تجرّبها وتقارن، أو تثبّتها على طول."
-            preview={myCombos.length ? `بنجرب: ${myCombos.map(comboName).join('، ')}` : null}
-            needHint="اختار تردد 4G واحد على الأقل وتردد 5G واحد على الأقل."
-            onTry={() => start(myCombos)}
-            onApply={() => apply({ lte: [...pickLte].sort((x, y) => x - y), nr: [...pickNr].sort((x, y) => x - y) })}
-          />
-        )}
-
-        {rows.map(r => {
-          const isBest = finished && best && best.lte.join('+') === r.lte.join('+') && best.nr.join('+') === r.nr.join('+');
-          return (
-            <Pressable key={comboName(r)} disabled={running || !r.snap} onPress={() => apply(r, !!r.snap?.nr)}
-              style={[s.row, isBest && { borderColor: ACCENT, backgroundColor: ACCENT + '12' }]}>
-              <View style={s.rowHead}>
-                <Text style={s.rowName}>{isBest ? '🏆 ' : ''}{comboName(r)}</Text>
-                {r.status === 'testing'
-                  ? <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 6 }}>
-                      <ActivityIndicator size="small" color={ACCENT} />
-                      {!!r.startedAt && <Text style={s.secs}>{Math.round((Date.now() - r.startedAt) / 1000)}ث</Text>}
-                    </View>
-                  : r.snap
-                    ? <Text style={[s.rowPct, { color: (r.snap.nr ? C.green : C.sub) }]}>{r.snap.nr ? '5G✓' : '5G✗'}</Text>
-                    : r.status === 'failed'
-                      ? <Text style={[s.rowPct, { color: C.red }]}>✗</Text>
-                      : <Text style={s.rowPct}>—</Text>}
-              </View>
-              {r.snap ? (
-                <>
-                  <Text style={s.rowLine}>
-                    {squashBands(r.snap.bands || '—')} · {r.snap.carriers} نواقل · {Math.round(r.snap.bw)} MHz
-                    {r.snap.sinr !== undefined ? ` · SINR ${Math.round(r.snap.sinr)}` : ''}
-                    {r.snap.rsrp !== undefined ? ` · RSRP ${Math.round(r.snap.rsrp)}` : ''}
-                  </Text>
-                  {finished && !running && <Text style={s.tapHint}>اضغط عشان تثبّت هذي</Text>}
-                </>
-              ) : r.note ? <Text style={s.rowNote}>{r.note}</Text> : null}
-            </Pressable>
-          );
-        })}
-
-        {finished && (
-          <View style={[s.card, { borderColor: best ? C.green : C.line }]}>
-            {best ? (
-              <>
-                <Text style={[s.verdict, { color: C.green }]}>
-                  أفضل تركيبة: {comboName(best)} — {best.snap?.nr ? 'اشتغل 5G ✓' : '5G ما اشتغل'} ({squashBands(best.snap?.bands || '—')})
+              {!rows.some(r => r.snap?.nr) && (
+                <Text style={MT.body}>
+                  ولا تركيبة شغّلت الـ5G. يعني البرج ما يضيف 5G مع هالترددات الحين (غالباً زحمة أو تغطية 5G ضعيفة عندك) — مو عطل في راوترك. التلقائي يبقى أفضل لك، أو جرّب بوقت ثاني.
                 </Text>
-                {!rows.some(r => r.snap?.nr) && (
-                  <Text style={s.note}>
-                    ولا تركيبة شغّلت الـ5G. يعني البرج ما يضيف 5G مع هالترددات الحين (غالباً زحمة أو تغطية 5G ضعيفة عندك) — مو عطل في راوترك. التلقائي يبقى أفضل لك، أو جرّب بوقت ثاني.
-                  </Text>
-                )}
-                <Pressable style={[s.btn, { backgroundColor: C.green }]} onPress={() => apply(best, !!best.snap?.nr)} disabled={running}>
-                  <Text style={s.btnText}>ثبّت {comboName(best)} بأمان</Text>
-                </Pressable>
-              </>
-            ) : (
-              <Text style={s.verdict}>ما قدرنا نقيس أي تركيبة — جرّب مرة ثانية.</Text>
+              )}
+              <StartBtn icon="lock" off={running} text={`ثبّت ${comboName(best)} بأمان`} onPress={() => apply(best, !!best.snap?.nr)} />
+            </>
+          ) : <Text style={MT.strong}>ما قدرنا نقيس أي تركيبة — جرّب مرة ثانية.</Text>}
+        </Panel>
+      )}
+
+      {rows.length > 0 && (
+        <MergeHead emoji="👆" title="اختر بنفسك" sub="اضغط تركيبة جاهزة ونثبّتها لك بأمان"
+          right={!!cfg && !!info && nrTop.length > 0 ? (
+            <Pressable onPress={() => setAll(v => !v)} accessibilityRole="button" accessibilityState={{ expanded: all }} style={MT.ghost}><Text style={MT.ghostT}>{all ? 'اخفِ الترددات' : 'كل الترددات'}</Text></Pressable>
+          ) : undefined} />
+      )}
+      {all && !loading && !!cfg && !!info && nrTop.length > 0 && (
+        <ManualPickCard
+          routerId={info.id} cfg={cfg} lteTop={lteTop} nrTop={nrTop} defaultOpen
+          pickLte={pickLte} pickNr={pickNr} setPickLte={setPickLte} setPickNr={setPickNr}
+          running={running}
+          intro="اختار تردد 4G (المرساة) وتردد 5G أو أكثر — تقدر تجرّبها وتقارن، أو تثبّتها على طول."
+          preview={myCombos.length ? `بنجرب: ${myCombos.map(comboName).join('، ')}` : null}
+          needHint="اختار تردد 4G واحد على الأقل وتردد 5G واحد على الأقل."
+          onTry={() => start(myCombos)}
+          onApply={() => apply({ lte: [...pickLte].sort((x, y) => x - y), nr: [...pickNr].sort((x, y) => x - y) })}
+        />
+      )}
+
+      {rows.map((r, i) => {
+        const isBest = finished && best && comboName(best) === comboName(r);
+        const first = !finished && !running && i === 0 && r.status === 'pending';
+        return (
+          <MergeRow key={comboName(r)} combo hue={hueAt(i)} hot={!!isBest || first} title={(r.lte.map(b => 'B' + b).concat(r.nr.map(b => 'n' + b))).join(' + ')}
+            sub={r.status === 'pending' ? comboNote(r.lte, r.nr) : r.snap ? undefined : r.note}
+            disabled={running} onPress={() => apply(r, r.snap ? !!r.snap.nr : r.nr.length > 0)}
+            tag={r.status === 'testing' ? <ActivityIndicator size="small" color={VIOLET} />
+              : r.snap ? <Tag text={r.snap.nr ? '5G ✓' : '5G ✗'} tone={r.snap.nr ? 'green' : 'grey'} />
+              : r.status === 'failed' ? <Tag text="ما ضبطت" tone="red" />
+              : first ? <Tag text="موصى به" star /> : undefined}
+            right={r.status === 'testing' && r.startedAt ? <Text style={MT.nums}>{Math.round((Date.now() - r.startedAt) / 1000)}ث</Text> : undefined}>
+            {r.snap && (
+              <Text style={MT.nums}>
+                {RL}{squashBands(r.snap.bands || '—')} · {r.snap.carriers} نواقل · {Math.round(r.snap.bw)} MHz
+                {r.snap.sinr !== undefined ? ` · SINR ${Math.round(r.snap.sinr)}` : ''}
+                {r.snap.rsrp !== undefined ? ` · RSRP ${Math.round(r.snap.rsrp)}` : ''}
+              </Text>
             )}
-            <Text style={s.note}>علامة الصح جنب 5G تعني إن الراوتر اتصل فعلاً على 5G في هذي التركيبة. تقدر تضغط أي تركيبة فوق وتثبّتها بدل الأفضل.</Text>
-          </View>
-        )}
-      </ScrollView>
-    </LinearGradient>
+          </MergeRow>
+        );
+      })}
+
+      <InfoCard icon={<InfoDot />} text={finished
+        ? 'علامة الصح جنب 5G تعني إن الراوتر اتصل فعلاً على 5G في هذي التركيبة. تقدر تضغط أي تركيبة فوق وتثبّتها بدل الأفضل.'
+        : 'التركيبات تختلف حسب منطقتك وراوترك، ونعرض اللي يدعمها جهازك بس.'} />
+    </ScenePage>
   );
 }
-
-const s = sheet({
-  page: { padding: S.lg, gap: S.md },
-  card: { backgroundColor: C.card, borderColor: C.cardBorder, borderWidth: 1.5, borderRadius: R.lg, padding: S.lg, gap: S.sm },
-  title: { color: C.text, fontWeight: '800', fontSize: 17, textAlign: 'right' },
-  body: { color: C.sub, fontSize: 13, lineHeight: 21, textAlign: 'right' },
-  meta: { color: C.text, fontSize: 13, fontWeight: '700', textAlign: 'right' },
-  warn: { color: tFg('#d97706'), fontSize: 12, textAlign: 'right', fontWeight: '700', lineHeight: 18 },
-  btn: { backgroundColor: ACCENT, borderRadius: R.md, paddingVertical: 13, alignItems: 'center', marginTop: 4 },
-  btnText: { color: C.onAccent, fontWeight: '800', fontSize: 14 },
-  statusText: { color: ACCENT, fontSize: 12.5, fontWeight: '700', textAlign: 'right' },
-  err: { color: C.red, fontSize: 12.5, textAlign: 'right' },
-  row: { backgroundColor: C.card, borderColor: C.line, borderWidth: 1, borderRadius: R.md, padding: S.md, gap: 4 },
-  rowHead: { flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center' },
-  rowName: { color: C.text, fontWeight: '800', fontSize: 14.5 },
-  rowPct: { fontWeight: '800', fontSize: 14, color: C.muted },
-  rowLine: { color: C.sub, fontSize: 12, textAlign: 'right' },
-  secs: { color: C.muted, fontSize: 12, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  rowNote: { color: C.muted, fontSize: 12, textAlign: 'right' },
-  verdict: { color: C.text, fontWeight: '800', fontSize: 14.5, textAlign: 'right', lineHeight: 22 },
-  note: { color: C.muted, fontSize: 11.5, textAlign: 'right', lineHeight: 17 },
-  off: { opacity: 0.5 },
-  tapHint: { color: ACCENT, fontSize: 11, fontWeight: '700', textAlign: 'right' },
-});

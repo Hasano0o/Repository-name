@@ -11,9 +11,7 @@ import { runRouterOp } from '../../src/utils/routerOp';
  */
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert } from 'react-native';
-import { ScrollView, View, Text, Pressable } from '../../src/i18n/rn';
-import { LinearGradient } from 'expo-linear-gradient';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { View, Text, Pressable } from '../../src/i18n/rn';
 import { useLocalSearchParams } from 'expo-router';
 import { SavedRouter, getRouter } from '../../src/store/routers';
 import { withSession } from '../../src/store/sessions';
@@ -24,11 +22,12 @@ import { bandLabel, freqLabel } from '../../src/utils/bands';
 import { saveProfile } from '../../src/store/profiles';
 import { reportError } from '../../src/services/errors';
 import { useOperatorBands } from '../../src/store/operator';
-import { C, tBg, tBd, tFg } from '../../src/ui/theme';
-import { sheet } from '../../src/i18n';
+import { Icon } from '../../src/ui/Icon';
+import { L, Panel } from '../../src/ui/LockDeck';
+import { ScenePage, VIOLET } from '../../src/ui/SceneKit';
+import { BandPick, Facts, MergeHead, MergeHero, MT, NowBar, PickGrid, StartBtn } from '../../src/ui/MergeKit';
 
 const SA = '08';
-const ACCENT = '#0ea5a4';
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 /** نحمّل شوي ونقرأ النواقل كم مرة — الدمج يطلع وقت التحميل */
@@ -46,7 +45,6 @@ async function readCa(r: SavedRouter): Promise<Carrier[]> {
 
 export default function NrPrimary() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const insets = useSafeAreaInsets();
   const [info, setInfo] = useState<SavedRouter | null>(null);
   const [cfg, setCfg] = useState<BandConfig | null>(null);
   const [now, setNow] = useState<Carrier[] | null>(null);
@@ -194,96 +192,53 @@ export default function NrPrimary() {
     });
   };
 
-  const Chip = ({ b, on, onPress, color }: { b: number; on: boolean; onPress: () => void; color: string }) => (
-    <Pressable onPress={onPress} disabled={busy} style={[s.chip, on && { backgroundColor: color, borderColor: color }, busy && { opacity: 0.5 }]}>
-      <Text style={[s.chipTxt, on && { color: '#fff' }]}>{bandLabel('NR', b)}</Text>
-      <Text style={[s.chipSub, on && { color: 'rgba(255,255,255,0.85)' }]}>{freqLabel('NR', b) || ' '}</Text>
-    </Pressable>
-  );
+  const ready = !loading && hasSa && nrList.length > 0;
 
   return (
-    <LinearGradient colors={[C.bgTop, C.bgBottom]} style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={[s.page, { paddingBottom: insets.bottom + 40 }]}>
-        <View style={s.card}>
-          <Text style={s.title}>👑 5G الأساسي</Text>
-          <Text style={s.body}>
-            في الدمج، الرفع يمشي على التردد الأساسي بس. لو عندك تردد رفعه أقوى بس البرج يحطه ثانوي (مثل n77 تحت n41)، هنا تخليه هو الأساسي — وتقدر تضيف الثاني معه.
-          </Text>
-          {loading ? <ActivityIndicator color={ACCENT} /> : (
-            <>
-              {!!now && (
-                <View style={s.nowBox}>
-                  <Text style={s.nowTxt}>
-                    {pcc
-                      ? `الحين: الأساسي ${bandLabel(pcc.tech, pcc.band)}${nrNow.filter(c => c !== pcc).length ? ` · ثانوي ${nrNow.filter(c => c !== pcc).map(c => bandLabel('NR', c.band)).join(' + ')}` : ''}`
-                      : 'ما قدرنا نقرأ الأساسي الحين'}
-                  </Text>
-                </View>
-              )}
-              {!hasSa && <Text style={s.warn}>راوترك ما فيه وضع 5G SA، فما نقدر نختار الأساسي في الـ 5G.</Text>}
-            </>
-          )}
-        </View>
+    <ScenePage art="merge" title="دمج 5G الأساسي" sub="اختر التردد اللي يمشي عليه الرفع" icon={<Icon name="layers" size={23} color={VIOLET} stroke={2.1} />}>
+      <MergeHero art="g5" emoji="👑" title="5G الأساسي" text="الرفع يمشي على التردد الأساسي بس. لو عندك تردد رفعه أقوى والبرج يحطه ثانوي (مثل n77 تحت n41)، هنا تخليه الأساسي وتضيف الثاني معه.">
+        {loading && <ActivityIndicator color={VIOLET} />}
+        {!loading && !!now && (
+          <NowBar text={pcc
+            ? `الحين: الأساسي ${bandLabel(pcc.tech, pcc.band)}${nrNow.filter(c => c !== pcc).length ? ` · ثانوي ${nrNow.filter(c => c !== pcc).map(c => bandLabel('NR', c.band)).join(' + ')}` : ''}`
+            : 'ما قدرنا نقرأ الأساسي الحين'} />
+        )}
+        {!loading && !hasSa && <Text style={MT.warn}>راوترك ما فيه وضع 5G SA، فما نقدر نختار الأساسي في الـ 5G.</Text>}
+        {ready && <Facts items={[{ icon: 'layers', a: 'تختار الأساسي', b: 'والثانوي' }, { icon: 'bars', a: 'ينقطع الاتصال', b: 'لحظات' }, { icon: 'pulse', a: 'نقيس قبل وبعد', b: 'ونرجّع لو أسوأ' }]} />}
+      </MergeHero>
 
-        {!loading && hasSa && nrList.length > 0 && (
-          <>
-            <View style={s.card}>
-              <Text style={s.h2}>١. الأساسي (الرفع عليه)</Text>
-              <View style={s.chips}>
-                {nrList.map(b => <Chip key={b} b={b} on={primary === b} color={ACCENT} onPress={() => { setPrimary(b); setExtra(x => x.filter(y => y !== b)); }} />)}
-              </View>
-            </View>
-            <View style={s.card}>
-              <Text style={s.h2}>٢. ينضم معه (اختياري)</Text>
-              {!canCell && <Text style={s.note}>راوترك ما يدعم تثبيت الخلية — بنقفل على الأساسي لحاله بس.</Text>}
-              <View style={s.chips}>
-                {nrList.filter(b => b !== primary).map(b => <Chip key={b} b={b} on={extra.includes(b)} color="#7a51e0" onPress={() => canCell && toggleExtra(b)} />)}
-              </View>
-            </View>
-            {!!op && (hidden > 0 || allBands) && (
-              <Pressable onPress={() => setAllBands(v => !v)} hitSlop={6}>
-                <Text style={s.more}>{allBands ? `اعرض ترددات ${op.name} بس` : `معروض ترددات ${op.name} بس · اعرض كل ترددات الراوتر (+${hidden})`}</Text>
-              </Pressable>
-            )}
-            <Pressable style={[s.btn, (busy || primary === null) && { opacity: 0.5 }]} onPress={run} disabled={busy || primary === null}>
-              {busy ? <ActivityIndicator color="#fff" /> : (
-                <Text style={s.btnTxt}>{primary === null ? 'اختر الأساسي أول' : `خلّ ${bandLabel('NR', primary)} أساسي`}</Text>
-              )}
+      {ready && (
+        <>
+          <Panel style={{ gap: 8 }}>
+            <MergeHead emoji="👑" title="١. الأساسي (الرفع عليه)" />
+            <PickGrid>
+              {nrList.map(b => <BandPick key={b} nr code={bandLabel('NR', b)} sub={freqLabel('NR', b) || ''} on={primary === b} disabled={busy} onPress={() => { setPrimary(b); setExtra(x => x.filter(y => y !== b)); }} />)}
+            </PickGrid>
+          </Panel>
+          <Panel style={{ gap: 8 }}>
+            <MergeHead emoji="➕" title="٢. ينضم معه (اختياري)" />
+            {!canCell && <Text style={MT.body}>راوترك ما يدعم تثبيت الخلية — بنقفل على الأساسي لحاله بس.</Text>}
+            <PickGrid>
+              {nrList.filter(b => b !== primary).map(b => <BandPick key={b} nr code={bandLabel('NR', b)} sub={freqLabel('NR', b) || ''} on={extra.includes(b)} disabled={busy || !canCell} onPress={() => toggleExtra(b)} />)}
+            </PickGrid>
+          </Panel>
+          {!!op && (hidden > 0 || allBands) && (
+            <Pressable onPress={() => setAllBands(v => !v)} hitSlop={6}>
+              <Text style={MT.link}>{allBands ? `اعرض ترددات ${op.name} بس` : `معروض ترددات ${op.name} بس · اعرض كل ترددات الراوتر (+${hidden})`}</Text>
             </Pressable>
-          </>
-        )}
+          )}
+          <StartBtn icon={primary === null ? 'up' : 'lock'} busy={busy} off={busy || primary === null} text={primary === null ? 'اختر الأساسي أول' : `خلّ ${bandLabel('NR', primary)} أساسي`} onPress={run} />
+        </>
+      )}
 
-        {!!status && <Text style={s.status}>{status}</Text>}
-        {!!error && <Text style={s.err}>{error}</Text>}
-        {verdict && (
-          <View style={[s.card, { borderColor: verdict.ok ? tBd('#7fd4b8') : C.cardBorder, backgroundColor: verdict.ok ? tBg('#ecfaf4') : C.card }]}>
-            <Text style={[s.verdict, verdict.ok && { color: tFg('#0f7a52') }]}>{verdict.text}</Text>
-            <Text style={s.note}>انحفظ في «الملفات». قارن الرفع من «السرعة»، ولو ما عجبك اضغط «رجّع الإشارة» من صفحة الراوتر.</Text>
-          </View>
-        )}
-      </ScrollView>
-    </LinearGradient>
+      {!!status && <Text style={MT.status}>{status}</Text>}
+      {!!error && <Panel><Text style={MT.err}>{error}</Text></Panel>}
+      {verdict && (
+        <Panel line={verdict.ok ? L.on : undefined} style={{ gap: 6 }}>
+          <Text style={[MT.strong, verdict.ok && { color: L.green }]}>{verdict.text}</Text>
+          <Text style={MT.body}>انحفظ في «الملفات». قارن الرفع من «السرعة»، ولو ما عجبك اضغط «رجّع الإشارة» من صفحة الراوتر.</Text>
+        </Panel>
+      )}
+    </ScenePage>
   );
 }
-
-const s = sheet({
-  page: { padding: 16, gap: 12 },
-  card: { backgroundColor: C.card, borderColor: C.cardBorder, borderWidth: 1.5, borderRadius: 20, padding: 16, gap: 10 },
-  title: { color: C.text, fontWeight: '800', fontSize: 17, textAlign: 'right' },
-  body: { color: C.sub, fontSize: 13, lineHeight: 21, textAlign: 'right' },
-  h2: { color: C.text, fontWeight: '800', fontSize: 14.5, textAlign: 'right' },
-  nowBox: { backgroundColor: tBg('#f1f4fb'), borderColor: tBd('#d8e0f0'), borderWidth: 1.5, borderRadius: 12, padding: 10 },
-  nowTxt: { color: C.text, fontSize: 13, fontWeight: '700', textAlign: 'right' },
-  warn: { color: tFg('#b45309'), fontSize: 12.5, fontWeight: '700', textAlign: 'right', lineHeight: 19 },
-  chips: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8 },
-  chip: { borderWidth: 1.5, borderColor: C.cardBorder, borderRadius: 14, paddingVertical: 8, paddingHorizontal: 14, alignItems: 'center', backgroundColor: C.card, minWidth: 70 },
-  chipTxt: { color: C.text, fontWeight: '800', fontSize: 15 },
-  chipSub: { color: C.muted, fontSize: 10.5, fontWeight: '600' },
-  btn: { backgroundColor: ACCENT, borderRadius: 16, paddingVertical: 15, alignItems: 'center' },
-  btnTxt: { color: '#fff', fontWeight: '800', fontSize: 15.5 },
-  status: { color: ACCENT, fontSize: 12.5, fontWeight: '700', textAlign: 'right' },
-  err: { color: C.red, fontSize: 12.5, textAlign: 'right' },
-  verdict: { color: C.text, fontWeight: '800', fontSize: 14.5, lineHeight: 23, textAlign: 'right' },
-  more: { color: tFg('#2563eb'), fontSize: 12.5, fontWeight: '700', textAlign: 'center' },
-  note: { color: C.muted, fontSize: 11.5, lineHeight: 18, textAlign: 'right' },
-});

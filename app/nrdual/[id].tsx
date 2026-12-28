@@ -10,10 +10,8 @@ import { useLeaveGuard } from '../../src/ui/useLeaveGuard';
  */
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, } from 'react-native';
-import { ScrollView, View, Text, Pressable } from '../../src/i18n/rn';
-import { LinearGradient } from 'expo-linear-gradient';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { View, Text, Pressable } from '../../src/i18n/rn';
+import { useLocalSearchParams } from 'expo-router';
 import { SavedRouter, getRouter } from '../../src/store/routers';
 import { reportError } from '../../src/services/errors';
 import { withSession } from '../../src/store/sessions';
@@ -23,10 +21,12 @@ import { trafficBurst } from '../../src/utils/nrprobe';
 import { quickDown, pingMs } from '../../src/utils/speedLive';
 import { dualPlan, dualSeen, dualVerdict } from '../../src/utils/dualCombo';
 import { saveProfile } from '../../src/store/profiles';
-import { C, R, S, tBg, tBd, tFg } from '../../src/ui/theme';
+import { Icon } from '../../src/ui/Icon';
+import { L, Panel } from '../../src/ui/LockDeck';
+import { ScenePage, VIOLET } from '../../src/ui/SceneKit';
+import { EN_MODE } from '../../src/i18n';
+import { BandPick, Facts, hueAt, MergeHead, MergeHero, MergeRow, MT, NowBar, PickGrid, StartBtn, Tag } from '../../src/ui/MergeKit';
 
-import { sheet, tr } from '../../src/i18n';
-const ACCENT = '#7a51e0';
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 /** الباندات اللي يصير فيها الدمج المزدوج غالباً (عرض نطاق كبير) */
 const CANDIDATES = [77, 78, 41];
@@ -97,13 +97,12 @@ export default function NrDual() {
   const P = LTE ? 'B' : 'n';
   const NAME = LTE ? 'دمج 4G المزدوج' : 'دمج 5G المزدوج';
   const G = LTE ? '4G' : '5G';
-  const freq = (b: number) => (LTE ? (LTE_MHZ[b] ? `${LTE_MHZ[b]} ميقا` : '') : MHZ[b] ?? '');
+  const freq = (b: number) => (LTE ? (LTE_MHZ[b] ? `${LTE_MHZ[b]} ${EN_MODE ? 'MHz' : 'ميقا'}` : '') : (EN_MODE ? MHZ[b]?.replace('جيجا', 'GHz') : MHZ[b]) ?? '');
   /** نقفل على تردد واحد للتقنية المختارة، ونخلي الثانية مثل ما هي */
   const lockTo = (c: BandConfig, b: number) => (d: any) => (LTE ? d.setBand!([b], undefined) : d.setBand!('keep', [b]));
   /** يرجّع إعداده ومعه أدوار «ثانوي بس» لو كانت محفوظة */
   const restore = (c: BandConfig) => (d: any) =>
     d.setBand!(c.locked, c.nrLocked, c.bandRoles ? { lteScell: c.lteScell ?? [], nrScell: c.nrScell ?? [] } : undefined);
-  const insets = useSafeAreaInsets();
   const [info, setInfo] = useState<SavedRouter | null>(null);
   const [cfg, setCfg] = useState<BandConfig | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
@@ -388,242 +387,136 @@ export default function NrDual() {
     });
   };
 
-  return (
-    <LinearGradient colors={[C.bgTop, C.bgBottom]} style={{ flex: 1 }}>
-      <Stack.Screen options={{ title: tr(NAME) }} />
-      <ScrollView contentContainerStyle={[s.page, { paddingBottom: insets.bottom + 40 }]}>
-        <View style={s.card}>
-          <Text style={s.title}>⚡ {NAME}</Text>
-          <Text style={s.body}>
-            {LTE
-              ? 'بعض الأبراج عندها قناتين 4G على نفس التردد (مثل B3+B3). لو الراوتر مسكهم مع بعض، يزيد عرض النطاق وتزيد السرعة. هنا نجرب كل تردد لحاله ونقول لك وين برجك يشغّل الدمج.'
-              : 'بعض الأبراج عندها قناتين 5G على نفس التردد (مثل n78+n78). لو الراوتر مسكهم مع بعض، يتضاعف عرض نطاق الـ 5G وتقريباً تتضاعف سرعته. هنا نجرب ونقول لك هل برجك يدعمه.'}
-          </Text>
+  const nowTxt = !nowNr ? '' : nowDual
+    ? `شغال الحين: ${P}${dupBand}+${P}${dupBand}`
+    : nowNr.length > 1
+      ? `الحين: ${nowNr.map(c => P + c.band).join(' + ')} — دمج عادي، مو مزدوج`
+      : nowNr.length === 1
+        ? `الحين: قناة ${G} وحدة (${P}${nowNr[0].band})`
+        : `الحين ما فيه ${G} شغال — التجربة تصحّيه بتحميل قصير`;
+  const ready = !loading && rows.length > 0 && hasCarriers;
 
-          {loading ? <ActivityIndicator color={ACCENT} /> : (
+  return (
+    <ScenePage art="merge" title={NAME} sub={LTE ? 'دمج قناتين 4G لسرعة أعلى واستقرار أفضل' : 'دمج قناتين 5G لسرعة أعلى واستقرار أفضل'} icon={<Icon name="layers" size={23} color={VIOLET} stroke={2.1} />}>
+      <MergeHero art={LTE ? 'r4' : 'g5'} emoji="⚡" title={NAME} text={LTE
+        ? 'قناتين 4G على نفس التردد (مثل B3+B3) تزيد عرض النطاق والسرعة. نجرب كل تردد لحاله ونقول لك وين برجك يشغّل الدمج.'
+        : 'قناتين 5G على نفس التردد (مثل n78+n78) تقريباً تضاعف سرعة الـ 5G. نجرب ونقول لك هل برجك يدعمه.'}>
+        {loading && <ActivityIndicator color={VIOLET} />}
+        {!loading && !!nowTxt && <NowBar text={nowTxt} ok={nowDual} />}
+        {!loading && !hasCarriers && <Text style={MT.warn}>راوترك ما يكشف تفاصيل القنوات، فما نقدر نتأكد من الدمج المزدوج.</Text>}
+        {!loading && !rows.length && hasCarriers && (
+          <Text style={MT.warn}>{LTE ? 'راوترك ما يدعم ترددات 4G اللي يصير فيها الدمج المزدوج عادةً.' : 'راوترك ما يدعم n77 ولا n78 ولا n41 — الدمج المزدوج يحتاج واحد منها.'}</Text>
+        )}
+        {ready && <Facts items={[{ icon: 'pulse', a: 'نجرب كل تردد', b: 'لحاله' }, { icon: 'bars', a: 'ينقطع الاتصال', b: 'لحظات' }, { icon: 'time', a: 'حوالي دقيقة', b: 'لكل تجربة' }]} />}
+        {ready && <StartBtn stop={running} text={running ? 'إيقاف (ونرجّع إعدادك)' : finished ? 'أعد التجربة' : 'ابدأ التجربة'} onPress={running ? () => { cancel.current = true; } : start} />}
+        {!!status && <Text style={MT.status}>{status}</Text>}
+        {!!error && <Text style={MT.err}>{error}</Text>}
+      </MergeHero>
+
+      {finished && (
+        <Panel line={best ? L.on : undefined} style={{ gap: 8 }}>
+          {best ? (
             <>
-              {nowNr && (
-                <View style={[s.nowBox, nowDual ? s.nowOk : null]}>
-                  <Text style={[s.nowTxt, nowDual && { color: tFg('#0f7a52') }]}>
-                    {nowDual
-                      ? `✓ شغال الحين: ${P}${dupBand}+${P}${dupBand}`
-                      : nowNr.length > 1
-                        ? `الحين: ${nowNr.map(c => P + c.band).join(' + ')} — دمج عادي، مو مزدوج`
-                        : nowNr.length === 1
-                        ? `الحين: قناة ${G} وحدة (${P}${nowNr[0].band})`
-                        : `الحين ما فيه ${G} شغال — التجربة تصحّيه بتحميل قصير`}
-                  </Text>
-                </View>
+              <Text style={MT.strong}>
+                {dual.length > 1
+                  ? `🎉 برجك يدعم ${dual.length} خيارات — اختر اللي تبيه:`
+                  : `🎉 برجك يدعم ${P}${best.band}+${P}${best.band}${best.bw ? ` (${Math.round(best.bw)} MHz)` : ''}`}
+              </Text>
+              {comboOk && verdict === 'better' && <StartBtn off={running} text={`ثبّت الاثنين مع بعض · ${Math.round(combo!.mbps!)} Mbps`} onPress={applyCombo} />}
+              {dual.map((d, i) => (
+                <StartBtn key={d.band} icon="lock" off={running} onPress={() => apply(d)}
+                  text={`${i === 0 && dual.length > 1 ? '⭐ ' : ''}ثبّت ${P}${d.band}+${P}${d.band}${d.bw ? ` · ${Math.round(d.bw)} MHz` : ''}${d.snap?.sinr !== undefined ? ` · SINR ${Math.round(d.snap.sinr)}` : ''}`} />
+              ))}
+              {dual.length > 1 && (
+                <Text style={MT.body}>⭐ = الأوسع (سرعة أعلى غالباً). الأعلى SINR أثبت وأقل تقطيع. كل تثبيت نقيس قبل وبعد، ولو ما صار أفضل نرجّع إعدادك — فتقدر تجرّب الاثنين وتقارن.</Text>
               )}
-              {!hasCarriers && (
-                <Text style={s.warn}>راوترك ما يكشف تفاصيل القنوات، فما نقدر نتأكد من الدمج المزدوج.</Text>
-              )}
-              {!rows.length && hasCarriers && (
-                <Text style={s.warn}>{LTE ? 'راوترك ما يدعم ترددات 4G اللي يصير فيها الدمج المزدوج عادةً.' : 'راوترك ما يدعم n77 ولا n78 ولا n41 — الدمج المزدوج يحتاج واحد منها.'}</Text>
-              )}
-              {rows.length > 0 && <Text style={s.warn}>{`⏱ ~دقيقة لكل تردد · 📶 ينقطع الاتصال لحظات · 📊 ~${LTE ? 60 : 30} ميقا لكل تجربة`}</Text>}
+              <Text style={MT.body}>ينحفظ في «الملفات» عشان ترجع له بضغطة.</Text>
+            </>
+          ) : (
+            <>
+              <Text style={MT.strong}>برجك ما شغّل الدمج المزدوج حالياً.</Text>
+              <Text style={MT.body}>
+                هذا يعتمد على البرج نفسه وكم قناة {G} مشغّلة فيه — مو على راوترك. جرّب في وقت ثاني، أو بعد ما توجّه الراوتر لبرج ثاني.
+              </Text>
             </>
           )}
+          <Text style={MT.body}>رجّعنا إعدادك مثل ما كان.</Text>
+        </Panel>
+      )}
 
-          {!loading && rows.length > 0 && hasCarriers && (
-            <Pressable
-              style={[s.btn, running && { backgroundColor: C.red }]}
-              onPress={running ? () => { cancel.current = true; } : start}
-            >
-              <Text style={s.btnText}>{running ? '⏹ إيقاف (ونرجّع إعدادك)' : finished ? '🔁 أعد التجربة' : '▶ ابدأ التجربة'}</Text>
-            </Pressable>
+      {ready && (
+        <Panel style={{ gap: 8 }}>
+          <MergeHead emoji="✋" title="يدوي — اختر بنفسك" tower={LTE} sub={`تعرف تردد برجك؟ اختره ونقفل الـ ${G} عليه ونخليه مثبّت، ونقول لك هل شغّل الدمج.`} />
+          <PickGrid>
+            {rows.map(r => <BandPick key={r.band} code={P + r.band} sub={freq(r.band)} nr={!LTE} on={pick === r.band} disabled={running} onPress={() => setPick(p => (p === r.band ? null : r.band))} />)}
+          </PickGrid>
+          <StartBtn icon={pick === null ? 'down' : 'lock'} off={pick === null || running} text={pick === null ? 'اختر التردد أول' : `ثبّت على ${P}${pick}`} onPress={manualLock} />
+          {manual && (
+            <>
+              <NowBar ok={manual.count >= 2} text={manual.count >= 2
+                ? `الدمج شغال: ${P}${manual.band}+${P}${manual.band}${manual.bw ? ` (${Math.round(manual.bw)} MHz)` : ''}`
+                : manual.count === 1
+                  ? `مقفل على ${P}${manual.band} — قناة وحدة بس حالياً`
+                  : `مقفل على ${P}${manual.band} — ما مسك ${G} عليه`} />
+              <Text style={MT.body}>انحفظ في «الملفات». لو ما عجبك:</Text>
+              <Pressable style={[MT.ghost, running && { opacity: 0.5 }]} disabled={running} onPress={manualRevert} accessibilityRole="button"><Text style={MT.ghostT}>رجّع إعدادي</Text></Pressable>
+            </>
           )}
-          {!!status && <Text style={s.statusText}>{status}</Text>}
-          {!!error && <Text style={s.err}>{error}</Text>}
-        </View>
+        </Panel>
+      )}
 
-        {!loading && rows.length > 0 && hasCarriers && (
-          <View style={s.card}>
-            <Text style={s.title}>✋ يدوي — اختر بنفسك</Text>
-            <Text style={s.body}>{`تعرف تردد برجك؟ اختره ونقفل الـ ${G} عليه ونخليه مثبّت، ونقول لك هل شغّل الدمج.`}</Text>
-            <View style={s.chips}>
-              {rows.map(r => {
-                const on = pick === r.band;
-                return (
-                  <Pressable key={r.band} disabled={running} onPress={() => setPick(r.band)}
-                    style={[s.chip, on && { backgroundColor: ACCENT, borderColor: ACCENT }]}>
-                    <Text style={[s.chipTxt, on && { color: '#fff' }]}>{P}{r.band}</Text>
-                    <Text style={[s.chipSub, on && { color: '#e9e2ff' }]}>{freq(r.band)}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-            <Pressable style={[s.btn, (pick === null || running) && { opacity: 0.5 }]} disabled={pick === null || running} onPress={manualLock}>
-              <Text style={s.btnText}>{pick === null ? 'اختر التردد أول' : `🔒 ثبّت على ${P}${pick}`}</Text>
-            </Pressable>
-            {manual && (
-              <View style={[s.nowBox, manual.count >= 2 && s.nowOk]}>
-                <Text style={[s.nowTxt, manual.count >= 2 && { color: tFg('#0f7a52') }]}>
-                  {manual.count >= 2
-                    ? `✓ الدمج شغال: ${P}${manual.band}+${P}${manual.band}${manual.bw ? ` (${Math.round(manual.bw)} MHz)` : ''}`
-                    : manual.count === 1
-                      ? `مقفل على ${P}${manual.band} — قناة وحدة بس حالياً`
-                      : `مقفل على ${P}${manual.band} — ما مسك ${G} عليه`}
-                </Text>
-                <Text style={s.note}>انحفظ في «الملفات». لو ما عجبك:</Text>
-              </View>
-            )}
-            {manual && (
-              <Pressable style={s.btnGhost} disabled={running} onPress={manualRevert}>
-                <Text style={s.btnGhostTxt}>↩︎ رجّع إعدادي</Text>
-              </Pressable>
-            )}
-          </View>
-        )}
-
-        {rows.map(r => {
-          const ok = r.status === 'done' && (r.nrCount ?? 0) >= 2;
-          return (
-            <View key={r.band} style={[s.row, ok && { borderColor: tBd('#7fd4b8'), backgroundColor: tBg('#ecfaf4') }]}>
-              <View style={s.rowHead}>
-                <View style={{ alignItems: 'flex-end' }}>
-                  <Text style={s.rowName}>{P}{r.band} + {P}{r.band}</Text>
-                  <Text style={s.rowSub}>{freq(r.band)}</Text>
-                </View>
-                {r.status === 'testing'
-                  ? <ActivityIndicator size="small" color={ACCENT} />
-                  : r.status === 'done'
-                    ? <Text style={[s.badge, ok ? s.badgeOk : s.badgeNo]}>{ok ? '✓ مدعوم' : '✗ مو مدعوم'}</Text>
-                    : r.status === 'failed'
-                      ? <Text style={[s.badge, s.badgeNo]}>✗</Text>
-                      : <Text style={s.rowSub}>—</Text>}
-              </View>
-              {r.status === 'done' && (
-                <Text style={s.rowLine}>
-                  {(r.nrCount ?? 0)} {(r.nrCount ?? 0) === 1 ? 'قناة' : 'قنوات'} {G}
-                  {r.bw ? ` · ${Math.round(r.bw)} MHz` : ''}
-                  {r.snap?.sinr !== undefined ? ` · SINR ${Math.round(r.snap.sinr)}` : ''}
-                  {speedTxt(r)}
+      {rows.length > 0 && (
+        <Panel style={{ gap: 7 }}>
+          <MergeHead icon={<Icon name="layers" size={27} color={VIOLET} stroke={2} />} title="تركيبات جاهزة للدمج" sub="اضغط أي تركيبة ونثبّتها بأمان: نقيس قبل وبعد" />
+          {rows.map((r, i) => {
+            const ok = r.status === 'done' && (r.nrCount ?? 0) >= 2;
+            const first = !finished && !running && i === 0 && r.status === 'pending';
+            return (
+              <MergeRow key={r.band} combo hue={hueAt(i)} hot={first || (finished && best?.band === r.band)} title={`${P}${r.band} + ${P}${r.band}`} sub={freq(r.band)}
+                disabled={running} onPress={hasCarriers && (r.status === 'pending' || ok) ? () => apply(r) : undefined}
+                tag={r.status === 'testing' ? <ActivityIndicator size="small" color={VIOLET} />
+                  : r.status === 'done' ? <Tag text={ok ? '✓ مدعوم' : '✗ مو مدعوم'} tone={ok ? 'green' : 'amber'} />
+                  : r.status === 'failed' ? <Tag text="ما ضبطت" tone="red" />
+                  : first ? <Tag text="موصى به" star /> : undefined}>
+                {r.status === 'done' && (
+                  <Text style={MT.nums}>
+                    {(r.nrCount ?? 0)} {(r.nrCount ?? 0) === 1 ? 'قناة' : 'قنوات'} {G}
+                    {r.bw ? ` · ${Math.round(r.bw)} MHz` : ''}
+                    {r.snap?.sinr !== undefined ? ` · SINR ${Math.round(r.snap.sinr)}` : ''}
+                    {speedTxt(r)}
+                  </Text>
+                )}
+                {!!r.note && <Text style={MT.body}>{r.note}</Text>}
+              </MergeRow>
+            );
+          })}
+          {combo && (
+            <MergeRow combo hue="violet" hot={comboOk && verdict === 'better'} title={comboName} sub="الاثنين مع بعض" disabled={running} onPress={comboOk && finished ? applyCombo : undefined}
+              tag={combo.status === 'testing' ? <ActivityIndicator size="small" color={VIOLET} /> : <Tag text={comboOk ? '✓ اندمجوا' : '✗ ما اندمجوا'} tone={comboOk ? 'green' : 'amber'} />}>
+              {combo.status === 'done' && combo.seen && (
+                <Text style={MT.nums}>
+                  {`اندمج ${combo.seen.count} من ${combo.want} قنوات`}
+                  {combo.seen.bw ? ` · ${Math.round(combo.seen.bw)} MHz` : ''}
+                  {speedTxt(combo)}
                 </Text>
               )}
-              {!!r.note && <Text style={s.rowNote}>{r.note}</Text>}
-              {ok && finished && (
-                <Pressable style={[s.pinBtn, running && { opacity: 0.5 }]} onPress={() => apply(r)} disabled={running} accessibilityRole="button">
-                  <Text style={s.pinTxt}>📌 ثبّت {P}{r.band}+{P}{r.band}</Text>
-                </Pressable>
+              {combo.status === 'done' && !!combo.seen?.names && (
+                <Text style={MT.body}>{combo.seen.primary ? `${combo.seen.names} — الأساسي B${combo.seen.primary}` : combo.seen.names}</Text>
               )}
-            </View>
-          );
-        })}
-
-        {combo && (
-          <View style={[s.row, comboOk && { borderColor: tBd('#7fd4b8'), backgroundColor: tBg('#ecfaf4') }]}>
-            <View style={s.rowHead}>
-              <View style={{ alignItems: 'flex-end' }}>
-                <Text style={s.rowName}>{comboName}</Text>
-                <Text style={s.rowSub}>الاثنين مع بعض</Text>
-              </View>
-              {combo.status === 'testing'
-                ? <ActivityIndicator size="small" color={ACCENT} />
-                : <Text style={[s.badge, comboOk ? s.badgeOk : s.badgeNo]}>{comboOk ? '✓ اندمجوا' : '✗ ما اندمجوا'}</Text>}
-            </View>
-            {combo.status === 'done' && combo.seen && (
-              <Text style={s.rowLine}>
-                {`اندمج ${combo.seen.count} من ${combo.want} قنوات`}
-                {combo.seen.bw ? ` · ${Math.round(combo.seen.bw)} MHz` : ''}
-                {speedTxt(combo)}
-              </Text>
-            )}
-            {combo.status === 'done' && !!combo.seen?.names && (
-              <Text style={s.rowNote}>{combo.seen.primary ? `${combo.seen.names} — الأساسي B${combo.seen.primary}` : combo.seen.names}</Text>
-            )}
-            {!!combo.note && <Text style={s.rowNote}>{combo.note}</Text>}
-            {combo.status === 'done' && !comboOk && <Text style={s.rowNote}>البرج ما شغّل الترددين مع بعض — ثبّت واحد منهم.</Text>}
-            {comboOk && finished && (
-              <>
-                <Text style={s.rowNote}>
+              {!!combo.note && <Text style={MT.body}>{combo.note}</Text>}
+              {combo.status === 'done' && !comboOk && <Text style={MT.body}>البرج ما شغّل الترددين مع بعض — ثبّت واحد منهم.</Text>}
+              {comboOk && finished && (
+                <Text style={MT.body}>
                   {verdict === 'better' ? '⭐ أسرع من كل تردد لحاله.'
                     : verdict === 'worse' ? '⚠️ أبطأ من تردد واحد لحاله — ما ننصح فيه.'
                     : verdict === 'same' ? 'قريب من سرعة التردد الواحد — ما فرق كثير.'
                     : 'ما قدرنا نقارن السرعة — جرّبه وشف.'}
                 </Text>
-                <Pressable style={[s.pinBtn, running && { opacity: 0.5 }]} onPress={applyCombo} disabled={running} accessibilityRole="button">
-                  <Text style={s.pinTxt}>📌 ثبّت الاثنين مع بعض</Text>
-                </Pressable>
-              </>
-            )}
-          </View>
-        )}
-
-        {finished && (
-          <View style={[s.card, { borderColor: best ? tBd('#7fd4b8') : C.cardBorder }]}>
-            {best ? (
-              <>
-                <Text style={[s.verdict, { color: tFg('#0f7a52') }]}>
-                  {dual.length > 1
-                    ? `🎉 برجك يدعم ${dual.length} خيارات — اختر اللي تبيه:`
-                    : `🎉 برجك يدعم ${P}${best.band}+${P}${best.band}${best.bw ? ` (${Math.round(best.bw)} MHz)` : ''}`}
-                </Text>
-                {comboOk && verdict === 'better' && (
-                  <Pressable style={[s.btn, { backgroundColor: tFg('#12a07a') }, running && { opacity: 0.5 }]}
-                    onPress={applyCombo} disabled={running} accessibilityRole="button">
-                    <Text style={s.btnText}>{`🚀 ثبّت الاثنين مع بعض · ${Math.round(combo!.mbps!)} Mbps`}</Text>
-                  </Pressable>
-                )}
-                {dual.map((d, i) => (
-                  <Pressable key={d.band} style={[s.btn, { backgroundColor: i === 0 ? tFg('#12a07a') : tFg('#2f6bff') }, running && { opacity: 0.5 }]}
-                    onPress={() => apply(d)} disabled={running} accessibilityRole="button">
-                    <Text style={s.btnText}>
-                      {i === 0 && dual.length > 1 ? '⭐ ' : ''}ثبّت {P}{d.band}+{P}{d.band}{d.bw ? ` · ${Math.round(d.bw)} MHz` : ''}{d.snap?.sinr !== undefined ? ` · SINR ${Math.round(d.snap.sinr)}` : ''}
-                    </Text>
-                  </Pressable>
-                ))}
-                {dual.length > 1 && (
-                  <Text style={s.note}>⭐ = الأوسع (سرعة أعلى غالباً). الأعلى SINR أثبت وأقل تقطيع. كل تثبيت نقيس قبل وبعد، ولو ما صار أفضل نرجّع إعدادك — فتقدر تجرّب الاثنين وتقارن.</Text>
-                )}
-                <Text style={s.note}>ينحفظ في «الملفات» عشان ترجع له بضغطة.</Text>
-              </>
-            ) : (
-              <>
-                <Text style={s.verdict}>برجك ما شغّل الدمج المزدوج حالياً.</Text>
-                <Text style={s.note}>
-                  هذا يعتمد على البرج نفسه وكم قناة {G} مشغّلة فيه — مو على راوترك. جرّب في وقت ثاني، أو بعد ما توجّه الراوتر لبرج ثاني.
-                </Text>
-              </>
-            )}
-            <Text style={s.note}>رجّعنا إعدادك مثل ما كان.</Text>
-          </View>
-        )}
-      </ScrollView>
-    </LinearGradient>
+              )}
+            </MergeRow>
+          )}
+        </Panel>
+      )}
+    </ScenePage>
   );
 }
-
-const s = sheet({
-  pinBtn: { alignSelf: 'flex-end', marginTop: 8, backgroundColor: tBg('#12a07a1a'), borderColor: tBd('#12a07a66'), borderWidth: 1, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7 },
-  pinTxt: { color: tFg('#0f7a52'), fontWeight: '800', fontSize: 13 },
-  page: { padding: S.lg, gap: S.md },
-  card: { backgroundColor: C.card, borderColor: C.cardBorder, borderWidth: 1.5, borderRadius: R.lg, padding: S.lg, gap: S.sm },
-  title: { color: C.text, fontWeight: '800', fontSize: 17, textAlign: 'right' },
-  body: { color: C.sub, fontSize: 13, lineHeight: 21, textAlign: 'right' },
-  nowBox: { backgroundColor: tBg('#f1f4fb'), borderColor: tBd('#d8e0f0'), borderWidth: 1.5, borderRadius: 12, padding: 10 },
-  nowOk: { backgroundColor: tBg('#ecfaf4'), borderColor: tBd('#b9e6d6') },
-  nowTxt: { color: C.text, fontSize: 13, fontWeight: '700', textAlign: 'right' },
-  warn: { color: tFg('#b45309'), fontSize: 12, textAlign: 'right', fontWeight: '700', lineHeight: 18 },
-  btn: { backgroundColor: ACCENT, borderRadius: R.md, paddingVertical: 13, alignItems: 'center', marginTop: 4 },
-  btnText: { color: C.onAccent, fontWeight: '800', fontSize: 14 },
-  statusText: { color: ACCENT, fontSize: 12.5, fontWeight: '700', textAlign: 'right' },
-  err: { color: C.red, fontSize: 12.5, textAlign: 'right' },
-  row: { backgroundColor: C.card, borderColor: C.cardBorder, borderWidth: 1.5, borderRadius: R.md, padding: S.md, gap: 4 },
-  rowHead: { flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center' },
-  rowName: { color: C.text, fontWeight: '800', fontSize: 15 },
-  rowSub: { color: C.muted, fontSize: 11.5, fontWeight: '600' },
-  badge: { fontSize: 12, fontWeight: '800', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, overflow: 'hidden' },
-  badgeOk: { color: tFg('#0f7a52'), backgroundColor: tBg('#dafcee') },
-  badgeNo: { color: tFg('#8a5a00'), backgroundColor: tBg('#fff3dc') },
-  rowLine: { color: C.sub, fontSize: 12, textAlign: 'right' },
-  rowNote: { color: C.muted, fontSize: 12, textAlign: 'right' },
-  verdict: { color: C.text, fontWeight: '800', fontSize: 15, textAlign: 'right', lineHeight: 23 },
-  note: { color: C.muted, fontSize: 11.5, textAlign: 'right', lineHeight: 18 },
-  chips: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8 },
-  chip: { borderWidth: 1.5, borderColor: C.cardBorder, borderRadius: 14, paddingVertical: 8, paddingHorizontal: 14, alignItems: 'center', backgroundColor: C.card },
-  chipTxt: { color: C.text, fontWeight: '800', fontSize: 15 },
-  chipSub: { color: C.muted, fontSize: 10.5, fontWeight: '600' },
-  btnGhost: { borderWidth: 1.5, borderColor: ACCENT, borderRadius: R.md, paddingVertical: 11, alignItems: 'center' },
-  btnGhostTxt: { color: ACCENT, fontWeight: '800', fontSize: 14 },
-});

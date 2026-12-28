@@ -1,20 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Switch } from 'react-native';
-import { ScrollView, View, Text, Pressable } from '../../src/i18n/rn';
-import { LinearGradient } from 'expo-linear-gradient';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ActivityIndicator, Alert } from 'react-native';
+import { View, Text } from '../../src/i18n/rn';
 import { useLocalSearchParams } from 'expo-router';
 import { SavedRouter, getRouter } from '../../src/store/routers';
 import { withSession } from '../../src/store/sessions';
 import { BandConfig, Carrier, CellTower } from '../../src/drivers/types';
 import { labBands, seenBands, buildAllCombos, runCaLab, LabRow, Combo } from '../../src/utils/bandLab';
 import { snapshot, safeApply, trialMessage, Snapshot } from '../../src/utils/safeLock';
-import { C, R, S, tBd, tBg, tFg } from '../../src/ui/theme';
+import { C, tFg } from '../../src/ui/theme';
 import { ManualPickCard } from '../../src/ui/ManualPickCard';
 import { squashBands } from '../../src/utils/nsaPick';
-
-import { sheet } from '../../src/i18n';
-const ACCENT = '#0ea5a4';
+import { Icon } from '../../src/ui/Icon';
+import { L, Panel } from '../../src/ui/LockDeck';
+import { CardHead, ScenePage, SG, Toggle, VIOLET } from '../../src/ui/SceneKit';
+import { BandPills, comboNote, Facts, hueAt, MergeHead, MergeHero, MergeRow, MT, RL, StartBtn, Stats, Tag } from '../../src/ui/MergeKit';
 
 const rowLabel = (r: { bands: number[]; nrBands?: number[] }) =>
   r.bands.map(b => 'B' + b).join('+') +
@@ -38,7 +37,6 @@ function gradePing(ms?: number): { label: string; color: string } {
 
 export default function CaLab() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const insets = useSafeAreaInsets();
   const [info, setInfo] = useState<SavedRouter | null>(null);
   const [cfg, setCfg] = useState<BandConfig | null>(null);
   const [lteTop, setLteTop] = useState<number[]>([]);
@@ -178,210 +176,100 @@ export default function CaLab() {
     ]);
   };
 
+  const secs = measureSpeed ? 55 : 30;
   return (
-    <LinearGradient colors={[C.bgTop, C.bgBottom]} style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={[s.page, { paddingBottom: insets.bottom + 40 }]}>
-        <View style={s.card}>
-          <Text style={s.title}>🔗 مختبر الدمج</Text>
-          <Text style={s.body}>
-            يجرّب كل تركيبة: 4G فردي، 4G+5G (NSA)، و4G مزدوج — ويقيس <Text style={{ color: ACCENT, fontWeight: '800' }}>السرعة الحقيقية</Text> و<Text style={{ color: ACCENT, fontWeight: '800' }}>الاستجابة</Text> على كل وحدة.
-          </Text>
-          {loading ? <ActivityIndicator color={ACCENT} /> : (
+    <ScenePage art="merge" title="دمج 4G + 4G" sub="نجرب التركيبات ونقيس سرعتها الحقيقية" icon={<Icon name="layers" size={23} color={VIOLET} stroke={2.1} />}>
+      <MergeHero art="r4" emoji="🔗" title="مختبر الدمج" text="نجرّب ترددات 4G لحالها، ومع بعض، ومع 5G لو راوترك يدعمه — ونقيس السرعة الحقيقية والبنق على كل تركيبة ونقول لك الأفضل.">
+        {loading ? <ActivityIndicator color={VIOLET} /> : lteTop.length ? <BandPills lte={lteTop} nr={nrTop} /> : <Text style={MT.warn}>ما لقينا ترددات كافية</Text>}
+        {!loading && rows.length > 0 && (
+          <Facts items={[{ icon: 'layers', a: `${rows.length} تركيبات`, b: 'نجربها تلقائياً' }, { icon: 'bars', a: 'ينقطع الاتصال', b: 'لحظات' }, { icon: 'time', a: `~${Math.ceil((rows.length * secs) / 60)} دقيقة`, b: 'للفحص كامل' }]} />
+        )}
+        <CardHead icon={<SG n="updown" size={22} color={VIOLET} w={2.1} />} title="قياس السرعة الفعلية" sub="يستهلك ~٢٥ ميقا/تركيبة · أوقفه للاقتصاد"
+          right={<Toggle on={measureSpeed} disabled={running} onPress={() => setMeasureSpeed(v => !v)} label="قياس السرعة الفعلية" />} />
+        {!loading && rows.length > 0 && (
+          <StartBtn stop={running} text={running ? 'إيقاف (ونرجع إعدادك)' : finished ? 'أعد التجربة' : 'ابدأ التجربة'} onPress={running ? () => { cancel.current = true; } : () => start()} />
+        )}
+        {!!status && <Text style={MT.status}>{status}</Text>}
+        {!!error && <Text style={MT.err}>{error}</Text>}
+      </MergeHero>
+
+      {finished && (
+        <Panel line={best ? L.on : undefined} style={{ gap: 8 }}>
+          {best ? (
             <>
-              <Text style={s.meta}>
-                {lteTop.length && nrTop.length
-                  ? `4G: ${lteTop.map(b => 'B' + b).join('، ')}  ·  5G: ${nrTop.map(b => 'n' + b).join('، ')}`
-                  : !nrTop.length && lteTop.length
-                    ? `4G: ${lteTop.map(b => 'B' + b).join('، ')}  ·  5G: غير مدعوم`
-                    : 'ما لقينا ترددات كافية'}
+              <Text style={MT.strong}>
+                {best5g && best5g === best
+                  ? `🥇 الأفضل: ${rowLabel(best)} — سرعة ${best.speedMbps?.toFixed(1) ?? '—'} Mbps`
+                  : best.nrBands?.length
+                    ? `🥇 الأفضل (بدون 5G نشط): ${rowLabel(best)}`
+                    : `🥇 الأفضل: ${rowLabel(best)}`}
               </Text>
-              <Text style={s.meta}>
-                🧪 {rows.length} تركيبة · ⏱ ~{Math.ceil((rows.length * (measureSpeed ? 55 : 30)) / 60)} دقيقة
-              </Text>
+              {best5g && best5g !== best && (
+                <Text style={MT.body}>
+                  📡 الأفضل مع 5G نشط: {rowLabel(best5g)} — {best5g.speedMbps?.toFixed(1) ?? '—'} Mbps
+                </Text>
+              )}
+              <StartBtn icon="lock" off={running} text={`ثبّت ${rowLabel(best)} بأمان`} onPress={() => apply(best)} />
+              <Text style={MT.body}>تقدر تضغط أي تركيبة تحت وتثبّتها بدل الأفضل.</Text>
             </>
-          )}
-          <View style={s.toggleRow}>
-            <Switch
-              value={measureSpeed}
-              onValueChange={setMeasureSpeed}
-              trackColor={{ true: ACCENT, false: C.track }}
-              thumbColor={C.onAccent}
-              disabled={running}
-            />
-            <View style={{ flex: 1 }}>
-              <Text style={s.toggleTitle}>قياس السرعة الفعلية</Text>
-              <Text style={s.toggleSub}>يستهلك ~٢٥ ميقا/تركيبة · أوقفه للاقتصاد</Text>
-            </View>
-          </View>
-          {!loading && rows.length > 0 && (
-            <Pressable
-              style={[s.btn, running && { backgroundColor: C.red }]}
-              onPress={running ? () => { cancel.current = true; } : () => start()}
-            >
-              <Text style={s.btnText}>
-                {running ? '⏹ إيقاف (ونرجع إعدادك)' : finished ? '🔁 أعد التجربة' : '▶ ابدأ التجربة'}
+          ) : <Text style={MT.strong}>ما قدرنا نقيس — جرّب مرة ثانية.</Text>}
+        </Panel>
+      )}
+
+      {!loading && !!cfg && !!info && (
+        <ManualPickCard
+          routerId={info.id} cfg={cfg} lteTop={lteTop} nrTop={nrTop}
+          pickLte={pickLte} pickNr={pickNr} setPickLte={setPickLte} setPickNr={setPickNr}
+          running={running} tower
+          intro="اختار ترددات 4G و5G اللي تبي تجرّبها — نجرّب كل وحدة لحالها، وكل 4G مع كل 5G، و4G مع بعض. أو ثبّت اختيارك كله على طول."
+          preview={myCombos.length ? `🧪 ${myCombos.length} تركيبة: ${myCombos.map(c => rowLabel({ bands: c.lte, nrBands: c.nr })).join('، ')}` : null}
+          needHint="اختار تردد 4G واحد على الأقل (5G اختياري)."
+          onTry={() => start(myCombos)}
+          onApply={() => apply({ bands: [...pickLte].sort((a, b) => a - b), nrBands: [...pickNr].sort((a, b) => a - b) })}
+        />
+      )}
+
+      {rows.length > 0 && (
+        <Panel style={{ gap: 7 }}>
+          <MergeHead icon={<Icon name="layers" size={27} color={VIOLET} stroke={2} />} title="تركيبات جاهزة للدمج" sub="اضغط أي تركيبة ونثبّتها بأمان: نقيس قبل وبعد" />
+          {base && (
+            <MergeRow hue="blue" icon="star" title="الإعداد الحالي (التلقائي)" tag={<Tag text="مرجع" tone="grey" />}>
+              <Text style={MT.nums}>
+                {RL}{base.bands || '—'} · {base.carriers} نواقل · {Math.round(base.bw)} MHz
+                {base.nr ? ' · 5G ✓' : ''}
               </Text>
-            </Pressable>
+            </MergeRow>
           )}
-          {!!status && <Text style={s.status}>{status}</Text>}
-          {!!error && <Text style={s.err}>{error}</Text>}
-        </View>
-
-        {!loading && !!cfg && !!info && (
-          <ManualPickCard
-            routerId={info.id} cfg={cfg} lteTop={lteTop} nrTop={nrTop}
-            pickLte={pickLte} pickNr={pickNr} setPickLte={setPickLte} setPickNr={setPickNr}
-            running={running} accent={ACCENT}
-            intro="اختار ترددات 4G و5G اللي تبي تجرّبها — نجرّب كل وحدة لحالها، وكل 4G مع كل 5G، و4G مع بعض. أو ثبّت اختيارك كله على طول."
-            preview={myCombos.length ? `🧪 ${myCombos.length} تركيبة: ${myCombos.map(c => rowLabel({ bands: c.lte, nrBands: c.nr })).join('، ')}` : null}
-            needHint="اختار تردد 4G واحد على الأقل (5G اختياري)."
-            onTry={() => start(myCombos)}
-            onApply={() => apply({ bands: [...pickLte].sort((a, b) => a - b), nrBands: [...pickNr].sort((a, b) => a - b) })}
-          />
-        )}
-
-        {base && (
-          <View style={[s.row, { borderColor: C.cardBorder }]}>
-            <View style={s.rowHead}>
-              <Text style={s.rowName}>⭐ الإعداد الحالي (التلقائي)</Text>
-              <Text style={[s.rowPct, { color: C.sub }]}>مرجع</Text>
-            </View>
-            <Text style={s.rowLine}>
-              {base.bands || '—'} · {base.carriers} نواقل · {Math.round(base.bw)} MHz
-              {base.nr ? ' · 5G ✓' : ''}
-            </Text>
-          </View>
-        )}
-
-        {rows.map((r, i) => {
-          const isBest = finished && best === r;
-          const isBest5g = finished && !isBest && best5g === r;
-          const sg = gradeSpeed(r.speedMbps);
-          const pg = gradePing(r.pingMs);
-          return (
-            <Pressable key={i} disabled={running || r.status !== 'done'} onPress={() => apply(r)} style={[
-              s.row,
-              isBest && { borderColor: tBd('#16a34a'), borderWidth: 2, backgroundColor: tBg('#f0fdf4') },
-              isBest5g && { borderColor: C.violet + '80' },
-            ]}>
-              <View style={s.rowHead}>
-                <Text style={[s.rowName, isBest && { color: tFg('#16a34a') }]}>
-                  {isBest ? '🥇 ' : isBest5g ? '🥈 ' : ''}{rowLabel(r)}
-                </Text>
-                {r.status === 'testing' ? <ActivityIndicator size="small" color={ACCENT} />
-                  : r.status === 'failed' ? <Text style={[s.rowPct, { color: C.red }]}>✗</Text>
-                    : r.status === 'done' && r.speedMbps !== undefined ? (
-                      <Text style={[s.speed, { color: sg.color }]}>{r.speedMbps.toFixed(1)}<Text style={s.speedUnit}> Mbps</Text></Text>
-                    ) : <Text style={s.rowPct}>—</Text>}
-              </View>
-              {r.status === 'done' && (
-                <View style={s.metricsRow}>
-                  {r.pingMs !== undefined && (
-                    <View style={s.chip}>
-                      <Text style={[s.chipVal, { color: pg.color }]}>{r.pingMs}<Text style={s.chipUnit}>ms</Text></Text>
-                      <Text style={s.chipLbl}>بنق</Text>
-                    </View>
-                  )}
-                  {r.nrActive && (
-                    <View style={[s.chip, { borderColor: C.violet }]}>
-                      <Text style={[s.chipVal, { color: C.violet }]}>5G ✓</Text>
-                      <Text style={s.chipLbl}>نشط</Text>
-                    </View>
-                  )}
-                  {r.snap?.carriers !== undefined && (
-                    <View style={s.chip}>
-                      <Text style={s.chipVal}>{r.snap.carriers}</Text>
-                      <Text style={s.chipLbl}>نواقل</Text>
-                    </View>
-                  )}
-                  {r.snap?.bw !== undefined && (
-                    <View style={s.chip}>
-                      <Text style={s.chipVal}>{Math.round(r.snap.bw)}<Text style={s.chipUnit}>MHz</Text></Text>
-                      <Text style={s.chipLbl}>عرض</Text>
-                    </View>
-                  )}
-                </View>
-              )}
-              {r.status === 'done' && r.snap && (
-                <Text style={s.rowLine}>
-                  RSRP {r.snap.rsrp !== undefined ? Math.round(r.snap.rsrp) : '—'} dBm
-                  {r.snap.sinr !== undefined ? ` · SINR ${Math.round(r.snap.sinr)}` : ''}
-                  {r.snap.bands ? ` · ${squashBands(r.snap.bands)}` : ''}
-                </Text>
-              )}
-              {finished && !running && r.status === 'done' && <Text style={[s.rowNote, { color: ACCENT, fontWeight: '700' }]}>اضغط عشان تثبّت هذي</Text>}
-              {!!r.note && r.status !== 'done' && <Text style={s.rowNote}>{r.note}</Text>}
-            </Pressable>
-          );
-        })}
-
-        {finished && (
-          <View style={[s.card, { borderColor: best ? tBd('#16a34a') : C.line }]}>
-            {best ? (
-              <>
-                <Text style={s.verdict}>
-                  {best5g && best5g === best
-                    ? `🥇 الأفضل: ${rowLabel(best)} — سرعة ${best.speedMbps?.toFixed(1) ?? '—'} Mbps`
-                    : best.nrBands?.length
-                      ? `🥇 الأفضل (بدون 5G نشط): ${rowLabel(best)}`
-                      : `🥇 الأفضل: ${rowLabel(best)}`}
-                </Text>
-                {best5g && best5g !== best && (
-                  <Text style={s.verdict2}>
-                    📡 الأفضل مع 5G نشط: {rowLabel(best5g)} — {best5g.speedMbps?.toFixed(1) ?? '—'} Mbps
+          {rows.map((r, i) => {
+            const isBest = finished && best === r;
+            const isBest5g = finished && !isBest && best5g === r;
+            return (
+              <MergeRow key={i} combo hue={hueAt(i)} hot={isBest} title={(isBest ? '🥇 ' : isBest5g ? '🥈 ' : '') + rowLabel(r).replace(/\+/g, ' + ').replace(/ +/g, ' ')}
+                sub={r.status === 'pending' ? comboNote(r.bands, r.nrBands) : r.status !== 'done' ? r.note : undefined}
+                disabled={running} onPress={() => apply(r)}
+                tag={r.status === 'testing' ? <ActivityIndicator size="small" color={VIOLET} />
+                  : r.status === 'failed' ? <Tag text="ما ضبطت" tone="red" />
+                  : r.status === 'done' && r.speedMbps !== undefined ? <View><Text style={[MT.strong, { color: gradeSpeed(r.speedMbps).color }]}>{r.speedMbps.toFixed(1)} Mbps</Text></View> : undefined}>
+                {r.status === 'done' && (
+                  <Stats items={[
+                    ...(r.pingMs !== undefined ? [{ v: `${r.pingMs} ms`, k: 'بنق', c: gradePing(r.pingMs).color }] : []),
+                    ...(r.nrActive ? [{ v: '5G ✓', k: 'نشط' }] : []),
+                    ...(r.snap?.carriers !== undefined ? [{ v: String(r.snap.carriers), k: 'نواقل' }] : []),
+                    ...(r.snap?.bw !== undefined ? [{ v: `${Math.round(r.snap.bw)} MHz`, k: 'عرض' }] : []),
+                  ]} />
+                )}
+                {r.status === 'done' && r.snap && (
+                  <Text style={MT.nums}>
+                    RSRP {r.snap.rsrp !== undefined ? Math.round(r.snap.rsrp) : '—'} dBm
+                    {r.snap.sinr !== undefined ? ` · SINR ${Math.round(r.snap.sinr)}` : ''}
+                    {r.snap.bands ? ` · ${squashBands(r.snap.bands)}` : ''}
                   </Text>
                 )}
-                <Pressable style={[s.btn, { backgroundColor: tBg('#16a34a') }]} onPress={() => apply(best)} disabled={running}>
-                  <Text style={s.btnText}>ثبّت {rowLabel(best)} بأمان</Text>
-                </Pressable>
-              </>
-            ) : (
-              <Text style={s.verdict}>ما قدرنا نقيس — جرّب مرة ثانية.</Text>
-            )}
-            {!!best && <Text style={s.rowNote}>تقدر تضغط أي تركيبة فوق وتثبّتها بدل الأفضل.</Text>}
-          </View>
-        )}
-      </ScrollView>
-    </LinearGradient>
+              </MergeRow>
+            );
+          })}
+        </Panel>
+      )}
+    </ScenePage>
   );
 }
-
-const s = sheet({
-  page: { padding: S.lg, gap: S.md },
-  card: { backgroundColor: C.card, borderColor: C.cardBorder, borderWidth: 1.5, borderRadius: R.lg, padding: S.lg, gap: S.sm },
-  title: { color: C.text, fontWeight: '800', fontSize: 17, textAlign: 'right' },
-  body: { color: C.sub, fontSize: 13, lineHeight: 21, textAlign: 'right' },
-  meta: { color: C.text, fontSize: 12.5, fontWeight: '700', textAlign: 'right' },
-  toggleRow: {
-    flexDirection: 'row-reverse', alignItems: 'center', gap: 10,
-    backgroundColor: C.rowBg, borderRadius: 12, padding: 10, marginTop: 4,
-  },
-  toggleTitle: { color: C.text, fontWeight: '800', fontSize: 13, textAlign: 'right' },
-  toggleSub: { color: C.muted, fontSize: 10.5, textAlign: 'right', marginTop: 1 },
-  btn: { backgroundColor: ACCENT, borderRadius: R.md, paddingVertical: 13, alignItems: 'center', marginTop: 4 },
-  btnText: { color: C.onAccent, fontWeight: '800', fontSize: 14 },
-  status: { color: ACCENT, fontSize: 12.5, fontWeight: '700', textAlign: 'right' },
-  err: { color: C.red, fontSize: 12.5, textAlign: 'right' },
-  row: {
-    backgroundColor: C.card, borderColor: C.line, borderWidth: 1,
-    borderRadius: R.md, padding: S.md, gap: 6,
-  },
-  rowHead: { flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center' },
-  rowName: { color: C.text, fontWeight: '800', fontSize: 14.5 },
-  rowPct: { fontWeight: '800', fontSize: 14, color: C.muted },
-  speed: { fontWeight: '900', fontSize: 20 },
-  speedUnit: { color: C.muted, fontWeight: '700', fontSize: 11 },
-  metricsRow: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 6 },
-  chip: {
-    alignItems: 'center', backgroundColor: C.rowBg,
-    borderRadius: 14, borderWidth: 1.5, borderColor: C.cardBorder,
-    paddingHorizontal: 10, paddingVertical: 5, minWidth: 56,
-  },
-  chipVal: { color: C.text, fontWeight: '800', fontSize: 13 },
-  chipUnit: { color: C.muted, fontWeight: '600', fontSize: 9 },
-  chipLbl: { color: C.muted, fontSize: 10, marginTop: 1 },
-  rowLine: { color: C.sub, fontSize: 12, textAlign: 'right' },
-  rowNote: { color: C.muted, fontSize: 12, textAlign: 'right' },
-  verdict: { color: C.text, fontWeight: '800', fontSize: 14.5, textAlign: 'right', lineHeight: 22 },
-  verdict2: { color: C.violet, fontWeight: '800', fontSize: 13.5, textAlign: 'right', lineHeight: 20, marginTop: 4 },
-});
