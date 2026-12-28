@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, ActivityIndicator, } from 'react-native';
-import { ScrollView, View, Text, Pressable, TextInput } from '../../src/i18n/rn';
+import { Alert, View as RNView } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { View, Text, Pressable } from '../../src/i18n/rn';
 import { useLocalSearchParams } from 'expo-router';
 import { SavedRouter, getRouter } from '../../src/store/routers';
 import { withSession, routerWrite } from '../../src/store/sessions';
 import { ApnProfile, DnsConfig } from '../../src/drivers/types';
-import { C, R, S, T } from '../../src/ui/theme';
-import { MetricCard, Section } from '../../src/ui/Cards';
+import { isDark } from '../../src/ui/theme';
 import { Icon } from '../../src/ui/Icon';
 import { Skeleton, ErrorCard } from '../../src/ui/States';
+import { Chip, Chips, Field, Glow, Head, Hint, K, MainBtn, PG, SoftBtn, Tile, WarnBar, WavePage } from '../../src/ui/PageKit';
+import { OrangeCloud, Warn } from '../../src/ui/SceneKit';
+import { FONT } from '../../src/ui/fonts';
+import { ltr } from '../../src/ui/deck';
+import { TowerIcon } from '../../src/ui/ReadingsHero';
 
 import { sheet } from '../../src/i18n';
 const AUTH: { value: string; label: string }[] = [
@@ -32,7 +35,6 @@ const isIp = (v: string) =>
 
 export default function NetworkSettings() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const insets = useSafeAreaInsets();
   const [info, setInfo] = useState<SavedRouter | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState('');
@@ -179,237 +181,118 @@ export default function NetworkSettings() {
 
   const locked = !!busy;
 
+  const custom = !!dns?.manual && !PRESETS.some(x => x.p === dns.primary);
+
   return (
-    <LinearGradient colors={[C.bgTop, C.bgBottom]} style={{ flex: 1 }}>
-      <ScrollView
-        contentContainerStyle={[s.page, { paddingBottom: insets.bottom + 40 }]}
-        keyboardShouldPersistTaps="handled"
-      >
-        {loading && (
-          <View style={{ gap: S.lg }}>
-            <Skeleton h={30} radius={R.md} />
-            <Skeleton h={150} radius={R.lg} />
-            <Skeleton h={120} radius={R.lg} />
+    <WavePage title="إعدادات الشبكة" sub="ضبط APN وDNS للاتصال بالإنترنت" art="tower">
+      {loading && <><Skeleton h={380} radius={22} /><Skeleton h={260} radius={22} /></>}
+      {!!error && <ErrorCard message={error} onRetry={info ? () => load(info) : undefined} retrying={locked} />}
+
+      {!loading && !!info && !apnOk && !dnsOk && !error && (
+        <Glow><Head icon={<Icon name="settings" size={19} color="#fff" />} title="غير مدعوم" /><Hint>راوترك ما يدعم تغيير APN ولا DNS من التطبيق.</Hint></Glow>
+      )}
+
+      {/* ───── APN ───── */}
+      {!loading && apnOk && (
+        <Glow>
+          <Head line={false} icon={<Icon name="router" size={19} color="#fff" />} title="ملف الاتصال (APN)" />
+          <Hint>هو بوابة الاتصال بالشبكة. اختر ملف جاهز، أو عدّل البيانات لو الإنترنت ما يشتغل صح. القيمة الصحيحة من شركتك.</Hint>
+
+          {profiles.map(p => (
+            <Pressable key={p.index} onPress={() => pickProfile(p)} disabled={locked || p.current} accessibilityRole="radio" accessibilityState={{ checked: !!p.current, disabled: locked }} accessibilityLabel={p.name}
+              style={({ pressed }) => pressed && { opacity: 0.75 }}>
+              <LinearGradient colors={p.current ? K.pick : [K.inner, K.inner]} style={[s.prof, { borderColor: p.current ? K.pickLine : K.innerLine }]}>
+                <RNView style={[s.radio, p.current && { backgroundColor: isDark ? '#a04cff' : '#1565f0', borderColor: isDark ? '#dba6ff' : '#9cc4ff' }]}>{p.current && <Icon name="check" size={14} color="#fff" stroke={3.6} />}</RNView>
+                <RNView style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={s.profN} numberOfLines={1}>{ltr(p.name)}</Text>
+                  <Text style={s.profS} numberOfLines={1}>{ltr(p.apn || '—')}</Text>
+                </RNView>
+                <RNView style={s.profI}><TowerIcon size={26} color={isDark ? '#e2d4ff' : '#4a2fd8'} /></RNView>
+                <Icon name="chevron" size={17} color={K.sub} stroke={2.4} />
+              </LinearGradient>
+            </Pressable>
+          ))}
+
+          {!current ? <Hint center>ما قدرنا نقرا ملفات الاتصال من الراوتر</Hint> : current.readOnly ? (
+            <WarnBar icon={<Icon name="lock" size={20} color={K.gold} />}>هذا الملف محمي من التعديل في الراوتر — تقدر تبدّل لملف آخر فقط.</WarnBar>
+          ) : (
+            <>
+              <Field label="اسم الملف" value={pname} onChange={setPname} placeholder="مثال: زين انترنت" />
+              <Field label="APN" value={apn} onChange={setApn} placeholder="مثال: zain" />
+              <Field label="اسم المستخدم (اختياري)" value={user} onChange={setUser} placeholder="أدخل اسم المستخدم" />
+              <Field label="كلمة المرور (اختياري)" value={pass} onChange={setPass} placeholder="أدخل كلمة المرور" secret />
+              <Text style={s.label}>نوع التحقق</Text>
+              <Chips>{AUTH.map(a => <Chip key={a.value} label={a.label} on={auth === a.value} disabled={locked} onPress={() => setAuth(a.value)} />)}</Chips>
+              <MainBtn text="احفظ APN" icon={<PG n="save" size={21} color="#fff" />} onPress={saveApn} off={!dirtyApn || locked} busy={busy === 'apn'} />
+            </>
+          )}
+        </Glow>
+      )}
+
+      {/* ───── DNS ───── */}
+      {!loading && dnsOk && (
+        <Glow>
+          <Head line={false} icon={<Icon name="globe" size={20} color="#fff" />} title="خوادم DNS" />
+          <Hint>يترجم أسماء المواقع لعناوين IP. الخادم الأسرع يفتح الصفحات أسرع، بس ما يزيد سرعة التحميل نفسها.</Hint>
+          <View style={s.state}>
+            <View style={[s.dot, { backgroundColor: dns?.manual ? K.violet : K.green }]} />
+            <Text style={s.stateT}>{dns?.manual ? `الحين يدوي: ${ltr(`${dns.primary ?? '—'}${dns.secondary ? ' · ' + dns.secondary : ''}`)}` : 'الحين تلقائي (من شركتك)'}</Text>
           </View>
-        )}
 
-        {!!error && (
-          <ErrorCard message={error} onRetry={info ? () => load(info) : undefined} retrying={locked} />
-        )}
-
-        {!loading && !apnOk && !dnsOk && (
-          <MetricCard>
-            <Text style={s.title}>غير مدعوم</Text>
-            <Text style={s.hint}>
-              راوترك ما يدعم تغيير APN ولا DNS من التطبيق. هذي الخصائص متاحة حالياً على أجهزة هواوي.
-            </Text>
-          </MetricCard>
-        )}
-
-        {/* ───── APN ───── */}
-        {!loading && apnOk && (
-          <Section title="ملف الاتصال (APN)" icon="tower">
-            <MetricCard>
-              <Text style={s.hint}>
-                APN هو بوابة الاتصال بالمشغّل. بعض المشغّلين عندهم أكثر من بوابة وتختلف سرعتها.
-                لا تغيّره إلا إذا تعرف القيمة الصحيحة من مشغّلك.
-              </Text>
-
-              {profiles.length > 1 && (
-                <View style={{ gap: 6 }}>
-                  {profiles.map(p => (
-                    <Pressable
-                      key={p.index}
-                      style={[s.row, p.current && s.rowOn]}
-                      onPress={() => pickProfile(p)}
-                      disabled={locked}
-                    >
-                      <View style={{ flex: 1 }}>
-                        <Text style={s.rowName}>{p.name}</Text>
-                        <Text style={s.rowSub}>{p.apn || '—'}</Text>
-                      </View>
-                      {p.current
-                        ? <View style={s.tag}><Text style={s.tagTxt}>النشط</Text></View>
-                        : <Icon name="chevron" size={15} color={C.muted} />}
-                    </Pressable>
-                  ))}
-                </View>
-              )}
-
-              {current?.readOnly ? (
-                <Text style={s.warn}>هذا الملف محمي من التعديل في الراوتر — تقدر تبدّل لملف آخر فقط.</Text>
-              ) : (
-                <>
-                  <Field label="اسم الملف" value={pname} onChange={setPname} placeholder="مثال: زين انترنت" />
-                  <Field label="APN" value={apn} onChange={setApn} placeholder="مثال: zain" autoCap="none" />
-                  <Field label="اسم المستخدم (اختياري)" value={user} onChange={setUser} autoCap="none" />
-                  <Field label="كلمة المرور (اختياري)" value={pass} onChange={setPass} secure />
-
-                  <Text style={s.label}>نوع التحقق</Text>
-                  <View style={s.wrap}>
-                    {AUTH.map(a => (
-                      <Pressable
-                        key={a.value}
-                        style={[s.chip, auth === a.value && s.chipOn]}
-                        onPress={() => !locked && setAuth(a.value)}
-                      >
-                        <Text style={[s.chipTxt, auth === a.value && { color: C.onAccent }]}>{a.label}</Text>
-                      </Pressable>
-                    ))}
-                  </View>
-
-                  <Pressable
-                    style={[s.primary, (!dirtyApn || locked) && s.off]}
-                    onPress={saveApn}
-                    disabled={!dirtyApn || locked}
-                  >
-                    {busy === 'apn'
-                      ? <ActivityIndicator color={C.onAccent} />
-                      : <Text style={s.primaryTxt}>حفظ APN</Text>}
-                  </Pressable>
-                </>
-              )}
-            </MetricCard>
-          </Section>
-        )}
-
-        {/* ───── DNS ───── */}
-        {!loading && dnsOk && (
-          <Section title="خوادم DNS" icon="speed">
-            <MetricCard>
-              <View style={s.state}>
-                <View style={[s.dot, { backgroundColor: dns?.manual ? C.blue : C.muted }]} />
-                <Text style={s.stateTxt}>
-                  {dns?.manual
-                    ? `يدوي — ${dns.primary ?? '—'}${dns.secondary ? ' · ' + dns.secondary : ''}`
-                    : 'تلقائي (من المشغّل)'}
-                </Text>
-              </View>
-
-              <Text style={s.hint}>
-                DNS يترجم أسماء المواقع لعناوين. خادم أسرع يقصّر زمن فتح الصفحات وأحياناً يحسّن الاستجابة في الألعاب —
-                لكنه ما يزيد سرعة التحميل نفسها.
-              </Text>
-
-              <View style={{ gap: 6 }}>
-                {PRESETS.map(pr => {
-                  const on = dns?.manual && dns.primary === pr.p;
-                  return (
-                    <Pressable
-                      key={pr.name}
-                      style={[s.row, on && s.rowOn]}
-                      onPress={() => { setP1(pr.p); setP2(pr.s); applyDns(true, pr.p, pr.s); }}
-                      disabled={locked}
-                    >
-                      <View style={{ flex: 1 }}>
-                        <Text style={s.rowName}>{pr.name}</Text>
-                        <Text style={s.rowSub}>{pr.p} · {pr.s}</Text>
-                      </View>
-                      {on
-                        ? <View style={s.tag}><Text style={s.tagTxt}>مُفعّل</Text></View>
-                        : <Text style={s.rowNote}>{pr.note}</Text>}
-                    </Pressable>
-                  );
-                })}
-              </View>
-
-              <Text style={s.label}>أو يدوي</Text>
-              <Field label="الرئيسي" value={p1} onChange={setP1} placeholder="1.1.1.1" numeric />
-              <Field label="الاحتياطي (اختياري)" value={p2} onChange={setP2} placeholder="1.0.0.1" numeric />
-
-              <View style={s.btnRow}>
-                <Pressable
-                  style={[s.ghost, (!dns?.manual || locked) && s.off]}
-                  onPress={() => applyDns(false)}
-                  disabled={!dns?.manual || locked}
-                >
-                  <Text style={s.ghostTxt}>رجوع للتلقائي</Text>
+          <View style={{ flexDirection: 'row-reverse', gap: 7 }}>
+            {PRESETS.map(pr => {
+              const on = !!dns?.manual && dns.primary === pr.p;
+              return (
+                <Pressable key={pr.name} disabled={locked} onPress={() => { setP1(pr.p); setP2(pr.s); applyDns(true, pr.p, pr.s); }} accessibilityRole="radio" accessibilityState={{ checked: on, disabled: locked }} accessibilityLabel={`${pr.name} ${pr.p}`}
+                  style={({ pressed }) => [{ flex: 1, minWidth: 0 }, pressed && { opacity: 0.75 }]}>
+                  <LinearGradient colors={on ? (isDark ? ['#5a1a9c', '#260a5c'] : ['#e6dcff', '#f3eeff']) : [K.inner, K.inner]} style={[s.dns, { borderColor: on ? (isDark ? '#e27bff' : '#6a2fe0') : K.innerLine }]}>
+                    {on && <RNView style={s.dnsOn}><Icon name="check" size={11} color="#fff" stroke={3.8} /></RNView>}
+                    <RNView style={{ height: 34, justifyContent: 'center' }}>
+                      {pr.name === 'Cloudflare' ? <OrangeCloud size={40} /> : <Tile size={32} colors={pr.name === 'Google' ? ['#3d8bff', '#1a5fe0'] : ['#c04cff', '#6a1fd8']}><Text style={s.dnsL} maxFontSizeMultiplier={1}>{pr.p[0]}</Text></Tile>}
+                    </RNView>
+                    <Text style={s.dnsN} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{pr.name}</Text>
+                    <Text style={s.dnsI} numberOfLines={1}>{pr.p}</Text>
+                    <Text style={s.dnsS} numberOfLines={2}>{pr.note}</Text>
+                  </LinearGradient>
                 </Pressable>
-                <Pressable
-                  style={[s.primary, locked && s.off]}
-                  onPress={() => applyDns(true)}
-                  disabled={locked}
-                >
-                  {busy === 'dns'
-                    ? <ActivityIndicator color={C.onAccent} />
-                    : <Text style={s.primaryTxt}>تطبيق</Text>}
-                </Pressable>
-              </View>
+              );
+            })}
+          </View>
 
-              <Text style={s.warn}>
-                بعد التغيير، افصل جوالك عن الواي فاي وأعد الاتصال عشان ياخذ الخادم الجديد.
-              </Text>
-            </MetricCard>
-          </Section>
-        )}
-      </ScrollView>
-    </LinearGradient>
-  );
-}
+          <Field label="خادم DNS الأساسي" value={p1} onChange={setP1} placeholder="1.1.1.1" numeric icon={<PG n="server" size={20} color={K.violet} />} />
+          <Field label="خادم DNS الاحتياطي" value={p2} onChange={setP2} placeholder="1.0.0.1" numeric icon={<PG n="server" size={20} color={K.violet} />} />
+          {custom && <Hint color={K.violet}>تستخدم عناوين كتبتها بنفسك</Hint>}
 
-function Field({
-  label, value, onChange, placeholder, secure, numeric, autoCap,
-}: {
-  label: string; value: string; onChange: (v: string) => void;
-  placeholder?: string; secure?: boolean; numeric?: boolean; autoCap?: 'none' | 'sentences';
-}) {
-  return (
-    <View style={{ gap: 5 }}>
-      <Text style={s.label}>{label}</Text>
-      <TextInput
-        style={s.input}
-        value={value}
-        onChangeText={onChange}
-        placeholder={placeholder}
-        placeholderTextColor={C.muted}
-        secureTextEntry={secure}
-        keyboardType={numeric ? 'numbers-and-punctuation' : 'default'}
-        autoCapitalize={autoCap ?? 'none'}
-        autoCorrect={false}
-        textAlign="left"
-      />
-    </View>
+          <View style={{ flexDirection: 'row-reverse', gap: 8 }}>
+            <MainBtn flex text="تطبيق" icon={<Icon name="check" size={20} color="#fff" stroke={3} />} onPress={() => applyDns(true)} off={locked} busy={busy === 'dns'} />
+            <SoftBtn text="رجوع للتلقائي" icon={<Icon name="refresh" size={18} color={K.violet} stroke={2.3} />} onPress={() => applyDns(false)} off={!dns?.manual || locked} />
+          </View>
+        </Glow>
+      )}
+
+      {!loading && (apnOk || dnsOk) && (
+        <WarnBar icon={<Warn size={26} />}>
+          {dnsOk ? 'بعد تغيير DNS، افصل جوالك عن الواي فاي وأعد الاتصال عشان ياخذ الخادم الجديد. وتغيير APN يقطع النت لحظات.' : 'تغيير APN يقطع النت لحظات لين يعيد الراوتر الاتصال.'}
+        </WarnBar>
+      )}
+    </WavePage>
   );
 }
 
 const s = sheet({
-  page: { padding: S.lg, gap: S.xl },
-  title: { color: C.text, fontWeight: '800', fontSize: T.h2, textAlign: 'right' },
-  hint: { color: C.muted, fontSize: T.label, textAlign: 'right', lineHeight: 19 },
-  warn: { color: C.gold, fontSize: T.label, textAlign: 'right', lineHeight: 18, fontWeight: '700' },
-  label: { color: C.sub, fontSize: T.label, textAlign: 'right', fontWeight: '700' },
-  input: {
-    backgroundColor: C.rowBg, borderRadius: R.md, borderWidth: 1.5, borderColor: C.line,
-    paddingHorizontal: S.md, paddingVertical: 11, color: C.text, fontSize: T.body + 1,
-  },
-  row: {
-    flexDirection: 'row-reverse', alignItems: 'center', gap: S.sm,
-    backgroundColor: C.rowBg, borderRadius: R.md, borderWidth: 1.5, borderColor: C.line,
-    paddingHorizontal: S.md, paddingVertical: 10,
-  },
-  rowOn: { borderColor: C.blue, backgroundColor: C.blueSoft },
-  rowName: { color: C.text, fontWeight: '800', fontSize: T.body + 0.5, textAlign: 'right' },
-  rowSub: { color: C.sub, fontSize: T.label, textAlign: 'right', marginTop: 1 },
-  rowNote: { color: C.muted, fontSize: T.tiny + 0.5 },
-  tag: { backgroundColor: C.blue, borderRadius: R.pill, paddingHorizontal: 9, paddingVertical: 3 },
-  tagTxt: { color: C.onAccent, fontWeight: '800', fontSize: T.tiny },
+  prof: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 16, borderWidth: 1.4, paddingHorizontal: 13, paddingVertical: 8 },
+  radio: { width: 25, height: 25, borderRadius: 13, borderWidth: 1.8, borderColor: isDark ? '#7d8cc8' : '#8d99c4', alignItems: 'center', justifyContent: 'center' },
+  profN: { color: K.text, fontSize: 16, lineHeight: 24, fontWeight: '800', textAlign: 'left' },
+  profS: { color: K.sub, fontSize: 12.5, lineHeight: 19, fontWeight: '600', textAlign: 'left' },
+  profI: { width: 42, height: 42, borderRadius: 13, backgroundColor: isDark ? '#ffffff14' : '#ffffff', alignItems: 'center', justifyContent: 'center' },
+  label: { color: K.text, fontSize: 13, lineHeight: 20, fontWeight: '700', textAlign: 'right' },
   state: { flexDirection: 'row-reverse', alignItems: 'center', gap: 7 },
-  dot: { width: 8, height: 8, borderRadius: 4 },
-  stateTxt: { color: C.text, fontWeight: '800', fontSize: T.body + 0.5, textAlign: 'right', flexShrink: 1 },
-  wrap: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 6 },
-  chip: {
-    borderWidth: 1.5, borderColor: C.line, backgroundColor: C.rowBg,
-    borderRadius: R.md, paddingHorizontal: S.md, paddingVertical: 7,
-  },
-  chipOn: { backgroundColor: C.blue, borderColor: C.blue },
-  chipTxt: { color: C.text, fontWeight: '700', fontSize: T.label },
-  btnRow: { flexDirection: 'row', gap: S.sm },
-  primary: {
-    flex: 1, backgroundColor: C.blue, borderRadius: R.md, paddingVertical: 13,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  primaryTxt: { color: C.onAccent, fontWeight: '800', fontSize: T.body + 1 },
-  ghost: { flex: 1, borderWidth: 1, borderColor: C.blue, borderRadius: R.md, paddingVertical: 12, alignItems: 'center' },
-  ghostTxt: { color: C.blue, fontWeight: '800', fontSize: T.body + 0.5 },
-  off: { opacity: 0.4 },
+  dot: { width: 9, height: 9, borderRadius: 5 },
+  stateT: { color: K.text, fontWeight: '800', fontSize: 13, lineHeight: 20, textAlign: 'right', flexShrink: 1 },
+  dns: { borderRadius: 16, borderWidth: 1.5, alignItems: 'center', paddingTop: 9, paddingBottom: 7, paddingHorizontal: 4, overflow: 'hidden' },
+  dnsOn: { position: 'absolute', top: 0, right: 0, width: 26, height: 22, borderBottomLeftRadius: 12, backgroundColor: isDark ? '#b04cff' : '#5a22d8', alignItems: 'center', justifyContent: 'center' },
+  dnsL: { color: '#fff', fontSize: 19, lineHeight: 25, fontFamily: FONT.numHeavy },
+  dnsN: { color: K.text, fontSize: 14, lineHeight: 21, fontWeight: '800', marginTop: 3 },
+  dnsI: { color: K.text, fontSize: 12, lineHeight: 17, fontFamily: FONT.numSemi },
+  dnsS: { color: K.sub, fontSize: 10.5, lineHeight: 15, fontWeight: '600', textAlign: 'center', marginTop: 2 },
 });
