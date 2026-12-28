@@ -5808,4 +5808,13 @@ export const EN_PATTERNS: Record<string, string> = {
   "اختر تردداتك من ٣ مجموعات واضحة وثبّتها، نهاري وليلي": "Pick your bands from 3 clear groups and lock them, light and dark",
   "الراوتر يختار التردد بنفسه، وأحياناً يمسك تردد زحمة أو ضعيف. لما تثبّت ترددات معيّنة ما يشتغل إلا عليها.\n\nأكثر من تردد يعطي سرعة أعلى، والترددات المنخفضة (700 · 800) توصل أبعد.\n\nنقيس قبل وبعد، ولو صار أسوأ أو ما اتصل يرجع إعدادك تلقائياً.": "The router picks its own band and sometimes lands on a busy or weak one. When you lock specific bands it uses only those.\n\nMore than one band gives higher speed, and low bands (700 · 800) reach farther.\n\nWe measure before and after, and if it gets worse or fails to connect your setup is restored automatically.",
   "سرعة متوقعة": "Expected speed",
+  "ما الذي سيتم تحسينه؟": "What will be improved?",
+  "أول شيء: فحص بدون تغيير": "First: a scan that changes nothing",
+  "نقرأ إعداداتك الحالية، ونحلل الترددات والأبراج ونقيس الإشارة والبنق، ثم نقترح لك أفضل إعداد. النت ما ينقطع.": "We read your current settings, analyze bands and towers, measure signal and ping, then suggest the best setup. Your internet stays on.",
+  "ما يتغيّر شيء قبل موافقتك على التقرير. الفحص آمن ولا يغيّر إعدادات الراوتر، وكل تجربة تنقاس ولو صارت أسوأ يرجع إعدادك.": "Nothing changes before you approve the report. The scan is safe and doesn't touch router settings. Every trial is measured, and your setup is restored if it gets worse.",
+  "استقرار أكبر": "More stable",
+  "سرعة أعلى": "Faster",
+  "ألعاب أفضل": "Better gaming",
+  "«اضبط لي كل شي» بشكل جديد": "Full tune-up has a new look",
+  "صفحة أوضح نهاري وليلي، وكل صف يفتح لك صفحته": "A clearer page in light and dark, and each row opens its own page",
 };
