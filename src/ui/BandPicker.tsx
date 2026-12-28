@@ -5,67 +5,36 @@
  * النجمة = التردد الأساسي الفعلي الحين (من النواقل) — للعرض فقط.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Alert, useWindowDimensions } from 'react-native';
 import { View, Text, Pressable } from '../i18n/rn';
-import { LinearGradient } from 'expo-linear-gradient';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BandConfig, BandRoles, Carrier } from '../drivers/types';
-import { BandKind, BAND_KIND_LABEL, bandMhz, bandKindOf } from '../utils/bands';
+import { BandKind, bandMhz, bandKindOf } from '../utils/bands';
 import { BandRoleKind, liveRoles } from '../utils/bandRole';
 import { C, isDark, tBg, tBd, tFg } from './theme';
 import { Icon } from './Icon';
-import Svg, { Path, Circle, Rect, Text as SvgText } from 'react-native-svg';
-
-import { sheet } from '../i18n';
-/** رسمة برج خفيفة لزاوية البطاقة */
-function TowerArt() {
-  const w = 'rgba(255,255,255,';
-  return (
-    <Svg width={78} height={78} viewBox="0 0 78 78">
-      <Path d="M17 30a26 26 0 0 1 44 0" stroke={w + '0.22)'} strokeWidth={2.4} fill="none" strokeLinecap="round" />
-      <Path d="M24 33a17 17 0 0 1 30 0" stroke={w + '0.35)'} strokeWidth={2.4} fill="none" strokeLinecap="round" />
-      <Path d="M31 36a8 8 0 0 1 16 0" stroke={w + '0.55)'} strokeWidth={2.4} fill="none" strokeLinecap="round" />
-      <Circle cx={39} cy={38} r={3.2} fill={w + '0.9)'} />
-      <Path d="M39 41L29 74M39 41l10 33M32 60h14M30 68h18" stroke={w + '0.7)'} strokeWidth={2.2} fill="none" strokeLinecap="round" />
-      <Rect x={50} y={44} width={24} height={16} rx={5} fill={w + '0.18)'} stroke={w + '0.5)'} strokeWidth={1.2} />
-      <SvgText x={62} y={55.5} fontSize={10} fontWeight="bold" fontFamily="IBMPlexSansArabic_700Bold" fill="#fff" textAnchor="middle">5G</SvgText>
-    </Svg>
-  );
-}
+import { BandTile, ComboPart, GroupHead, InfoPills, L, LockButton, LockHero, LockTab, LockTabs, PickBanner, Picked, TopBands } from './LockDeck';
+import { ltr } from './deck';
+import { EN_MODE, sheet } from '../i18n';
 
 export type Tech = 'LTE' | 'NR';
 /** أقوى قراءة شفناها لكل تردد من الأبراج المجاورة */
 export interface BandSeen { rsrp?: number; sinr?: number; score: number }
 
 type Kind = BandKind;
-const KIND_LABEL = BAND_KIND_LABEL;
-const KIND_COLOR: Record<Kind, { bg: string; fg: string; bar: string }> = isDark
-  ? {
-      far: { bg: '#24493c', fg: '#6adcbd', bar: '#ffd36a' },
-      mid: { bg: '#2b3a5a', fg: '#9cbcff', bar: '#ffffff' },
-      fast: { bg: '#40376b', fg: '#c9b8ff', bar: '#d6c6ff' },
-    }
-  : {
-      far: { bg: '#e3f8ef', fg: '#0f7a52', bar: '#ffd36a' },
-      mid: { bg: '#e6eeff', fg: '#2f6bff', bar: '#ffffff' },
-      fast: { bg: '#f0eaff', fg: '#7a51e0', bar: '#d6c6ff' },
-    };
 /** لون مميز لكل تقنية: 4G أزرق و 5G بنفسجي */
 const TECH_TONE: Record<Tech, { fg: string; soft: string; line: string }> = isDark
-  ? { LTE: { fg: '#9cbcff', soft: '#26324a', line: '#3b4d72' }, NR: { fg: '#c9b8ff', soft: '#33294f', line: '#53447f' } }
-  : { LTE: { fg: '#2f6bff', soft: '#eef3ff', line: '#c9d8ff' }, NR: { fg: '#7a51e0', soft: '#f4efff', line: '#dccdff' } };
-const KIND_HINT: Record<Kind, string> = { far: 'يمسك من بعيد وداخل البيت', mid: 'سرعة وتغطية', fast: 'أعلى سرعة لو البرج قريب' };
-/** المفتاح المطفي: وردي هادي (مقفل باختيارك — مو خطأ) */
-const SW_OFF = isDark
-  ? { backgroundColor: '#4d2c33', borderColor: '#7a3a44' }
-  : { backgroundColor: '#F7D4D4', borderColor: '#E9A3A3' };
+  ? { LTE: { fg: '#8fc4ff', soft: '#0b2250', line: '#24508f' }, NR: { fg: '#d0adff', soft: '#221152', line: '#5a35a8' } }
+  : { LTE: { fg: '#1a5fe0', soft: '#eef4ff', line: '#c9d8ff' }, NR: { fg: '#7030d8', soft: '#f5f0ff', line: '#dccdff' } };
+const ROLE_TXT: Record<BandRoleKind, string> = EN_MODE
+  ? { lteMain: 'PCC', lteSec: 'SCC', nrMain: 'PCC', nrSec: 'SCC' } // «Secondary» أطول من المربع
+  : { lteMain: 'أساسي', lteSec: 'ثانوي', nrMain: 'أساسي', nrSec: 'ثانوي' };
 const LAYOUT_KEY = 'bandly.bandsLayout';
 const LOCK_KIND_TEXT = { none: 'تلقائي', band: 'ترددات', channel: 'قناة', cell: 'برج' } as const;
 const SIG_TEXT = ['ما ظهر برج', 'ضعيفة', 'متوسطة', 'قوية', 'قوية جداً'];
 
 const mhzOf = bandMhz;
 const kindOf = bandKindOf;
-const shortOf = (mhz: number) => (!mhz ? '—' : mhz >= 1000 ? (mhz / 1000).toFixed(1) + 'G' : String(mhz));
 const levelOf = (s?: BandSeen) => (!s ? 0 : s.score >= 0.75 ? 4 : s.score >= 0.55 ? 3 : s.score >= 0.35 ? 2 : 1);
 const sameSet = (a: number[], b: number[]) => a.length === b.length && a.every(x => b.includes(x));
 
@@ -84,6 +53,8 @@ function estMbps(tech: Tech, b: number, seen?: BandSeen, bw?: number) {
 }
 
 export interface BandPickerProps {
+  /** سطر الحالة فوق (على أي تردد الحين) */
+  verdict: string;
   cfg: BandConfig;
   seen: Record<string, BandSeen>; // المفتاح "LTE:28" أو "NR:78"
   /** قراءات فحص قديم (أكثر من أسبوع) — نعرضها باهتة مع عمرها، وما نعتمدها في الترتيب والاقتراح */
@@ -108,8 +79,8 @@ export interface BandPickerProps {
   onDevMode?: () => void;
 }
 
-export function BandPicker({ cfg, seen, staleSeen = {}, staleDays = 0, carriers, activeLte, activeNr, busy, onTry, onAuto, none = [], onScan, scanning, scanNote, op, onDevMode }: BandPickerProps) {
-  const [tab, setTab] = useState<Tech>('LTE');
+export function BandPicker({ verdict, cfg, seen, staleSeen = {}, staleDays = 0, carriers, activeLte, activeNr, busy, onTry, onAuto, none = [], onScan, scanning, scanNote, op, onDevMode }: BandPickerProps) {
+  const [tab, setTab] = useState<LockTab>('all');
   const [showAll, setShowAll] = useState(false);
   // ٣٠ نوفمبر (لقطة ٣٤٠): المفتاح يركب على رقم التردد، وشرائح البطاقة تنقص — في الجوال الضيق نخفي شارة «1.8G» (نفس الرقم)
   const narrow = useWindowDimensions().width < 370;
@@ -122,7 +93,7 @@ export function BandPicker({ cfg, seen, staleSeen = {}, staleDays = 0, carriers,
     setLayout(l);
     AsyncStorage.setItem(LAYOUT_KEY, l).catch(() => {});
   };
-  // فاضي = تلقائي (كل الترددات مسموحة)
+  // فاضي = تلقائي (الراوتر يختار). ٢٨ ديسمبر: المفتاح الشغال = تردد أنت اخترته، مو «مسموح»
   const [lte, setLte] = useState<number[]>(cfg.locked);
   const [nr, setNr] = useState<number[]>(cfg.nrLocked);
   // «ثانوي بس» (Scell): يندمج مع الأساسي بس ما يصير هو الأساسي — هواوي lock-freq
@@ -137,7 +108,10 @@ export function BandPicker({ cfg, seen, staleSeen = {}, staleDays = 0, carriers,
   const hasNr = cfg.nrSupported.length > 0;
   const supported = (t: Tech) => (t === 'LTE' ? cfg.supported : cfg.nrSupported);
   const sel = (t: Tech) => (t === 'LTE' ? lte : nr);
-  const isOn = (t: Tech, b: number) => !sel(t).length || sel(t).includes(b);
+  /** يدخل في الحساب: مختار، أو ما فيه اختيار أصلاً (تلقائي) */
+  const allowed = (t: Tech, b: number) => !norm(t).length || norm(t).includes(b);
+  /** كل الترددات مختارة = نفس التلقائي */
+  const norm = (t: Tech) => (sameSet(sel(t), supported(t)) ? [] : sel(t));
   const known = (t: Tech, b: number) =>
     !!seen[t + ':' + b] || (t === 'LTE' ? activeLte : activeNr).includes(b) ||
     (t === 'LTE' ? cfg.locked : cfg.nrLocked).includes(b) ||
@@ -174,12 +148,8 @@ export function BandPicker({ cfg, seen, staleSeen = {}, staleDays = 0, carriers,
 
   const toggle = (t: Tech, b: number) => {
     if (busy) return;
-    const all = supported(t);
-    const cur = sel(t).length ? sel(t) : all;
-    let next = cur.includes(b) ? cur.filter(x => x !== b) : [...cur, b];
-    if (!next.length) return; // لازم يبقى تردد واحد على الأقل
-    next = next.sort((x, y) => x - y);
-    if (sameSet(next, all)) next = [];
+    const cur = sel(t);
+    const next = (cur.includes(b) ? cur.filter(x => x !== b) : [...cur, b]).sort((x, y) => x - y); // فضي = يرجع تلقائي
     (t === 'LTE' ? setLte : setNr)(next);
   };
 
@@ -187,14 +157,13 @@ export function BandPicker({ cfg, seen, staleSeen = {}, staleDays = 0, carriers,
   // دور كل تردد شغال الحين (أساسي/ثانوي، 4G و5G) — src/utils/bandRole.ts
   const nowRoles = liveRoles(carriers, activeLte, activeNr);
   const roleOf = (t: Tech, b: number): BandRoleKind | undefined => nowRoles[t + ':' + b];
-  const isPrim = (t: Tech, b: number) => roleOf(t, b) === 'lteMain' || roleOf(t, b) === 'nrMain';
   const bwOf = (t: Tech, b: number) => carriers.find(c => c.tech === t && c.band === b)?.bandwidth;
 
   // التركيبة المتوقعة: أقوى ٣ ترددات 4G مسموحة وفيها برج + أقوى 5G
   const combo = useMemo(() => {
     const pick = (t: Tech, max: number) =>
       supported(t)
-        .filter(b => isOn(t, b) && (seen[t + ':' + b] || (t === 'LTE' ? activeLte : activeNr).includes(b)))
+        .filter(b => allowed(t, b) && (seen[t + ':' + b] || (t === 'LTE' ? activeLte : activeNr).includes(b)))
         .map(b => ({ t, b, mhz: mhzOf(t, b), v: estMbps(t, b, seen[t + ':' + b], bwOf(t, b)) }))
         .sort((x, y) => y.v - x.v)
         .slice(0, max);
@@ -205,376 +174,140 @@ export function BandPicker({ cfg, seen, staleSeen = {}, staleDays = 0, carriers,
 
   const lteScDirty = roles && !sameSet(scOf('LTE'), cfg.lteScell ?? []);
   const nrScDirty = roles && !sameSet(scOf('NR'), cfg.nrScell ?? []);
-  const nrDirty = !sameSet(nr, cfg.nrLocked) || nrScDirty;
-  const dirty = !sameSet(lte, cfg.locked) || nrDirty || lteScDirty;
+  const lteOut = norm('LTE'), nrOut = norm('NR');
+  const nrDirty = !sameSet(nrOut, cfg.nrLocked) || nrScDirty;
+  const dirty = !sameSet(lteOut, cfg.locked) || nrDirty || lteScDirty;
   const isAuto = !cfg.locked.length && !cfg.nrLocked.length;
-  const countOn = (t: Tech) => (sel(t).length || supported(t).length);
-
   const name = (t: Tech, b: number) => (t === 'NR' ? '5G ' : '') + (mhzOf(t, b) || (t === 'NR' ? 'n' : 'B') + b);
   const withRole = (t: Tech, b: number) => name(t, b) + (isSc(t, b) ? ' (ثانوي)' : '');
   const label = [
-    lte.length ? lte.map(b => withRole('LTE', b)).join(' + ') : '4G تلقائي',
-    ...(nrDirty ? [nr.length ? nr.map(b => withRole('NR', b)).join(' + ') : '5G تلقائي'] : []),
+    lteOut.length ? lteOut.map(b => withRole('LTE', b)).join(' + ') : '4G تلقائي',
+    ...(nrDirty ? [nrOut.length ? nrOut.map(b => withRole('NR', b)).join(' + ') : '5G تلقائي'] : []),
   ].join(' · ');
 
-  const rows = list(tab);
-  // نجمع الترددات حسب نوعها، والمجموعة اللي فيها أقوى إشارة تطلع فوق
-  const groups = (['fast', 'mid', 'far'] as Kind[])
-    .map(kind => ({ kind, bands: rows.filter(b => kindOf(mhzOf(tab, b)) === kind) }))
-    .filter(g => g.bands.length)
-    .sort((x, y) => {
-      const best = (g: { bands: number[] }) => Math.max(-1, ...g.bands.map(b =>
-        (tab === 'LTE' ? activeLte : activeNr).includes(b) ? 2 : seen[tab + ':' + b]?.score ?? -1));
-      return best(y) - best(x);
-    });
-  const heroColors: [string, string] = isDark ? [C.blueDeep, C.blue] : ['#6a4cff', '#2f6bff'];
+  const techs: Tech[] = tab === 'all' ? (hasNr ? ['LTE', 'NR'] : ['LTE']) : [tab];
+  const rows = techs.flatMap(t => list(t).map(b => ({ t, b })));
+  const groups = (['mid', 'far', 'fast'] as Kind[])
+    .map(kind => ({ kind, items: rows.filter(x => kindOf(mhzOf(x.t, x.b)) === kind) }))
+    .filter(g => g.items.length);
   const tot = combo.reduce((a, x) => a + x.v, 0) || 1;
+  const parts: ComboPart[] = combo.map(x => ({ tech: x.t, band: x.b, mhz: x.mhz, share: x.v / tot, main: !!pcc && pcc.tech === x.t && pcc.band === x.b }));
+  const picked = [...lte.map(b => ({ t: 'LTE' as Tech, b })), ...nr.map(b => ({ t: 'NR' as Tech, b }))];
+  const code = (t: Tech, b: number) => (t === 'NR' ? 'n' : 'B') + b;
+  const pickedTxt = !picked.length ? 'تلقائي — الراوتر يختار'
+    : picked.length === 1 ? ltr(`${code(picked[0].t, picked[0].b)} (${mhzOf(picked[0].t, picked[0].b) || '—'} MHz)`)
+    : ltr(picked.map(x => code(x.t, x.b)).join(' + '));
+  const five = hasNr || cfg.nrLockable === false;
+  const toAuto = !lteOut.length && !nrOut.length;
+  const kinds = cfg.lockKinds;
+  const nrQuiet = hasNr && techs.includes('NR') && !scanning && activeNr.length === 0 && !Object.keys(nowRoles).some(k => k.startsWith('NR:'));
 
   return (
-    <View style={{ gap: 12 }}>
-      {/* البطاقة الرئيسية */}
-      <LinearGradient colors={heroColors} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={s.hero}>
-        <View style={s.heroTop}>
-          <View style={s.speedBox}>
-            <Text style={s.heroKey}>سرعة متوقعة تقريباً</Text>
-            <View style={s.heroNumRow}>
-              <Text style={s.heroUnit}>ميغابت/ث</Text>
-              <Text style={s.heroNum}>{combo.length ? speed : '—'}</Text>
-            </View>
-          </View>
-          <View style={{ alignItems: 'center', paddingBottom: 6, gap: 2, flex: 1 }}>
-            <Text style={s.heroKey}>{isAuto && !dirty ? 'الوضع' : 'مسموح'}</Text>
-            {isAuto && !dirty ? (
-              <Text style={s.heroSide}>تلقائي</Text>
-            ) : (
-              (hasNr ? (['LTE', 'NR'] as Tech[]) : (['LTE'] as Tech[])).map(t => (
-                <View key={t} style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 6 }}>
-                  <View style={[s.chipTech, { backgroundColor: t === 'NR' ? '#d6c6ff' : '#ffffff' }]}>
-                    <Text style={[s.chipTechText, { color: t === 'NR' ? '#4b2aa8' : '#2f6bff' }]}>{t === 'LTE' ? '4G' : '5G'}</Text>
-                  </View>
-                  <Text style={s.heroSide}>{countOn(t)}</Text>
-                </View>
-              ))
-            )}
-          </View>
-          <TowerArt />
-        </View>
-        <View style={s.compBar}>
-          {combo.length
-            ? combo.map(x => (
-                <View key={x.t + x.b} style={{ flex: Math.max(6, Math.round((x.v / tot) * 100)), backgroundColor: x.t === 'NR' ? KIND_COLOR.fast.bar : KIND_COLOR[kindOf(x.mhz)].bar }} />
-              ))
-            : <View style={{ flex: 1 }} />}
-        </View>
-        {/* ٣٠ نوفمبر: الشريط كان بدون أي شرح — كل جزء = نصيب تردد من السرعة المتوقعة */}
-        {combo.length > 1 && <Text style={s.barNote}>طول كل جزء = نصيب التردد من السرعة</Text>}
-        <View style={s.chips}>
-          {combo.map(x => (
-            <View
-              key={x.t + x.b}
-              style={[s.chip, x.t === 'NR' ? s.chipNr : s.chipLte, pcc && pcc.tech === x.t && pcc.band === x.b && s.chipPrim, narrow && { gap: 3, paddingHorizontal: 4 }]}
-            >
-              <View style={[s.chipTech, { backgroundColor: x.t === 'NR' ? '#d6c6ff' : '#ffffff' }]}>
-                <Text style={[s.chipTechText, { color: x.t === 'NR' ? '#4b2aa8' : '#2f6bff' }]}>{x.t === 'NR' ? '5G' : '4G'}</Text>
-              </View>
-              <View style={{ alignItems: 'center' }}>
-                <Text style={[s.chipText, narrow && { fontSize: 13 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{mhzOf(x.t, x.b) || x.b}</Text>
-                <Text style={s.chipUnit}>ميقا</Text>
-              </View>
-              {pcc && pcc.tech === x.t && pcc.band === x.b && <Text style={s.chipStar}>★</Text>}
-            </View>
-          ))}
-          {!combo.length && <Text style={s.heroKey}>اختر ترددات فيها برج قريب</Text>}
-        </View>
-      </LinearGradient>
+    <View style={{ gap: 10 }}>
+      <LockHero verdict={verdict} speed={combo.length ? speed : null} mode={isAuto ? 'تلقائي' : 'مثبّت'} parts={parts} five={five} />
+      <TopBands parts={parts} />
+      <InfoPills text={five ? 'يدعم الراوتر شبكات 4G و5G' : 'يدعم الراوتر شبكة 4G'} ask="ما هي خدمة الترددات؟"
+        onAsk={() => Alert.alert('وش يعني تثبيت الترددات؟',
+          'الراوتر يختار التردد بنفسه، وأحياناً يمسك تردد زحمة أو ضعيف. لما تثبّت ترددات معيّنة ما يشتغل إلا عليها.\n\nأكثر من تردد يعطي سرعة أعلى، والترددات المنخفضة (700 · 800) توصل أبعد.\n\nنقيس قبل وبعد، ولو صار أسوأ أو ما اتصل يرجع إعدادك تلقائياً.')} />
 
       {/* راوتر فيه 5G بس ما يقبل تثبيت تردده — نوضّح بدل ما نخفيه بصمت */}
-      {cfg.nrLockable === false && (
-        <Text style={{ color: C.muted, fontSize: 12, lineHeight: 18, textAlign: 'right', paddingHorizontal: 4 }}>
-          ⚡ راوترك يخلي 5G تلقائي — ما يقبل تثبيت تردد 5G معيّن، فتختار هنا ترددات 4G بس.
-        </Text>
-      )}
+      {cfg.nrLockable === false && <Text style={s.tip}>⚡ راوترك يخلي 5G تلقائي — ما يقبل تثبيت تردد 5G معيّن، فتختار هنا ترددات 4G بس.</Text>}
       {cfg.nrLockable === false && !!onDevMode && (
-        <Pressable onPress={onDevMode} hitSlop={8} accessibilityRole="button">
-          <Text style={{ color: C.blue, fontSize: 13, fontWeight: '800', textAlign: 'right', paddingHorizontal: 4, paddingVertical: 6 }}>افتح تثبيت 5G من خيارات المطوّر ‹</Text>
-        </Pressable>
+        <Pressable onPress={onDevMode} hitSlop={8} accessibilityRole="button"><Text style={[s.tip, s.link]}>افتح تثبيت 5G من خيارات المطوّر ‹</Text></Pressable>
+      )}
+      {!!kinds && (kinds.lte !== 'none' || kinds.nr !== 'none') && (
+        <Text style={[s.tip, { color: L.text }]}>{`🔒 مثبّت الحين — 4G: ${LOCK_KIND_TEXT[kinds.lte]} · 5G: ${LOCK_KIND_TEXT[kinds.nr]}`}</Text>
       )}
 
-      {!!cfg.lockKinds && (
-        <Text style={{ color: C.text, fontSize: 12.5, fontWeight: '700', lineHeight: 19, textAlign: 'right', paddingHorizontal: 4 }}>
-          {cfg.lockKinds.lte === 'none' && cfg.lockKinds.nr === 'none'
-            // ٣٠ نوفمبر: «🔒 القفل الحالي — تلقائي» تناقض — قفل وهو مو مقفول
-            ? '✅ ما فيه تثبيت — الراوتر يختار 4G و5G بنفسه'
-            : `🔒 مثبّت الحين — 4G: ${LOCK_KIND_TEXT[cfg.lockKinds.lte]} · 5G: ${LOCK_KIND_TEXT[cfg.lockKinds.nr]}`}
-        </Text>
-      )}
-      {/* زر «أساسي + ثانوي» يطلع بس لما تختار ترددات — قبل كانت النصيحة تطلع وهو تلقائي والزر مو موجود */}
-      {roles && sel(tab).length > 0 && (
-        <Text style={{ color: C.muted, fontSize: 12, lineHeight: 18, textAlign: 'right', paddingHorizontal: 4 }}>
-          💡 بعد ما تختار الترددات، اضغط «أساسي + ثانوي» تحت أي تردد عشان تخليه «ثانوي بس» — يندمج مع الأساسي بس الراوتر ما يختاره أساسي.
-        </Text>
-      )}
+      {hasNr && <LockTabs value={tab} onChange={setTab} />}
+      <PickBanner n={techs.reduce((a, t) => a + supported(t).length, 0)} />
 
-      {/* 4G / 5G */}
-      {hasNr && (
-        <View style={s.seg}>
-          {(['NR', 'LTE'] as Tech[]).map(t => {
-            const tone = TECH_TONE[t];
-            const on = tab === t;
+      {!!onScan && (scanning ? (
+        <View style={[s.scanBox, { borderColor: TECH_TONE.LTE.line, backgroundColor: TECH_TONE.LTE.soft }]}>
+          <ActivityIndicator size="small" color={TECH_TONE.LTE.fg} />
+          <Text style={[s.scanTxt, { color: TECH_TONE.LTE.fg }]} numberOfLines={2}>{scanNote || 'نفحص الترددات...'}</Text>
+        </View>
+      ) : (
+        <View style={{ flexDirection: 'row-reverse', gap: 8 }}>
+          {techs.filter(t => unknownOf(t).length > 0).map(t => {
+            const n = unknownOf(t).length, g = t === 'NR' ? '5G' : '4G';
             return (
-              <Pressable
-                key={t}
-                onPress={() => setTab(t)}
-                style={[s.segBtn, { borderColor: on ? tone.fg : tone.line, backgroundColor: on ? tone.soft : C.card }, on && s.segOn]}
-              >
-                <Icon name={t === 'LTE' ? 'tower' : 'wifi'} size={16} color={on ? tone.fg : C.muted} />
-                <View style={[s.segBadge, { backgroundColor: on ? tone.fg : tone.soft }]}>
-                  <Text style={[s.segBadgeText, { color: on ? '#fff' : tone.fg }]}>{t === 'LTE' ? '4G' : '5G'}</Text>
-                </View>
-                <Text style={[s.segCount, { color: on ? tone.fg : C.muted }]}>{`${countOn(t)} من ${supported(t).length}`}</Text>
+              <Pressable key={t} disabled={busy} onPress={() => onScan(t, unknownOf(t))} accessibilityRole="button"
+                style={({ pressed }) => [s.scanBox, { flex: 1, borderColor: TECH_TONE[t].line, backgroundColor: TECH_TONE[t].soft }, (pressed || busy) && { opacity: 0.6 }]}>
+                <Icon name="target" size={16} color={TECH_TONE[t].fg} stroke={2.2} />
+                <Text style={[s.scanTxt, { color: TECH_TONE[t].fg }]} numberOfLines={2}>
+                  {Object.keys(staleSeen).some(k => k.startsWith(t + ':')) ? `آخر فحص ${ago} — أعد فحص ${g}` : `افحص ${n} غير مفحوصة ${g}`}
+                </Text>
               </Pressable>
             );
           })}
         </View>
+      ))}
+      {nrQuiet && (tab === 'NR' || cfg.nrLocked.length > 0) && (
+        // ما فيه 5G حي: نقول السبب بدل ما تبان الترددات كلها «غير مفحوص» بدون تفسير
+        <View style={[s.scanBox, { borderColor: tBd('#f0b02066'), backgroundColor: tBg('#fff6dc') }]}>
+          <Icon name="bulb" size={16} color={tFg('#9a6a00')} stroke={2.2} />
+          <Text style={[s.scanTxt, { color: tFg('#9a6a00') }]}>
+            {cfg.nrLocked.length
+              ? `الراوتر مو ماسك 5G الحين — 5G مقفل على ${cfg.nrLocked.map(b => 'n' + b).join(' + ')}. لو ما فيه برج عليه، رجّع 5G للتلقائي.`
+              : 'الراوتر مو ماسك 5G الحين — قراءات 5G تطلع من الفحص أو لما يتصل على 5G.'}
+          </Text>
+        </View>
       )}
 
-      {layout === 'grid' ? (
-        <>
-      {/* القائمة — مجموعات (يوصل بعيد / متوازن / سريع)، وكل مجموعة مربعين جنب بعض */}
-      <View style={s.card}>
-        <View style={s.legend}>
-          <Text style={s.headText}>اضغط المربع تشغّله أو تطفيه</Text>
-          <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 4 }}>
-            <Text style={{ color: '#f0b020', fontSize: 12 }}>★</Text>
-            <Text style={s.headText}>الأساسي</Text>
-            <Text style={s.headText}>·</Text>
-            <Pressable onPress={() => changeLayout('list')} hitSlop={8}>
-              <Text style={[s.headText, { color: C.blue }]}>اعرض كقائمة</Text>
-            </Pressable>
+      {groups.map(g => (
+        <View key={g.kind} style={{ gap: 7 }}>
+          <GroupHead kind={g.kind} />
+          <View style={s.grid}>
+            {g.items.map(({ t, b }) => {
+              const old = oldOf(t, b), lvl = levelOf(seen[t + ':' + b] ?? old), role = roleOf(t, b);
+              const live = !!role || (t === 'LTE' ? activeLte : activeNr).includes(b), on = sel(t).includes(b);
+              return (
+                <BandTile key={t + b} wide={layout === 'list'} mhz={mhzOf(t, b)} code={code(t, b)} kind={g.kind} level={lvl} faded={!!old && !live}
+                  note={live ? 'متصل عليه ✓' : old ? `${sigText(t, b, lvl)} · ${ago}` : sigText(t, b, lvl)}
+                  role={role ? ROLE_TXT[role] : live ? 'متصل' : undefined} main={role === 'lteMain' || role === 'nrMain'}
+                  on={on} narrow={narrow && layout === 'grid'} busy={busy} onPress={() => toggle(t, b)}>
+                  {roles && on && <RoleChip sc={isSc(t, b)} tone={TECH_TONE[t].fg} onPress={() => toggleRole(t, b)} />}
+                </BandTile>
+              );
+            })}
+            {layout === 'grid' && g.items.length % 2 === 1 && <View style={{ flexBasis: '46%', flexGrow: 1 }} />}
           </View>
         </View>
-        {!!onScan && (scanning ? (
-          <View style={s.scanBox}>
-            <ActivityIndicator size="small" color={TECH_TONE[tab].fg} />
-            <Text style={[s.scanTxt, { color: TECH_TONE[tab].fg }]} numberOfLines={2}>{scanNote || 'نفحص الترددات...'}</Text>
-          </View>
-        ) : unknownOf(tab).length > 0 && (
-          <Pressable disabled={busy} onPress={() => onScan(tab, unknownOf(tab))}
-            style={({ pressed }) => [s.scanBox, { borderColor: TECH_TONE[tab].line, backgroundColor: TECH_TONE[tab].soft }, (pressed || busy) && { opacity: 0.7 }]}>
-            <Icon name="target" size={16} color={TECH_TONE[tab].fg} stroke={2.2} />
-            <Text style={[s.scanTxt, { color: TECH_TONE[tab].fg }]}>
-              {Object.keys(staleSeen).some(k => k.startsWith(tab + ':'))
-                ? `آخر فحص ${ago} — نعيد فحص ${unknownOf(tab).length} ${unknownOf(tab).length === 1 ? 'تردد' : 'ترددات'}`
-                : `نفحص لك ${unknownOf(tab).length} ${unknownOf(tab).length === 1 ? 'تردد' : 'ترددات'} غير مفحوصة`}
-            </Text>
-          </Pressable>
-        ))}
-        {tab === 'NR' && !scanning && activeNr.length === 0 && !Object.keys(nowRoles).some(k => k.startsWith('NR:')) && (
-          // ما فيه 5G حي: نقول السبب بدل ما تبان الترددات كلها «غير مفحوص» بدون تفسير
-          <View style={[s.scanBox, { borderColor: tBd('#f0b02066'), backgroundColor: tBg('#fff6dc') }]}>
-            <Icon name="bulb" size={16} color={tFg('#9a6a00')} stroke={2.2} />
-            <Text style={[s.scanTxt, { color: tFg('#9a6a00'), fontWeight: '700' }]}>
-              {cfg.nrLocked.length
-                ? `الراوتر مو ماسك 5G الحين — 5G مقفل على ${cfg.nrLocked.map(b => 'n' + b).join(' + ')}. لو ما فيه برج عليه، رجّع 5G للتلقائي.`
-                : 'الراوتر مو ماسك 5G الحين — قراءات 5G تطلع من الفحص أو لما يتصل على 5G.'}
-            </Text>
-          </View>
-        )}
-        {groups.map(g => (
-          <View key={g.kind} style={{ gap: 8 }}>
-            <View style={s.groupHead}>
-              <View style={[s.groupDot, { backgroundColor: KIND_COLOR[g.kind].fg }]} />
-              <Text style={s.groupTitle}>{KIND_LABEL[g.kind]}</Text>
-              <Text style={s.groupHint}>{KIND_HINT[g.kind]}</Text>
-            </View>
-            <View style={s.grid}>
-              {g.bands.map(b => {
-                const mhz = mhzOf(tab, b);
-                const k = KIND_COLOR[g.kind];
-                const old = oldOf(tab, b);
-                const sv = seen[tab + ':' + b] ?? old;
-                const lvl = levelOf(sv);
-                const role = roleOf(tab, b);
-                const live = !!role || (tab === 'LTE' ? activeLte : activeNr).includes(b);
-                const on = isOn(tab, b);
-                const barColor = lvl >= 3 ? C.green : lvl === 2 ? '#e0a100' : '#e94079';
-                return (
-                  <Pressable
-                    key={tab + b}
-                    onPress={() => toggle(tab, b)}
-                    style={[
-                      s.tile,
-                      on && s.tileOn,
-                      on && { borderRightWidth: 4, borderRightColor: TECH_TONE[tab].fg },
-                      // المتصل عليه: إطار أخضر كامل — يبان من أول نظرة
-                      live && { borderWidth: 2, borderRightWidth: 2, borderColor: C.green, borderRightColor: C.green },
-
-                    ]}
-                  >
-                    <View style={s.tileTop}>
-                      {!narrow && (
-                        <View style={[s.badge, { backgroundColor: k.bg }]}>
-                          <Text style={[s.badgeText, { color: k.fg }]}>{shortOf(mhz)}</Text>
-                        </View>
-                      )}
-                      <View style={{ flex: 1, minWidth: 0, alignItems: 'flex-end' }}>
-                        <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 4, maxWidth: '100%' }}>
-                          <Text style={[s.titleBig, { flexShrink: 1 }, narrow && { fontSize: 18 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{mhz || b}</Text>
-                        </View>
-                        <Text style={s.code}>ميقا</Text>
-                      </View>
-                      <View style={[s.sw, on ? { backgroundColor: TECH_TONE[tab].fg, borderColor: TECH_TONE[tab].fg, justifyContent: 'flex-start' } : { ...SW_OFF, justifyContent: 'flex-end' }]}>
-                        <View style={[s.knob, !on && { borderWidth: 1, borderColor: SW_OFF.borderColor }]} />
-                      </View>
-                    </View>
-                    <View style={[s.subRow, narrow && { gap: 4 }]}>
-                      <View style={[s.bars, !!old && !live && { opacity: 0.45 }]}>
-                        {[1, 2, 3, 4].map(n => (
-                          <View key={n} style={[s.bar, { height: 3 + n * 2.25, backgroundColor: n <= lvl ? barColor : C.lineSoft }]} />
-                        ))}
-                      </View>
-                      {role ? <NowRole kind={role} short={narrow} /> : (
-                      <Text style={[s.sub, live && { color: C.green, fontWeight: '800' }]} numberOfLines={1}>
-                        {live ? 'متصل عليه ✓' : old ? `${sigText(tab, b, lvl)} · ${ago}` : sigText(tab, b, lvl)}
-                      </Text>
-                      )}
-                      <View style={{ flex: 1 }} />
-                      <View style={[s.codeChip, { backgroundColor: k.bg }]}>
-                        <Text style={[s.codeChipText, { color: k.fg }]}>{(tab === 'NR' ? 'n' : 'B') + b}</Text>
-                      </View>
-                    </View>
-                    {roles && on && sel(tab).length > 0 && (
-                      <RoleChip sc={isSc(tab, b)} tone={TECH_TONE[tab].fg} onPress={() => toggleRole(tab, b)} />
-                    )}
-                  </Pressable>
-                );
-              })}
-              {g.bands.length % 2 === 1 && <View style={[s.tile, { opacity: 0, borderWidth: 0 }]} />}
-            </View>
-          </View>
-        ))}
-        <Pressable onPress={() => setShowAll(v => !v)} style={s.more} hitSlop={6}>
+      ))}
+      {roles && picked.length > 0 && (
+        <Text style={s.tip}>💡 اضغط «أساسي + ثانوي» تحت التردد عشان تخليه «ثانوي بس» — يندمج مع الأساسي بس الراوتر ما يختاره أساسي.</Text>
+      )}
+      <View style={s.links}>
+        <Pressable onPress={() => setShowAll(v => !v)} hitSlop={6} style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 4, flexShrink: 1 }}>
           <Icon name={showAll ? 'up' : 'down'} size={14} color={C.blue} />
-          <Text style={s.moreText}>{showAll ? (op ? `اعرض ترددات ${op.name} بس` : 'اعرض اللي فيها برج بس') : `اعرض كل ترددات ${tab === 'LTE' ? '4G' : '5G'} اللي يدعمها الراوتر`}</Text>
+          <Text style={[s.tip, s.link]}>{showAll ? (op ? `اعرض ترددات ${op.name} بس` : 'اعرض اللي فيها برج بس') : 'اعرض كل اللي يدعمها الراوتر'}</Text>
+        </Pressable>
+        <Pressable onPress={() => changeLayout(layout === 'grid' ? 'list' : 'grid')} hitSlop={6}>
+          <Text style={[s.tip, s.link]}>{layout === 'grid' ? 'اعرض كقائمة' : 'اعرض كمربعات'}</Text>
         </Pressable>
       </View>
 
-        </>
-      ) : (
-        <>
-      {/* القائمة — الشكل القديم (صفوف) */}
-      <View style={o.card}>
-        <View style={o.cardHead}>
-          <Text style={o.headText}>التردد</Text>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Text style={[o.headText, { width: 44, textAlign: 'center' }]}>مسموح</Text>
-            <Text style={[o.headText, { width: 40, textAlign: 'center' }]} numberOfLines={1}>أساسي</Text>
-          </View>
-        </View>
-        {rows.map(b => {
-          const mhz = mhzOf(tab, b);
-          const k = KIND_COLOR[kindOf(mhz)];
-          const old = oldOf(tab, b);
-          const sv = seen[tab + ':' + b] ?? old;
-          const lvl = levelOf(sv);
-          const role = roleOf(tab, b);
-          const live = !!role || (tab === 'LTE' ? activeLte : activeNr).includes(b);
-          const prim = isPrim(tab, b);
-          const on = isOn(tab, b);
-          const barColor = lvl >= 3 ? C.green : lvl === 2 ? '#e0a100' : '#e94079';
-          return (
-            <Pressable
-              key={tab + b}
-              onPress={() => toggle(tab, b)}
-              style={[
-                o.row,
-                on && o.rowOn,
-                live && { borderColor: isDark ? '#2f5a46' : '#bfead3' },
-                on && { borderRightWidth: 4, borderRightColor: live ? C.green : TECH_TONE[tab].fg },
-              ]}
-            >
-              <View style={[o.badge, { backgroundColor: k.bg }]}>
-                <Text style={[o.badgeText, { color: k.fg }]}>{shortOf(mhz)}</Text>
-              </View>
-              <View style={o.mid}>
-                <View style={o.titleRow}>
-                  <Text style={o.title}>{mhz ? `${mhz} ميقا` : (tab === 'NR' ? 'n' : 'B') + b}</Text>
-                  {!!mhz && (
-                    <View style={[o.tag, { backgroundColor: k.bg }]}>
-                      <Text style={[o.tagText, { color: k.fg }]}>{KIND_LABEL[kindOf(mhz)]}</Text>
-                    </View>
-                  )}
-                </View>
-                {/* غير مفحوص: نخفّف سطر القراءة بس — تخفيف الصف كله خلّى المفاتيح الشغالة تبان مطفية */}
-                <View style={[o.subRow, !sv && !live && { opacity: 0.55 }]}>
-                  <View style={o.bars}>
-                    {[1, 2, 3, 4].map(n => (
-                      <View key={n} style={[o.bar, { height: 3 + n * 2.25, backgroundColor: n <= lvl ? barColor : C.lineSoft }]} />
-                    ))}
-                  </View>
-                  {(live || lvl > 0) && <View style={[o.dot, { backgroundColor: live ? C.green : barColor }]} />}
-                  {role ? <NowRole kind={role} short={narrow} /> : (
-                  <Text style={[o.sub, live && { color: C.green }]} numberOfLines={1}>
-                    {live ? 'متصل عليه الحين' : old ? `${sigText(tab, b, lvl)} · ${ago}` : sigText(tab, b, lvl)}
-                  </Text>
-                  )}
-                  <Text style={o.code}>{(tab === 'NR' ? 'n' : 'B') + b}</Text>
-                </View>
-                {roles && on && sel(tab).length > 0 && (
-                  <RoleChip sc={isSc(tab, b)} tone={TECH_TONE[tab].fg} onPress={() => toggleRole(tab, b)} />
-                )}
-              </View>
-              <View style={[o.star, prim && { backgroundColor: isDark ? '#3a3528' : '#fff6dc' }]}>
-                <Icon name="star" size={16} color={prim ? '#f0b020' : C.lineSoft} />
-              </View>
-              <View style={[o.sw, on ? { backgroundColor: C.blue, borderColor: C.blue, justifyContent: 'flex-start' } : { ...SW_OFF, justifyContent: 'flex-end' }]}>
-                <View style={[o.knob, !on && { borderWidth: 1, borderColor: SW_OFF.borderColor }]} />
-              </View>
-            </Pressable>
-          );
-        })}
-        <Pressable onPress={() => changeLayout('grid')} hitSlop={6} style={{ alignSelf: 'center' }}>
-          <Text style={[o.headText, { color: C.blue }]}>اعرض كمربعات</Text>
-        </Pressable>
-        <Pressable onPress={() => setShowAll(v => !v)} style={o.more} hitSlop={6}>
-          <Icon name={showAll ? 'up' : 'down'} size={14} color={C.blue} />
-          <Text style={o.moreText}>{showAll ? (op ? `اعرض ترددات ${op.name} بس` : 'اعرض اللي فيها برج بس') : `اعرض كل ترددات ${tab === 'LTE' ? '4G' : '5G'} اللي يدعمها الراوتر`}</Text>
-        </Pressable>
-      </View>
-
-        </>
-      )}
-
-      {/* الأزرار */}
-      <Pressable
-        onPress={() => onTry(lte, nrDirty ? nr : undefined, label,
-          roles ? { lteScell: scOf('LTE'), ...(nrDirty ? { nrScell: scOf('NR') } : {}) } : undefined)}
-        disabled={busy || !dirty}
-        style={[{ borderRadius: 16, overflow: 'hidden' }, (busy || !dirty) && { opacity: 0.45 }]}
-      >
-        <LinearGradient colors={heroColors} start={{ x: 1, y: 0 }} end={{ x: 0, y: 0 }} style={s.cta}>
-          <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
-            <Icon name="speed" size={18} color="#fff" />
-            <Text style={s.ctaText}>جرّب التركيبة دقيقة</Text>
-          </View>
-        </LinearGradient>
-      </Pressable>
-      <Text style={s.note}>
+      <Picked text={pickedTxt} n={picked.length} />
+      <LockButton
+        text={dirty && toAuto ? 'رجوع للتلقائي' : 'تثبيت الترددات الآن'} icon={dirty && toAuto ? 'refresh' : 'lock'} off={busy || !dirty}
+        onPress={() => (toAuto ? onAuto() : onTry(lteOut, nrDirty ? nrOut : undefined, label,
+          roles ? { lteScell: scOf('LTE'), ...(nrDirty ? { nrScell: scOf('NR') } : {}) } : undefined))}
+      />
+      <Text style={[s.tip, { textAlign: 'center' }]}>
         {dirty
           ? 'نقيس قبل وبعد — لو صار أسوأ أو ما اتصل يرجع للإعدادات السابقة تلقائياً'
-          : 'شغّل وطفّ الترددات اللي تبيها، وبعدين جرّبها'}
+          : isAuto ? 'شغّل الترددات اللي تبيها، وبعدين ثبّتها' : 'هذا المثبّت الحين — غيّر اختيارك أو رجّعه للتلقائي'}
       </Text>
-      {!isAuto && (
-        <Pressable onPress={onAuto} disabled={busy} style={[s.ghost, busy && { opacity: 0.45 }]}>
-          <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 7 }}>
-            <Icon name="refresh" size={16} color={C.blue} />
-            <Text style={s.ghostText}>رجّع الراوتر يختار بنفسه</Text>
-          </View>
+      {!isAuto && !(dirty && toAuto) && (
+        <Pressable onPress={onAuto} disabled={busy} accessibilityRole="button" style={[s.ghost, busy && { opacity: 0.45 }]}>
+          <Icon name="refresh" size={16} color={C.blue} />
+          <Text style={s.ghostText}>رجّع الراوتر يختار بنفسه</Text>
         </Pressable>
       )}
       {dirty && (
-        <Pressable onPress={() => { setLte(cfg.locked); setNr(cfg.nrLocked); }} disabled={busy} hitSlop={6}>
-          <Text style={[s.note, { color: C.blue, fontWeight: '700' }]}>تراجع عن التغييرات</Text>
+        <Pressable onPress={() => { setLte(cfg.locked); setNr(cfg.nrLocked); setLteSc(cfg.lteScell ?? []); setNrSc(cfg.nrScell ?? []); }} disabled={busy} hitSlop={6}>
+          <Text style={[s.tip, s.link, { textAlign: 'center' }]}>تراجع عن التغييرات</Text>
         </Pressable>
       )}
     </View>
@@ -582,189 +315,15 @@ export function BandPicker({ cfg, seen, staleSeen = {}, staleDays = 0, carriers,
 }
 
 const s = sheet({
-  hero: { borderRadius: 22, padding: 16, gap: 12 },
-  heroTop: { flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12 },
-  speedBox: {
-    alignItems: 'flex-end', backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.28)',
-    borderRadius: 16, paddingHorizontal: 14, paddingVertical: 8,
-  },
-  heroKey: { color: 'rgba(255,255,255,0.85)', fontSize: 12, fontWeight: '600' },
-  heroNumRow: { flexDirection: 'row', alignItems: 'baseline', gap: 6 },
-  heroNum: { color: '#fff', fontSize: 34, fontWeight: '700', lineHeight: 40 },
-  heroUnit: { color: 'rgba(255,255,255,0.9)', fontSize: 13, fontWeight: '600' },
-  heroSide: { color: '#fff', fontSize: 14, fontWeight: '700' },
-  compBar: { flexDirection: 'row-reverse', gap: 4, height: 8, borderRadius: 999, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.15)' },
-  chips: { flexDirection: 'row-reverse', gap: 6 },
-  chip: {
-    flex: 1, flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center',
-    borderRadius: 14, borderWidth: 1, paddingVertical: 7, paddingHorizontal: 8, gap: 8,
-  },
-  chipLte: { backgroundColor: 'rgba(255,255,255,0.16)', borderColor: 'rgba(255,255,255,0.45)' },
-  chipNr: { backgroundColor: 'rgba(214,198,255,0.22)', borderColor: 'rgba(214,198,255,0.75)' },
-  chipPrim: { borderColor: '#ffd36a', borderWidth: 1.5 },
-  chipTech: { borderRadius: 6, paddingHorizontal: 5, paddingVertical: 1 },
-  chipTechText: { fontSize: 10, fontWeight: '800' },
-  chipText: { color: '#fff', fontSize: 16, fontWeight: '700', lineHeight: 19 },
-  chipUnit: { color: 'rgba(255,255,255,0.8)', fontSize: 9.5, fontWeight: '600', lineHeight: 12 },
-  dot: { width: 6, height: 6, borderRadius: 3 },
-  chipStar: { color: '#ffd36a', fontSize: 12, fontWeight: '800' },
-  barNote: { color: '#ffffffcc', fontSize: 10.5, fontWeight: '600', textAlign: 'right', marginTop: -4 },
-
-  seg: { flexDirection: 'row', gap: 8 },
-  segBtn: {
-    flex: 1, minHeight: 44, borderRadius: 14, borderWidth: 1.5, flexDirection: 'row-reverse',
-    alignItems: 'center', justifyContent: 'center', gap: 8,
-  },
-  segOn: { shadowColor: C.shadow, shadowOpacity: 0.08, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
-  segBadge: { borderRadius: 7, paddingHorizontal: 7, paddingVertical: 2 },
-  segBadgeText: { fontSize: 12, fontWeight: '800' },
-  segCount: { color: C.muted, fontSize: 12, fontWeight: '700', writingDirection: 'rtl' },
-  segText: { color: C.muted, fontSize: 13, fontWeight: '700', writingDirection: 'rtl' },
-
-  card: { backgroundColor: C.card, borderWidth: 1.5, borderColor: C.cardBorder, borderRadius: 22, overflow: 'hidden', padding: 12, gap: 10 },
-  legend: { flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 4, paddingBottom: 2 },
-  groupHead: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6, paddingHorizontal: 4, marginTop: 4 },
-  groupDot: { width: 8, height: 8, borderRadius: 4 },
-  groupTitle: { color: C.text, fontSize: 13, fontWeight: '700' },
-  groupHint: { color: C.muted, fontSize: 11, fontWeight: '600', flexShrink: 1 },
+  tip: { color: L.sub, fontSize: 11.5, lineHeight: 18, fontWeight: '600', textAlign: 'right', paddingHorizontal: 4, flexShrink: 1 },
+  link: { color: C.blue, fontWeight: '800', paddingHorizontal: 0 },
+  links: { flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center', gap: 10, paddingHorizontal: 6 },
   grid: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8 },
-  tile: {
-    flexBasis: '47%', flexGrow: 1, borderRadius: 16, borderWidth: 1, gap: 8,
-    borderColor: isDark ? '#263753' : '#edf0f6', backgroundColor: isDark ? '#111f35' : '#ffffff',
-    paddingVertical: 10, paddingHorizontal: 10,
-  },
-  tileOn: { borderColor: isDark ? '#3d4c66' : '#dfe7fb', backgroundColor: isDark ? '#28324a' : '#fbfcff' },
-  tileTop: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8 },
-  headText: { color: C.muted, fontSize: 11.5, fontWeight: '700' },
-  badge: { width: 36, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  badgeText: { fontSize: 11.5, fontWeight: '700' },
-  title: { color: C.text, fontSize: 16, fontWeight: '700' },
-  titleBig: { color: C.text, fontSize: 21, fontWeight: '800', lineHeight: 26 },
-  codeChip: { borderRadius: 8, paddingHorizontal: 7, paddingVertical: 2 },
-  codeChipText: { fontSize: 11, fontWeight: '800' },
-  subRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6 },
-  bars: { flexDirection: 'row', alignItems: 'flex-end', gap: 2, height: 12 },
-  bar: { width: 3, borderRadius: 2 },
-  sub: { color: C.muted, fontSize: 11, fontWeight: '600', flexShrink: 1 },
-  code: { color: C.muted, opacity: 0.75, fontSize: 11, fontWeight: '600' },
-  sw: { width: 38, height: 22, borderRadius: 999, padding: 2, flexDirection: 'row', backgroundColor: C.line, borderWidth: 1.5, borderColor: C.line },
-  knob: { width: 16, height: 16, borderRadius: 8, backgroundColor: '#fff', shadowColor: '#0d2350', shadowOpacity: 0.2, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 2 },
-  more: {
-    flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 6, alignSelf: 'center',
-    marginTop: 2, paddingVertical: 9, paddingHorizontal: 16, borderRadius: 999,
-    borderWidth: 1, borderColor: TECH_TONE.LTE.line, backgroundColor: TECH_TONE.LTE.soft,
-  },
-  moreText: { color: C.blue, fontSize: 12, fontWeight: '700' },
-  scanBox: {
-    flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 8,
-    borderRadius: 14, borderWidth: 1.5, borderColor: C.line, paddingVertical: 11, paddingHorizontal: 12,
-  },
-  scanTxt: { fontSize: 13, fontWeight: '800', textAlign: 'center', flexShrink: 1 },
-
-  cta: { minHeight: 54, alignItems: 'center', justifyContent: 'center' },
-  ctaText: { color: '#fff', fontSize: 15.5, fontWeight: '700' },
-  note: { color: C.muted, fontSize: 11.5, fontWeight: '600', textAlign: 'center' },
-  ghost: { borderWidth: 1, borderColor: C.blue, borderRadius: 16, paddingVertical: 12, alignItems: 'center' },
-  ghostText: { color: C.blue, fontSize: 14, fontWeight: '700' },
+  scanBox: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 7, borderRadius: 13, borderWidth: 1.2, paddingVertical: 8, paddingHorizontal: 9 },
+  scanTxt: { fontSize: 11.5, lineHeight: 17, fontWeight: '800', textAlign: 'right', flexShrink: 1 },
+  ghost: { borderRadius: 15, borderWidth: 1.3, borderColor: C.blue, minHeight: 42, flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 7 },
+  ghostText: { color: C.blue, fontSize: 13.5, fontWeight: '800' },
 });
-
-/** ستايل الشكل القديم (صفوف) — للي يفضّله */
-const o = sheet({
-  hero: { borderRadius: 22, padding: 16, gap: 12 },
-  heroTop: { flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12 },
-  speedBox: {
-    alignItems: 'flex-end', backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.28)',
-    borderRadius: 16, paddingHorizontal: 14, paddingVertical: 8,
-  },
-  heroKey: { color: 'rgba(255,255,255,0.85)', fontSize: 12, fontWeight: '600' },
-  heroNumRow: { flexDirection: 'row', alignItems: 'baseline', gap: 6 },
-  heroNum: { color: '#fff', fontSize: 34, fontWeight: '700', lineHeight: 40 },
-  heroUnit: { color: 'rgba(255,255,255,0.9)', fontSize: 13, fontWeight: '600' },
-  heroSide: { color: '#fff', fontSize: 14, fontWeight: '700' },
-  compBar: { flexDirection: 'row-reverse', gap: 4, height: 8, borderRadius: 999, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.15)' },
-  chips: { flexDirection: 'row-reverse', gap: 6 },
-  chip: {
-    flex: 1, flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center',
-    borderRadius: 14, borderWidth: 1, paddingVertical: 7, paddingHorizontal: 8, gap: 8,
-  },
-  chipLte: { backgroundColor: 'rgba(255,255,255,0.16)', borderColor: 'rgba(255,255,255,0.45)' },
-  chipNr: { backgroundColor: 'rgba(214,198,255,0.22)', borderColor: 'rgba(214,198,255,0.75)' },
-  chipPrim: { borderColor: '#ffd36a', borderWidth: 1.5 },
-  chipTech: { borderRadius: 6, paddingHorizontal: 5, paddingVertical: 1 },
-  chipTechText: { fontSize: 10, fontWeight: '800' },
-  chipText: { color: '#fff', fontSize: 16, fontWeight: '700', lineHeight: 19 },
-  chipUnit: { color: 'rgba(255,255,255,0.8)', fontSize: 9.5, fontWeight: '600', lineHeight: 12 },
-  dot: { width: 6, height: 6, borderRadius: 3 },
-  chipStar: { color: '#ffd36a', fontSize: 12, fontWeight: '800' },
-
-  seg: { flexDirection: 'row', gap: 8 },
-  segBtn: {
-    flex: 1, minHeight: 44, borderRadius: 14, borderWidth: 1.5, flexDirection: 'row-reverse',
-    alignItems: 'center', justifyContent: 'center', gap: 8,
-  },
-  segOn: { shadowColor: C.shadow, shadowOpacity: 0.08, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
-  segBadge: { borderRadius: 7, paddingHorizontal: 7, paddingVertical: 2 },
-  segBadgeText: { fontSize: 12, fontWeight: '800' },
-  segCount: { color: C.muted, fontSize: 12, fontWeight: '700', writingDirection: 'rtl' },
-  segText: { color: C.muted, fontSize: 13, fontWeight: '700', writingDirection: 'rtl' },
-
-  card: { backgroundColor: C.card, borderWidth: 1.5, borderColor: C.cardBorder, borderRadius: 22, overflow: 'hidden', paddingBottom: 10, gap: 8 },
-  cardHead: {
-    flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center',
-    paddingHorizontal: 22, paddingTop: 12, paddingBottom: 2,
-  },
-  headText: { color: C.muted, fontSize: 11.5, fontWeight: '700' },
-  row: {
-    flexDirection: 'row-reverse', alignItems: 'center', gap: 8, paddingVertical: 10, paddingHorizontal: 12, minHeight: 62,
-    marginHorizontal: 10, borderRadius: 16, borderWidth: 1, borderColor: isDark ? '#334055' : '#edf0f6',
-    backgroundColor: isDark ? '#111f35' : '#ffffff',
-  },
-  rowOn: { borderColor: isDark ? '#3d4c66' : '#dfe7fb', backgroundColor: isDark ? '#28324a' : '#fbfcff' },
-  badge: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  badgeText: { fontSize: 11.5, fontWeight: '700' },
-  mid: { flex: 1, minWidth: 0, gap: 3, alignItems: 'flex-end' },
-  titleRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6 },
-  title: { color: C.text, fontSize: 14.5, fontWeight: '700' },
-  tag: { borderRadius: 6, paddingHorizontal: 7, paddingVertical: 1 },
-  tagText: { fontSize: 10.5, fontWeight: '700', lineHeight: 16 },
-  subRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6, maxWidth: '100%' },
-  bars: { flexDirection: 'row', alignItems: 'flex-end', gap: 2, height: 12 },
-  bar: { width: 3, borderRadius: 2 },
-  sub: { color: C.muted, fontSize: 11, fontWeight: '600', flexShrink: 1 },
-  code: { color: C.muted, opacity: 0.75, fontSize: 11, fontWeight: '600' },
-  star: { width: 40, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  sw: { width: 44, height: 26, borderRadius: 999, padding: 2, flexDirection: 'row', backgroundColor: C.line, borderWidth: 1.5, borderColor: C.line },
-  knob: { width: 20, height: 20, borderRadius: 10, backgroundColor: '#fff', shadowColor: '#0d2350', shadowOpacity: 0.2, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 2 },
-  more: {
-    flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 6, alignSelf: 'center',
-    marginTop: 2, paddingVertical: 9, paddingHorizontal: 16, borderRadius: 999,
-    borderWidth: 1, borderColor: TECH_TONE.LTE.line, backgroundColor: TECH_TONE.LTE.soft,
-  },
-  moreText: { color: C.blue, fontSize: 12, fontWeight: '700' },
-
-  cta: { minHeight: 54, alignItems: 'center', justifyContent: 'center' },
-  ctaText: { color: '#fff', fontSize: 15.5, fontWeight: '700' },
-  note: { color: C.muted, fontSize: 11.5, fontWeight: '600', textAlign: 'center' },
-  ghost: { borderWidth: 1, borderColor: C.blue, borderRadius: 16, paddingVertical: 12, alignItems: 'center' },
-  ghostText: { color: C.blue, fontSize: 14, fontWeight: '700' },
-});
-
-/** علامة التردد الشغال الحين — نفس ألوان «الأساسي والثانوي»: أزرق أساسي · برتقالي ثانوي 4G · بنفسجي 5G */
-const NOW_ROLE: Record<BandRoleKind, { text: string; short?: string; bg: string }> = {
-  lteMain: { text: 'أساسي', bg: '#1f5eff' },
-  lteSec: { text: 'ثانوي', bg: '#c2410c' },
-  nrMain: { text: 'أساسي 5G', short: 'أساسي', bg: '#6d28d9' },
-  nrSec: { text: 'ثانوي 5G', short: 'ثانوي', bg: '#8b5cf6' },
-};
-/** short: الجوال الضيق — «5G» مكتوبة في التبويب فوق، فنكتفي بالدور */
-function NowRole({ kind, short }: { kind: BandRoleKind; short?: boolean }) {
-  const r = NOW_ROLE[kind];
-  return (
-    <View style={{ borderRadius: 7, paddingHorizontal: short ? 5 : 7, paddingVertical: 2, backgroundColor: r.bg, flexShrink: 1 }}>
-      <Text style={{ color: '#fff', fontSize: 11, fontWeight: '800' }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{short ? r.short ?? r.text : r.text}</Text>
-    </View>
-  );
-}
 
 /** شارة دور التردد: «أساسي + ثانوي» أو «ثانوي بس» — تنضغط لحالها (ما تطفي التردد) */
 function RoleChip({ sc, tone, onPress }: { sc: boolean; tone: string; onPress: () => void }) {

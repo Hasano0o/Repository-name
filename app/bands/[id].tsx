@@ -1,9 +1,7 @@
 import { runRouterOp } from '../../src/utils/routerOp';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, } from 'react-native';
-import { ScrollView, View, Text, Pressable } from '../../src/i18n/rn';
-import { LinearGradient } from 'expo-linear-gradient';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { View, Text, Pressable } from '../../src/i18n/rn';
 import { useLocalSearchParams, useRouter, Href } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SavedRouter, getRouter } from '../../src/store/routers';
@@ -18,9 +16,9 @@ import { getMonitorSettings } from '../../src/store/monitor';
 import { LEVEL_COLOR, LEVEL_LABEL, overallLevel, parseBands, signalScore } from '../../src/utils/signal';
 import { bandFreq, SCAN_PREFERRED, bandLabel, freqLabel, nrFreq } from '../../src/utils/bands';
 import { fmtTime } from '../../src/utils/format';
-import { C, R, S, T, tFg } from '../../src/ui/theme';
-import { HeroCard, MetricCard } from '../../src/ui/Cards';
+import { C, isDark, R, S, T, tFg } from '../../src/ui/theme';
 import { Icon } from '../../src/ui/Icon';
+import { ActCards, L, LockPage, Panel, RoundIcon, WideCard } from '../../src/ui/LockDeck';
 import { Skeleton, ErrorCard } from '../../src/ui/States';
 
 // الجهاز ما فيه تثبيت ترددات (٢٣ نوفمبر — كانت تطلع «صار خطأ» + «تأكد أن جوالك متصل بشبكة الراوتر» في وضع «إشارة هالجهاز»)
@@ -49,29 +47,8 @@ const names = (bs: number[]) => bs.map(b => `B${b}`).join(' + ');
 const nrNames = (bs: number[]) => bs.map(b => `n${b}`).join(' + ');
 const SIGNAL_WORD = { excellent: 'ممتازة', good: 'جيدة', fair: 'متوسطة', poor: 'ضعيفة', unknown: 'غير معروفة' } as const;
 
-/** رأس مرحلة مرقّم */
-function Stage({
-  n, title, sub, right, children,
-}: { n: number; title: string; sub?: string; right?: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <View style={{ gap: S.sm }}>
-      <View style={st.head}>
-        <View style={st.num}><Text style={st.numText}>{n}</Text></View>
-        <View style={{ flexShrink: 1 }}>
-          <Text style={st.title}>{title}</Text>
-          {!!sub && <Text style={st.sub}>{sub}</Text>}
-        </View>
-        <View style={{ flex: 1 }} />
-        {right}
-      </View>
-      {children}
-    </View>
-  );
-}
-
 export default function BandsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const insets = useSafeAreaInsets();
   const [info, setInfo] = useState<SavedRouter | null>(null);
   const op = useOperatorBands(id);
   const [cfg, setCfg] = useState<BandConfig | null>(null);
@@ -99,7 +76,8 @@ export default function BandsScreen() {
   const [scan, setScan] = useState<ScanRow[]>([]);
   const [scanAt, setScanAt] = useState<number | null>(null);
   const [scanning, setScanning] = useState(false);
-  const [advanced, setAdvanced] = useState(false);
+  /** البطاقة المفتوحة تحت الثلاث: أفضل تركيبة · اكتشاف · متقدم */
+  const [panel, setPanel] = useState<'combo' | 'scan' | 'adv' | null>(null);
   const cancelRef = useRef(false);
   const scanningRef = useRef(false);
   const mounted = useRef(true);
@@ -735,11 +713,13 @@ export default function BandsScreen() {
     return `الراوتر يختار التردد بنفسه، وهو الآن على ${where} والإشارة ${lvl}.`;
   })();
 
-  const modeLabel = cfg?.modes.find(m => m.value === cfg.mode)?.label ?? '';
+  const open = (k: 'combo' | 'scan' | 'adv') => setPanel(p => (p === k ? null : k));
+  const showCombo = panel === 'combo' || labRunning;
+  const showScan = panel === 'scan' || scanning;
+  const showAdv = panel === 'adv' || noLock;
 
   return (
-    <LinearGradient colors={[C.bgTop, C.bgBottom]} style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={[s.page, { paddingBottom: insets.bottom + 40 }]}>
+    <LockPage title="تثبيت الترددات" sub="اختيار وتثبيت أفضل ترددات للراوتر" icon="lock" art="lock">
         {loading && (
           <View style={{ gap: S.lg }}>
             <View style={s.skelCard}>
@@ -780,61 +760,49 @@ export default function BandsScreen() {
 
         {/* راوتر ما يسمح بتثبيت الترددات أصلاً (مثل OPPO) — نعرض وضع الشبكة بس */}
         {!loading && noLock && (
-          <MetricCard>
+          <Panel style={{ gap: S.sm }}>
             <Text style={s.blockTitle}>تثبيت الترددات مو متاح في راوترك</Text>
             <Text style={s.hint}>صفحة الراوتر نفسها ما فيها هالخيار. تقدر تغيّر «وضع الشبكة» تحت (مثلاً 4G فقط أو 5G SA فقط) — نتأكد إنه انحفظ.</Text>
-          </MetricCard>
+          </Panel>
         )}
 
-        {/* ═════ المرحلة ١ — اختيار الترددات ═════ */}
         {!loading && cfg && !noLock && (
-          <Stage n={1} title="ترددات راوترك" sub={verdict}>
-            <BandPicker
-              cfg={cfg}
-              seen={seenWithScan}
-              staleSeen={staleSeen}
-              staleDays={staleDays}
-              carriers={carriers}
-              activeLte={active}
-              activeNr={[...knownNrLive]}
-              busy={locked}
-              onTry={confirmMix}
-              onAuto={confirmAuto}
-              none={scanNone}
-              onDevMode={info?.driverId === 'huawei-lte' ? () => nav.push(`/devmode/${id}` as Href) : undefined}
-              onScan={confirmScanUnknown}
-              scanning={scanning}
-              scanNote={scanNote}
-              op={op}
-            />
-            <BestCombo
-              rows={labRows}
-              running={labRunning}
-              done={labDone}
-              busy={locked}
-              onStart={startLab}
-              onStop={() => { cancelRef.current = true; }}
-              onApply={applyLabBest}
-            />
-            <GuardCard
-              on={guard.on}
-              reason={guard.reason}
-              fellBackAt={guard.fellBackAt}
-              monitorOn={monitorOn}
-              onToggle={toggleGuard}
-              onOpenMonitor={() => nav.push('/monitor' as Href)}
-            />
-          </Stage>
+          <BandPicker
+            verdict={verdict}
+            cfg={cfg}
+            seen={seenWithScan}
+            staleSeen={staleSeen}
+            staleDays={staleDays}
+            carriers={carriers}
+            activeLte={active}
+            activeNr={[...knownNrLive]}
+            busy={locked}
+            onTry={confirmMix}
+            onAuto={confirmAuto}
+            none={scanNone}
+            onDevMode={info?.driverId === 'huawei-lte' ? () => nav.push(`/devmode/${id}` as Href) : undefined}
+            onScan={confirmScanUnknown}
+            scanning={scanning}
+            scanNote={scanNote}
+            op={op}
+          />
         )}
 
-        {/* ═════ المرحلة ٢ — اكتشاف أفضل تردد ═════ */}
         {!loading && cfg && !noLock && (
-          <Stage
-            n={2}
-            title="اكتشاف أفضل تردد"
-            sub={resultsAt ? `آخر فحص ${fmtTime(resultsAt)}` : 'ما فحصنا بعد'}
-          >
-            <MetricCard>
+          <ActCards items={[
+            { key: 'combo', glyph: 'flask', title: 'أفضل تركيبة', sub: 'نجرّب تركيبات جاهزة في موقعك ونقيسها', on: showCombo, onPress: () => open('combo') },
+            { key: 'scan', icon: 'search', title: 'اكتشاف أفضل تردد', sub: 'فحص الشبكة واقتراح أفضل تردد', on: showScan, onPress: () => { open('scan'); if (panel !== 'scan' && !quickBusy && !locked) runQuickScan(); } },
+            { key: 'adv', icon: 'speed', title: 'التحكم المتقدم', sub: 'وضع الشبكة والفحص الدقيق', on: showAdv, onPress: () => open('adv') },
+          ]} />
+        )}
+
+        {!loading && cfg && !noLock && showCombo && (
+          <BestCombo rows={labRows} running={labRunning} done={labDone} busy={locked} onStart={startLab} onStop={() => { cancelRef.current = true; }} onApply={applyLabBest} />
+        )}
+
+        {/* اكتشاف أفضل تردد */}
+        {!loading && cfg && !noLock && showScan && (
+            <Panel style={{ gap: S.sm }}>
               {!scanning ? (
                 <Pressable
                   style={[s.primary, (quickBusy || locked) && s.off]}
@@ -927,35 +895,18 @@ export default function BandsScreen() {
               ))}
 
               {scanning && <Text style={s.warn}>إذا طلعت من الشاشة يوقف الفحص ويرجع إعدادك</Text>}
+              {!!resultsAt && !scanning && <Text style={s.hint}>{`آخر فحص ${fmtTime(resultsAt)}`}</Text>}
               {usingDeep && !scanning && <Text style={s.hint}>هذي نتائج الفحص الدقيق — قياس فعلي من كل تردد.</Text>}
-            </MetricCard>
-          </Stage>
+            </Panel>
         )}
 
-        {/* ═════ المرحلة ٣ — التحكم المتقدم ═════ */}
-        {!loading && cfg && (
-          <Stage
-            n={3}
-            title="التحكم المتقدم"
-            sub={advanced ? 'اختيار يدوي — للمتمرّسين' : 'اضغط للفتح'}
-            right={
-              <Pressable onPress={() => setAdvanced(v => !v)} hitSlop={10} style={st.toggle}>
-                <Icon name={advanced ? 'up' : 'down'} size={16} color={C.blue} />
-              </Pressable>
-            }
-          >
-            {!advanced && !noLock ? (
-              <Pressable style={s.collapsed} onPress={() => setAdvanced(true)}>
-                <Text style={s.collapsedText}>
-                  وضع الشبكة{modeLabel ? ` (${modeLabel})` : ''} · الفحص الدقيق
-                </Text>
-              </Pressable>
-            ) : (
+        {/* التحكم المتقدم */}
+        {!loading && cfg && showAdv && (
               <View style={{ gap: S.md }}>
 
                 {/* وضع الشبكة */}
                 {cfg.modes.length > 1 && (
-                  <MetricCard>
+                  <Panel style={{ gap: S.sm }}>
                     <Text style={s.blockTitle}>وضع الشبكة</Text>
                     <Text style={s.hint}>تحديد نوع الشبكة اللي يستخدمها الراوتر. في بعض المناطق 4G ثابت أفضل من 5G متذبذب.</Text>
                     <View style={s.wrap}>
@@ -968,11 +919,11 @@ export default function BandsScreen() {
                         );
                       })}
                     </View>
-                  </MetricCard>
+                  </Panel>
                 )}
 
                 {/* الفحص الدقيق */}
-                <MetricCard>
+                <Panel style={{ gap: S.sm }}>
                   <Text style={s.blockTitle}>الفحص الدقيق</Text>
                   <Text style={s.hint}>
                     {selected.length
@@ -982,14 +933,19 @@ export default function BandsScreen() {
                   <Pressable style={[s.ghost, locked && s.off]} onPress={startDeepScan} disabled={locked}>
                     <Text style={s.ghostText}>ابدأ الفحص الدقيق</Text>
                   </Pressable>
-                </MetricCard>
+                </Panel>
 
               </View>
-            )}
-          </Stage>
         )}
-      </ScrollView>
-    </LinearGradient>
+
+        {!loading && cfg && !noLock && (
+          <GuardCard on={guard.on} reason={guard.reason} fellBackAt={guard.fellBackAt} monitorOn={monitorOn} onToggle={toggleGuard} onOpenMonitor={() => nav.push('/monitor' as Href)} />
+        )}
+        {!loading && cfg && !noLock && (
+          <WideCard line={L.lineV} title="نصيحة" sub="جرّب أكثر من تركيبة، وقِس السرعة بعد كل تثبيت، واختر الأفضل لموقعك."
+            icon={<RoundIcon bg={isDark ? '#5a3410' : '#ffecc8'}><Icon name="bulb" size={22} color="#ff9d1f" stroke={2.2} /></RoundIcon>} />
+        )}
+    </LockPage>
   );
 }
 
@@ -1003,7 +959,6 @@ const st = sheet({
 });
 
 const s = sheet({
-  page: { padding: S.lg, gap: S.xl },
   skelCard: {
     backgroundColor: C.card, borderRadius: R.lg, borderWidth: 1.5, borderColor: C.line,
     padding: S.lg, gap: S.md, alignItems: 'flex-end',
@@ -1014,20 +969,7 @@ const s = sheet({
   },
   statusText: { color: C.blue, fontWeight: '700', textAlign: 'right', flexShrink: 1 },
 
-  // المرحلة ١
-  heroTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: S.md },
-  pill: { borderRadius: R.pill, paddingHorizontal: S.md, paddingVertical: 5 },
-  pillText: { color: tFg('#fff'), fontWeight: '800', fontSize: T.label },
-  heroBand: { color: C.text, fontWeight: '800', fontSize: T.h1 },
-  heroFreq: { color: C.sub, fontSize: T.label, marginTop: 2 },
-  statRow: { flexDirection: 'row-reverse', alignItems: 'center', backgroundColor: C.card, borderRadius: R.md, paddingVertical: S.sm },
-  stat: { flex: 1, alignItems: 'center', gap: 1 },
-  statVal: { color: C.text, fontWeight: '800', fontSize: T.h2 },
-  statKey: { color: C.muted, fontSize: T.tiny },
-  statDiv: { width: 1, height: 22, backgroundColor: C.lineSoft },
-  verdict: { color: C.text, fontSize: T.body, textAlign: 'right', lineHeight: 21 },
 
-  // المرحلة ٢
   rec: { backgroundColor: C.blueSoft, borderRadius: R.md, padding: S.md, gap: S.sm },
   recHead: { flexDirection: 'row-reverse', alignItems: 'center', gap: S.sm },
   recTag: { color: C.blue, fontWeight: '800', fontSize: T.tiny, backgroundColor: C.card, borderRadius: R.sm, paddingHorizontal: 7, paddingVertical: 2 },
@@ -1048,109 +990,14 @@ const s = sheet({
   tagText: { color: tFg('#fff'), fontWeight: '800', fontSize: T.tiny },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: C.green },
 
-  // المرحلة ٣
-  collapsed: { backgroundColor: C.card, borderRadius: R.md, borderWidth: 1.5, borderColor: C.line, padding: S.md },
-  collapsedText: { color: C.muted, fontSize: T.label, textAlign: 'right' },
   blockTitle: { color: C.text, fontWeight: '800', fontSize: T.body + 1, textAlign: 'right' },
   wrap: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 7 },
   chip: { borderWidth: 1.5, borderColor: C.line, backgroundColor: C.rowBg, borderRadius: R.md, paddingHorizontal: S.md, paddingVertical: 8 },
   chipOn: { backgroundColor: C.blue, borderColor: C.blue },
   chipText: { color: C.text, fontWeight: '700', fontSize: T.label + 0.5 },
-  grid: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8 },
-  band: {
-    flexBasis: '22%', flexGrow: 1, alignItems: 'center', paddingVertical: 9, borderRadius: R.md,
-    backgroundColor: C.rowBg, borderWidth: 1.5, borderColor: C.line,
-  },
-  bandOn: { backgroundColor: C.blue, borderColor: C.blue },
-  bandCard: {
-    flexBasis: '31%',
-    flexDirection: 'row-reverse',
-    alignItems: 'center',
-    gap: 6,
-    paddingVertical: 9,
-    paddingHorizontal: 10,
-    borderRadius: R.md,
-    backgroundColor: C.rowBg,
-    borderWidth: 1.5,
-    borderColor: C.line,
-  },
-  bandCardOn: { backgroundColor: C.blue, borderColor: C.blue },
-  bandCardNrOn: { backgroundColor: C.violet, borderColor: C.violet },
-  miniCheck: {
-    width: 18,
-    height: 18,
-    borderRadius: 5,
-    borderWidth: 1.8,
-    borderColor: C.line,
-    backgroundColor: C.card,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  miniCheckOn: { borderColor: C.card },
-  miniCheckNrOn: { borderColor: C.card },
-  checkMarkNr: { color: C.violet, fontWeight: '900', fontSize: 12, lineHeight: 13 },
-  bandNameSm: { color: C.text, fontWeight: '800', fontSize: 14, lineHeight: 15 },
-  bandFreqSm: { color: C.muted, fontSize: 10.5, marginTop: 1 },
-  bandLiveDotSm: {
-    position: 'absolute',
-    top: 5,
-    left: 5,
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: C.green,
-  },
-  band2: {
-    flexDirection: 'row-reverse',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderRadius: R.md,
-    backgroundColor: C.rowBg,
-    borderWidth: 1.5,
-    borderColor: C.line,
-  },
-  band2On: { backgroundColor: C.blue, borderColor: C.blue },
-  band2NrOn: { backgroundColor: C.violet, borderColor: C.violet },
-  bandLiveDot: {
-    position: 'absolute',
-    top: 8,
-    right: 8,
-    width: 9,
-    height: 9,
-    borderRadius: 5,
-    backgroundColor: C.green,
-  },
-  check: {
-    width: 26,
-    height: 26,
-    borderRadius: 7,
-    borderWidth: 2,
-    borderColor: C.line,
-    backgroundColor: C.card,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  checkOn: { backgroundColor: C.card, borderColor: C.card },
-  checkNrOn: { backgroundColor: C.card, borderColor: C.card },
-  checkMark: { color: C.blue, fontWeight: '900', fontSize: 16, lineHeight: 18 },
-  bandName: { color: C.text, fontWeight: '800', fontSize: T.body + 1 },
-  bandFreq: { color: C.muted, fontSize: T.tiny, marginTop: 1 },
-  bandUnknown: { color: C.muted, fontSize: T.tiny - 1, marginTop: 1 },
-  bandDot: { position: 'absolute', top: 6, right: 6, width: 7, height: 7, borderRadius: 4, backgroundColor: C.green },
 
-  // مشترك
   hint: { color: C.muted, fontSize: T.label, textAlign: 'right', lineHeight: 18 },
   warn: { color: C.gold, fontSize: T.label, textAlign: 'center', fontWeight: '700' },
-  btnRow: { flexDirection: 'row', gap: S.sm },
-  bothRow: {
-    flexDirection: 'row-reverse', justifyContent: 'space-between',
-    alignItems: 'center', backgroundColor: C.rowBg, borderRadius: 14,
-    borderWidth: 1.5, borderColor: C.line, paddingHorizontal: 12, paddingVertical: 8,
-  },
-  bothLabel: { color: C.muted, fontWeight: '800', fontSize: 13 },
-  bothVal: { color: C.text, fontWeight: '700', fontSize: 13 },
   primary: {
     flex: 1, backgroundColor: C.blue, borderRadius: R.md, paddingVertical: 13,
     alignItems: 'center', justifyContent: 'center', flexDirection: 'row-reverse', gap: 7,

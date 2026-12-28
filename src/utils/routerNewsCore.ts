@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings' | 'pro';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-28', drivers: '*', go: 'router', icon: '🔒', title: '«تثبيت الترددات» بشكل جديد', text: 'اختر تردداتك من ٣ مجموعات واضحة وثبّتها، نهاري وليلي' },
   { at: '2026-12-28', drivers: '*', go: 'device', icon: '✏️', title: 'تعديل اسم الجهاز أسهل', text: 'اسم الجهاز يطلع جاهز في الخانة، عدّل عليه بدون ما تكتبه من جديد' },
   { at: '2026-12-28', drivers: '*', go: 'settings', icon: '🔠', title: 'كبّر الخط أو صغّره', text: 'أربع أحجام من آخر الشاشة الرئيسية أو من الإعدادات' },
   { at: '2026-12-28', drivers: '*', go: 'router', icon: '👷', title: '«قسم الفنيين» بشكل جديد', text: 'الفنيين ووزن الإشارة وصيد الإشارة في صفحة وحدة، نهاري وليلي' },

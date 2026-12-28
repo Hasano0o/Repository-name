@@ -7,6 +7,7 @@ import { LabRow, comboScore } from '../utils/bandLab';
 import { BAND_FREQ, NR_FREQ } from '../utils/bands';
 import { C, isDark } from './theme';
 import { Icon } from './Icon';
+import { Glyph, L, RoundIcon, Switch, WideCard } from './LockDeck';
 
 import { sheet } from '../i18n';
 const VIOLET = isDark ? '#c9b8ff' : '#7a51e0';
@@ -122,21 +123,9 @@ export function GuardCard({
 }) {
   const when = fellBackAt ? new Date(fellBackAt) : null;
   return (
-    <View style={s.card}>
-      <Pressable style={s.head} onPress={onToggle}>
-        <View style={[s.icon, { backgroundColor: isDark ? '#1f4335' : '#e3f8ef' }]}>
-          <Icon name="lock" size={18} color={isDark ? '#6adcbd' : '#0f7a52'} />
-        </View>
-        <View style={{ flex: 1, alignItems: 'flex-end' }}>
-          <Text style={s.title}>حارس 5G</Text>
-          <Text style={s.hint}>
-            لو التركيبة المثبّتة طيّحت النت أو اختفى 5G، يرجّع الراوتر يختار بنفسه، ولما تستقر الإشارة يرجع لتركيبتك.
-          </Text>
-        </View>
-        <View style={[s.sw, on ? { backgroundColor: C.green, justifyContent: 'flex-start' } : { justifyContent: 'flex-end' }]}>
-          <View style={s.knob} />
-        </View>
-      </Pressable>
+    <WideCard onPress={onToggle} title="حارس 5G" right={<Switch on={on} />}
+      sub="لو التثبيت طيّح النت أو اختفى 5G، يرجّع الراوتر يختار بنفسه، ولما تستقر الإشارة يرجع لتثبيتك."
+      icon={<RoundIcon bg={isDark ? '#0a3f2a' : '#d5f7e2'}><Glyph n="shield" color={isDark ? '#2fe36f' : '#0f9a48'} size={25} w={2} /></RoundIcon>}>
       {on && !monitorOn && (
         <Pressable style={s.warn} onPress={onOpenMonitor}>
           <Text style={s.warnText}>الحارس يشتغل مع «المراقبة بالخلفية» — اضغط هنا وشغّلها</Text>
@@ -147,12 +136,12 @@ export function GuardCard({
           آخر تدخّل: {reason ?? ''} — {when.getHours() % 12 || 12}:{String(when.getMinutes()).padStart(2, '0')}
         </Text>
       )}
-    </View>
+    </WideCard>
   );
 }
 
 const s = sheet({
-  card: { backgroundColor: C.card, borderWidth: 1.5, borderColor: C.cardBorder, borderRadius: 22, padding: 14, gap: 10 },
+  card: { backgroundColor: L.panel[0], borderWidth: 1.2, borderColor: L.line, borderRadius: 22, padding: 14, gap: 10 },
   head: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10 },
   icon: { width: 38, height: 38, borderRadius: 12, backgroundColor: VIOLET_SOFT, alignItems: 'center', justifyContent: 'center' },
   title: { color: C.text, fontSize: 15, fontWeight: '700' },
@@ -172,8 +161,6 @@ const s = sheet({
   btnMain: { backgroundColor: VIOLET },
   btnStop: { borderWidth: 1, borderColor: C.red },
   btnText: { fontSize: 14, fontWeight: '700' },
-  sw: { width: 44, height: 26, borderRadius: 999, padding: 3, flexDirection: 'row', backgroundColor: C.line },
-  knob: { width: 20, height: 20, borderRadius: 10, backgroundColor: '#fff' },
   warn: { backgroundColor: isDark ? '#4d3e25' : '#fff6e8', borderRadius: 12, padding: 10 },
   warnText: { color: isDark ? '#ffcb8c' : '#9a5b00', fontSize: 12, fontWeight: '700', textAlign: 'right' },
 });

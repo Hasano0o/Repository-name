@@ -1,30 +1,42 @@
+/** «النطاقات النشطة» — كل نطاق شغال على الراوتر وقراءته. تصميم حسن ٢٨ ديسمبر ٢٠٢٦ (ليلي ونهاري). */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { RefreshControl, } from 'react-native';
-import { ScrollView, View, Text, Pressable } from '../../src/i18n/rn';
+import { RefreshControl, useWindowDimensions, View as RNView } from 'react-native';
+import { View, Text, Pressable } from '../../src/i18n/rn';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, LinearGradient as SvgGrad, Path, Stop } from 'react-native-svg';
 import { useLocalSearchParams, router, Href } from 'expo-router';
 import { SavedRouter, getRouter } from '../../src/store/routers';
 import { withSession } from '../../src/store/sessions';
 import { Carrier } from '../../src/drivers/types';
-import { LEVEL_COLOR, LEVEL_LABEL, overallLevel, signalScore } from '../../src/utils/signal';
-import { bandLabel, freqLabel } from '../../src/utils/bands';
-import { C, R, S, T, tFg } from '../../src/ui/theme';
-import { HeroCard, MetricCard, Section } from '../../src/ui/Cards';
+import { LEVEL_LABEL, Level, overallLevel, signalScore } from '../../src/utils/signal';
+import { bandLabel, bandMhz } from '../../src/utils/bands';
+import { isDark } from '../../src/ui/theme';
+import { FONT } from '../../src/ui/fonts';
+import { ltr } from '../../src/ui/deck';
+import { TowerIcon } from '../../src/ui/ReadingsHero';
+import { Glyph, L, LockButton, LockPage, Panel, SigBars } from '../../src/ui/LockDeck';
 import { Icon } from '../../src/ui/Icon';
 import { Skeleton, ErrorCard } from '../../src/ui/States';
+import { EN_MODE, sheet } from '../../src/i18n';
 
-import { sheet } from '../../src/i18n';
+/** لون كل نطاق بترتيبه: أزرق · أخضر · بنفسجي · برتقالي */
+const HUE: [string, string][] = [['#1f9bff', '#0a3fe8'], ['#1fd257', '#067a35'], ['#a24dff', '#4a10d0'], ['#ffa62e', '#d95f00']];
+const LV: Record<Level, string> = isDark
+  ? { excellent: '#35f04a', good: '#35f04a', fair: '#ffb02e', poor: '#ff5470', unknown: '#8f9dcb' }
+  : { excellent: '#12a324', good: '#12a324', fair: '#e07800', poor: '#d92d3a', unknown: '#6670a3' };
+const BARS: Record<Level, number> = { excellent: 4, good: 4, fair: 2, poor: 1, unknown: 0 };
+const freqOf = (c: Carrier) => [bandMhz(c.tech, c.band) ? `${bandMhz(c.tech, c.band)} MHz` : '', c.bandwidth ? `${c.bandwidth} MHz` : ''].filter(Boolean).join(' · ');
+
 /** الجملة التي تترجم الجدول إلى قرار */
 function verdictOf(list: Carrier[]): { text: string; tone: 'ok' | 'warn'; weak?: Carrier } {
   if (!list.length) {
-    return { text: 'ما قدرنا نقرأ الناقلات النشطة من راوترك الآن.', tone: 'warn' };
+    return { text: 'ما قدرنا نقرأ النطاقات النشطة من راوترك الآن.', tone: 'warn' };
   }
   if (list.length === 1) {
     const c = list[0];
     return {
       tone: 'warn',
-      text: `راوترك على ناقل واحد فقط (${bandLabel(c.tech, c.band)}) — ما فيه دمج ترددات الآن. ` +
+      text: `راوترك على نطاق واحد فقط (${bandLabel(c.tech, c.band)}) — ما فيه دمج ترددات الآن. ` +
         'الدمج يحتاج تغطية جيدة لأكثر من تردد في موقعك.',
     };
   }
@@ -36,19 +48,21 @@ function verdictOf(list: Carrier[]): { text: string; tone: 'ok' | 'warn'; weak?:
     return {
       tone: 'warn',
       weak,
-      text: `الناقل ${bandLabel(weak.tech, weak.band)} ضعيف${weak.sinr !== undefined ? ` (SINR ${weak.sinr})` : ''}` +
-        ' — ناقل ضعيف داخل الدمج يقلّل السرعة بدل ما يزيدها. جرّب تثبّت الراوتر على الترددات القوية فقط.',
+      text: `النطاق ${bandLabel(weak.tech, weak.band)} ضعيف${weak.sinr !== undefined ? ` (SINR ${weak.sinr})` : ''}` +
+        ' — نطاق ضعيف داخل الدمج يقلّل السرعة بدل ما يزيدها. جرّب تثبّت الراوتر على الترددات القوية فقط.',
     };
   }
   return {
     tone: 'ok',
-    text: `راوترك يدمج ${list.length} ناقلات وكلها بحالة جيدة. هذا أفضل وضع ممكن في موقعك الحالي.`,
+    text: `راوترك يدمج ${list.length} نطاقات وكلها بحالة جيدة. هذا أفضل وضع ممكن في موقعك الحالي.`,
   };
 }
 
 export default function Carriers() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const insets = useSafeAreaInsets();
+  const narrow = useWindowDimensions().width < 370;
+  /** بطاقات كاملة، أو صفوف مختصرة */
+  const [view, setView] = useState<'cards' | 'list'>('cards');
   const [info, setInfo] = useState<SavedRouter | null>(null);
   const [list, setList] = useState<Carrier[]>([]);
   const [supported, setSupported] = useState(true);
@@ -97,172 +111,178 @@ export default function Carriers() {
   const partial = list.some(c => c.role === 'SCC' && c.sinr === undefined && c.rsrp === undefined);
 
   return (
-    <LinearGradient colors={[C.bgTop, C.bgBottom]} style={{ flex: 1 }}>
-      <ScrollView
-        contentContainerStyle={[s.page, { paddingBottom: insets.bottom + 40 }]}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.blue} colors={[C.blue]} />
-        }
-      >
-        {loading && (
-          <View style={{ gap: S.lg }}>
-            <Skeleton h={110} radius={R.lg} />
-            <Skeleton h={70} radius={R.md} />
-            <Skeleton h={70} radius={R.md} />
-          </View>
-        )}
+    <LockPage title="النطاقات النشطة" sub="تفاصيل النطاقات الحالية على الراوتر" icon="tower" art="bands"
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#fff" colors={['#1f7bf5']} />}>
+      {loading && (
+        <View style={{ gap: 10 }}>
+          <Skeleton h={62} radius={18} /><Skeleton h={150} radius={18} /><Skeleton h={150} radius={18} />
+        </View>
+      )}
+      {!!error && <ErrorCard message={error} onRetry={info ? () => load(info) : undefined} retrying={refreshing} />}
+      {!loading && !error && !supported && (
+        <Panel><Text style={s.head}>غير مدعوم</Text><Text style={s.note}>راوترك ما يكشف تفاصيل النطاقات النشطة.</Text></Panel>
+      )}
+      {!loading && !error && supported && (
+        <>
+          <Panel style={s.sum}>
+            <RNView style={[s.dot, { backgroundColor: '#1f8fff' }]}><Text style={s.i} maxFontSizeMultiplier={1}>i</Text></RNView>
+            <Text style={[s.sumT, { flex: 1 }]}>{verdict.text}</Text>
+            <RNView style={s.vline} />
+            <View style={{ alignItems: 'center' }}>
+              <Text style={s.sumN}>{list.length === 1 ? 'نطاق واحد' : `${list.length} نطاقات`}</Text>
+              <Text style={[s.sumN, { color: verdict.tone === 'ok' ? L.green : LV.fair }]}>{list.length === 1 ? 'نشط' : 'نشطة'}</Text>
+            </View>
+            {verdict.tone === 'ok' && <RNView style={[s.dot, { backgroundColor: '#14b84a' }]}><Icon name="check" size={16} color="#fff" stroke={3.4} /></RNView>}
+          </Panel>
+          {verdict.weak && info && <LockButton text="افتح تثبيت الترددات" icon="lock" off={false} onPress={() => router.push(`/bands/${info.id}` as Href)} />}
 
-        {!!error && (
-          <ErrorCard message={error} onRetry={info ? () => load(info) : undefined} retrying={refreshing} />
-        )}
-
-        {!loading && !supported && (
-          <MetricCard>
-            <Text style={s.title}>غير مدعوم</Text>
-            <Text style={s.hint}>راوترك ما يكشف تفاصيل الناقلات. هذي الخاصية متاحة حالياً على أجهزة هواوي.</Text>
-          </MetricCard>
-        )}
-
-        {!loading && supported && (
-          <>
-            <HeroCard>
-              <View style={s.top}>
-                <View style={[s.pill, { backgroundColor: verdict.tone === 'ok' ? C.green : C.gold }]}>
-                  <Text style={s.pillTxt}>{list.length > 1 ? 'دمج نشط' : 'ناقل واحد'}</Text>
-                </View>
-                <View style={{ alignItems: 'flex-end' }}>
-                  <Text style={s.big}>{list.length}</Text>
-                  <Text style={s.small}>ناقل نشط</Text>
-                </View>
+          {list.length > 0 && (
+            <View style={s.bar}>
+              <SigBars on={4} size={21} color={isDark ? '#35b8ff' : '#3f7bf0'} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={s.head}>النطاقات النشطة</Text>
+                {totalBw > 0 && <Text style={s.note}>{withBw < list.length ? `إجمالي عرض النطاق ${totalBw} MHz (من ${withBw})` : `إجمالي عرض النطاق ${totalBw} MHz`}</Text>}
               </View>
+              <Panel style={s.seg}>
+                {(['list', 'cards'] as const).map(v => (
+                  <Pressable key={v} onPress={() => setView(v)} accessibilityRole="button" accessibilityState={{ selected: view === v }} accessibilityLabel={v === 'list' ? 'عرض مختصر' : 'عرض كامل'} style={s.segB}>
+                    {view === v && <LinearGradient colors={['#1f9bff', '#3a4bf0']} style={s.segOn} />}
+                    <RNView>{v === 'list' ? <Glyph n="list" size={18} color={view === v ? '#fff' : L.sub} w={2.4} /> : <Icon name="grid" size={18} color={view === v ? '#fff' : L.sub} stroke={2.4} />}</RNView>
+                  </Pressable>
+                ))}
+              </Panel>
+            </View>
+          )}
 
-              {totalBw > 0 && (
-                <View style={s.bwRow}>
-                  <Text style={s.bwVal}>{totalBw} MHz</Text>
-                  <Text style={s.bwKey}>
-                    إجمالي عرض النطاق{withBw < list.length ? ` (من ${withBw} ناقل)` : ''}
-                  </Text>
-                </View>
-              )}
+          {list.map((c, i) => <CarrierCard key={i + c.tech + c.band} c={c} i={i} short={view === 'list'} narrow={narrow} />)}
 
-              <Text style={s.verdict}>{verdict.text}</Text>
-
-              {verdict.weak && info && (
-                <Pressable style={s.action} onPress={() => router.push(`/bands/${info.id}` as Href)}>
-                  <Icon name="bands" size={15} color={C.onAccent} />
-                  <Text style={s.actionTxt}>افتح الترددات</Text>
-                </Pressable>
-              )}
-            </HeroCard>
-
-            <Section title="الناقلات" icon="chart">
-              {list.map(c => {
-                const lvl = overallLevel(c);
-                const color = LEVEL_COLOR[lvl];
-                const known = c.sinr !== undefined || c.rsrp !== undefined;
-                return (
-                  <MetricCard key={c.tech + c.band + c.role}>
-                    <View style={s.rowTop}>
-                      <View style={[s.role, c.role === 'PCC' ? { backgroundColor: C.blue } : { backgroundColor: C.rowBg }]}>
-                        <Text style={[s.roleTxt, c.role === 'SCC' && { color: C.sub }]}>{c.role}</Text>
-                      </View>
-                      <View style={{ alignItems: 'flex-end', flex: 1 }}>
-                        <Text style={[s.band, c.tech === 'NR' && { color: C.violet }]}>
-                          {bandLabel(c.tech, c.band)}
-                        </Text>
-                        <Text style={s.freq}>
-                          {freqLabel(c.tech, c.band)}{c.bandwidth ? ` · ${c.bandwidth} MHz` : ''}
-                        </Text>
-                      </View>
-                    </View>
-
-                    {known ? (
-                      <>
-                        <View style={s.bar}>
-                          <View style={[s.fill, { width: `${Math.round(signalScore(c) * 100)}%` as const, backgroundColor: color }]} />
-                        </View>
-                        <View style={s.stats}>
-                          <Stat k="SINR" v={c.sinr} />
-                          <Stat k="RSRP" v={c.rsrp} />
-                          <Stat k="RSRQ" v={c.rsrq} />
-                          <View style={s.stat}>
-                            <Text style={[s.statV, { color, fontSize: T.label + 1 }]}>{LEVEL_LABEL[lvl]}</Text>
-                            <Text style={s.statK}>الحالة</Text>
-                          </View>
-                        </View>
-                      </>
-                    ) : (
-                      <Text style={s.hint}>
-                        الراوتر يذكر هذا الناقل ضمن الدمج لكنه ما يعطي قياساته منفصلة.
-                      </Text>
-                    )}
-
-                    {(c.pci || c.arfcn) && (
-                      <Text style={s.ids}>
-                        {c.pci ? `PCI ${c.pci}` : ''}{c.pci && c.arfcn ? '  ·  ' : ''}{c.arfcn ? `ARFCN ${c.arfcn}` : ''}
-                      </Text>
-                    )}
-                  </MetricCard>
-                );
-              })}
-            </Section>
-
-            {partial && (
-              <Text style={s.note}>
-                ملاحظة: واجهة هواوي تعطي قياسات الناقل الأساسي فقط على أغلب الإصدارات. الناقلات الإضافية نعرضها
-                بأسمائها بدون أرقام — وهذا حد الجهاز، مو نقص في القراءة.
-              </Text>
-            )}
-          </>
-        )}
-      </ScrollView>
-    </LinearGradient>
+          {partial && <Text style={s.note}>بعض الراوترات تعطي قراءة الأساسي بس. النطاقات الثانية نعرضها باسمها بدون أرقام — هذا حد الراوتر، مو نقص في القراءة.</Text>}
+        </>
+      )}
+    </LockPage>
   );
 }
 
-function Stat({ k, v }: { k: string; v?: number }) {
+function CarrierCard({ c, i, short, narrow }: { c: Carrier; i: number; short: boolean; narrow: boolean }) {
+  const hue = HUE[i % HUE.length], lvl = overallLevel(c), color = LV[lvl];
+  const known = c.sinr !== undefined || c.rsrp !== undefined;
+  const pct = Math.round(signalScore(c) * 100), pcc = c.role === 'PCC', id = `c${i}`;
+  const role = (
+    <RNView style={[s.role, { backgroundColor: pcc ? '#1667f0' : isDark ? '#1c3a80' : '#c9d9f7' }]}>
+      <Text style={[s.roleT, !pcc && !isDark && { color: '#1b2f78' }]} maxFontSizeMultiplier={1}>{c.role}</Text>
+    </RNView>
+  );
+  if (short) {
+    return (
+      <Panel line={isDark ? hue[1] : '#fff'} style={s.short}>
+        <LinearGradient colors={hue} style={s.shortB}><Text style={s.shortBT} maxFontSizeMultiplier={1}>{bandLabel(c.tech, c.band)}</Text></LinearGradient>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={s.freq} numberOfLines={1}>{ltr(freqOf(c) || '—')}</Text>
+          <Text style={s.note} numberOfLines={1}>{ltr(`RSRP ${c.rsrp ?? '—'} · SINR ${c.sinr ?? '—'}`)}</Text>
+        </View>
+        {known && <Text style={[s.state, { color, fontSize: 12.5 }]}>{LEVEL_LABEL[lvl]}</Text>}
+        {role}
+      </Panel>
+    );
+  }
   return (
-    <View style={s.stat}>
-      <Text style={s.statV}>{v !== undefined ? v : '—'}</Text>
-      <Text style={s.statK}>{k}</Text>
-    </View>
+    <Panel line={isDark ? hue[0] + 'aa' : '#fff'} style={s.card}>
+      <RNView pointerEvents="none" style={[s.art, EN_MODE && { transform: [{ scaleX: -1 }] }]}>
+        <Svg width={96} height={62} viewBox="0 0 96 62">
+          <Path d="M0 62C40 58 52 40 66 24S88 6 96 0V62z" fill={hue[0]} opacity={isDark ? 0.35 : 0.3} />
+          <Path d="M18 62C52 58 62 46 74 34S90 22 96 18V62z" fill={hue[1]} opacity={isDark ? 0.6 : 0.35} />
+        </Svg>
+      </RNView>
+      <RNView pointerEvents="none" style={[s.corner, EN_MODE && { transform: [{ scaleX: -1 }] }]}>
+        <Svg width={76} height={31} viewBox="0 0 76 31">
+          <Defs><SvgGrad id={id} x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor={hue[0]} /><Stop offset="1" stopColor={hue[1]} /></SvgGrad></Defs>
+          <Path d="M0 0H76V31H32C20 31 17 23 12 14S6 1 0 0z" fill={`url(#${id})`} />
+        </Svg>
+      </RNView>
+      <View style={s.cornerT}><Text style={s.band} maxFontSizeMultiplier={1}>{bandLabel(c.tech, c.band)}</Text></View>
+
+      <View style={s.top}>
+        <View style={{ width: 70 }} />
+        <View style={{ flex: 1, flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+          <Text style={s.freq} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{ltr(freqOf(c) || (c.tech === 'NR' ? '5G' : '4G'))}</Text>
+          <Glyph n="pulse" color={isDark ? '#1fd0ff' : '#1f5ff0'} size={19} w={2.2} />
+        </View>
+        {role}
+      </View>
+      <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: narrow ? 6 : 9, paddingRight: narrow ? 12 : 34 }}>
+        <View style={{ flex: 1, flexDirection: 'row-reverse', gap: 6 }}>
+          <Box k="RSRP" u="dBm" v={c.rsrp} /><Box k="RSRQ" u="dB" v={c.rsrq} /><Box k="SINR" u="dB" v={c.sinr} good={(c.sinr ?? -99) >= 13} />
+        </View>
+        <RNView style={[s.vline, { height: 40 }]} />
+        <View style={{ alignItems: 'center', width: narrow ? 58 : 70 }}>
+          <SigBars on={BARS[lvl]} size={25} color={color} />
+          <Text style={[s.state, { color }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{known ? LEVEL_LABEL[lvl] : 'بدون قراءة'}</Text>
+          <Text style={s.tiny}>حالة النطاق</Text>
+        </View>
+      </View>
+      {known && (
+        <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8, paddingRight: narrow ? 12 : 34 }}>
+          <RNView style={[s.pct, { borderColor: isDark ? color + '88' : '#c9d9f7' }]}><Text style={s.pctT} maxFontSizeMultiplier={1}>{ltr(`${pct}%`)}</Text></RNView>
+          <RNView style={[s.track, { flexDirection: 'row' }]}><RNView style={{ width: `${pct}%`, height: 7, borderRadius: 4, backgroundColor: color }} /></RNView>
+        </View>
+      )}
+      {!!(c.pci || c.arfcn) && (
+        <View style={s.ids}>
+          {!!c.arfcn && <Icon name="layers" size={16} color={isDark ? '#35b8ff' : '#3f55a0'} stroke={2} />}
+          {!!c.arfcn && <Text style={s.idT}>{ltr(`ARFCN: ${c.arfcn}`)}</Text>}
+          {!!c.arfcn && !!c.pci && <RNView style={[s.vline, { height: 12, marginHorizontal: 8 }]} />}
+          {!!c.pci && <TowerIcon size={16} color={isDark ? '#8f7bff' : '#3f55a0'} />}
+          {!!c.pci && <Text style={s.idT}>{ltr(`PCI: ${c.pci}`)}</Text>}
+        </View>
+      )}
+    </Panel>
+  );
+}
+function Box({ k, u, v, good }: { k: string; u: string; v?: number; good?: boolean }) {
+  return (
+    <RNView style={[s.box, good && s.boxGood]}>
+      <Text style={s.boxK} maxFontSizeMultiplier={1.1}>{k}</Text>
+      <Text style={s.boxU} maxFontSizeMultiplier={1}>{u}</Text>
+      <Text style={[s.boxV, good && { color: isDark ? '#b4ff3d' : '#0a6b2a' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{v !== undefined ? ltr(String(v)) : '—'}</Text>
+    </RNView>
   );
 }
 
 const s = sheet({
-  page: { padding: S.lg, gap: S.xl },
-  title: { color: C.text, fontWeight: '800', fontSize: T.h2, textAlign: 'right' },
-  hint: { color: C.muted, fontSize: T.label, textAlign: 'right', lineHeight: 19 },
-  note: { color: C.muted, fontSize: T.label, textAlign: 'right', lineHeight: 19 },
-
-  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  pill: { borderRadius: R.pill, paddingHorizontal: S.md, paddingVertical: 5 },
-  pillTxt: { color: tFg('#fff'), fontWeight: '800', fontSize: T.label },
-  big: { color: C.text, fontWeight: '800', fontSize: 30, lineHeight: 34 },
-  small: { color: C.sub, fontSize: T.label },
-  bwRow: {
-    flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center',
-    backgroundColor: C.card, borderRadius: R.md, paddingHorizontal: S.md, paddingVertical: S.sm,
-  },
-  bwKey: { color: C.sub, fontSize: T.label },
-  bwVal: { color: C.text, fontWeight: '800', fontSize: T.h2 },
-  verdict: { color: C.text, fontSize: T.body, textAlign: 'right', lineHeight: 21 },
-  action: {
-    backgroundColor: C.blue, borderRadius: R.md, paddingVertical: 11,
-    flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 7,
-  },
-  actionTxt: { color: C.onAccent, fontWeight: '800', fontSize: T.body + 0.5 },
-
-  rowTop: { flexDirection: 'row', alignItems: 'center', gap: S.sm },
-  role: { borderRadius: R.sm, paddingHorizontal: 9, paddingVertical: 3 },
-  roleTxt: { color: C.onAccent, fontWeight: '800', fontSize: T.tiny },
-  band: { color: C.text, fontWeight: '800', fontSize: T.h2 + 1 },
-  freq: { color: C.muted, fontSize: T.label, marginTop: 1 },
-  bar: { height: 7, borderRadius: 4, backgroundColor: C.track, overflow: 'hidden' },
-  fill: { height: 7, borderRadius: 4 },
-  stats: { flexDirection: 'row-reverse', alignItems: 'center' },
-  stat: { flex: 1, alignItems: 'center', gap: 1 },
-  statV: { color: C.text, fontWeight: '800', fontSize: T.h2 },
-  statK: { color: C.muted, fontSize: T.tiny },
-  ids: { color: C.muted, fontSize: T.tiny + 0.5, textAlign: 'right' },
+  sum: { flexDirection: 'row-reverse', alignItems: 'center', gap: 9, borderRadius: 20 },
+  sumT: { color: L.text, fontSize: 12.5, lineHeight: 20, fontWeight: '700', textAlign: 'right' },
+  sumN: { color: L.text, fontSize: 12.5, lineHeight: 19, fontWeight: '800' },
+  dot: { width: 25, height: 25, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  i: { color: '#fff', fontSize: 15, lineHeight: 20, fontFamily: FONT.num },
+  vline: { width: 1.2, height: 32, backgroundColor: isDark ? '#2f55a8' : '#a9bbe6' },
+  bar: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8, paddingHorizontal: 4, marginTop: 4 },
+  head: { color: L.text, fontSize: 15.5, lineHeight: 24, fontWeight: '800', textAlign: 'right' },
+  note: { color: L.sub, fontSize: 11, lineHeight: 17, fontWeight: '600', textAlign: 'right' },
+  seg: { flexDirection: 'row-reverse', padding: 2, borderRadius: 13 },
+  segB: { width: 36, height: 28, alignItems: 'center', justifyContent: 'center' },
+  segOn: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: 11 },
+  card: { padding: 0, paddingVertical: 8, paddingLeft: 12, gap: 8, overflow: 'hidden', borderRadius: 18 },
+  corner: { position: 'absolute', right: 0, top: 0 },
+  cornerT: { position: 'absolute', right: 0, top: 0, width: 62, height: 30, alignItems: 'center', justifyContent: 'center', zIndex: 2 },
+  art: { position: 'absolute', right: 0, bottom: 0 },
+  band: { color: '#fff', fontSize: 17, lineHeight: 24, fontFamily: FONT.num },
+  top: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6, minHeight: 23 },
+  freq: { color: L.text, fontSize: 13.5, lineHeight: 20, fontFamily: FONT.num, flexShrink: 1 },
+  role: { borderRadius: 11, paddingHorizontal: 10, paddingVertical: 2 },
+  roleT: { color: '#fff', fontSize: 11.5, lineHeight: 17, fontFamily: FONT.num },
+  box: { flex: 1, minWidth: 0, alignItems: 'center', borderRadius: 10, paddingVertical: 4, backgroundColor: isDark ? '#0d2560' : '#dbe8ff', borderWidth: 1, borderColor: isDark ? '#1f418c' : '#dbe8ff' },
+  boxGood: { backgroundColor: isDark ? '#0a3a3c' : '#d4f5e2', borderColor: isDark ? '#1c7a62' : '#d4f5e2' },
+  boxK: { color: L.text, fontSize: 10.5, lineHeight: 15, fontFamily: FONT.num },
+  boxU: { color: L.muted, fontSize: 9, lineHeight: 12, fontFamily: FONT.num },
+  boxV: { color: L.text, fontSize: 16, lineHeight: 22, fontFamily: FONT.num },
+  state: { fontSize: 14, lineHeight: 21, fontWeight: '800' },
+  tiny: { color: L.muted, fontSize: 9.5, lineHeight: 14, fontWeight: '600' },
+  pct: { borderRadius: 11, borderWidth: 1, paddingHorizontal: 8, backgroundColor: isDark ? '#0a1c50' : '#f2f7ff' },
+  pctT: { color: L.text, fontSize: 11.5, lineHeight: 18, fontFamily: FONT.num },
+  track: { flex: 1, height: 7, borderRadius: 4, backgroundColor: isDark ? '#1a2f6b' : '#cbd6ee', overflow: 'hidden' },
+  ids: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 6, paddingRight: 40 },
+  idT: { color: L.text, fontSize: 11.5, lineHeight: 17, fontFamily: FONT.num },
+  short: { flexDirection: 'row-reverse', alignItems: 'center', gap: 9, paddingVertical: 8 },
+  shortB: { width: 48, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  shortBT: { color: '#fff', fontSize: 15, lineHeight: 21, fontFamily: FONT.num },
 });
