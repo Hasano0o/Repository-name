@@ -8,6 +8,7 @@ import { getBaseline, saveBaseline } from './baseline';
 import { http } from '../drivers/http';
 import { diag } from '../services/diag';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { wasRejected, noteRejected, forgetRejected, REJECTED_MSG } from '../utils/savedPassGuard';
 import { createRouterLocks, RouterOp, routerBusyError, isRouterBusyError } from './routerLockCore';
 
 interface Sess { d: RouterDriver; authAt: number; }
@@ -59,6 +60,7 @@ async function doConnect(r: SavedRouter, force = false): Promise<RouterDriver> {
     throw new Error('الراوتر ما رد — تأكد إنك متصل بشبكته');
   }
   const pw = (await getPassword(r.id)) ?? '';
+  if (wasRejected(r.driverId, r.host, r.username, pw)) throw new Error(REJECTED_MSG);
   if (d.setDevPassword) d.setDevPassword(await getDevPassword(r.id));
   diag(`[login] ${r.driverId}${force ? ' (force)' : ''}`);
   try {
@@ -68,6 +70,7 @@ async function doConnect(r: SavedRouter, force = false): Promise<RouterDriver> {
       // الكلمة المحفوظة ما نفعت — غالباً الراوتر انضبط مصنع. نجرّب «كلمة الملصق» مرة وحدة بس،
       // وما نجرّب لو الراوتر قريب يقفل الدخول (عشان ما نقفله على المستخدم)
       const msg = String(e?.message ?? e);
+      noteRejected(r.driverId, r.host, r.username, pw, msg);
       const label = /كلمة المرور|108006|108002/.test(msg) && !/قفل|مقفول|محاولات كثيرة|محاولة وحدة/.test(msg)
         ? await getLabel(r.id).catch(() => null) : null;
       if (!label?.adminPassword || label.adminPassword === pw) throw e;
@@ -80,6 +83,7 @@ async function doConnect(r: SavedRouter, force = false): Promise<RouterDriver> {
     // لا نحتفظ بكلمة المرور في متغير أطول من اللازم (نتساعد مع GC)
     // لا نقدر "نمسح" متغير نصي في JS، لكن تضييق النطاق يخفف.
   }
+  forgetRejected(r.host);
   sessions.set(k, { d, authAt: Date.now() });
   // راوتر حقيقي باقي باسم «راوتر تجريبي» (عدّل التجريبي لراوتره قبل إصلاح الاسم) ← اسم الموديل
   if (r.host !== 'demo' && r.name === 'راوتر تجريبي' && d.name && d.name !== 'راوتر تجريبي') {

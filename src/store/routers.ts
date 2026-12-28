@@ -1,3 +1,4 @@
+import { forgetRejected } from '../utils/savedPassGuard';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { secret } from '../desktop/secret';
 
@@ -144,6 +145,7 @@ export async function updateRouter(
   next[idx] = updated;
   await AsyncStorage.setItem(KEY, JSON.stringify(next));
   if (password && password.length > 0) {
+    forgetRejected(updated.host);
     await secret.set(pwKey(id), password);
   }
   return updated;
