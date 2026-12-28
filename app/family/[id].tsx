@@ -1,10 +1,9 @@
 /**
- * العائلة ← حجب التطبيقات (١٩ ديسمبر ٢٠٢٦ — طلب حسن: نفس ترتيب صورته).
- * الجهاز + تحديث · تسع تطبيقات بمفاتيح · حفظ وتطبيق · جدول المحجوب وإزالته.
+ * العائلة — تصميم حسن ٢٨ ديسمبر ٢٠٢٦ (ليلي ونهاري): إيقاف الإنترنت (NetPauseCard) · حجب التطبيقات · الحجب المحفوظ.
  * المنطق utils/appBlockCore · الحفظ مع التأكد والإرجاع services/appBlock.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Modal, Switch } from 'react-native';
+import { ActivityIndicator, Alert, Modal } from 'react-native';
 import { router, Href, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScrollView, View, Text, Pressable } from '../../src/i18n/rn';
@@ -21,8 +20,9 @@ import { NetPauseCard } from '../../src/ui/NetPauseCard';
 import { haptic } from '../../src/utils/haptic';
 import { Icon, IconName } from '../../src/ui/Icon';
 import { FONT } from '../../src/ui/fonts';
-import { C } from '../../src/ui/theme';
-import { TechPage, TechHeader, TechCard, CardTitle, TechBtn, K, LVL } from '../../src/ui/TechKit';
+import { C, isDark } from '../../src/ui/theme';
+import { Panel } from '../../src/ui/LockDeck';
+import { CardHead, devGlyph, FK as K, SceneBtn, ScenePage, SG, Toggle, VIOLET } from '../../src/ui/SceneKit';
 
 const up = (m: string) => m.toUpperCase();
 
@@ -133,35 +133,36 @@ export default function Family() {
   const scopeName = scope === null ? 'اختر الجهاز' : scope === '' ? 'كل الأجهزة' : nameOf(scope);
 
   return (
-    <TechPage>
-      <TechHeader title="العائلة" icon="lock" sub="وقت النت وحجب التطبيقات" />
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 12, gap: 12, paddingBottom: insets.bottom + 32 }} showsVerticalScrollIndicator={false}>
+    <>
+      <ScenePage art="family" title="العائلة" sub="وقت آمن وحجب التطبيقات" icon={<SG n="people" size={25} color={VIOLET} w={2.1} />}>
         {!!err && <View style={s.err}><Text style={s.errT}>{err}</Text></View>}
         {info && canPause && <NetPauseCard info={info} devs={devs} nameOf={nameOf} onChange={reloadDevs} />}
-        {!info && busy === 'load' ? <ActivityIndicator color="#ffffff" size="large" style={{ marginVertical: 80 }} /> : !list && canPause && !err ? (
+        {!info && busy === 'load' ? <ActivityIndicator color={VIOLET} size="large" style={{ marginVertical: 80 }} /> : !list && canPause && !err ? (
           <Text style={s.only}>{ex?.urlFilterWhite ? 'فلتر المواقع في راوترك على «المسموح بس»، فما نقدر نحجب التطبيقات من هنا.' : 'راوترك ما يسمح بحجب تطبيقات معينة، بس تقدر توقف النت عن الجهاز كامل من فوق.'}</Text>
         ) : !list ? (
-          <TechCard>
+          <Panel style={{ gap: 9 }}>
             <Text style={s.none}>{err ? 'اتصل بواي فاي الراوتر وجرّب مرة ثانية.' : ex?.urlFilterWhite ? 'فلتر المواقع في راوترك على «المسموح بس». غيّره إلى الحظر من صفحة الراوتر، وبعدها ارجع هنا.' : 'راوترك ما يسمح بحجب التطبيقات من التطبيق. تقدر توقف النت عن الجهاز كامل من صفحة الأجهزة.'}</Text>
-            <TechBtn text={err ? 'جرّب مرة ثانية' : 'صفحة الأجهزة'} icon={err ? 'refresh' : 'phone'} flex={false} busy={busy === 'load'}
+            <SceneBtn text={err ? 'جرّب مرة ثانية' : 'صفحة الأجهزة'} height={42} icon={<Icon name={err ? 'refresh' : 'phone'} size={18} color="#fff" stroke={2.3} />} busy={busy === 'load'}
               onPress={() => (err ? load() : router.push(`/device/${id}` as Href))} />
-          </TechCard>
+          </Panel>
         ) : (
           <>
-            <TechCard>
-              <CardTitle icon="lock" text="حجب التطبيقات" />
-              <Text style={s.desc}>الراوتر يمنع عناوين التطبيق على الواي فاي. بيانات الجوال والـ VPN والـ DNS المشفّر تتخطى الحجب، والتطبيق المفتوح ممكن يكمّل لين يعيد الاتصال.</Text>
+            <Panel style={{ gap: 9 }}>
+              <CardHead icon={<Icon name="layers" size={32} color={VIOLET} stroke={1.9} />} title="حجب التطبيقات"
+                sub="الراوتر يمنع التطبيق على الواي فاي بس. بيانات الجوال والـ VPN تتخطى الحجب، والتطبيق المفتوح ممكن يكمّل لين يعيد الاتصال." />
               {ex?.urlFilterOff && <Text style={s.warn}>⚠️ فلتر المواقع أو جدار الحماية طافي في راوترك، فالحجب ما يشتغل.</Text>}
               {ex?.urlFilterOff && !ex.urlFilterCanOn && <Text style={s.desc}>شغّله من صفحة الراوتر ← الأمان ← جدار الحماية.</Text>}
-              {ex?.urlFilterOff && ex.urlFilterCanOn && <TechBtn text="شغّل الفلتر" icon="lock" flex={false} busy={!!busy} onPress={turnOn} />}
+              {ex?.urlFilterOff && ex.urlFilterCanOn && <SceneBtn text="شغّل الفلتر" height={40} icon={<Icon name="lock" size={17} color="#fff" stroke={2.3} />} busy={!!busy} onPress={turnOn} />}
 
-              <Text style={s.lbl}>الجهاز المتصل</Text>
               <View style={s.devRow}>
                 <Pressable onPress={() => perDev && setPick(true)} disabled={!perDev || !!busy} accessibilityRole="button" accessibilityLabel="الجهاز المتصل" style={s.select}>
-                  <Text style={[s.selectT, scope === null && { color: K.sub }]} numberOfLines={1}>{scopeName}</Text>
-                  {perDev && <View style={{ transform: [{ rotate: '90deg' }] }}><Icon name="chevron" size={14} color={K.violet} stroke={3} /></View>}
+                  <SG n={scope ? devGlyph(scopeName) : 'laptop'} size={19} color={VIOLET} w={2} />
+                  <Text style={[s.selectT, { flex: 1 }]} numberOfLines={1}>{scopeName}</Text>
+                  {perDev && <View style={{ transform: [{ rotate: '90deg' }] }}><Icon name="chevron" size={14} color={K.text} stroke={3} /></View>}
                 </Pressable>
-                <TechBtn text="تحديث الأجهزة" icon="refresh" flex={false} busy={!!busy} onPress={load} />
+                <Pressable onPress={load} disabled={!!busy} accessibilityRole="button" style={({ pressed }) => [s.refresh, (!!busy || pressed) && { opacity: 0.6 }]}>
+                  <Icon name="refresh" size={17} color={isDark ? '#fff' : VIOLET} stroke={2.4} /><Text style={s.refreshT} numberOfLines={1}>تحديث القائمة</Text>
+                </Pressable>
               </View>
               {!perDev && <Text style={s.desc}>راوترك يحجب على البيت كله، ما يقدر يخصص جهاز.</Text>}
 
@@ -178,51 +179,53 @@ export default function Family() {
                         <Text style={s.appT} numberOfLines={1} adjustsFontSizeToFit>{a.name}</Text>
                         {locked ? <Text style={s.appS} numberOfLines={1}>على الكل</Text> : a.weak ? <Text style={s.appS} numberOfLines={1}>حجب جزئي</Text> : null}
                       </View>
-                      <Switch value={on} disabled={!!busy || scope === null || locked} accessibilityLabel={a.name}
-                        onValueChange={v => setDraft(p => { const n = { ...p }; if (v === base) delete n[a.id]; else n[a.id] = v; return n; })}
-                        trackColor={{ true: '#7C5CFF', false: '#a3add6' }} thumbColor="#ffffff" ios_backgroundColor="#a3add6" {...({ activeThumbColor: '#ffffff' } as object)}
-                        style={{ transform: [{ scale: 0.82 }] }} />
+                      <Toggle on={on} disabled={!!busy || scope === null || locked} label={a.name}
+                        onPress={() => setDraft(p => { const n = { ...p }; if (!on === base) delete n[a.id]; else n[a.id] = !on; return n; })} />
                     </View>
                   );
                 })}
               </View>
               {scope === null && <Text style={s.desc}>اختر الجهاز أول عشان تشتغل المفاتيح.</Text>}
-              <View style={!changed && { opacity: 0.45 }}>
-                <TechBtn text={busy === 'save' ? 'جاري الحفظ…' : 'حفظ وتطبيق'} icon="check" flex={false} busy={!!busy || !changed} onPress={save} />
+              <View style={!changed && { opacity: 0.75 }}>
+                <SceneBtn text={busy === 'save' ? 'جاري الحفظ…' : scope === '' ? 'تطبيق الحظر على الكل' : 'تطبيق الحظر على الجهاز'} height={42} busy={!!busy || !changed} onPress={save}
+                  colors={isDark ? ['#8a5cf0', '#5a2fc0', '#4a2aa8'] : ['#a98cf8', '#5a45f0', '#2a80f0']} icon={<Icon name="lock" size={19} color="#fff" stroke={2.2} />} />
               </View>
-            </TechCard>
+            </Panel>
 
-            <TechCard>
-              <CardTitle icon="layers" text="الحجب المحفوظ" />
-              <View style={s.tr}>
-                <Text style={[s.th, s.c1]}>الجهاز</Text><Text style={[s.th, s.c2]}>المحجوب</Text><Text style={[s.th, s.c3]}>إزالة الحجب</Text>
+            <Panel style={{ gap: 9 }}>
+              <CardHead icon={<SG n="bookmark" size={25} color={VIOLET} w={2} />} title="الحجب المحفوظ" />
+              <View style={[s.tr, s.thead]}>
+                <Text style={[s.th, s.c1]}>الجهاز</Text><Text style={[s.th, s.c2]}>الحجب</Text><Text style={[s.th, s.c3]}>إزالة</Text>
               </View>
               {!rows.length && <Text style={s.none}>ما فيه أجهزة متصلة.</Text>}
               {rows.map(r => {
                 const apps = blockedApps(list, r.sc);
                 return (
                   <View key={r.key} style={[s.tr, s.line]}>
-                    <View style={s.c1}>
-                      <Text style={s.td} numberOfLines={1}>{r.name}</Text>
-                      {!!r.ip && r.ip !== r.name && <Text style={s.ip} numberOfLines={1}>{r.ip}</Text>}
+                    <View style={[s.c1, { flexDirection: 'row-reverse', alignItems: 'center', gap: 7 }]}>
+                      <SG n={r.sc ? devGlyph(r.name) : 'monitor'} size={17} color={VIOLET} w={2} />
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={s.td} numberOfLines={1}>{r.name}</Text>
+                        {!!r.ip && r.ip !== r.name && <Text style={s.ip} numberOfLines={1}>{r.ip}</Text>}
+                      </View>
                     </View>
                     <View style={[s.c2, s.names]}>
-                      {apps.length ? apps.map(a => <Text key={a.id} style={s.tag}>{a.name}</Text>) : <Text style={s.off}>ما فيه حجب</Text>}
+                      {apps.length ? apps.map(a => <Text key={a.id} style={s.tag}>{a.name}</Text>) : <Text style={s.off}>ما فيه</Text>}
                     </View>
                     <View style={[s.c3, { alignItems: 'center' }]}>
                       {apps.length ? (
                         <Pressable onPress={() => remove(r.sc)} disabled={!!busy} hitSlop={6} accessibilityRole="button" accessibilityLabel="إزالة الحجب" style={({ pressed }) => [s.del, pressed && { opacity: 0.6 }]}>
-                          <Icon name="trash" size={18} color={LVL.poor.c} />
+                          <Icon name="trash" size={18} color={K.poor} />
                         </Pressable>
                       ) : <Text style={s.off}>—</Text>}
                     </View>
                   </View>
                 );
               })}
-            </TechCard>
+            </Panel>
           </>
         )}
-      </ScrollView>
+      </ScenePage>
 
       <Modal visible={pick} transparent animationType="slide" onRequestClose={() => setPick(false)}>
         <Pressable style={s.back} onPress={() => setPick(false)} />
@@ -231,7 +234,7 @@ export default function Family() {
             const on = scope === d.mac;
             return (
               <Pressable key={d.mac || 'all'} onPress={() => { setScope(d.mac); setDraft({}); setPick(false); }} accessibilityRole="button" accessibilityState={{ selected: on }} style={[s.opt, on && s.optOn]}>
-                <Icon name={d.mac ? 'phone' : 'home'} size={18} color={K.violet} />
+                <Icon name={d.mac ? 'phone' : 'home'} size={18} color={VIOLET} />
                 <Text style={s.optT} numberOfLines={1}>{d.name}</Text>
                 {!!d.ip && d.ip !== d.name && <Text style={s.ip}>{d.ip}</Text>}
               </Pressable>
@@ -239,7 +242,7 @@ export default function Family() {
           })}
         </ScrollView>
       </Modal>
-    </TechPage>
+    </>
   );
 }
 
@@ -247,29 +250,31 @@ const s = sheet({
   err: { backgroundColor: '#7f1d1d', borderRadius: 14, padding: 12 },
   errT: { color: '#ffffff', fontSize: 13, fontWeight: '700', textAlign: 'center' },
   none: { color: K.sub, fontSize: 13.5, lineHeight: 22, textAlign: 'center', paddingVertical: 10 },
-  only: { color: '#ffffff', fontSize: 13, lineHeight: 21, textAlign: 'center', paddingHorizontal: 14, paddingVertical: 6 },
-  desc: { color: K.sub, fontSize: 12.5, lineHeight: 20, textAlign: 'right' },
+  only: { color: K.sub, fontSize: 13, lineHeight: 21, textAlign: 'center', paddingHorizontal: 14, paddingVertical: 6 },
+  desc: { color: K.sub, fontSize: 12, lineHeight: 19, fontWeight: '600', textAlign: 'right' },
   warn: { color: '#7c2d12', backgroundColor: '#ffedd5', borderRadius: 12, overflow: 'hidden', padding: 10, fontSize: 12.5, lineHeight: 20, fontWeight: '700', textAlign: 'right' },
-  lbl: { color: K.text, fontSize: 13, fontWeight: '800', textAlign: 'right' },
   devRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8 },
-  select: { flex: 1, minWidth: 0, minHeight: 46, flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between', gap: 8, backgroundColor: K.inner, borderRadius: 14, borderWidth: 1.5, borderColor: K.line, paddingHorizontal: 12 },
-  selectT: { color: K.text, fontSize: 14, fontWeight: '800', textAlign: 'right', flexShrink: 1 },
+  select: { flex: 1.2, minWidth: 0, minHeight: 38, flexDirection: 'row-reverse', alignItems: 'center', gap: 8, backgroundColor: isDark ? '#16235e' : '#fbfcff', borderRadius: isDark ? 12 : 19, borderWidth: 1.2, borderColor: isDark ? '#2a3c80' : '#d3def5', paddingHorizontal: 11 },
+  selectT: { color: K.text, fontSize: 13, lineHeight: 20, fontWeight: '800', textAlign: 'right', flexShrink: 1 },
+  refresh: { flex: 1, minWidth: 0, minHeight: 38, flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 7, backgroundColor: isDark ? '#2f1a80' : '#fbfcff', borderRadius: isDark ? 14 : 19, borderWidth: 1.2, borderColor: isDark ? '#5a3cc0' : '#d3def5', paddingHorizontal: 8 },
+  refreshT: { color: isDark ? '#fff' : '#5a22d0', fontSize: 12.5, lineHeight: 19, fontWeight: '800', flexShrink: 1 },
   grid: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8 },
-  app: { flexBasis: '47%', flexGrow: 1, maxWidth: '49%', minWidth: 0, minHeight: 54, flexDirection: 'row-reverse', alignItems: 'center', gap: 7, backgroundColor: K.inner, borderRadius: 14, borderWidth: 1.5, borderColor: K.line, paddingRight: 9, paddingLeft: 2 },
-  appOn: { borderColor: K.violet },
-  ic: { width: 28, height: 28, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
-  appT: { color: K.text, fontSize: 13, fontWeight: '800', textAlign: 'right' },
+  app: { flexBasis: '47%', flexGrow: 1, maxWidth: '49.5%', minWidth: 0, minHeight: 38, flexDirection: 'row-reverse', alignItems: 'center', gap: 6, backgroundColor: isDark ? '#0c184c' : '#fbfcff', borderRadius: 14, borderWidth: 1.2, borderColor: isDark ? '#2a3f88' : '#d3def5', paddingHorizontal: 8, paddingVertical: 3 },
+  appOn: { borderColor: K.onLine },
+  ic: { width: 30, height: 26, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
+  appT: { color: K.text, fontSize: 12.5, lineHeight: 19, fontWeight: '800', textAlign: 'right' },
   appS: { color: K.sub, fontSize: 10, textAlign: 'right' },
   tr: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8 },
-  line: { borderTopWidth: 1, borderTopColor: K.line, paddingTop: 10, minHeight: 52 },
-  c1: { flex: 1.1, minWidth: 0 }, c2: { flex: 1.5, minWidth: 0 }, c3: { width: 72 },
-  th: { color: K.sub, fontSize: 11.5, fontWeight: '800', textAlign: 'right' },
+  line: { borderTopWidth: isDark ? 0 : 1, borderTopColor: '#d3def5', minHeight: 40, paddingHorizontal: 8, paddingVertical: 3, borderRadius: isDark ? 11 : 0, backgroundColor: isDark ? '#0e1a4e' : 'transparent' },
+  thead: { paddingHorizontal: 8, paddingVertical: isDark ? 0 : 5, borderRadius: 10, backgroundColor: isDark ? 'transparent' : '#cfdafb' },
+  c1: { flex: 1.4, minWidth: 0 }, c2: { flex: 1.5, minWidth: 0 }, c3: { width: 48 },
+  th: { color: K.text, fontSize: 12, fontWeight: '800', textAlign: 'right' },
   td: { color: K.text, fontSize: 13, fontWeight: '800', textAlign: 'right' },
   ip: { color: K.sub, fontSize: 11, fontFamily: FONT.numSemi, textAlign: 'right' },
   names: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 4 },
   tag: { color: K.text, backgroundColor: K.soft, fontSize: 11, fontWeight: '700', borderRadius: 999, overflow: 'hidden', paddingVertical: 3, paddingHorizontal: 8 },
   off: { color: K.sub, fontSize: 12.5 },
-  del: { width: 44, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: K.inner },
+  del: { width: 40, height: 32, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: K.inner },
   back: { flex: 1, backgroundColor: 'rgba(8,12,30,0.5)' },
   sheet: { backgroundColor: C.card, borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 16, gap: 8 },
   opt: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10, minHeight: 50, borderRadius: 14, paddingHorizontal: 14, backgroundColor: C.rowBg, borderWidth: 1.5, borderColor: 'transparent' },
