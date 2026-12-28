@@ -171,6 +171,7 @@ const files = [
   'src/utils/nrprobe.ts',
   'src/drivers/luci/index.ts',
   'src/drivers/luci/pro7.ts',
+  'src/drivers/luci/pro7mac.ts',
   'src/drivers/luci/wis.ts',
   'src/drivers/luci/wisLabs.ts',
   'src/drivers/luci/cbi.ts',

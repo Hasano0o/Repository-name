@@ -12,6 +12,7 @@ import { wisCfgPath, wisLeases, wisRate, wisWdg, wisWdgPath, wisPingPath, pingSu
 import { isLanHost } from '../../utils/host';
 import { buildSnapshot } from '../../utils/snapshot';
 import { pro7Signal, pro7Network, Pro7Status } from './pro7';
+import { normMac, pro7Devices, pro7MacRows, pro7DelButton, pro7MacAdd, MacRow } from './pro7mac';
 import { isSaltedLuci, saltedLoginBody, luciFormAction } from './cudy';
 import { ModInfo, modsFromHtml, modsFromMenu } from '../mods';
 import { OwNet, owChannels, owDevices, owExtras, owHasModem, owNets, owRadios, owRules, owRuleValues, owUplink, owWan, owZones } from './plain';
@@ -65,6 +66,9 @@ export class LuciDriver implements RouterDriver {
   reboot?: () => Promise<void>;
   /** WIS بس (تنضاف في login): الأجهزة (DHCP) · السرعة الحية · «مزايا تجريبية» — من صفحاتهم (wisLabs.ts) */
   getDevices?: () => Promise<ConnectedDevice[]>;
+  /** Pro7 بس (تنضاف في login لو صفحة Security في قائمته) */
+  getBlockedDevices?: () => Promise<ConnectedDevice[]>;
+  blockDevice?: (mac: string, block: boolean, name?: string) => Promise<void>;
   getTraffic?: () => Promise<Traffic>;
   getCarriers?: () => Promise<Carrier[]>;
   getLabs?: () => Promise<LabItem[]>;
@@ -132,7 +136,7 @@ export class LuciDriver implements RouterDriver {
     this.wis = false;
     this.salamUi = false;
     this.reboot = undefined;
-    this.getDevices = this.getTraffic = this.getLabs = this.runLab = this.getCarriers = this.getTemps = this.getAntennas = undefined;
+    this.getDevices = this.getTraffic = this.getLabs = this.runLab = this.getCarriers = this.getTemps = this.getAntennas = this.getBlockedDevices = this.blockDevice = undefined;
     this.m5On = undefined; this.m5Last = null;
     this.noWifi = undefined;
     this.settingsKnown = undefined;
@@ -184,6 +188,12 @@ export class LuciDriver implements RouterDriver {
       if (!this.salamUi && !this.modern && !isWisPage(t) && /\/admin\/ttl\/ttl["']/.test(t)) {
         this.getLabs = () => this.ttlLabs();
         this.runLab = (id, value) => this.ttlRunLab(id, value);
+      }
+      // Pro7: الأجهزة المتصلة + فلتر MAC (pro7mac.ts)
+      if (!this.salamUi && !this.modern && !isWisPage(t) && /\/admin\/status\/wifi["']/.test(t) && /\/admin\/system\/security["']/.test(t)) {
+        this.getDevices = () => this.pro7Clients();
+        this.getBlockedDevices = async () => (await this.macPage()).rows.map(({ mac, name }) => ({ mac, name, blocked: true }));
+        this.blockDevice = (mac, block) => this.macBlock(mac, block);
       }
       if (isWisPage(t)) {
         this.wis = true;
@@ -1103,6 +1113,83 @@ export class LuciDriver implements RouterDriver {
     throw new Error(`الراوتر قبل أمر ${PAGE_AR[name]} بس القراءة بعده مختلفة (${bad.join(', ')})`);
   }
 
+  // ═══════════ الأجهزة وفلتر MAC (Pro7) — pro7mac.ts ═══════════
+  private async pro7Clients(): Promise<ConnectedDevice[]> {
+    const get = async (p: string) => {
+      const t = await (await http(`${this.base()}${this.root()}/admin/status/${p}?status=1`, {}, 15000)).text();
+      if (/name=["']?luci_password/i.test(t)) throw new Error('انتهت الجلسة');
+      return t;
+    };
+    const soft = (e: any) => { if (String(e?.message ?? '').includes('انتهت الجلسة')) throw e; return ''; };
+    const wifi = await get('wifi').catch(soft);
+    return pro7Devices(wifi, await get('lan').catch(soft));
+  }
+  private async macPage(): Promise<{ form: CbiForm; rows: MacRow[] }> {
+    let t = '';
+    try { t = await (await http(`${this.base()}${this.root()}/${MAC_AT}`, {}, 15000)).text(); } catch (e) {
+      throw noChange(`ما قدرنا نقرأ صفحة حظر الأجهزة من الراوتر — ما غيّرنا شي. (${(e as any)?.message ?? e})`);
+    }
+    if (/name=["']?luci_password/i.test(t)) throw noChange('انتهت الجلسة مع الراوتر — ما غيّرنا شي. ادخل مرة ثانية.');
+    let form: CbiForm | null = null;
+    try { form = parseCbiForm(t); } catch {}
+    if (!form || !pro7MacAdd(form)) throw noChange('صفحة حظر الأجهزة في راوترك مختلفة عن اللي نعرفها — ما غيّرنا شي.');
+    return { form, rows: pro7MacRows(t) };
+  }
+  /** الفلتر لازم «قائمة سوداء» وشغال — في القائمة البيضاء الإضافة تسمح للجهاز بدل ما تحظره. ما نغيّر هالإعدادات: صفحتها فيها NAT والجدار كله */
+  private async macReady(): Promise<void> {
+    const st = cbiState(await this.page('security'));
+    const k = 'cbid.firewall.globals.';
+    if (st.vals[k + 'whitelist_enable'] === '1') throw noChange('فلتر الأجهزة في راوترك على «القائمة البيضاء» — ما غيّرنا شي. حوّله إلى Black list من صفحة الراوتر: System Settings ← Security.');
+    if (st.vals[k + 'whitelist_enable'] !== '0' || !(k + 'mac_enable' in st.flags)) throw noChange('صفحة حظر الأجهزة في راوترك مختلفة عن اللي نعرفها — ما غيّرنا شي.');
+    if (!st.flags[k + 'mac_enable'] || st.flags[k + 'enable'] === false) throw noChange('فلتر الأجهزة مطفي في راوترك — ما غيّرنا شي. شغّل Enable MAC filtering من صفحة الراوتر: System Settings ← Security.');
+  }
+  private async macPost(form: CbiForm, press: { name: string; value: string }): Promise<void> {
+    const { body, type } = multipart(cbiPairs(form, press));
+    const r = await http(`${this.base()}${/^\//.test(form.action) ? form.action : `${this.root()}/${MAC_AT}`}`, {
+      method: 'POST', headers: { 'Content-Type': type, Referer: `${this.base()}${this.root()}/${MAC_AT}` }, body,
+    }, 30000);
+    const t = await r.text().catch(() => '');
+    diag(`[pro7] فلتر MAC ← ${press.name} · رد ${r.status} · ${t.length}B`);
+    if (/name=["']?luci_password/i.test(t)) throw new Error('انتهت الجلسة وقت الحفظ — ادخل مرة ثانية');
+    if (/cbi-section-error|cbi-value-error/.test(t)) throw new Error('الراوتر رفض قاعدة الحظر');
+  }
+  private async macBlock(raw: string, block: boolean): Promise<void> {
+    const mac = normMac(raw);
+    if (!mac) throw noChange('عنوان الجهاز (MAC) مو صحيح — ما غيّرنا شي.');
+    if (block) await this.macReady();
+    const left = async () => (await this.macPage()).rows.filter(x => x.mac === mac).length;
+    const settle = async (ok: (n: number) => boolean) => {
+      for (let i = 0; i < 2; i++) {
+        await sleep(4000);
+        try { if (ok(await left())) return true; } catch {}
+      }
+      return false;
+    };
+    const { form, rows } = await this.macPage();
+    const mine = rows.filter(x => x.mac === mac);
+    if (block) {
+      if (mine.length) return;
+      const a = pro7MacAdd(form)!;
+      const f = cbiApply(form, { vals: { [a.name]: 'Bandly-' + mac.replace(/:/g, '').slice(-6), [a.mac]: mac.toLowerCase(), ...(a.time ? { [a.time]: '0' } : {}) } });
+      await this.macPost(f, a.add);
+      if (!await settle(n => n > 0)) throw new Error('أرسلنا الحظر بس ما طلع في قائمة الراوتر — تأكد من صفحة الراوتر');
+      return;
+    }
+    // الصفوف تترقّم من جديد بعد كل حذف ← نقرأ الصفحة قبل كل ضغطة
+    let cur = { form, row: mine[0] as MacRow | undefined }, sent = false;
+    for (let n = mine.length; n > 0 && cur.row; n--) {
+      const del = pro7DelButton(cur.row);
+      if (!del) {
+        diag(`[pro7] زر الحذف ما عرفناه: ${cur.row.buttons.map(b => b.hint).join(' | ').slice(0, 300) || 'بدون أزرار'}`);
+        const msg = 'ما عرفنا زر الحذف في صفحة راوترك. احذف الجهاز منها: System Settings ← Security ← MAC Filtering، وأرسل لنا تشخيص.';
+        throw sent ? new Error(msg) : noChange(msg);
+      }
+      await this.macPost(cur.form, del); sent = true;
+      if (!await settle(x => x < n)) throw new Error('أرسلنا فك الحظر بس الجهاز لسا في قائمة الراوتر — تأكد من صفحة الراوتر');
+      if (n > 1) { const p = await this.macPage(); cur = { form: p.form, row: p.rows.find(x => x.mac === mac) }; }
+    }
+  }
+
   // ═══════════ TTL (Pro7) — نفس نموذج صفحته ═══════════
   private ttlNow(f: CbiForm): { on: boolean; val: string } | null {
     const st = cbiState(f);
@@ -1549,10 +1636,11 @@ export class LuciDriver implements RouterDriver {
 }
 
 interface Pro7LockData { band: CbiState; network: CbiState; cell: CbiState }
-const PAGE_AR = { band: 'الترددات', network: 'وضع الشبكة', cell: 'تثبيت البرج', ttl: 'TTL' } as const;
+const PAGE_AR = { band: 'الترددات', network: 'وضع الشبكة', cell: 'تثبيت البرج', ttl: 'TTL', security: 'الحماية' } as const;
 type PageName = keyof typeof PAGE_AR;
-const PAGE_AT: Record<PageName, string> = { band: 'admin/modem/band', network: 'admin/modem/network', cell: 'admin/modem/cell', ttl: 'admin/ttl/ttl' };
+const PAGE_AT: Record<PageName, string> = { band: 'admin/modem/band', network: 'admin/modem/network', cell: 'admin/modem/cell', ttl: 'admin/ttl/ttl', security: 'admin/system/security/security_general' };
 /** Pro7 «TTL Setting» (AUTH ٢٣ ديسمبر): مربع Enable + TTL Value (صفحتهم تقبل 1–255) */
+const MAC_AT = 'admin/system/security/security_mac';
 const TTL_ON = 'cbid.ttl.ttl.enabled', TTL_VAL = 'cbid.ttl.ttl.ttl_value';
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 

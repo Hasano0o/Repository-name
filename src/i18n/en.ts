@@ -4394,6 +4394,16 @@ export const EN: Record<string, string> = {
   " فني معتمد": " certified technicians",
   "في مدينتك": "In your city",
   // Pro7 — TTL (٢٦ ديسمبر)
+  "Pro7: الأجهزة المتصلة وحظر أي جهاز وفك حظره (تجريبي)": "Pro7: connected devices, block and unblock any device (experimental)",
+  "الراوتر ما عطانا قائمة الأجهزة": "The router did not return the device list",
+  "صفحة حظر الأجهزة في راوترك مختلفة عن اللي نعرفها — ما غيّرنا شي.": "Your router's device-blocking page is different from the one we know. Nothing was changed.",
+  "فلتر الأجهزة في راوترك على «القائمة البيضاء» — ما غيّرنا شي. حوّله إلى Black list من صفحة الراوتر: System Settings ← Security.": "Your router's device filter is set to White list, so nothing was changed. Switch it to Black list on the router page: System Settings → Security.",
+  "فلتر الأجهزة مطفي في راوترك — ما غيّرنا شي. شغّل Enable MAC filtering من صفحة الراوتر: System Settings ← Security.": "The device filter is off on your router, so nothing was changed. Turn on Enable MAC filtering on the router page: System Settings → Security.",
+  "الراوتر رفض قاعدة الحظر": "The router rejected the block rule",
+  "عنوان الجهاز (MAC) مو صحيح — ما غيّرنا شي.": "The device address (MAC) is not valid. Nothing was changed.",
+  "أرسلنا الحظر بس ما طلع في قائمة الراوتر — تأكد من صفحة الراوتر": "The block was sent but it isn't in the router's list. Check the router page.",
+  "ما عرفنا زر الحذف في صفحة راوترك. احذف الجهاز منها: System Settings ← Security ← MAC Filtering، وأرسل لنا تشخيص.": "We couldn't recognise the delete button on your router page. Remove the device there: System Settings → Security → MAC Filtering, and send us a diagnostic.",
+  "أرسلنا فك الحظر بس الجهاز لسا في قائمة الراوتر — تأكد من صفحة الراوتر": "The unblock was sent but the device is still in the router's list. Check the router page.",
   "Pro7: تغيير قيمة TTL من «مزايا تجريبية»": "Pro7: change the TTL value from Experimental features",
   "قيمة TTL": "TTL value",
   "من صفحة TTL في راوترك: يوحّد قيمة TTL لكل الأجهزة اللي وراه. لو ما تعرف وش تختار خلّه «مطفي».": "From your router's TTL page: sets one TTL value for every device behind it. If you're not sure, leave it off.",
@@ -4819,6 +4829,7 @@ export const EN: Record<string, string> = {
 
 export const EN_PATTERNS: Record<string, string> = {
   'الراوتر ما قبل الدخول (رمز {0}) — جرّب بعد دقيقة، ولو تكرر اضغط «أرسل الخطأ للمطوّر».': "The router didn't accept the sign-in (code {0}). Try again in a minute. If it keeps happening, tap “Send error to developer”.",
+  "ما قدرنا نقرأ صفحة حظر الأجهزة من الراوتر — ما غيّرنا شي. ({0})": "We couldn't read the device-blocking page from the router. Nothing was changed. ({0})",
   'الراوتر رفض الطلب ({0})': "The router rejected the request ({0})",
   "كل ما كانت القوة أقرب للصفر (مثل {0} أفضل من {1}) كانت الخلية أقوى.": "The closer the strength is to zero (for example, {0} is better than {1}), the stronger the cell.",
   "ومعها {0} · خلية {1} · {2}": "With {0} · Cell {1} · {2}",

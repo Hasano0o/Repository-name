@@ -49,7 +49,7 @@ export function decodeHtml(s: string): string {
     .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 }
 
-function attrs(tag: string): Record<string, string> {
+export function attrs(tag: string): Record<string, string> {
   const out: Record<string, string> = {};
   const body = tag.replace(/^<\w+/, '').replace(/\/?>$/, '');
   const re = /([\w.:-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g;
@@ -178,14 +178,15 @@ export function cbiApply(form: CbiForm, ch: Partial<CbiState>): CbiForm {
   return { ...form, fields };
 }
 
-/** وش ينرسل بالضبط (بالترتيب) — مع زر «حفظ وتطبيق» (cbi.apply) من الصفحة نفسها */
-export function cbiPairs(form: CbiForm): [string, string][] {
+/** وش ينرسل بالضبط (بالترتيب) — مع زر «حفظ وتطبيق» (cbi.apply) من الصفحة نفسها، أو زر ثاني منها (press) */
+export function cbiPairs(form: CbiForm, press?: { name: string; value: string }): [string, string][] {
   const out: [string, string][] = [];
   for (const f of form.fields) {
     if (!sendable(f)) continue;
     if (f.type === 'checkbox') { if (f.checked) out.push([f.name, f.value]); continue; }
     out.push([f.name, f.value]);
   }
+  if (press) { out.push([press.name, press.value]); return out; }
   const apply = form.fields.find(f => f.type === 'submit' && f.name === 'cbi.apply' && !f.disabled);
   if (!apply) throw new Error('ما لقينا زر الحفظ (cbi.apply) في صفحة الراوتر');
   out.push([apply.name, apply.value]);
