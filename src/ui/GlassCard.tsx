@@ -1,7 +1,10 @@
-import { ReactNode, useState } from 'react';
+import { createContext, ReactNode, useContext, useState } from 'react';
 import { LayoutAnimation, Platform, UIManager } from 'react-native';
 import { View, Text, Pressable } from '../i18n/rn';
-import { C } from './theme';
+import { C, isDark } from './theme';
+
+/** داخل صفحات التصميم الجديد (ScenePage): البطاقة كحلية مثل باقي الصفحة بالليلي */
+export const DeckCtx = createContext(false);
 
 import { sheet } from '../i18n';
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -23,6 +26,7 @@ export function GlassCard({
   onToggle?: (open: boolean) => void;
 }) {
   const [open, setOpen] = useState(defaultOpen);
+  const deck = useContext(DeckCtx);
   const toggle = () => {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     const next = !open;
@@ -31,7 +35,7 @@ export function GlassCard({
   };
 
   return (
-    <View style={s.card}>
+    <View style={[s.card, deck && isDark && { backgroundColor: '#0b1a4c', borderColor: '#24407f' }]}>
       {!!title && (
         <View style={s.head}>
           <View style={s.headLeft}>
