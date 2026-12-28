@@ -4,6 +4,11 @@
  * نص ما له ترجمة يطلع عربي — فزيد هنا بأي وقت.
  */
 export const EN: Record<string, string> = {
+  'اختبر الحين': 'Test now',
+  'أقل من −27': 'below −27',
+  '−24 إلى −27': '−24 to −27',
+  '−20 إلى −24': '−20 to −24',
+  '−8 إلى −20': '−8 to −20',
   'HG8245Q: الواي فاي، القناة، حظر الأجهزة، والأنوار (تجريبي)': 'HG8245Q: Wi-Fi, channel, device blocking and lights (experimental)',
   'راوترك يقبل اسم الشبكة بالإنجليزي والأرقام بس': 'Your router only accepts network names in English letters and numbers',
   'ما قدرنا نقرأ كلمة الواي فاي الحالية — ما غيّرنا شي': "Couldn't read the current Wi-Fi password. Nothing was changed.",
@@ -4885,6 +4890,7 @@ export const EN: Record<string, string> = {
 };
 
 export const EN_PATTERNS: Record<string, string> = {
+  'من {0} إلى {1} dBm · المنقّط = المعتاد عندك': '{0} to {1} dBm · dotted = your usual',
   "بعد التجربة ينخصم {0} من حسابك في {1}، ويتجدد تلقائياً لين تلغيه قبل نهاية المدة بـ٢٤ ساعة على الأقل من إعدادات المتجر.": "After the trial, {0} is charged to your {1} account, and renews automatically until you cancel in the store settings at least 24 hours before the period ends.",
   "ينخصم {0} من حسابك في {1}، ويتجدد تلقائياً لين تلغيه قبل نهاية المدة بـ٢٤ ساعة على الأقل من إعدادات المتجر.": "{0} is charged to your {1} account, and renews automatically until you cancel in the store settings at least 24 hours before the period ends.",
   "تقدر تلغي أي وقت من {0}، وتبقى المزايا شغالة لين نهاية المدة المدفوعة.": "You can cancel anytime from {0}. Your features stay on until the end of the paid period.",

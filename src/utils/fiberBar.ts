@@ -40,3 +40,25 @@ export function fiberLine(rx: number[], usual?: number): { pts: { x: number; y: 
   const y = (v: number) => (max - v) / (max - min);
   return { pts: rx.map((v, i) => ({ x: i / (rx.length - 1), y: y(v) })), usualY: usual === undefined ? undefined : y(usual), min, max };
 }
+
+/**
+ * العدّاد (تصميم حسن ٢٨ ديسمبر): أربع درجات بنفس حدود fiberLevel، وكل درجة ربع القوس — عشان الإبرة ولونها ما يخالفون الكلمة.
+ * الأرقام للألياف (−8 إلى −27)، مو أرقام إشارة الجوال.
+ */
+export const FIBER_STEPS = [-32, -27, -24, -20, -8] as const;
+/** مكان المؤشر على القوس ٠–١ (٠ أحمر · ١ أخضر) */
+export function gaugePos(rx: number): number {
+  const S = FIBER_STEPS;
+  if (rx <= S[0]) return 0;
+  for (let i = 1; i < S.length; i++) if (rx <= S[i]) return (i - 1 + (rx - S[i - 1]) / (S[i] - S[i - 1])) / 4;
+  return 1;
+}
+/** محور «آخر القراءات»: أرقام صحيحة تحيط بالقراءات والمعتاد، ٤ خطوات، ومدى ٤ dB على الأقل */
+export function fiberAxis(rx: number[], usual?: number): { min: number; max: number; ticks: number[] } | null {
+  const all = (usual === undefined ? rx : [...rx, usual]).filter(Number.isFinite);
+  if (!all.length) return null;
+  const lo = Math.min(...all), hi = Math.max(...all);
+  const step = Math.max(1, Math.ceil((Math.ceil(hi) - Math.floor(lo)) / 4));
+  const max = Math.min(Math.ceil(hi) + Math.max(0, Math.floor((step * 4 - (Math.ceil(hi) - Math.floor(lo))) / 2)), Math.floor(lo) + step * 4);
+  return { min: max - step * 4, max, ticks: [0, 1, 2, 3, 4].map(i => max - step * i) };
+}

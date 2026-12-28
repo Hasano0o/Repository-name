@@ -5,7 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { C, R, S, T, tBd, tBg, tFg } from './theme';
 import { Icon, IconName } from './Icon';
 
-import { sheet } from '../i18n';
+import { EN_MODE, sheet } from '../i18n';
 /** البطاقة البطل — الحالة الرئيسية، بخلفية متدرجة خفيفة وبدون حد */
 export function HeroCard({ children, style }: { children: ReactNode; style?: ViewStyle }) {
   return (
@@ -84,10 +84,10 @@ export function shade(hex: string, amt = 0.22): string {
  * عادي = خلفية فاتحة من لون الأداة وأيقونة بدائرة ملوّنة
  */
 export function ToolTile({
-  icon, title, sub, color: custom, tone = 'tool', wide, onPress,
+  icon, title, sub, color: custom, tone = 'tool', wide, go, onPress,
 }: {
   icon: IconName; title: string; sub?: string; color?: string;
-  tone?: 'tool' | 'smart' | 'watch'; wide?: boolean; onPress: () => void;
+  tone?: 'tool' | 'smart' | 'watch'; wide?: boolean; /** سهم بآخر البلاطة العريضة */ go?: boolean; onPress: () => void;
 }) {
   const color = custom ?? (tone === 'smart' ? C.violet : tone === 'watch' ? '#64748b' : C.blue);
   return (
@@ -111,6 +111,7 @@ export function ToolTile({
             <Text style={s.tileTitleWide}>{title}</Text>
             {!!sub && <Text style={s.tileSubWide} numberOfLines={1}>{sub}</Text>}
           </View>
+          {go && <View style={EN_MODE && { transform: [{ rotate: '180deg' }] }}><Icon name="back" size={18} color={tFg('#fff')} stroke={2.8} /></View>}
         </LinearGradient>
       ) : (
         <LinearGradient

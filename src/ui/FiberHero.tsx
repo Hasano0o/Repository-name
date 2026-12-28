@@ -7,10 +7,12 @@ import React, { useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router, Href } from 'expo-router';
 import { View, Text, Pressable } from '../i18n/rn';
-import { sheet } from '../i18n';
+import { EN_MODE, sheet, tr } from '../i18n';
 import { P } from './Pro';
-import { Icon } from './Icon';
-import { tBd, tBg } from './theme';
+import { Icon, type IconName } from './Icon';
+import { K } from './PageKit';
+import { fitW, FONT } from './fonts';
+import { isDark, tBd, tBg } from './theme';
 import type { OpticReading } from '../drivers/types';
 import { adviseFiber, ETH_UPLINK, fiberLevel, FiberSample } from '../utils/fiberAdvice';
 import { FIBER_ZONES, FIBER_MIN, FIBER_MAX, fiberPos, fiberAgo } from '../utils/fiberBar';
@@ -69,7 +71,7 @@ export function FiberHero({ routerId, name, mode, online, optic, opticSupported,
   const off = online === false;
 
   return (
-    <View style={{ gap: 12 }}>
+    <View style={{ gap: 9 }}>
       {/* الهوية */}
       {!bare && <View style={[f.id, { backgroundColor: tBg('#e3f6f1'), borderColor: tBd('#9fdccd') }]}>
         <View style={[f.idIcon, { backgroundColor: TEAL }]}><Icon name="globe" size={22} color="#ffffff" stroke={2.2} /></View>
@@ -138,74 +140,44 @@ export function FiberHero({ routerId, name, mode, online, optic, opticSupported,
         )}
       </Pressable>}
 
-      {/* السرعة (آخر اختبار) */}
+      {/* السرعة (آخر اختبار) — الصفوف بتصميم حسن ٢٨ ديسمبر */}
       <View style={f.tiles}>
-        <Pressable onPress={onSpeed} style={[f.sp, { borderColor: tBd('#dbe5f3') }]}>
-          <View style={[f.spIcon, { backgroundColor: P.violetSoft }]}><Icon name="down" size={18} color={P.violet} stroke={2.4} /></View>
-          <View style={{ flex: 1 }}>
-            <Text style={f.tileLbl}>التنزيل</Text>
-            <Text style={f.spVal}>{speed ? fmtMbps(speed.down) : '—'} <Text style={f.spUnit}>Mbps</Text></Text>
-          </View>
-        </Pressable>
-        <Pressable onPress={onSpeed} style={[f.sp, { borderColor: tBd('#dbe5f3') }]}>
-          <View style={[f.spIcon, { backgroundColor: P.blueSoft }]}><Icon name="up" size={18} color={P.blue} stroke={2.4} /></View>
-          <View style={{ flex: 1 }}>
-            <Text style={f.tileLbl}>الرفع</Text>
-            <Text style={f.spVal}>{speed ? fmtMbps(speed.up) : '—'} <Text style={f.spUnit}>Mbps</Text></Text>
-          </View>
-        </Pressable>
+        <Cell half icon="down" color={K.violet} label="التنزيل" onPress={onSpeed}><Text style={f.spVal} numberOfLines={1}>{speed ? fmtMbps(speed.down) : '—'} <Text style={f.spUnit}>Mbps</Text></Text></Cell>
+        <Cell half icon="up" color={K.blue} label="الرفع" onPress={onSpeed}><Text style={f.spVal} numberOfLines={1}>{speed ? fmtMbps(speed.up) : '—'} <Text style={f.spUnit}>Mbps</Text></Text></Cell>
       </View>
-      <Pressable onPress={onSpeed} style={[f.card, f.rowCard, { borderColor: tBd('#dbe5f3') }]}>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text style={f.tileLbl}>آخر اختبار سرعة</Text>
-          <Text style={f.rowVal}>{speed ? `${fiberAgo(speed.at)} · بنق ${speed.ping} ms` : 'ما سويت اختبار للحين'}</Text>
-        </View>
-        <Text style={f.link}>اختبر الحين ‹</Text>
-      </Pressable>
+      <Cell icon="speed" color={K.muted} label="آخر اختبار سرعة" value={speed ? `${fiberAgo(speed.at)} · بنق ${speed.ping} ms` : 'ما سويت اختبار للحين'} link="اختبر الحين" onPress={onSpeed} />
 
       {/* عدّة الألياف (٢٣ نوفمبر): السرعة مقابل الباقة + الواي فاي بالغرف */}
       <View style={f.tiles}>
-        <Pressable onPress={() => router.push(`/planspeed/${routerId}` as Href)} style={[f.sp, { borderColor: tBd('#9fdccd') }]}>
-          <View style={[f.spIcon, { backgroundColor: tBg('#e3f6f1') }]}><Icon name="chart" size={18} color={TEAL} stroke={2.4} /></View>
-          <View style={{ flex: 1 }}>
-            <Text style={f.tileLbl}>سرعتك وباقتك</Text>
-            <Text style={[f.rowVal, { color: TEAL }]} numberOfLines={1}>
-              {plan && speed ? `${Math.round((speed.down / plan) * 100)}٪ من الباقة` : 'افحص ‹'}
-            </Text>
-          </View>
-        </Pressable>
-        <Pressable onPress={() => router.push(`/rooms/${routerId}` as Href)} style={[f.sp, { borderColor: tBd('#dbe5f3') }]}>
-          <View style={[f.spIcon, { backgroundColor: P.blueSoft }]}><Icon name="wifi" size={18} color={P.blue} stroke={2.4} /></View>
-          <View style={{ flex: 1 }}>
-            <Text style={f.tileLbl}>الواي فاي</Text>
-            <Text style={[f.rowVal, { color: P.blue }]} numberOfLines={1}>بالغرف ‹</Text>
-          </View>
-        </Pressable>
+        <Cell half icon="chart" color={K.green} label="سرعتك وباقتك" valueColor={K.green} green
+          value={plan && speed ? `${Math.round((speed.down / plan) * 100)}٪ من الباقة` : 'افحص ‹'} onPress={() => router.push(`/planspeed/${routerId}` as Href)} />
+        <Cell half icon="wifi" color={K.blue} label="الواي فاي" valueColor={K.blue} value="بالغرف ‹" onPress={() => router.push(`/rooms/${routerId}` as Href)} />
       </View>
-
-      {!!onWifiCh && (
-        <Pressable onPress={onWifiCh} style={[f.card, f.rowCard, { borderColor: tBd('#dbe5f3') }]} accessibilityRole="button">
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text style={f.tileLbl}>قناة الواي فاي</Text>
-            <Text style={f.rowVal}>القناة الحالية وأنظف قناة لبيتك</Text>
-          </View>
-          <Text style={f.link}>افتح ‹</Text>
-        </Pressable>
-      )}
+      {!!onWifiCh && <Cell icon="tower" color={K.violet} label="قناة الواي فاي" value="القناة الحالية وأنظف قناة لبيتك" link="افتح" onPress={onWifiCh} />}
 
       {/* الأجهزة + آخر تحديث */}
-      <View style={[f.card, f.rowCard, { borderColor: tBd('#dbe5f3') }]}>
-        <Pressable style={{ flex: 1, gap: 2 }} onPress={onDevices} disabled={!onDevices}>
-          <Text style={f.tileLbl}>الأجهزة المتصلة</Text>
-          <Text style={f.rowVal}>{devices !== undefined ? `${devices} متصل الحين` : '—'}</Text>
-        </Pressable>
-        <View style={f.vDiv} />
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text style={f.tileLbl}>آخر تحديث</Text>
-          <Text style={f.rowVal}>{fiberAgo(updatedAt)}</Text>
-        </View>
+      <View style={f.tiles}>
+        <Cell half icon="users" color={K.violet} label="الأجهزة المتصلة" value={devices !== undefined ? `${devices} متصل الحين` : '—'} onPress={onDevices} />
+        <Cell half icon="refresh" color={K.blue} label="آخر تحديث" value={fiberAgo(updatedAt)} />
       </View>
     </View>
+  );
+}
+
+/** صف/نصف صف: دائرة الأيقونة يمين، العنوان فوق والقيمة تحته، والرابط بآخره */
+function Cell({ icon, color, label, value, valueColor, link, half, green, onPress, children }: {
+  icon: IconName; color: string; label: string; value?: string; valueColor?: string; link?: string; half?: boolean; green?: boolean; onPress?: () => void; children?: React.ReactNode;
+}) {
+  return (
+    <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : undefined}
+      style={({ pressed }) => [f.cell, half && f.half, green && { backgroundColor: isDark ? '#063524' : '#f2fcf6', borderColor: isDark ? '#1c8f57' : '#bfe8cf' }, pressed && { opacity: 0.75 }]}>
+      <View style={[f.cIcon, half && f.cIconS, { backgroundColor: color + (isDark ? '33' : '1c') }]}><Icon name={icon} size={18} color={color} stroke={2.4} /></View>
+      <View style={f.cTxt}>
+        <Text style={f.cLbl} numberOfLines={1} adjustsFontSizeToFit={half}>{label}</Text>
+        {children ?? <Text style={[f.cVal, !!valueColor && { color: valueColor }]} numberOfLines={half ? 1 : 2} adjustsFontSizeToFit={half}>{value}</Text>}
+      </View>
+      {!!link && <Text style={[f.cLink, { minWidth: fitW(link + ' ‹', 13) }]} numberOfLines={1}>{tr(link!)} {EN_MODE ? '›' : '‹'}</Text>}
+    </Pressable>
   );
 }
 
@@ -237,11 +209,14 @@ const f = sheet({
   advWhy: { color: P.sub, fontSize: 12.5, lineHeight: 19, textAlign: 'right' },
   link: { color: P.blue, fontSize: 12.5, fontWeight: '800', textAlign: 'right' },
   none: { color: P.sub, fontSize: 13, lineHeight: 20, textAlign: 'right' },
-  sp: { flex: 1, flexDirection: 'row-reverse', alignItems: 'center', gap: 10, backgroundColor: P.card, borderRadius: 20, borderWidth: 1, padding: 12 },
-  spIcon: { width: 38, height: 38, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
-  spVal: { color: P.text, fontSize: 22, fontWeight: '900', textAlign: 'right', fontVariant: ['tabular-nums'] },
-  spUnit: { color: P.sub, fontSize: 12, fontWeight: '700' },
-  rowCard: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10, paddingVertical: 12 },
-  rowVal: { color: P.text, fontSize: 14, fontWeight: '800', textAlign: 'right' },
-  vDiv: { width: 1, alignSelf: 'stretch', backgroundColor: P.border },
+  cell: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10, backgroundColor: isDark ? '#07143c' : '#ffffff', borderRadius: 19, borderWidth: 1, borderColor: isDark ? '#2b4488' : '#d5dff5', paddingHorizontal: 11, paddingVertical: 9, minHeight: 60 },
+  half: { flex: 1, minWidth: 0, gap: 8, paddingHorizontal: 9 },
+  cIconS: { width: 34, height: 34 },
+  cIcon: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
+  cTxt: { flex: 1, minWidth: 0 },
+  cLbl: { color: K.sub, fontSize: 12, lineHeight: 19, fontWeight: '600', textAlign: 'right' },
+  cVal: { color: K.text, fontSize: 14, lineHeight: 22, fontWeight: '800', textAlign: 'right' },
+  cLink: { color: K.blue, fontSize: 13, lineHeight: 21, fontWeight: '800', textAlign: 'center' },
+  spVal: { color: K.text, fontSize: 19, lineHeight: 25, fontFamily: FONT.numSemi, textAlign: 'right' },
+  spUnit: { color: K.sub, fontSize: 12, fontFamily: FONT.numSemi },
 });

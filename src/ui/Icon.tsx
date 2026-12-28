@@ -9,7 +9,7 @@ export type IconName =
   | 'antenna' | 'layers' | 'pin' | 'clock' | 'bell' | 'share'
   | 'trash' | 'plus' | 'compass' | 'check' | 'vibrate' | 'sound' | 'wifi' | 'login' | 'mic' | 'call' | 'hangup' | 'mic-off' | 'speaker' | 'earpiece'
   | 'video' | 'video-off' | 'flip' | 'camera' | 'star' | 'target' | 'send' | 'mail' | 'sun' | 'moon' | 'globe' | 'search'
-  | 'grid' | 'sliders' | 'fire' | 'router' | 'trend' | 'back' | 'text';
+  | 'grid' | 'sliders' | 'fire' | 'router' | 'trend' | 'back' | 'text' | 'users' | 'swap' | 'pulse' | 'thermo' | 'alert' | 'medal';
 
 export function Icon({
   name, size = 20, color = C.sub, stroke = 2.0,
@@ -27,6 +27,12 @@ export function Icon({
       {name === 'settings' && <><Circle cx={12} cy={12} r={3} {...p} /><Path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9" {...p} /></>}
       {name === 'text' && <><Path d="M2.5 6V4h12v2" {...p} /><Path d="M8.5 4v15M6 19h5" {...p} /><Path d="M14 12.500v-1.500h7.500v1.500M17.750 11v8M16 19h3.500" {...p} /></>}
       {name === 'globe' && <><Circle cx={12} cy={12} r={9.5} {...p} /><Path d="M2.5 12h19" {...p} /><Path d="M12 2.5c2.6 2.6 3.9 5.8 3.9 9.5s-1.3 6.9-3.9 9.5c-2.6-2.6-3.9-5.8-3.9-9.5s1.3-6.9 3.9-9.5z" {...p} /></>}
+      {name === 'users' && <><Circle cx={12} cy={8} r={3.5} {...p} /><Path d="M5.500 20c0-4 2.600-6.500 6.500-6.500s6.500 2.500 6.500 6.500" {...p} /><Path d="M4.800 11.300a2.700 2.700 0 1 1 1.500-4.800M1.500 17.500c.2-2.200 1.200-3.600 2.800-4.200M19.200 11.300a2.700 2.700 0 1 0-1.500-4.800M22.500 17.500c-.2-2.200-1.200-3.600-2.800-4.200" {...p} /></>}
+      {name === 'swap' && <><Path d="M7.500 20V4M3.500 8l4-4 4 4" {...p} /><Path d="M16.500 4v16M12.500 16l4 4 4-4" {...p} /></>}
+      {name === 'pulse' && <Path d="M2 13h4l3-8 5.500 14 3-6H22" {...p} />}
+      {name === 'thermo' && <><Path d="M12 2.500a3 3 0 0 0-3 3v8.300a5 5 0 1 0 6 0V5.500a3 3 0 0 0-3-3z" {...p} /><Path d="M12 9v7" {...p} /><Circle cx={12} cy={17.500} r={1.800} fill={color} /></>}
+      {name === 'alert' && <><Path d="M12 3.500L22 20.500H2z" {...p} /><Path d="M12 10v5M12 17.800v.1" {...p} /></>}
+      {name === 'medal' && <><Circle cx={12} cy={9} r={6.500} {...p} /><Path d="M8.300 14.500L7 22l5-2.800L17 22l-1.300-7.500" {...p} /><Path d="M12 5.800l1 2.100 2.300.3-1.700 1.600.4 2.300-2-1.100-2 1.100.4-2.300-1.700-1.600 2.300-.3z" fill={color} /></>}
       {name === 'chevron' && <Path d="M9 18l6-6-6-6" {...p} />}
       {name === 'down' && <><Path d="M12 5v14" {...p} /><Path d="M19 12l-7 7-7-7" {...p} /></>}
       {name === 'up' && <><Path d="M12 19V5" {...p} /><Path d="M5 12l7-7 7 7" {...p} /></>}

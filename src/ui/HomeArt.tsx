@@ -79,6 +79,6 @@ export const Thermo = () => (
     <Path d="M9 1.500a2.900 2.900 0 0 0-2.900 2.900v8.200a5 5 0 1 0 5.800 0V4.400A2.900 2.900 0 0 0 9 1.500z" stroke="#ffffff" strokeWidth={1.700} /><Circle cx={9} cy={16.600} r={2.500} fill="#ffffff" /><Rect x={8.100} y={7} width={1.800} height={8} rx={0.900} fill="#ffffff" />
   </Svg>
 );
-export const TickDot = ({ color, bang }: { color: string; bang?: boolean }) => (
-  <Svg width={14} height={14} viewBox="0 0 24 24"><Circle cx={12} cy={12} r={11} fill={D ? '#ffffff' : color} /><Path d={bang ? 'M12 6v7M12 17.200v.1' : 'M7 12.500l3.500 3.500L17 9'} stroke={D ? color : '#ffffff'} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" fill="none" /></Svg>
+export const TickDot = ({ color, bang, inv = D }: { color: string; bang?: boolean; /** دائرة بيضاء وعلامة ملوّنة (فوق خلفية غامقة) */ inv?: boolean }) => (
+  <Svg width={14} height={14} viewBox="0 0 24 24"><Circle cx={12} cy={12} r={11} fill={inv ? '#ffffff' : color} /><Path d={bang ? 'M12 6v7M12 17.200v.1' : 'M7 12.500l3.500 3.500L17 9'} stroke={inv ? color : '#ffffff'} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" fill="none" /></Svg>
 );

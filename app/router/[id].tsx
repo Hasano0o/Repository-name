@@ -3,7 +3,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, ReactNode, Fragment 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ActivityIndicator, Alert, LayoutAnimation, RefreshControl, AppState, useWindowDimensions } from 'react-native';
 import type { ScrollView as RNScrollView } from 'react-native';
-import { StatusBar } from 'expo-status-bar';
 import { NeoFiber } from '../../src/ui/NeoFiber';
 import { scanMods } from '../../src/services/modScan';
 import { ScrollView, View, Text, Pressable } from '../../src/i18n/rn';
@@ -73,6 +72,7 @@ import { OperatorBadge } from '../../src/ui/OperatorBadge';
 import { bandChips, withIdle } from '../../src/utils/bandChips';
 import { wakeCa, getWoke, onWoke, WokeCa } from '../../src/services/caWake';
 import { TempCard } from '../../src/ui/TempCard';
+import { K } from '../../src/ui/PageKit';
 import { AntennaPortsCard } from '../../src/ui/AntennaPortsCard';
 import { setFeatCache } from '../../src/store/featCache';
 import { ModemsCard } from '../../src/ui/ModemsCard';
@@ -952,7 +952,7 @@ export default function RouterDashboard() {
       case 'temp': return <TempCard r={r} tint={tint} />;
       case 'ports': return <AntennaPortsCard r={r} tint={tint} />;
       case 'esim': return <EsimCard r={r} tint={tint} />;
-      case 'games': return <ToolTile key={c} wide icon="game" color={tint ?? tFg('#ec4899')} title="مُحسّن الألعاب" sub="أقل بنق للعبتك" onPress={go('ping')} />;
+      case 'games': return <ToolTile key={c} wide icon="game" color={tint ?? tFg('#ec4899')} title="مُحسّن الألعاب" sub="أقل بنق للعبتك" go onPress={go('ping')} />;
       // اقتراح عضو ٢٢ نوفمبر: «باقتي» انتقلت لكل المزايا — هنا الاستهلاك بس (لو فيه باقة)
       case 'usage': return <PlanUsageStrip routerId={r.id} refresh={usage} tint={tint} />;
       // «كل المزايا» (١٦ نوفمبر — طلب حسن): باقي الأدوات بأيقونات في صفحة لحالها
@@ -966,11 +966,6 @@ export default function RouterDashboard() {
   const neoFiber = !loading && !!info && isFiber;
   const { width: winW } = useWindowDimensions();
   const pageScroll = useRef<RNScrollView>(null);
-  const panelH = useRef(0);
-  /** شريط الجوال فوق اللوحة الكحلية ← أيقوناته بيضاء، وأول ما ننزل عنها ترجع */
-  const [overPanel, setOverPanel] = useState(true);
-  const [focused, setFocused] = useState(true);
-  useFocusEffect(useCallback(() => { setFocused(true); return () => setFocused(false); }, []));
   const lockInfo = !loading && lock && (lock.bands.length > 0 || (lock.nrBands?.length ?? 0) > 0 || lock.pci) ? {
     text: lock.pci ? `مثبّت على برج PCI ${lock.pci}` : `مثبّت على ${[...lock.bands.map(b => 'B' + b), ...(lock.nrBands ?? []).map(b => 'n' + b)].join(' + ')}`,
     note: lock.pci
@@ -1056,20 +1051,18 @@ export default function RouterDashboard() {
 
   return (
     <LinearGradient
-      colors={deck && !error ? D.page : error || disconnected ? [C.dangerTop, C.dangerBottom] : PAGE_BG[noService ? 'poor' : level].map(tBg) as [string, string, string]}
+      colors={(deck || (neoFiber && online !== false)) && !error ? (neoFiber ? K.page : D.page) : error || disconnected ? [C.dangerTop, C.dangerBottom] : PAGE_BG[noService ? 'poor' : level].map(tBg) as [string, string, string]}
       style={{ flex: 1 }}
     >
       <Stack.Screen options={{ title: tr(info?.name ?? 'الراوتر') }} />
 
-      {neoFiber && focused && overPanel && <StatusBar style="light" />}
       <ScrollView
-        ref={pageScroll as any} scrollEventThrottle={64}
-        onScroll={e => { const o = e.nativeEvent.contentOffset.y < panelH.current - insets.top; if (o !== overPanel) setOverPanel(o); }}
+        ref={pageScroll as any}
         contentContainerStyle={[s.page, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 110 }]}
         refreshControl={<RefreshControl refreshing={busy} onRefresh={onRefresh} tintColor={C.blue} colors={[C.blue]} />}
       >
         {neoFiber && info && (
-          <View style={{ marginHorizontal: -13, marginTop: -(insets.top + 8) }} onLayout={e => { panelH.current = e.nativeEvent.layout.height; }}>
+          <View style={{ marginHorizontal: -13, marginTop: -(insets.top + 8) }}>
             <NeoFiber
               topInset={insets.top} width={winW} art={routerArtKind(info.driverId)}
               name={details?.model && !/^hgont-|^ztont-/.test(details.model) ? details.model : info.name}

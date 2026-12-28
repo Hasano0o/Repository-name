@@ -1,7 +1,8 @@
 /** شريط الإشارة الضوئية في صفحة الفايبر */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fiberLine, fiberPos, fiberAgo, FIBER_ZONES, FIBER_MIN, FIBER_MAX } from '../src/utils/fiberBar';
+import { fiberLevel } from '../src/utils/fiberAdvice';
+import { fiberAxis, gaugePos, fiberLine, fiberPos, fiberAgo, FIBER_ZONES, FIBER_MIN, FIBER_MAX } from '../src/utils/fiberBar';
 
 test('الشريط: المناطق متصلة من البداية للنهاية، والمؤشر محصور', () => {
   assert.equal(FIBER_ZONES[0].from, FIBER_MIN);
@@ -27,4 +28,24 @@ test('خط القراءات: تذبذب بسيط ما يبان نزول، وال
   assert.ok(a.max - a.min >= 3 - 1e-9 && a.pts.every(p => Math.abs(p.y - 0.5) < 0.05));
   const b = fiberLine([-19, -19, -25], -19)!;
   assert.equal(b.pts[2].y, 1); assert.equal(b.usualY, 0); assert.equal(b.pts[2].x, 1);
+});
+
+test('العدّاد: ربع القوس يطابق كلمة fiberLevel', () => {
+  const q: Record<string, number> = { poor: 0, fair: 1, good: 2, excellent: 3 };
+  for (let v = -31.9; v < -8; v += 0.3) {
+    const p = gaugePos(v), i = q[fiberLevel(v)];
+    assert.ok(p >= i / 4 - 1e-9 && p <= (i + 1) / 4 + 1e-9, `${v} ${p}`);
+  }
+  assert.equal(gaugePos(-60), 0);
+  assert.equal(gaugePos(-3), 1);
+  assert.equal(gaugePos(-24), 0.5);
+});
+
+test('محور القراءات: يحيط بكل القراءات بأرقام صحيحة', () => {
+  assert.equal(fiberAxis([]), null);
+  for (const xs of [[-18.4], [-18.2, -18.7], [-18, -18], [-18, -26.4], [-9.1, -40], [-22.9, -19.1, -21]]) {
+    const a = fiberAxis(xs, -18.4)!;
+    assert.ok(a.min <= Math.min(...xs, -18.4) && a.max >= Math.max(...xs, -18.4), JSON.stringify([xs, a]));
+    assert.ok(a.max - a.min >= 4 && a.ticks.length === 5 && a.ticks[0] === a.max && a.ticks[4] === a.min && a.ticks.every(Number.isInteger));
+  }
 });
