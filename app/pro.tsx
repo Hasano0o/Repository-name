@@ -13,6 +13,7 @@ import { P } from '../src/ui/Pro';
 import { FONT } from '../src/ui/fonts';
 import { sheet, tr } from '../src/i18n';
 import { usePro } from '../src/ui/proGate';
+import { ProLinkCard } from '../src/ui/ProLinkCard';
 import { getPlans, buy, restore, redeemCode, manageSub, nativeOk, ProPlan } from '../src/services/pro';
 import { PRO_FEATURES, yearlySave, perMonth, ProFeature } from '../src/utils/proCore';
 
@@ -80,6 +81,8 @@ export default function ProScreen() {
 
   const status = st.why === 'sub'
     ? 'اشتراكك فعّال ✅'
+    : st.why === 'link'
+      ? 'مفتوح من اشتراكك على جهازك الثاني ✅'
     : st.why === 'gift'
       ? `هديتك شغالة — باقي ${st.giftLeft} يوم 🎁`
       : st.why === 'off'
@@ -110,7 +113,7 @@ export default function ProScreen() {
         <Text style={s.freeNote}>مجاني دايماً: {FREE.join(' · ')}</Text>
       </View>
 
-      {st.why !== 'sub' && (
+      {st.why !== 'sub' && st.why !== 'link' && (
         <View style={s.card}>
           {plans === null ? (
             <ActivityIndicator color={P.violet} style={{ marginVertical: 18 }} />
@@ -159,6 +162,8 @@ export default function ProScreen() {
           )}
         </View>
       )}
+
+      {st.active && <ProLinkCard why={st.why} />}
 
       <View style={s.links}>
         <Link label="استعادة المشتريات" onPress={doRestore} />

@@ -169,7 +169,7 @@ export default function Settings() {
       {(pro.active || (Platform.OS === 'ios' && nativeOk())) && (
         <Section title="الاشتراك">
           <Row first icon="star" tint={P.violet} label="Bandly Pro"
-            value={pro.why === 'sub' ? 'اشتراكك فعّال' : pro.why === 'gift' ? `هديتك شغالة — باقي ${pro.giftLeft} يوم` : pro.why === 'off' ? 'كل المزايا مفتوحة لك حالياً' : 'افتح كل المزايا'}
+            value={pro.why === 'sub' ? 'اشتراكك فعّال' : pro.why === 'link' ? 'مفتوح من اشتراكك على جهازك الثاني' : pro.why === 'gift' ? `هديتك شغالة — باقي ${pro.giftLeft} يوم` : pro.why === 'off' ? 'كل المزايا مفتوحة لك حالياً' : 'افتح كل المزايا'}
             onPress={() => router.push('/pro' as Href)} />
         </Section>
       )}

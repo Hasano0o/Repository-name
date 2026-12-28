@@ -97,7 +97,7 @@ grep -aiE "BUILD (SUCCESSFUL|FAILED)|Build (successful|failed)|✅ جاهز" /ro
 - مشروع البناء: `/root/router-manager/mobile`
 - خدمة وضع الفني والمجتمع: `/root/bandly-live` (systemd: `bandly-live`)، تحديثها:
   ```
-  cd /root/router-manager/mobile && git pull -q --ff-only origin main && cp live-server/app.py live-server/community.py live-server/stats.py live-server/esim_report.py live-server/labfix.py live-server/towerloc.py live-server/towerdb.py live-server/reportstore.py live-server/techprofile.py live-server/prosubs.py live-server/adbilling.py live-server/insights.py /root/bandly-live/ && systemctl restart bandly-live
+  cd /root/router-manager/mobile && git pull -q --ff-only origin main && cp live-server/app.py live-server/community.py live-server/stats.py live-server/esim_report.py live-server/labfix.py live-server/towerloc.py live-server/towerdb.py live-server/reportstore.py live-server/techprofile.py live-server/prosubs.py live-server/adbilling.py live-server/insights.py live-server/prolink.py /root/bandly-live/ && systemctl restart bandly-live
   ```
 - بوت التطبيق: `@NetGuide1_bot` — ملفاته في `/root/netguide/`.
 - **Bandly Intelligence** (`/dashboard`، للمالك بس): التحليل `live-server/insights.py` (قراءة بس)، الأزرار `miniapp/netguide_intel.py`. التركيب/التحديث `bash live-server/intelligence.sh` · التراجع `--off` · الاختبار `python3 live-server/test_insights.py -v`.

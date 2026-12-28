@@ -19,7 +19,7 @@ const DONE = [
   'app/technician.tsx', 'src/services/techContact.ts', 'src/ui/TechDir.tsx', 'src/ui/TechRequest.tsx', 'src/utils/techRank.ts', 'src/ui/RateTech.tsx',
   'app/devmode/[id].tsx', 'app/family/[id].tsx', 'src/utils/appBlockCore.ts', 'src/drivers/urlFilter.ts',
   'app/techhub.tsx', 'app/signalpro/[id].tsx', 'src/ui/TechKit.tsx', 'src/ui/TechStrip.tsx', 'src/utils/measureCore.ts',
-  'app/pro.tsx', 'app/index.tsx', 'app/_layout.tsx', 'app/setup.tsx', 'app/add-router.tsx', 'app/router/[id].tsx', 'app/recharge/[id].tsx', 'app/labs/[id].tsx',
+  'app/pro.tsx', 'src/ui/ProLinkCard.tsx', 'app/index.tsx', 'app/_layout.tsx', 'app/setup.tsx', 'app/add-router.tsx', 'app/router/[id].tsx', 'app/recharge/[id].tsx', 'app/labs/[id].tsx',
   'src/ui/StoreUpdate.tsx', 'src/ui/HomeFooter.tsx', 'src/ui/HomeDeck.tsx', 'src/ui/BlockerAsk.tsx', 'src/ui/CityAsk.tsx', 'src/ui/States.tsx',
   'src/ui/WelcomeTour.tsx', 'src/ui/InviteCard.tsx', 'src/ui/ModeChips.tsx', 'src/ui/Congestion.tsx', 'src/ui/RegionGrid.tsx',
   'src/ui/TimeChart.tsx', 'src/ui/AimMeter.tsx', 'src/ui/ComboCard.tsx', 'src/ui/OpPill.tsx',

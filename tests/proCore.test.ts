@@ -1,7 +1,7 @@
 /** Bandly Pro — ١٣ ديسمبر */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { proState, rcKey, routeFeature, yearlySave, perMonth, toMs } from '../src/utils/proCore';
+import { cleanCode, linkUntil, proState, rcKey, routeFeature, yearlySave, perMonth, toMs } from '../src/utils/proCore';
 
 const L = Date.parse('2026-12-20T00:00:00+03:00');
 const DAY = 24 * 3600_000;
@@ -58,4 +58,18 @@ test('الأسعار: السنوي ٧٩٫٩٩ مقابل ٩٫٩٩ شهري', () 
   assert.equal(yearlySave(0, 79.99), 0);
   assert.equal(toMs('x'), 0);
   assert.equal(toMs(5), 5);
+});
+
+test('الربط: يفتح لين نهايته، والاشتراك نفسه أولى', () => {
+  const now = L + 30 * DAY;
+  assert.deepEqual([proState(cfg, 0, false, now, now + 1).why, proState(cfg, 0, false, now, now).why, proState(cfg, 0, true, now, now + 1).why], ['link', 'free', 'sub']);
+  assert.equal(linkUntil(now + 300 * DAY, now), now + 7 * DAY);
+  assert.equal(linkUntil(now + DAY, now), now + DAY);
+  for (const bad of [0, now - 1, null, 'x', NaN]) assert.equal(linkUntil(bad, now), 0);
+});
+
+test('cleanCode: أرقام عربية ومسافات', () => {
+  assert.equal(cleanCode('١٢٣ ٤٥٦'), '123456');
+  assert.equal(cleanCode('12-34-56789'), '123456');
+  assert.equal(cleanCode('۱۲a'), '12');
 });

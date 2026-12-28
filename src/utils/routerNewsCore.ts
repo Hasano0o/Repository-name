@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'towers' | 'labs' | 'settings' | 'pro';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-28', drivers: '*', go: 'pro', icon: '📱', title: 'اربط جهازك الثاني', text: 'اشتراك Pro واحد يفتح على آيفون وأندرويد بكود من ٦ أرقام' },
   { at: '2026-12-28', drivers: ['huawei-lte'], text: 'هواوي: بعد حظر الجهاز نتأكد إنه انفصل، ولو لسا متصل نقول لك السبب' },
   { at: '2026-12-28', drivers: ['zyxel'], text: 'زيكسل EX3301-T0: إصلاح رفض الراوتر لحظر الأجهزة وحفظ الواي فاي' },
   { at: '2026-12-28', drivers: ['zyxel'], text: 'زيكسل EX3301-T0: حظر الجهاز صار يفصله من الواي فاي والكيبل' },

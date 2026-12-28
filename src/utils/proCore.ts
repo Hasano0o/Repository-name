@@ -57,7 +57,7 @@ export function toMs(v: unknown): number {
   return 0;
 }
 
-export type ProWhy = 'off' | 'sub' | 'gift' | 'free';
+export type ProWhy = 'off' | 'sub' | 'link' | 'gift' | 'free';
 export type ProState = {
   /** الاشتراكات شغالة (الإعداد on + وصلنا launchAt) */
   active: boolean;
@@ -74,10 +74,11 @@ export type ProState = {
  * firstSeen = أول مرة شفنا الجهاز (bandly.pro.firstSeen). entitled = RevenueCat قال عنده الاستحقاق.
  * الاشتراكات ما تبدأ قبل launchAt — قبله كل شي مفتوح.
  */
-export function proState(cfg: ProCfg | null | undefined, firstSeen: number, entitled: boolean, now: number): ProState {
+export function proState(cfg: ProCfg | null | undefined, firstSeen: number, entitled: boolean, now: number, linkedUntil = 0): ProState {
   const launch = toMs(cfg?.launchAt);
   if (!cfg || cfg.on !== true || !launch || now < launch) return { active: false, pro: true, why: 'off', giftLeft: 0, giftEnd: 0 };
   if (entitled) return { active: true, pro: true, why: 'sub', giftLeft: 0, giftEnd: 0 };
+  if (linkedUntil > now) return { active: true, pro: true, why: 'link', giftLeft: 0, giftEnd: 0 };
   const days = Number.isFinite(cfg.giftDays as number) && (cfg.giftDays as number) >= 0 ? Math.floor(cfg.giftDays as number) : DEFAULT_GIFT_DAYS;
   const giftEnd = launch + days * DAY;
   if (firstSeen > 0 && firstSeen < launch && now < giftEnd && days > 0) {
@@ -106,4 +107,26 @@ export function perMonth(yearly: number): number {
 export function yearlySave(monthly: number, yearly: number): number {
   if (!(monthly > 0) || !(yearly > 0)) return 0;
   return Math.max(0, Math.round((1 - yearly / (monthly * 12)) * 100));
+}
+
+/** «اربط جهاز ثاني»: بدون نت نكمّل على آخر تأكيد ٧ أيام بالكثير، وما نتعدّى نهاية الاشتراك */
+export const LINK_OFFLINE_MS = 7 * DAY;
+export function linkUntil(serverUntil: unknown, now: number): number {
+  return typeof serverUntil === 'number' && serverUntil > now ? Math.min(serverUntil, now + LINK_OFFLINE_MS) : 0;
+}
+
+/** الكود من الخانة: أرقام عربية/فارسية ← إنجليزية، و٦ أرقام بالكثير */
+export function cleanCode(v: string): string {
+  return String(v ?? '')
+    .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660))
+    .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6f0))
+    .replace(/\D/g, '').slice(0, 6);
+}
+
+export function linkErrText(status: number): string {
+  return status === 404 || status === 400 ? 'الكود غلط أو انتهى وقته. اطلب كود جديد من الجهاز المشترك.'
+    : status === 402 ? 'ما لقينا اشتراك شغال على الجهاز الأول.'
+    : status === 409 ? 'وصلت الحد: جهازين مربوطة. فك واحد من الجهاز المشترك وجرّب نفس الكود.'
+    : status === 429 ? 'محاولات كثيرة. انتظر ١٠ دقايق وجرّب.'
+    : 'ما قدرنا نتأكد الحين. شيّك على النت وجرّب بعد شوي.';
 }

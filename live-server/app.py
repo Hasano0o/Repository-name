@@ -311,6 +311,11 @@ from towerdb import router as towerdb_router  # noqa: E402 — قاعدة أبر
 app.include_router(towerdb_router)
 from prosubs import router as prosubs_router  # noqa: E402 — تنبيهات اشتراكات Bandly Pro (١٩ ديسمبر)
 app.include_router(prosubs_router)
+try:  # «اربط جهاز ثاني» (٢٨ ديسمبر) — سكربت قديم ينسخ app.py بدون prolink.py ما يطيّح الخدمة
+    from prolink import router as prolink_router  # noqa: E402
+    app.include_router(prolink_router)
+except ModuleNotFoundError:
+    pass
 import sys as _sys  # noqa: E402
 import techprofile  # noqa: E402 — ملف الفني: الصور والأعمال والتعليقات (١٩ ديسمبر)
 techprofile.init(_sys.modules[__name__])
