@@ -105,7 +105,7 @@ test('BE3: detect + دخول SCRAM بنفس شكل commonPost + csrf يتحدّ�
 test('BE3: كلمة غلط ← رسالة بالمحاولات الباقية، والمحفوظة ما تنعاد', async () => {
   mock(false);
   const d = new HuaweiWifiDriver();
-  await assert.rejects(d.login('192.168.3.1', 'admin', 'wrong', { fresh: true }), /باقي 2 محاولة/);
+  await assert.rejects(d.login('192.168.3.1', 'admin', 'wrong', { fresh: true }), /باقي 1 محاولة/);
   const log = mock(true);
   await assert.rejects(new HuaweiWifiDriver().login('192.168.3.1', 'admin', 'wrong'), /رفضها الراوتر قبل/);
   assert.equal(log.length, 0);
@@ -132,6 +132,46 @@ test('القفل المؤقت (waitTime) ما يحفظ الكلمة «مرفوض
   await assert.rejects(new HuaweiWifiDriver().login('192.168.3.9', 'admin', 'Test@1234', { fresh: true }), /قافل/);
   mock(true);
   await new HuaweiWifiDriver().login('192.168.3.9', 'admin', 'Test@1234');
+});
+
+test('رد الدخول يتقرا مثل صفحة AX6: count = الغلطات، waitTime دقايق', () => {
+  const L = P.loginReply;
+  assert.deepEqual(L({ err: 0 }), { kind: 'ok' });
+  assert.deepEqual(L({ err: 2, errorCategory: 'user_pass_err', count: 1 }), { kind: 'password', left: 2 });
+  assert.deepEqual(L({ err: 2, errorCategory: 'Three_time_err', waitTime: 5 }), { kind: 'locked', minutes: 5 });
+  assert.deepEqual(L({ err: 2, errorCategory: 'Duplicate_login', waitTime: 0 }), { kind: 'busy' });
+  assert.deepEqual(L({ errcode: 1 }), { kind: 'csrf' });
+  assert.equal(L(null).kind, 'other');
+});
+
+function mockProof(replies: any[]) {
+  let i = 0;
+  (globalThis as any).fetch = async (url: string) => {
+    const u = new URL(url);
+    const res = (text: string) => ({ ok: true, status: 200, url, headers: { get: () => null }, text: async () => text } as any);
+    if (u.pathname === '/html/index.html') return res(PAGE);
+    if (u.pathname === '/api/system/user_login_nonce') return res(JSON.stringify({ err: 0, salt: SALT, iterations: 100, servernonce: SN }));
+    return res(JSON.stringify(replies[Math.min(i++, replies.length - 1)]));
+  };
+  return () => i;
+}
+
+test('زحمة جلسات ما تحفظ الكلمة «مرفوضة» (AX6 ٢٨ ديسمبر)', async () => {
+  mockProof([{ err: 2, errorCategory: 'Duplicate_login', waitTime: 0 }]);
+  await assert.rejects(new HuaweiWifiDriver().login('192.168.4.1', 'admin', 'Test@1234'), /الحد الأقصى/);
+  mock(true);
+  await new HuaweiWifiDriver().login('192.168.4.1', 'admin', 'Test@1234');
+});
+
+test('رمز حماية قديم ← نعيد مرة وحدة بس، وما تنحفظ مرفوضة', async () => {
+  let n = mockProof([{ errcode: 1 }, { err: 0, serversignature: SSIG }]);
+  await new HuaweiWifiDriver().login('192.168.4.2', 'admin', 'Test@1234');
+  assert.equal(n(), 2);
+  n = mockProof([{ errcode: 1 }]);
+  await assert.rejects(new HuaweiWifiDriver().login('192.168.4.2', 'admin', 'Test@1234'), /بداية الدخول/);
+  assert.equal(n(), 2);
+  mock(true);
+  await new HuaweiWifiDriver().login('192.168.4.2', 'admin', 'Test@1234');
 });
 
 // ٤ ديسمبر — BE3 حسن وراه أنتينا WIS (Bridge): wandetect من AUTH ١٢٠٤-٢٢٣٧

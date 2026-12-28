@@ -14,7 +14,7 @@ import { isLanHost } from '../../utils/host';
 import { isBadPassword, markBadPassword } from '../zte/formulaStore';
 import { cookieFrom } from '../hgont/parse';
 import type { ModelProfile } from '../models';
-import { Csrf, isHwWifiPage, csrfFromPage, pageUsesScram, modelFromPage, parseJson, scramProof, deviceInfoOf, hostsOf, hostUsageOf, uplinkOf } from './parse';
+import { Csrf, LoginReply, loginReply, isHwWifiPage, csrfFromPage, pageUsesScram, modelFromPage, parseJson, scramProof, deviceInfoOf, hostsOf, hostUsageOf, uplinkOf } from './parse';
 
 const PAGE = '/html/index.html';
 
@@ -93,9 +93,10 @@ export class HuaweiWifiDriver implements RouterDriver {
     this.csrf = null;
     const user = (username || '').trim() || 'admin';
     const fp = bytesToHex(sha256(utf8ToBytes(`hwwifi:${user}:${password}`)));
-    const key = 'hwwifi:' + host;
+    // «hwwifi2»: العلامات القديمة انحفظت أحياناً بدون ما تكون الكلمة غلط (٢٨ ديسمبر) — نتركها ونبدأ من جديد
+    const key = 'hwwifi2:' + host;
     if (!opts?.fresh && !opts?.lastTry && await isBadPassword(key, fp)) {
-      throw new Error('كلمة المرور المحفوظة رفضها الراوتر قبل — ما جرّبناها مرة ثانية عشان ما ينقفل. عدّلها من إعدادات الراوتر.');
+      throw new Error('كلمة المرور رفضها الراوتر قبل. افتح «تعديل الراوتر» واكتبها من جديد — وقفنا المحاولات عشان ما ينقفل.');
     }
     if (!password) throw new Error('اكتب كلمة مرور صفحة الراوتر (اللي حطيتها أول ما ركّبته — مو كلمة الواي فاي إلا لو اخترت نفسها).');
     const page = (await this.req(PAGE, { method: 'GET' }, 10000)).text;
@@ -108,27 +109,38 @@ export class HuaweiWifiDriver implements RouterDriver {
     this.csrf = csrfFromPage(page);
     if (!this.csrf) throw new Error('ما لقينا رمز الحماية في صفحة الراوتر — جرّب مرة ثانية.');
 
-    const firstNonce = bytesToHex(Crypto.getRandomBytes(32));
-    const ch = await this.post('system/user_login_nonce', { username: user, firstnonce: firstNonce });
-    diag(`[hwwifi] nonce: err=${ch?.err ?? '-'} errcode=${ch?.errcode ?? '-'} salt:${String(ch?.salt ?? '').length} it:${ch?.iterations ?? '-'} sn:${String(ch?.servernonce ?? '').length}`);
-    if (ch?.errcode || !ch?.salt || !ch?.servernonce || !Number(ch?.iterations)) {
-      throw new Error(`الراوتر رفض بداية الدخول${ch?.errcode ? ` (رمز ${ch.errcode})` : ''} — تأكد من اسم المستخدم (غالباً admin) وجرّب بعد دقيقة.`);
+    let r = await this.scramOnce(user, password);
+    // err/errcode = 1 بدون سبب ← رمز الحماية قديم، مو كلمة غلط: الصفحة نفسها تحدّث الرمز وتعيد (index.html AX6/WS8700)
+    if (r.kind === 'csrf') {
+      diag('[hwwifi] رمز الحماية قديم — نعيد مرة وحدة');
+      r = await this.scramOnce(user, password);
     }
-    const { clientProof, serverSignature } = scramProof(password, String(ch.salt), Number(ch.iterations), firstNonce, String(ch.servernonce));
-    const pr = await this.post('system/user_login_proof', { clientproof: clientProof, finalnonce: String(ch.servernonce) });
-    const ok = Number(pr?.err) === 0 && !pr?.errcode;
-    diag(`[hwwifi] proof: err=${pr?.err ?? '-'} errcode=${pr?.errcode ?? '-'} cat=${pr?.errorCategory ?? '-'} count=${pr?.count ?? '-'} wait=${pr?.waitTime ?? '-'} sig=${pr?.serversignature ? (pr.serversignature === serverSignature ? 'مطابق' : 'مختلف') : '-'}`);
-    if (!ok) {
-      const left = Number(pr?.count);
-      const wait = Number(pr?.waitTime);
-      // القفل المؤقت مو دليل إن الكلمة غلط — ما نحفظها «مرفوضة» (كانت تعلّق العضو للأبد — WS8700 ٢٠ ديسمبر)
-      if (!(Number.isFinite(wait) && wait > 0)) await markBadPassword(key, fp).catch(() => {});
-      if (Number.isFinite(wait) && wait > 0) throw new Error(`الراوتر قافل الدخول بعد محاولات غلط — انتظر ${Math.ceil(wait / 60)} دقيقة وجرّب.`);
-      throw new Error(`الراوتر رفض كلمة المرور${Number.isFinite(left) && left >= 0 ? ` — باقي ${left} محاولة قبل ما ينقفل` : ''}. هي كلمة صفحة الراوتر اللي اخترتها أول ما ركّبته.`);
+    if (r.kind === 'locked') throw new Error(`الراوتر قافل الدخول بعد محاولات غلط — انتظر ${r.minutes} دقيقة وجرّب.`);
+    if (r.kind === 'busy') throw new Error('الراوتر وصل الحد الأقصى من الأجهزة الداخلة على صفحته — سكّر صفحة الراوتر وتطبيق هواوي في الأجهزة الثانية، وجرّب بعد دقايق.');
+    if (r.kind === 'password') {
+      await markBadPassword(key, fp).catch(() => {});
+      throw new Error(`الراوتر رفض كلمة المرور${r.left !== undefined ? ` — باقي ${r.left} محاولة قبل ما ينقفل` : ''}. هي كلمة صفحة الراوتر اللي اخترتها أول ما ركّبته.`);
     }
+    // سبب ثاني غير الكلمة ← ما نحفظها «مرفوضة»
+    if (r.kind !== 'ok') throw new Error(`الراوتر رفض بداية الدخول${r.kind === 'other' && r.code ? ` (رمز ${r.code})` : ''} — تأكد من اسم المستخدم (غالباً admin) وجرّب بعد دقيقة.`);
     this.creds = { user, password };
     // دخلنا ← نمسح علامة «الكلمة مرفوضة» (قبل كانت تبقى ويرفض إعادة الاتصال بعدين وهو متصل)
     await markBadPassword(key, null).catch(() => {});
+  }
+
+  /** محاولة دخول وحدة (nonce ثم proof) — ترجّع سبب الرفض بدل ما ترميه */
+  private async scramOnce(user: string, password: string): Promise<LoginReply> {
+    const firstNonce = bytesToHex(Crypto.getRandomBytes(32));
+    const ch = await this.post('system/user_login_nonce', { username: user, firstnonce: firstNonce });
+    diag(`[hwwifi] nonce: err=${ch?.err ?? '-'} errcode=${ch?.errcode ?? '-'} cat=${ch?.errorCategory ?? '-'} salt:${String(ch?.salt ?? '').length} it:${ch?.iterations ?? '-'} sn:${String(ch?.servernonce ?? '').length}`);
+    if (ch?.errcode || !ch?.salt || !ch?.servernonce || !Number(ch?.iterations)) {
+      const why = loginReply(ch);
+      return why.kind === 'ok' ? { kind: 'other', code: '' } : why;
+    }
+    const { clientProof, serverSignature } = scramProof(password, String(ch.salt), Number(ch.iterations), firstNonce, String(ch.servernonce));
+    const pr = await this.post('system/user_login_proof', { clientproof: clientProof, finalnonce: String(ch.servernonce) });
+    diag(`[hwwifi] proof: err=${pr?.err ?? '-'} errcode=${pr?.errcode ?? '-'} cat=${pr?.errorCategory ?? '-'} count=${pr?.count ?? '-'} wait=${pr?.waitTime ?? '-'} sig=${pr?.serversignature ? (pr.serversignature === serverSignature ? 'مطابق' : 'مختلف') : '-'}`);
+    return loginReply(pr);
   }
 
   async logout(): Promise<void> {

@@ -56,6 +56,31 @@ export function scramProof(password: string, saltHex: string, iterations: number
   return { clientProof: bytesToHex(proof), serverSignature: bytesToHex(serverSig) };
 }
 
+/** رد الدخول (nonce/proof) — من صفحات AX6 «WS8700» و BE3 (تسجيل ١٣–١٤ ديسمبر) */
+export type LoginReply =
+  | { kind: 'ok' } | { kind: 'csrf' } | { kind: 'busy' }
+  | { kind: 'locked'; minutes: number }
+  | { kind: 'password'; left?: number }
+  | { kind: 'other'; code: string };
+
+/**
+ * كيف تقراه الصفحة نفسها: fail_lock_time = 3 والباقي = 3 − count (count = المحاولات الغلط، مو الباقي) ·
+ * waitTime بالدقايق · Duplicate_login / Too_Many_user = زحمة جلسات · err أو errcode = 1 ← تحدّث csrf وتعيد.
+ * بس user_pass_err معناها الكلمة غلط.
+ */
+export function loginReply(j: any): LoginReply {
+  if (Number(j?.err) === 0 && !j?.errcode) return { kind: 'ok' };
+  const cat = String(j?.errorCategory ?? '');
+  const wait = Number(j?.waitTime);
+  const count = Number(j?.count);
+  if (/duplicate|too_many_user/i.test(cat)) return { kind: 'busy' };
+  if (/pass_err/i.test(cat)) return { kind: 'password', left: count >= 1 && count <= 3 ? 3 - count : undefined };
+  if (wait > 0 || /three_time|lock/i.test(cat)) return { kind: 'locked', minutes: wait > 0 ? Math.ceil(wait) : 1 };
+  if (!cat && count > 0) return { kind: 'password', left: count <= 3 ? 3 - count : undefined };
+  if (!cat && (Number(j?.err) === 1 || Number(j?.errcode) === 1)) return { kind: 'csrf' };
+  return { kind: 'other', code: cat || String(j?.errcode ?? j?.err ?? '') };
+}
+
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : typeof v === 'number' ? String(v) : undefined);
 
 export interface HwWifiInfo { model?: string; software?: string; hardware?: string; uptimeSecs?: number }

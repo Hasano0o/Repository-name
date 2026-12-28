@@ -54,7 +54,7 @@ const isNoServiceOf = (x: Status) => !x.noCell && isNoService(x.signal, x.online
 const USUAL_MIN = 20;
 
 /** الخطأ جا من الراوتر نفسه (رمز رقمي أو رفض كلمة) — يعني الاتصال شغال */
-const routerSaid = (e: string) => /\(\d{3,6}\)|كلمة|المستخدم|محاولات|رفض الكلمة/.test(e) && !/تعذر الاتصال|ما رد/.test(e);
+const routerSaid = (e: string) => /\(\d{3,6}\)|كلمة|المستخدم|محاولات|رفض الكلمة|الحد الأقصى/.test(e) && !/تعذر الاتصال|ما رد/.test(e);
 
 export default function RoutersList() {
   const [items, setItems] = useState<SavedRouter[]>([]);

@@ -4,6 +4,9 @@
  * نص ما له ترجمة يطلع عربي — فزيد هنا بأي وقت.
  */
 export const EN: Record<string, string> = {
+  'هواوي AX6: إصلاح «كلمة المرور رفضها الراوتر قبل»': 'Huawei AX6: fixed the “router already rejected the password” error',
+  'كلمة المرور رفضها الراوتر قبل. افتح «تعديل الراوتر» واكتبها من جديد — وقفنا المحاولات عشان ما ينقفل.': 'Wrong saved password. Open “Edit router” and enter it again. We stopped trying to avoid a lockout.',
+  'الراوتر وصل الحد الأقصى من الأجهزة الداخلة على صفحته — سكّر صفحة الراوتر وتطبيق هواوي في الأجهزة الثانية، وجرّب بعد دقايق.': 'Too many devices are signed in to the router. Close its web page and the Huawei app on other devices, then try again in a few minutes.',
   'هواوي H155-383: اسم المستخدم الغلط ما عاد يقفل الراوتر': 'Huawei H155-383: a wrong username no longer locks the router',
   "إلغاء الحظر": "Unblock",
   "احظر": "Block",
@@ -4741,6 +4744,8 @@ export const EN: Record<string, string> = {
 };
 
 export const EN_PATTERNS: Record<string, string> = {
+  'الراوتر رفض كلمة المرور — باقي {0} محاولة قبل ما ينقفل. هي كلمة صفحة الراوتر اللي اخترتها أول ما ركّبته.': 'The router rejected the password. Attempts left before lockout: {0}. Use the router page password you chose at setup.',
+  'الراوتر قافل الدخول بعد محاولات غلط — انتظر {0} دقيقة وجرّب.': 'The router locked sign-in after wrong attempts. Wait {0} min, then try again.',
   'نحدّث لحاله خلال {0}': 'Updating in {0}',
   "{0} الأولوية العالية تخلي الجهاز ياخذ السرعة قبل الباقي (مثل جوال اللعب)، والمنخفضة ياخذ اللي يتبقى.": "{0}\n\nHigh priority gives the device speed before the others (like a gaming phone). Low priority gets what is left.",
   "{0} · المتبقي {1}": "{0} · {1} left",
