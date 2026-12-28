@@ -51,6 +51,7 @@ const files = [
   'src/utils/caGuardCore.ts',
   'src/utils/caView.ts',
   'src/services/caWake.ts',
+  'src/utils/autoUpdate.ts',
   'src/store/caGuard.ts',
   'src/utils/fupCore.ts',
   'src/utils/format.ts',

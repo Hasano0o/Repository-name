@@ -4741,6 +4741,7 @@ export const EN: Record<string, string> = {
 };
 
 export const EN_PATTERNS: Record<string, string> = {
+  'نحدّث لحاله خلال {0}': 'Updating in {0}',
   "{0} الأولوية العالية تخلي الجهاز ياخذ السرعة قبل الباقي (مثل جوال اللعب)، والمنخفضة ياخذ اللي يتبقى.": "{0}\n\nHigh priority gives the device speed before the others (like a gaming phone). Low priority gets what is left.",
   "{0} · المتبقي {1}": "{0} · {1} left",
   "آخر تحديث {0}": "Updated {0}",

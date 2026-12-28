@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { AppState, Modal } from 'react-native';
+import { AppState, Keyboard, Modal } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { usePathname } from 'expo-router';
 import { View, Text, Pressable } from '../i18n/rn';
 import * as Updates from 'expo-updates';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -11,16 +13,25 @@ import { activeOps } from '../store/activeOps';
 /** عملية شغالة (نافذة تقدّم أو أي عملية لها اسم — تجربة تركيبات، بحث…) ← ما نقاطعها بالتحديث */
 const opBusy = () => progress.active() || activeOps.isRunning();
 import { sheet } from '../i18n';
+import { applyOnReturn, AUTO_SECONDS, canAuto, safeToReload } from '../utils/autoUpdate';
+
+const TRIED_KEY = 'bandly.autoUpdate.tried';
 
 /**
  * تحديث عن بُعد — التطبيق ينزّل التحديث بالخلفية عند الفتح.
- * لما يجهز: نافذة واضحة في نص الشاشة «حدّث الحين» (ما تطلع وقت عملية شغالة على الراوتر).
- * لو اختار «لاحقاً»: يبقى زر صغير فوق يذكّره.
+ * لما يجهز وهو في الرئيسية أو صفحة الراوتر: نافذة تعدّ ٥ ثواني وتحدّث لحالها (٢٨ ديسمبر — كثير يتجاهلونها).
+ * «لاحقاً»: زر صغير فوق، ويتطبّق لحاله أول ما يرجع للتطبيق بعد ٣٠ ث. في شاشات الكتابة والقياس: الزر الصغير بس.
+ * ما نقاطع عملية على الراوتر، ونفس التحديث يتطبّق لحاله مرة وحدة (لو انكسر ما ندخل في حلقة).
  */
 export function UpdateBanner() {
   const { isUpdatePending, isUpdateAvailable, isDownloading, downloadedUpdate, availableUpdate } = Updates.useUpdates();
   const [later, setLater] = useState(false);
   const [busy, setBusy] = useState(opBusy());
+  const path = usePathname();
+  /** undefined = لسا ما قرينا التخزين */
+  const [tried, setTried] = useState<string | null | undefined>(undefined);
+  const [left, setLeft] = useState(AUTO_SECONDS);
+  useEffect(() => { AsyncStorage.getItem(TRIED_KEY).catch(() => null).then(setTried); }, []);
   const insets = useSafeAreaInsets();
 
   // النت يقطع أثناء التحميل (أندرويد يفشّله بعد ١٠ ث وقوف) ← نعيد بعد ٢٠ ث ثم دقيقة، وبعدها مع الفحص الجاي (٢٥ ديسمبر).
@@ -55,7 +66,7 @@ export function UpdateBanner() {
   // وكل ١٠ دقايق وهو مفتوح — عشان يوصل التحديث بدون ما يقفل ويفتح مرتين.
   const lastCheck = useRef(Date.now());
   const leftAt = useRef(0);
-  const pendingRef = useRef({ pending: false, silent: false });
+  const autoRef = useRef<(awayMs: number) => boolean>(() => false);
   useEffect(() => {
     if (!Updates.isEnabled || __DEV__) return;
     const check = (minGap: number) => {
@@ -72,11 +83,8 @@ export function UpdateBanner() {
       if (st === 'background') { leftAt.current = Date.now(); return; }
       if (st !== 'active') return;
       const away = leftAt.current ? Date.now() - leftAt.current : 0;
-      // تحديث صامت نازل وجاهز والمستخدم كان برا ٣٠ ث+ ← نطبّقه على طول (ما فيه عملية شغالة)
-      if (pendingRef.current.pending && pendingRef.current.silent && away > 30_000 && !opBusy()) {
-        Updates.reloadAsync().catch(() => {});
-        return;
-      }
+      // تحديث نازل وجاهز والمستخدم كان برا ٣٠ ث+ ← نطبّقه على طول
+      if (autoRef.current(away)) return;
       check(45_000);
     });
     const t = setInterval(() => { if (AppState.currentState === 'active') check(9 * 60_000); }, 10 * 60_000);
@@ -93,11 +101,39 @@ export function UpdateBanner() {
   // تحديث صامت: ينزل ويتطبّق لحاله أول ما يفتح التطبيق من جديد — بدون نافذة
   const m: any = (downloadedUpdate ?? availableUpdate)?.manifest;
   const silent = !!(m?.extra?.expoClient?.extra?.silentUpdate);
-  pendingRef.current = { pending: isUpdatePending, silent };
-  if (!Updates.isEnabled || !isUpdatePending || busy || silent) return null;
+  const id: string | null = m?.id ?? null;
+  const now = () => ({ path, busy: opBusy(), typing: Keyboard.isVisible(), triedId: tried ?? null, id });
   const reload = () => Updates.reloadAsync().catch(() => {});
+  /** نسجّل المحاولة قبل ما نعيد التشغيل — لو ما انحفظت ما نطبّقه لحاله (حماية من الحلقة) */
+  const autoReload = async () => {
+    if (!id) return;
+    try { await AsyncStorage.setItem(TRIED_KEY, id); } catch { setLater(true); return; }
+    setTried(id);
+    reload();
+  };
+  autoRef.current = (away) => {
+    if (!isUpdatePending || tried === undefined || !applyOnReturn(now(), away)) return false;
+    void autoReload();
+    return true;
+  };
 
-  if (later) {
+  const open = Updates.isEnabled && isUpdatePending && !busy && !silent && !later && safeToReload(path);
+  const counting = open && tried !== undefined && !!id && tried !== id;
+  const tick = useRef(() => {});
+  tick.current = () => {
+    if (AppState.currentState !== 'active' || !canAuto(now())) return; // مشغول أو يكتب ← نوقف العدّ مكانه
+    if (left <= 1) void autoReload(); else setLeft(left - 1);
+  };
+  useEffect(() => {
+    if (!counting) return;
+    setLeft(AUTO_SECONDS);
+    const t = setInterval(() => tick.current(), 1000);
+    return () => clearInterval(t);
+  }, [counting]);
+
+  if (!Updates.isEnabled || !isUpdatePending || busy || silent) return null;
+
+  if (!open) {
     return (
       <View style={[s.pillWrap, { top: insets.top + 8 }]} pointerEvents="box-none">
         <Pressable onPress={reload} style={({ pressed }) => [s.pill, pressed && { opacity: 0.85 }]}>
@@ -120,7 +156,7 @@ export function UpdateBanner() {
           <View style={s.body}>
             <Text style={s.note}>التحديث نزل خلاص — ياخذ ثانيتين والتطبيق يرجع مثل ما هو. راوتراتك وإعداداتك ما تتغير.</Text>
             <Pressable onPress={reload} style={({ pressed }) => [s.btn, pressed && { opacity: 0.9, transform: [{ scale: 0.98 }] }]}>
-              <Text style={s.btnTxt}>حدّث الحين</Text>
+              <Text style={s.btnTxt}>{counting ? `نحدّث لحاله خلال ${left}` : 'حدّث الحين'}</Text>
             </Pressable>
             <Pressable onPress={() => setLater(true)} hitSlop={8} style={s.laterBtn}>
               <Text style={s.laterTxt}>لاحقاً</Text>
