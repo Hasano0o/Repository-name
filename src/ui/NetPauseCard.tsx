@@ -87,9 +87,10 @@ export function NetPauseCard({ info, devs, nameOf, onChange }: {
         try {
           if (m) await requestNotifyPermission();
           const res = await pauseNet(info, chosen.map(d => ({ mac: d.mac, name: nameOf(d.mac) })), m, devs.find(mine)?.mac);
-          if (res.failed.length || res.skipped.length) {
-            Alert.alert(res.ok.length ? 'انوقف بعضها' : 'ما انوقف النت', [
+          if (res.failed.length || res.skipped.length || res.still.length) {
+            Alert.alert(res.still.length && !res.failed.length ? 'النت لسا شغال عنده' : res.ok.length ? 'انوقف بعضها' : 'ما انوقف النت', [
               res.failed.length ? `ما انوقف: ${res.failed.join('، ')}${res.why ? `\n${res.why}` : ''}` : '',
+              res.still.length ? `${res.still.join('، ')}\n${res.stillWhy ?? ''}` : '',
               res.skipped.length ? `محظور من قبل فما تغيّر: ${res.skipped.join('، ')}` : '',
             ].filter(Boolean).join('\n\n'));
           } else haptic.success();

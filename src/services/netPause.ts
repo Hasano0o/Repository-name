@@ -24,10 +24,10 @@ async function endNotif(until: number): Promise<string | undefined> {
 }
 
 /** يوقف الأجهزة المختارة. mins = 0 ← لين ترجّعها بنفسك */
-export async function pauseNet(r: SavedRouter, want: { mac: string; name: string }[], mins: number, self?: string): Promise<{ ok: Pause[]; skipped: string[]; failed: string[]; why?: string }> {
+export async function pauseNet(r: SavedRouter, want: { mac: string; name: string }[], mins: number, self?: string): Promise<{ ok: Pause[]; skipped: string[]; failed: string[]; why?: string; still: string[]; stillWhy?: string }> {
   const until = mins ? Date.now() + mins * 60_000 : 0;
   const ok: Pause[] = [], failed: string[] = [];
-  let skipped: string[] = [], why: string | undefined;
+  let skipped: string[] = [], why: string | undefined, still: string[] = [], stillWhy: string | undefined;
   await routerWrite(r, async d => {
     if (!d.blockDevice) throw new Error('راوترك ما يسمح بإيقاف الأجهزة من التطبيق');
     const blocked = d.getBlockedDevices ? (await d.getBlockedDevices()).map(x => normMac(x.mac))
@@ -51,6 +51,10 @@ export async function pauseNet(r: SavedRouter, want: { mac: string; name: string
         diag(`[pause] block ✗ ${why}`);
       }
     }
+    if (ok.length && d.blockCheck) {
+      const on = await d.blockCheck(ok.map(x => x.mac)).catch(() => []);
+      still = on.map(x => ok.find(o => o.mac === normMac(x.mac))?.name ?? x.mac); stillWhy = on[0]?.why;
+    }
   }, { label: 'إيقاف النت' });
   if (ok.length && until) {
     const id = await endNotif(until);
@@ -58,7 +62,7 @@ export async function pauseNet(r: SavedRouter, want: { mac: string; name: string
     try { const m = await import('../tasks/monitor'); if (!(await m.isMonitorRegistered())) await m.startMonitor(15); } catch {}
     if (id) { const s = await getPauses(r.id); await savePauses(r.id, { ...s, notifs: [...s.notifs, { id, until }] }); }
   }
-  return { ok, skipped, failed, why };
+  return { ok, skipped, failed, why, still, stillWhy };
 }
 
 /** يرجّع النت للأجهزة المعطاة (من اللي وقّفناها بس). اللي فشل يبقى محفوظ للمرة الجاية */

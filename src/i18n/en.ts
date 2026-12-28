@@ -1251,6 +1251,12 @@ export const EN: Record<string, string> = {
   'حظر': 'Block',
   'ما انفك الحظر': 'Could not unblock',
   'زيكسل EX3301-T0: إصلاح رفض الراوتر لحظر الأجهزة وحفظ الواي فاي': 'Zyxel EX3301-T0: fixed the router rejecting device blocking and Wi-Fi changes',
+  "هواوي: بعد حظر الجهاز نتأكد إنه انفصل، ولو لسا متصل نقول لك السبب": "Huawei: after blocking a device we check it dropped off, and tell you why if it didn't",
+  "النت لسا شغال عنده": "Still online",
+  "الراوتر حفظ الحظر، بس الجهاز داخل بالكيبل أو عن طريق جهاز موصّل بكيبل. حظر هواوي على الواي فاي بس.": "The router saved the block, but the device is on a cable or behind a wired device. Huawei's block only covers Wi-Fi.",
+  "الراوتر حفظ الحظر، بس الجهاز لسا يظهر متصل. لو داخل من مقوّي واي فاي فحظر الراوتر ما يوصله: احظره من المقوّي نفسه.": "The router saved the block, but the device still shows as connected. If it joins through a Wi-Fi extender, the router's block can't reach it: block it on the extender.",
+  "الراوتر قبل أمر الحظر بس ما حفظه": "The router accepted the block but didn't save it",
+  "الراوتر قبل فك الحظر بس الجهاز لسا في القائمة": "The router accepted the unblock but the device is still on the list",
   'ما تم الحظر': "Couldn't block",
   'رجوع للتلقائي': 'Back to automatic',
   'بنشيل قفل التردد والبرج، ونخلي الراوتر يختار بنفسه. الإنترنت بينقطع لحظات.':

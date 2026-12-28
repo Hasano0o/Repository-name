@@ -144,7 +144,11 @@ export default function DeviceScreen() {
         onPress: async () => {
           setBusy(true);
           try {
-            await withSession(info, drv => drv.blockDevice!(d.mac, block, d.name), false);
+            const on = await withSession(info, async drv => {
+              await drv.blockDevice!(d.mac, block, d.name);
+              return block && drv.blockCheck ? drv.blockCheck([d.mac]).catch(() => []) : [];
+            }, false);
+            if (on.length) Alert.alert('النت لسا شغال عنده', on[0].why);
             setError('');
             await load(info);
           } catch (e: any) {

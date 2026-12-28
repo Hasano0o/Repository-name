@@ -1,3 +1,4 @@
+import { hwExBlocked, hwStillOn, StillOn } from './macBlock';
 import * as Crypto from 'expo-crypto';
 import { hwLabs, hwRunLab, type HwLabIo } from './labs';
 import type { LabItem } from '../types';
@@ -1607,6 +1608,32 @@ export class HuaweiDriver implements RouterDriver {
       .map(idx => `<Ssid><Index>${idx}</Index><WifiMacFilterStatus>${status}</WifiMacFilterStatus>${slots}</Ssid>`)
       .join('');
     await this.post('wlan/multi-macfilter-settings', `<Ssids>${body}</Ssids>`);
+    // نتأكد إنه انحفظ. ما قدرنا نقرأ (الواي فاي ممكن يعيد التشغيل) = ما نقول فشل
+    const wait = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
+    await wait(1500);
+    if (block) {
+      const ex = async () => hwExBlocked(await this.get('wlan/multi-macfilter-settings-ex'), target);
+      let on = await ex().catch(() => null);
+      if (on === false) {
+        // نفس شكل الصفحة: عنصر واحد Index 0
+        diag('[huawei] الحظر ما اشتغل في الفلتر الجديد — نعيده بشكل الصفحة');
+        await this.post('wlan/multi-macfilter-settings', `<Ssids><Ssid><Index>0</Index><WifiMacFilterStatus>${status}</WifiMacFilterStatus>${slots}</Ssid></Ssids>`);
+        await wait(1500);
+        on = await ex().catch(() => null);
+      }
+      diag(`[huawei] حظر جهاز: الفلتر الجديد ${on === null ? 'ما ينقرأ' : on ? '✓' : '✗'}`);
+    }
+    const after = await this.readMacFilter().catch(() => null);
+    if (after && (after.status === '2' && after.entries.some(e => e.mac === target)) !== block) {
+      throw new Error(block ? 'الراوتر قبل أمر الحظر بس ما حفظه' : 'الراوتر قبل فك الحظر بس الجهاز لسا في القائمة');
+    }
+  }
+  /** بعد الحظر: مين لسا متصل (كيبل أو مقوّي — فلتر هواوي على الواي فاي بس) */
+  async blockCheck(macs: string[]): Promise<StillOn[]> {
+    const left = await hwStillOn(macs, { devices: () => this.getDevices(), hosts: () => this.get('system/HostInfo') }, ms => new Promise(r => setTimeout(r, ms)));
+    diag(`[huawei] بعد الحظر: ${left.length ? `${left.length} لسا متصل` : 'انفصلوا'}`);
+    try { void require('../../services/errors').reportStat('hw-block', left.length ? `still · ${left[0].why.slice(0, 60)}` : 'off', this.name); } catch {}
+    return left;
   }
   async getUsage(): Promise<Usage> {
     const xml = await this.get('monitoring/month_statistics');

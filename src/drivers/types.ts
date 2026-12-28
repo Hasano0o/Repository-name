@@ -440,6 +440,8 @@ export interface RouterDriver {
   getDsl?(): Promise<DslStatus | null>;
   getBlockedDevices?(): Promise<ConnectedDevice[]>;
   blockDevice?(mac: string, block: boolean, name?: string): Promise<void>;
+  /** بعد الحظر: الأجهزة اللي لسا متصلة وليش (فلتر الراوتر ما يوصلها) */
+  blockCheck?(macs: string[]): Promise<{ mac: string; why: string }[]>;
   /** حد سرعة الجهاز من الراوتر نفسه — null = الراوتر أو الجهاز ما يدعمه (TP-Link الواجهة الجديدة) */
   getSpeedLimit?(mac: string): Promise<SpeedLimit | null>;
   /** صفر للاثنين = يشيل الحد */
