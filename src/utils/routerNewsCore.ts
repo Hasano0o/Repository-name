@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings' | 'pro';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-28', drivers: '*', go: 'device', icon: '💾', title: 'نسخة احتياطية لأسماء أجهزتك', text: 'احفظها في ملف واسترجعها في جوال ثاني' },
   { at: '2026-12-28', drivers: '*', go: 'router', icon: '🔗', title: 'صفحات «أفضل إعداد» والدمج بشكل جديد', text: 'كل خيارات الترددات والدمج، نهاري وليلي' },
   { at: '2026-12-28', drivers: '*', go: 'router', icon: '✨', title: 'ثلاث صفحات بشكل جديد', text: 'اختبار السرعة ومُحسّن الألعاب والعائلة، نهاري وليلي' },
   { at: '2026-12-28', drivers: '*', go: 'router', icon: '🤖', title: '«اضبط لي كل شي» بشكل جديد', text: 'صفحة أوضح نهاري وليلي، وكل صف يفتح لك صفحته' },

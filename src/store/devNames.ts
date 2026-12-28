@@ -21,6 +21,13 @@ export async function saveNick(mac: string, nick: DevNick | null): Promise<void>
   try { await AsyncStorage.setItem(KEY, JSON.stringify(next)); } catch {}
 }
 
+/** استعادة نسخة: يرمي لو ما انحفظت (عشان ما نقول «تم» وهي ما انحفظت) */
+export async function saveAllNicks(next: DevNicks): Promise<void> {
+  await AsyncStorage.setItem(KEY, JSON.stringify(next));
+  cache = next;
+  subs.forEach(f => f(next));
+}
+
 export function useDevNicks(): DevNicks {
   const [n, setN] = useState<DevNicks>(cache ?? {});
   useEffect(() => {

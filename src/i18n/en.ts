@@ -4,6 +4,32 @@
  * نص ما له ترجمة يطلع عربي — فزيد هنا بأي وقت.
  */
 export const EN: Record<string, string> = {
+  'نسخة احتياطية للأسماء': 'Device names backup',
+  'احفظ أسماء أجهزتك وأيقوناتها في ملف، واسترجعها في جوال ثاني أو بعد ما تحذف التطبيق.': 'Save your device names and icons to a file, then restore them on another phone or after reinstalling the app.',
+  'احفظ في مجلد': 'Save to a folder',
+  'شارك الملف': 'Share file',
+  'احفظ نسخة': 'Save a backup',
+  'استعادة نسخة': 'Restore a backup',
+  'ما سمّيت أي جهاز للحين. اضغط أي جهاز فوق وسمّه، وبعدها احفظ نسخة.': "You haven't named any device yet. Tap a device above to name it, then save a backup.",
+  'ما انحفظت النسخة': 'Backup not saved',
+  'ما قدرنا نكتب الملف — جرّب «شارك الملف».': "Couldn't write the file. Try “Share file”.",
+  'المشاركة مو متاحة على جهازك': "Sharing isn't available on your device",
+  'انحفظت النسخة ✓': 'Backup saved ✓',
+  'تلقاها في المجلد اللي اخترته، ولاستعادتها اضغط «استعادة نسخة».': "It's in the folder you chose. To restore it, tap “Restore a backup”.",
+  'الملف مو نسخة أسماء': 'Not a names backup',
+  'اختر ملف Bandly-names اللي حفظته من هنا.': 'Choose the Bandly-names file you saved from here.',
+  'ما قدرنا نقرا الملف': "Couldn't read the file",
+  'النسخة فاضية': 'The backup is empty',
+  'ما فيها ولا اسم جهاز.': 'It has no device names.',
+  'أسماؤك مطابقة للنسخة': 'Your names already match the backup',
+  'ما فيه شي يتغيّر.': 'Nothing to change.',
+  'نستعيد الأسماء؟': 'Restore the names?',
+  'استعد': 'Restore',
+  'رجعت أسماء أجهزتك.': 'Your device names are back.',
+  'ما انحفظت الأسماء': "Names weren't saved",
+  'الجوالات اللي تستخدم «عنوان واي فاي خاص» يتغيّر عنوانها مع كل شبكة، فممكن ما يطلع اسمها على راوتر ثاني.': 'Phones using a “private Wi-Fi address” change address per network, so their names may not appear on another router.',
+  'نسخة احتياطية لأسماء أجهزتك': 'Back up your device names',
+  'احفظها في ملف واسترجعها في جوال ثاني': 'Save them to a file and restore them on another phone',
   'الدمج وقت التحميل (آخر ١٠ دقايق)': 'Aggregation while downloading (last 10 minutes)',
   'الترددات الشغّالة وقت القياس': 'Bands active during the test',
   'ما اشتغل تردد ثانوي حتى مع التحميل. البرج هو اللي يشغّل الدمج، فغالباً ما يدمج تردداتك المختارة الحين.': 'No secondary band became active even under load. The tower controls aggregation, so it is probably not combining your chosen bands right now.',
@@ -4605,6 +4631,7 @@ export const EN: Record<string, string> = {
 };
 
 export const EN_PATTERNS: Record<string, string> = {
+  'أسماء جديدة: {0} · أسماء تتبدّل: {1}. الباقي ما يتغيّر.': 'New names: {0} · Names replaced: {1}. Everything else stays the same.',
   'الكلمة الجديدة: {0} اكتبها أو صوّر الشاشة. لو ضاعت، الراوتر يحتاج ضبط مصنع.': "New password:\n{0}\n\nWrite it down or take a screenshot. If you lose it, the router needs a factory reset.",
   'انقطع الاتصال وقت التغيير. كلمة الراوتر الحين وحدة من ثنتين: الجديدة: {0} أو القديمة اللي دخلت فيها. تأكد إنك على واي فاي الراوتر وجرّب الجديدة أول.': "The connection dropped during the change. The router password is now one of two:\nThe new one: {0}\nor the old one you signed in with.\n\nMake sure you're on the router's Wi-Fi and try the new one first.",
   'الكلمة الحين: {0} حطيناها لك في الخانة، بس الدخول بعدها ما كمل: {1}': "The password is now: {0}\nWe filled it in for you, but signing in afterwards didn't finish:\n{1}",

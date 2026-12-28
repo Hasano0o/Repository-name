@@ -9,6 +9,7 @@ import { GlassCard } from '../../src/ui/GlassCard';
 import { UsageRing } from '../../src/ui/UsageRing';
 import { DeviceRow } from '../../src/ui/DeviceRow';
 import { DeviceNameSheet } from '../../src/ui/DeviceNameSheet';
+import { NamesBackupCard } from '../../src/ui/NamesBackupCard';
 import { SpeedLimitSheet } from '../../src/ui/SpeedLimitSheet';
 import { useDevNicks } from '../../src/store/devNames';
 import { shownName } from '../../src/utils/devNames';
@@ -280,6 +281,7 @@ export default function DeviceScreen() {
           </View>
         )}
       </GlassCard>
+      <NamesBackupCard devices={devices} />
       {info && <MaxUsersCard r={info} />}
       {info && <DeviceUsageCard r={info} />}
     </ScrollView>
