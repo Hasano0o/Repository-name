@@ -24,6 +24,9 @@ export function mtSecs(v: unknown): number {
 /** صفحة WebFig */
 export const mtIsPage = (html: string): boolean => /RouterOS|mikrotik|webfig/i.test(html.slice(0, 20000));
 
+/** النسخة المكتوبة في صفحة WebFig: «RouterOS v6.48.6» ← «6.48.6» */
+export const mtPageVersion = (html: string): string | undefined => html.replace(/<[^>]+>/g, ' ').match(/RouterOS\s*v?\s*(\d+\.\d+(?:\.\d+)?)/i)?.[1];
+
 /** الأجهزة من DHCP، ولو الراوتر مو هو اللي يوزّع العناوين ← جدول ARP */
 export function mtDevices(leases: MtRow[], arp: MtRow[] = []): ConnectedDevice[] {
   const out = new Map<string, ConnectedDevice>();

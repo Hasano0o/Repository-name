@@ -78,7 +78,8 @@ test('MikroTik: دخول وقراءة — الأجهزة والنت والسرع
 });
 test('MikroTik: رسائل الدخول — كلمة غلط · نظام قديم · https لو http مقفول', async () => {
   router(); await assert.rejects(new MikrotikDriver().login('192.168.88.1', 'admin', 'x'), /كلمة المرور غلط/);
-  router({ v6: true }); await assert.rejects(new MikrotikDriver().login('192.168.88.1', 'admin', 'pw'), /RouterOS 7\.9/);
+  router({ v6: true }); await assert.rejects(new MikrotikDriver().login('192.168.88.1', 'admin', 'pw'), /أقدم من 7\.9/);
+  assert.equal(P.mtPageVersion('<h1>RouterOS v6.48.6</h1>'), '6.48.6'); assert.equal(P.mtPageVersion('<h1>RouterOS <b>v7.8</b></h1>'), '7.8'); assert.equal(P.mtPageVersion('<title>RouterOS</title>'), undefined);
   router({ https: true }); const d = new MikrotikDriver(); await d.login('192.168.88.1', 'admin', 'pw'); assert.equal((d as any).scheme, 'https');
 });
 test('MikroTik بشريحة: 4G + 5G من monitor', async () => {

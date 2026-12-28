@@ -14,7 +14,7 @@ import { b64, utf8 } from '../zyxel/crypto';
 import type { ModelProfile } from '../models';
 import {
   MtRow, MtWan, MtWifi, mtBlockBody, mtBlocked, mtBlockRules, mtDevices, mtExtras, mtFasttrack, mtFirst, mtHasSim, mtIsPage, mtLabs, mtLimitOf, mtMine, mtNetwork,
-  mtNoFastBodies, mtNum, mtQueueBody, mtSecs, mtSignal, mtTemps, mtUplink, mtWan, mtWifis, mtYes,
+  mtNoFastBodies, mtNum, mtPageVersion, mtVersion, mtQueueBody, mtSecs, mtSignal, mtTemps, mtUplink, mtWan, mtWifis, mtYes,
 } from './parse';
 
 class MtError extends Error { constructor(msg: string, readonly status: number) { super(msg); } }
@@ -77,6 +77,13 @@ export class MikrotikDriver implements RouterDriver {
     diag(`[mikrotik] login ${this.scheme} → ${r?.status ?? '✗'} · ${r?.j?.version ?? ''} · ${r?.j?.['board-name'] ?? ''}`);
     if (r?.status === 401) throw new Error('كلمة المرور غلط أو الحساب ما له صلاحية rest-api. اكتب نفس الاسم والكلمة اللي تدخل فيها WinBox.');
     if (r?.status === 500) throw new Error('حسابك في MikroTik ما عنده صلاحية api — ادخل بحساب صلاحيته full.');
+    // الصفحة تفتح و /rest = 404 ← النظام أقدم من 7.9 (عضو HONOR ٢٨ ديسمبر: www شغالة و https مقفول)
+    if (r?.status === 404) {
+      const v = await http(`${this.base('http')}/`, { credentials: 'omit' } as RequestInit, 5000).then(x => x.text()).then(mtPageVersion).catch(() => undefined);
+      diag(`[mikrotik] نسخة الصفحة: ${v ?? '؟'}`);
+      if (v && mtVersion(v) < 709) throw new Error(`راوترك على RouterOS ${v}، والتحكم من التطبيق يحتاج 7.9 أو أحدث. كلمتك ما لها علاقة.`);
+      if (!v) throw new Error('نظام راوترك (RouterOS) غالباً أقدم من 7.9، والتحكم من التطبيق يحتاج 7.9 أو أحدث. كلمتك ما لها علاقة.');
+    }
     if (r?.status !== 200 || !r.j?.version) throw new Error('راوترك ما فتح التحكم من التطبيق. يحتاج RouterOS 7.9 أو أحدث، وخدمة www شغالة من WinBox: IP ثم Services.');
     this.res = r.j;
     const board = String(r.j['board-name'] ?? '').trim();

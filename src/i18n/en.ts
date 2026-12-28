@@ -4,6 +4,7 @@
  * نص ما له ترجمة يطلع عربي — فزيد هنا بأي وقت.
  */
 export const EN: Record<string, string> = {
+  'نظام راوترك (RouterOS) غالباً أقدم من 7.9، والتحكم من التطبيق يحتاج 7.9 أو أحدث. كلمتك ما لها علاقة.': "Your router's system (RouterOS) is probably older than 7.9. App control needs 7.9 or newer. This isn't about your password.",
   "ما فيه حجب محفوظ": "No saved blocks",
   'MikroTik بشريحة: الإشارة والأجهزة والتحكم. تثبيت الترددات والأبراج مو متاح للحين.': "MikroTik with a SIM: signal, devices and controls. Band and cell locking is not available yet.",
   'راوتر بدون شريحة، فما فيه إشارة ولا أبراج. المتاح: الأجهزة، الحظر، تحديد السرعة، الواي فاي، وإعادة التشغيل.': "No SIM in this router, so no signal or towers. Available: devices, blocking, speed limits, Wi-Fi and reboot.",
@@ -4837,6 +4838,7 @@ export const EN: Record<string, string> = {
 };
 
 export const EN_PATTERNS: Record<string, string> = {
+  'راوترك على RouterOS {0}، والتحكم من التطبيق يحتاج 7.9 أو أحدث. كلمتك ما لها علاقة.': "Your router runs RouterOS {0}. App control needs 7.9 or newer. This isn't about your password.",
   'الراوتر ما قبل الدخول (رمز {0}) — جرّب بعد دقيقة، ولو تكرر اضغط «أرسل الخطأ للمطوّر».': "The router didn't accept the sign-in (code {0}). Try again in a minute. If it keeps happening, tap “Send error to developer”.",
   "ما قدرنا نقرأ صفحة حظر الأجهزة من الراوتر — ما غيّرنا شي. ({0})": "We couldn't read the device-blocking page from the router. Nothing was changed. ({0})",
   'الراوتر رفض إعادة التشغيل ({0})': 'The router refused to restart ({0})',
