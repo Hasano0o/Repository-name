@@ -38,7 +38,7 @@ import { routerArtKind } from '../../src/ui/RouterArt';
 import { RadarPoint } from '../../src/ui/SignalRadar';
 import { MetricRings, RingSpec } from '../../src/ui/MetricRing';
 import { Icon, IconName } from '../../src/ui/Icon';
-import { buildFeatureGroups, FAMILY_DRIVERS, onPageKeys, withoutKeys } from '../../src/ui/featureGroups';
+import { buildFeatureGroups, CONTROL_IF_EXTRAS, FAMILY_DRIVERS, onPageKeys, withoutKeys } from '../../src/ui/featureGroups';
 import { HeroCard, MetricCard, Section, TileGrid, ToolTile, GroupTitle } from '../../src/ui/Cards';
 import { useHomeLayout } from '../../src/store/homeLayout';
 import { adIndex, CARDS, CardId, cardInfo, featKey, groupOf, isFeat, layoutRows, sameOrder } from '../../src/utils/homeLayoutCore';
@@ -123,7 +123,7 @@ const featuresOf = (d: RouterDriver): Features => ({
   antenna: !!d.getAntenna,
   cellular: !!d.getSignal,
   optic: !!d.getOptic, wifiCh: !!d.getWifiRadios,
-  control: (d.id === 'zte-ng' || d.id === 'hgont' || d.id === 'zyxel' || d.id === 'aurora') && !!d.getExtras, family: (!!d.blockDevice && !!d.getDevices) || !!d.setUrlBlocks,
+  control: CONTROL_IF_EXTRAS.includes(d.id) && !!d.getExtras, family: (!!d.blockDevice && !!d.getDevices) || !!d.setUrlBlocks,
 });
 
 /** خلفية البطاقة الرئيسية حسب جودة الاتصال */
@@ -428,7 +428,7 @@ export default function RouterDashboard() {
         setFeatCache(r.id, {
           bands: !!d.getBandConfig, sms: !!d.listSms, ussd: !!d.ussd, reboot: !!d.reboot, devices: !!d.getDevices,
           usage: !!d.getUsage, network: !!d.getApnProfiles || !!d.getDns, antenna: !!d.getAntenna,
-          cellular: !!d.getSignal, optic: !!d.getOptic, control: (d.id === 'zte-ng' || d.id === 'hgont' || d.id === 'zyxel' || d.id === 'aurora') && !!d.getExtras, family: (!!d.blockDevice && !!d.getDevices) || !!d.setUrlBlocks,
+          cellular: !!d.getSignal, optic: !!d.getOptic, control: CONTROL_IF_EXTRAS.includes(d.id) && !!d.getExtras, family: (!!d.blockDevice && !!d.getDevices) || !!d.setUrlBlocks,
         });
         rememberBands(r.id, !!d.getBandConfig);
         if (d.codePair) { const cp = d.codePair; cp.needed().then(n => setPair(n ? { title: cp.title, hint: cp.hint } : null)).catch(() => {}); } else setPair(null);
@@ -1218,7 +1218,7 @@ export default function RouterDashboard() {
             onSpeed={() => router.push(`/speed/${info.id}` as Href)}
             onDevices={feat.devices ? () => router.push(`/device/${info.id}` as Href) : undefined}
             onWifiCh={feat.wifiCh ? () => router.push(`/wifich/${info.id}` as Href) : undefined}
-            wifiOnly={info.driverId === 'hwwifi' || info.driverId === 'tplink-mr' || info.driverId === 'tplink-su' || info.driverId === 'tplink-deco' || info.driverId === 'ztlua' || info.driverId === 'zyxel'}
+            wifiOnly={info.driverId === 'hwwifi' || info.driverId === 'tplink-mr' || info.driverId === 'tplink-su' || info.driverId === 'tplink-deco' || info.driverId === 'ztlua' || info.driverId === 'zyxel' || info.driverId === 'luci' || info.driverId === 'mikrotik' || info.driverId === 'miwifi'}
             uplink={dsl ? <DslCard dsl={dsl} /> : uplink?.line ? <LineCard selfId={info.id} uplink={uplink} line={uplink.line} /> : uplink ? <UplinkCard selfId={info.id} uplink={uplink} /> : undefined}
           />
         )}

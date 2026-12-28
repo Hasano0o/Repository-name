@@ -4,7 +4,7 @@
  * نتذكرها بالذاكرة نص ساعة، وتنمسح أول ما العضو يحفظ كلمة. باقي الدرايفرات عندها حمايتها (formulaStore / badPw في هواوي).
  */
 const GUARDED = new Set(['oppo', 'fiberhome', 'nokia', 'nokia-fwa', 'greenpacket', 'jrd', 'luci', 'tplink-gdpr', 'dlink', 'inseego', 'm2a',
-  'stc-ax3600', 'zte-ufi', 'zte-reqproc', 'fg360', 'openwrt']);
+  'stc-ax3600', 'zte-ufi', 'zte-reqproc', 'fg360', 'mikrotik']);
 export const REJECT_MS = 30 * 60_000;
 export const REJECTED_MSG = 'كلمة المرور رفضها الراوتر قبل. افتح «تعديل الراوتر» واكتبها من جديد — وقفنا المحاولات عشان ما ينقفل.';
 

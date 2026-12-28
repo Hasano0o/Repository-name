@@ -19,7 +19,7 @@ import { FONT } from '../../src/ui/fonts';
 import { sheet, tr, EN_MODE } from '../../src/i18n';
 import { LabelCard } from '../../src/ui/LabelCard';
 import { useAssistantUnlocked } from '../../src/assistant/store';
-import { buildFeatureGroups, FeatGroup, onPageKeys, withoutKeys } from '../../src/ui/featureGroups';
+import { buildFeatureGroups, CONTROL_IF_EXTRAS, FeatGroup, onPageKeys, withoutKeys } from '../../src/ui/featureGroups';
 import { useHomeLayout } from '../../src/store/homeLayout';
 
 /** لون فاتح للأيقونة فوق الخلفية الداكنة */
@@ -56,7 +56,7 @@ export default function Features() {
         const f = await withSession(r, async d => ({
           bands: !!d.getBandConfig, sms: !!d.listSms, ussd: !!d.ussd, reboot: !!d.reboot, devices: !!d.getDevices,
           usage: !!d.getUsage, network: !!d.getApnProfiles || !!d.getDns, antenna: !!d.getAntenna,
-          cellular: !!d.getSignal, optic: !!d.getOptic, control: (d.id === 'zte-ng' || d.id === 'hgont' || d.id === 'zyxel' || d.id === 'aurora') && !!d.getExtras, family: (!!d.blockDevice && !!d.getDevices) || !!d.setUrlBlocks,
+          cellular: !!d.getSignal, optic: !!d.getOptic, control: CONTROL_IF_EXTRAS.includes(d.id) && !!d.getExtras, family: (!!d.blockDevice && !!d.getDevices) || !!d.setUrlBlocks,
         }));
         setFeatCache(id, f);
         if (alive) setFeat(f);

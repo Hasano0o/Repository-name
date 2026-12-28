@@ -34,11 +34,13 @@ import { AtelOamDriver } from './atel/oam';
 import { ZltDriver } from './zlt';
 import { ZltVueDriver } from './zlt/vue';
 import { UnknownDriver } from './unknown';
+import { MikrotikDriver } from './mikrotik';
+import { MiwifiDriver } from './miwifi';
 import { DeviceDriver } from './device';
 import { DemoDriver } from './demo';
 
-// ═══ لماذا لا Mikrotik/OpenWrt؟ ═══
-// ملفات `mikrotik/index.ts` و `openwrt/index.ts` موجودة كـ stubs فقط
+// ═══ OpenWrt ═══
+// OpenWrt يمسكه LuciDriver (بشريحة أو بدون — luci/plain.ts). ملف `openwrt/index.ts` stub فقط
 // (detect ترجع false دائماً). إبقاؤها في registry يعني طلبي شبكة ميتين
 // في كل `detectDriver()` — بطيء بلا فائدة.
 // نحتفظ بالملفات للمستقبل، لكن نستثنيها من الـ factories النشطة.
@@ -121,6 +123,10 @@ const factories: (() => RouterDriver)[] = [
   () => new AuroraDriver(),
   // جيب 4G بإطار ASR نفسه (SAM 4G، ملف «مو مدعوم؟» ٧ ديسمبر) — دخول (md5(rand+كلمة صغيرة)) + الشبكة، بدون كتابة
   () => new AuroraDriver('asr'),
+  // شاومي / ريدمي بالنظام الأصلي (MiWiFi) — دخول من ملف عضو (Mi Router 4C، ٨ ديسمبر)، وباقي الأوامر من مشاريع مفتوحة. لسا ما انجرّب ميداني (٢٨ ديسمبر)
+  () => new MiwifiDriver(),
+  // MikroTik RouterOS 7 — REST API من التوثيق الرسمي. طلب واحد «/». لسا ما انجرّب ميداني (٢٨ ديسمبر)
+  () => new MikrotikDriver(),
   () => new UnknownDriver(),
 ];
 

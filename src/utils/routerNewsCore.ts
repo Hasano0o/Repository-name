@@ -13,6 +13,9 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'towers' | 'labs' | 'settings' | 'pro';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-28', drivers: ['mikrotik'], text: 'دعم جديد: MikroTik (RouterOS 7.9 وأحدث) — تجريبي' },
+  { at: '2026-12-28', drivers: ['miwifi'], text: 'دعم جديد: راوترات شاومي وريدمي الواي فاي — تجريبي' },
+  { at: '2026-12-28', drivers: ['luci'], text: 'OpenWrt بدون شريحة: الأجهزة والحظر والواي فاي — تجريبي' },
   { at: '2026-12-28', drivers: '*', go: 'towers', icon: '🗼', title: 'صفحة الأبراج بشكل جديد', text: 'خليتك والأبراج القريبة والأدوات أوضح، نهاري وليلي' },
   { at: '2026-12-28', drivers: ['zte-ng', 'zyxel'], text: 'الدخول: نفرّق بين الكلمة الغلط والراوتر المقفول' },
   { at: '2026-12-28', drivers: ['hwwifi'], text: 'هواوي AX6: إصلاح «كلمة المرور رفضها الراوتر قبل»' },
