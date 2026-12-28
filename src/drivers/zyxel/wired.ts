@@ -112,3 +112,43 @@ export function zxwBlockPayload(o: any, mac: string, block: boolean): Record<str
   const icon = s(h.icon).toLowerCase();
   return { HostName: hostName(h), DeviceIcon: ICONS.includes(icon) ? icon : ICONS[0], MacAddress: h.PhysAddress, Internet_Blocking_Enable: block };
 }
+
+// ═══ الحظر الفعلي (٢٨ ديسمبر — عضو: Internet_Blocking انحفظ والنت شغال عند التلفزيون والشاومي) ═══
+// من صفحات EX3301-T0: MAC Authentication (واي فاي) ‎oid=wifi_macfilter: قراءة [{ssid, mode 0 مطفي·1 منع·2 سماح, list:"mac,mac"}]
+// بنفس ترتيب wlan، وحفظ {FilterLists, FilterMode:"1", Index} لكل شبكة (٢٥ بالكثير). MAC Filter العام ‎oid=macfilter للكيبل بس (نص مساعدته).
+const same = (a: unknown, b: string) => s(a).trim().replace(/-/g, ':').toUpperCase() === b.toUpperCase();
+const macsOf = (x: any) => s(x?.list).split(',').map(m => m.trim()).filter(Boolean);
+export const zxwLink = (o: any, mac: string): 'wifi' | 'wired' | null => {
+  const t = s(hosts(o).find(h => same(h.PhysAddress, mac))?.X_ZYXEL_ConnectionType);
+  return /wi-?fi/i.test(t) ? 'wifi' : /ethernet/i.test(t) ? 'wired' : null;
+};
+export interface ZxwDeny { FilterLists: string; FilterMode: string; Index: unknown }
+/**
+ * أوامر منع/سماح جهاز على كل شبكة واي فاي شغالة. الشبكة اللي على «السماح فقط» ما نلمسها (allow = عددها).
+ * full = قائمة شبكة وصلت ٢٥. null = الردين ما يتطابقون (ما نكتب)
+ */
+export function zxwWifiDeny(wlan: any[], auth: any[], mac: string, block: boolean): { puts: ZxwDeny[]; allow: number; full: boolean } | null {
+  if (!wlan.length || wlan.length !== auth.length) return null;
+  const puts: ZxwDeny[] = []; let allow = 0, full = false;
+  for (let i = 0; i < wlan.length; i++) {
+    const w = wlan[i], a = auth[i], mode = Number(a?.mode);
+    if (s(w?.SSID) !== s(a?.ssid) || w?.Index === undefined || ![0, 1, 2].includes(mode)) { if (w?.wlEnable) return null; continue; }
+    const cur = macsOf(a), has = cur.some(m => same(m, mac));
+    if (mode === 2) { if (w.wlEnable) allow++; continue; }
+    if (block) {
+      if (!w.wlEnable || Number(w.X_ZYXEL_Attribute ?? 0) !== 0 || (mode === 1 && has)) continue;
+      // الفلتر مطفي وفيه قائمة قديمة ← تشغيله يمنع أجهزة ما طلبها العضو: نبدأ بالجهاز هذا بس
+      const base = mode === 1 ? cur : [];
+      if (base.length >= 25) { full = true; continue; }
+      puts.push({ FilterLists: [...base, mac].join(','), FilterMode: '1', Index: w.Index });
+    } else if (mode === 1 && has) {
+      const left = cur.filter(m => !same(m, mac));
+      puts.push({ FilterLists: left.join(','), FilterMode: left.length ? '1' : '0', Index: w.Index });
+    }
+  }
+  return { puts, allow, full };
+}
+export const zxwWifiBlocked = (auth: any[]): string[] => [...new Set(auth.filter(a => Number(a?.mode) === 1).flatMap(macsOf).map(m => m.replace(/-/g, ':').toUpperCase()))];
+/** فلتر الكيبل: نشغّله بس لو أصلاً «منع»، أو مطفي وما فيه قواعد مفعّلة (تشغيله ما يمس جهاز ثاني) */
+export const zxwLanFilterOk = (o: any): boolean => (!!o?.MAC?.Filter_Enable && !!o.MAC.Restrict)
+  || (!!o?.MAC && !o.MAC.Filter_Enable && !(Array.isArray(o.whitelist) ? o.whitelist : []).some((x: any) => x?.List_Enable && x?.MACAddress));

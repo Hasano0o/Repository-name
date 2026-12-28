@@ -25,7 +25,7 @@ import { buildSnapshot } from '../../utils/snapshot';
 import { isBadPassword, markBadPassword } from '../zte/formulaStore';
 import { ModelProfile } from '../models';
 import { aesCbcEncrypt, aesCbcDecrypt, b64, unb64, rsaPkcs1Encrypt, utf8, fromUtf8 } from './crypto';
-import { zxStatus, ZxStatus, zxWiredWritable, zxwExtras, zxwWlanPayload, zxwOneSsid, zxwSecured, zxwDevices, zxwBlocked, zxwBlockPayload } from './wired';
+import { zxStatus, ZxStatus, zxWiredWritable, zxwExtras, zxwWlanPayload, zxwOneSsid, zxwSecured, zxwDevices, zxwBlocked, zxwBlockPayload, zxwLanFilterOk, zxwLink, zxwWifiBlocked, zxwWifiDeny } from './wired';
 import { zxCells, zxPcc, zxNrMain, zxTac } from './ca';
 
 const num = (v: unknown): number | undefined => {
@@ -50,6 +50,8 @@ const ZX_CELL_METHODS = [
 
 /** اللي تركّبه attachWired بدل دوال NR/FWA — تنشال لو انربط نفس الدرايفر براوتر شريحة */
 const WIRED_METHODS = ['getMods', 'getNetworkInfo', 'getExtras', 'setWifiNames', 'setBandOn', 'setGuest', 'getBlockedDevices', 'blockDevice'] as const;
+
+const zzz = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
 
 export class ZyxelDriver implements RouterDriver {
   id = 'zyxel';
@@ -297,17 +299,60 @@ export class ZyxelDriver implements RouterDriver {
       if (!list[1] || !list[n + 1]) throw noChange('راوترك ما فيه شبكة ضيوف — ما غيّرنا شي.');
       await save(zxwWlanPayload(list, n, { two: { on }, five: { on } }, true), l => !!l[1]?.wlEnable === on);
     };
-    me.getBlockedDevices = async (): Promise<ConnectedDevice[]> => zxwBlocked(await this.wiredHosts());
-    me.blockDevice = async (mac: string, block: boolean): Promise<void> => {
-      const body = zxwBlockPayload(await this.wiredHosts(true), mac, block);
-      if (!body) throw noChange('الجهاز مو في قائمة راوترك الحين — ما غيّرنا شي.');
-      await this.dalReq('PUT', 'lanhosts', body);
-      const read = async () => zxwBlocked(await this.wiredHosts(true)).some(d => d.mac === mac.toUpperCase());
-      let after = await read();
-      if (after !== block) { await new Promise(r => setTimeout(r, 2500)); after = await read(); }
-      if (after !== block) throw new Error('الراوتر قبل أمر الحظر بس القائمة ما تغيّرت');
+    me.getBlockedDevices = async (): Promise<ConnectedDevice[]> => {
+      const o = await this.wiredHosts(), out = zxwBlocked(o);
+      const more = [...zxwWifiBlocked(await this.dalList('wifi_macfilter').catch(() => [])), ...zxBlocked((await this.dalList('macfilter').catch(() => []))[0]).map(d => d.mac)];
+      for (const mac of more) if (!out.some(d => d.mac === mac)) out.push({ ...(zxwDevices(o).find(d => d.mac === mac) ?? { mac }), blocked: true });
+      return out;
+    };
+    me.blockDevice = async (mac: string, block: boolean, name?: string): Promise<void> => {
+      const o = await this.wiredHosts(true), body = zxwBlockPayload(o, mac, block);
+      if (!body && block) throw noChange('الجهاز مو في قائمة راوترك الحين — ما غيّرنا شي.');
+      if (body) {
+        await this.dalReq('PUT', 'lanhosts', body);
+        const read = async () => zxwBlocked(await this.wiredHosts(true)).some(d => d.mac === mac.toUpperCase());
+        let after = await read();
+        if (after !== block) { await zzz(2500); after = await read(); }
+        if (after !== block) throw new Error('الراوتر قبل أمر الحظر بس القائمة ما تغيّرت');
+      }
+      await this.wiredFilter(mac, block, zxwLink(o, mac), name);
     };
     this.capabilities = ['reboot', 'devices', 'block'];
+  }
+  /**
+   * علامة Internet_Blocking لحالها ما قطعت النت عند عضو (٢٨ ديسمبر) ← نمنع الجهاز نفسه: واي فاي = wifi_macfilter لكل شبكة شغالة،
+   * كيبل = macfilter. فك الحظر يشيله من الثنتين. الواي فاي ممكن يعيد التشغيل بعد كل أمر ← ننتظر ونعيد مرة.
+   */
+  private async wiredFilter(mac: string, block: boolean, link: 'wifi' | 'wired' | null, name?: string): Promise<void> {
+    const put = async (oid: string, b: unknown) => {
+      try { await this.dalReq('PUT', oid, b); } catch (e) {
+        if (/الراوتر رفض/.test(String((e as any)?.message))) throw e;
+        await zzz(8000); await this.dalReq('PUT', oid, b);
+      }
+    };
+    const fail = (why: string) => new Error(`الراوتر سجّل الحظر بس ما قدرنا نفصل الجهاز: ${why}`);
+    if (!block || link !== 'wired') {
+      const plan = async () => zxwWifiDeny(await this.dalList('wlan'), await this.dalList('wifi_macfilter'), mac, block);
+      const p = await plan();
+      diag(`[zyxel] فلتر الواي فاي: ${p ? `${p.puts.length} شبكة · سماح ${p.allow}${p.full ? ' · ممتلئ' : ''}` : 'شكله مختلف'} · الجهاز ${link ?? '؟'}`);
+      if (block && link === 'wifi') {
+        if (!p) throw fail('صفحة فلتر الواي فاي في راوترك مختلفة عن اللي نعرفها.');
+        if (p.full) throw fail('قائمة فلتر الواي فاي ممتلئة (25 جهاز).');
+        if (p.allow) throw fail('فلتر الواي فاي في راوترك على «السماح فقط» — شيل الجهاز من قائمته في صفحة الراوتر.');
+      }
+      for (const b of p?.puts ?? []) await put('wifi_macfilter', b);
+      if (p?.puts.length) {
+        await zzz(2000);
+        const left = await plan().catch(() => null); // ما قدرنا نقرأ = ما نقول فشل
+        if (left?.puts.length) throw block ? fail('فلتر الواي فاي ما انحفظ.') : new Error('الجهاز لسا في فلتر الواي فاي — جرّب فك الحظر مرة ثانية');
+      }
+    }
+    if (!block || link === 'wired') {
+      const o = (await this.dalList('macfilter').catch(() => []))[0];
+      if (block && !zxwLanFilterOk(o)) throw fail('فلتر الكيبل في راوترك عليه إعداد خاص. عدّله من صفحة الراوتر: Security ← MAC Filter.');
+      const b = o ? zxBlockPayload(o, mac, block, name?.replace(/\s+/g, '-')) : null;
+      if (b) await put('macfilter', b);
+    }
   }
   /** صفحات الإعدادات (القناة، UPnP، DMZ، فتح المنافذ) في ملفات منفصلة ما توصلنا مع app.js — أسماؤها من manifest.js */
   afterLoginPages(): string[] {

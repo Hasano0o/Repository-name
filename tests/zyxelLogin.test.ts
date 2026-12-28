@@ -170,7 +170,7 @@ test('زيكسل بدون شريحة: طلب واحد في نفس الوقت، �
     try { return await real(u, i); } finally { now--; }
   };
   await Promise.all([d.getUplink(), d.getNetworkInfo(), d.getDeviceDetails(), d.getDevices(), d.getBlockedDevices(), d.getWifiRadios(), d.identify()]);
-  assert.equal(max, 1); assert.deepEqual([...oids].sort(), ['lanhosts', 'status', 'wlan']);
+  assert.equal(max, 1); assert.deepEqual([...oids].sort(), ['lanhosts', 'macfilter', 'status', 'wifi_macfilter', 'wlan']);
   // الجلسة انتهت وفيه طلبات تنتظر دورها ← دخول واحد وكلها تكمّل بالمفتاح الجديد
   d.stP = null; d.lhP = null; d.sessionkey = 'expired-key';
   await Promise.all([d.getUplink(), d.getDevices(), d.getWifiRadios()]);
@@ -223,4 +223,40 @@ test('زيكسل بدون شريحة: الحظر وفكه وإعادة التش�
   await d.reboot(); assert.equal(writes, 3);
   (globalThis as any).fetch = async () => res(403, null);
   await assert.rejects(d.reboot(), /403/);
+});
+// عضو ٢٨ ديسمبر ٨:١١ م: العلامة انحفظت والنت شغال ← نمنع الجهاز من الواي فاي/الكيبل نفسه
+test('زيكسل بدون شريحة: الحظر يضيف الجهاز لفلتر كل واي فاي شغال (أو الكيبل)، وفك الحظر يشيله', async () => {
+  const realST = globalThis.setTimeout;
+  (globalThis as any).setTimeout = (f: any, ms?: number, ...a: any[]) => realST(f, (ms ?? 0) >= 2000 && (ms ?? 0) <= 8000 ? 0 : ms, ...a);
+  try {
+    router('EX3301-T0', null);
+    const d = await driver(); await d.login('192.168.1.1', 'admin', PW);
+    const W = 'aa:bb:cc:00:00:01', E = 'aa:bb:cc:00:00:02', X = 'aa:bb:cc:00:00:99';
+    const lan = [[W, 'Wi-Fi 5GHz'], [E, 'Ethernet']].map(([m, t]) => ({ PhysAddress: m, DeviceName: m.slice(-2), curHostName: '', icon: 'iTV', Active: true, Internet_Blocking_Enable: false, X_ZYXEL_ConnectionType: t }));
+    const wlan = [{ Index: 1, SSID: 'A', wlEnable: true }, { Index: 2, SSID: 'G', wlEnable: false }, { Index: 5, SSID: 'A', wlEnable: true }];
+    const auth = [{ ssid: 'A', mode: 1, list: X }, { ssid: 'G', mode: 0, list: '' }, { ssid: 'A', mode: 0, list: '' }];
+    const mf: any = { MAC: { Filter_Enable: false, Restrict: true }, whitelist: [] };
+    const obj: any = { lanhosts: () => [{ lanhosts: lan }], wlan: () => wlan, wifi_macfilter: () => auth, macfilter: () => [mf] };
+    (globalThis as any).fetch = async (url: string, i: any = {}) => {
+      const u = new URL(url), oid = u.searchParams.get('oid') ?? '', ok = (b: unknown) => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => b, text: async () => JSON.stringify(b) });
+      if ((i.method ?? 'GET') === 'GET') return ok({ result: 'ZCFG_SUCCESS', Object: obj[oid]?.() ?? [] });
+      const e = JSON.parse(i.body), b = JSON.parse(fromUtf8(aesCbcDecrypt(d.aesKey, unb64(e.iv), unb64(e.content))));
+      if (oid === 'lanhosts') lan.find(h => h.PhysAddress === b.MacAddress)!.Internet_Blocking_Enable = b.Internet_Blocking_Enable;
+      if (oid === 'wifi_macfilter') { const a = auth[wlan.findIndex(w => w.Index === b.Index)]; a.mode = Number(b.FilterMode); a.list = b.FilterLists; }
+      if (oid === 'macfilter') { mf.MAC = b[0]; if (b[1].Action === 'ADD') mf.whitelist.push(b[1]); else mf.whitelist.splice(b[1].Index - 1, 1); }
+      return ok({ result: 'ZCFG_SUCCESS' });
+    };
+    await d.blockDevice(W.toUpperCase(), true);
+    assert.deepEqual(auth.map(a => [a.mode, a.list.toLowerCase()]), [[1, `${X},${W}`], [0, ''], [1, W]]); assert.equal(mf.whitelist.length, 0);
+    assert.deepEqual((await d.getBlockedDevices()).map((x: any) => x.mac).sort(), [W, X].map(m => m.toUpperCase()).sort());
+    await d.blockDevice(W.toUpperCase(), false);
+    assert.deepEqual(auth.map(a => [a.mode, a.list]), [[1, X], [0, ''], [0, '']]);
+    await d.blockDevice(E.toUpperCase(), true, 'my tv');
+    assert.equal(mf.whitelist[0].HostName, 'my-tv'); assert.equal(mf.MAC.Filter_Enable, true); assert.deepEqual(auth.map(a => a.mode), [1, 0, 0]);
+    await d.blockDevice(E.toUpperCase(), false); assert.equal(mf.whitelist.length, 0);
+    // «السماح فقط» ما ينلمس، وردين ما يتطابقون ← ما نكتب
+    const { zxwWifiDeny } = require('../src/drivers/zyxel/wired');
+    assert.deepEqual(zxwWifiDeny([wlan[0]], [{ ssid: 'A', mode: 2, list: X }], W, true), { puts: [], allow: 1, full: false });
+    assert.equal(zxwWifiDeny(wlan, [auth[0]], W, true), null);
+  } finally { (globalThis as any).setTimeout = realST; }
 });

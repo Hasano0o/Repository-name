@@ -268,6 +268,7 @@ Bandly: تطبيق Expo (SDK 57، expo-router، TypeScript strict) يدير را
   - الرئيسية كانت تقول «تعذّر الوصول للراوتر» لأي راوتر بدون شريحة حتى وهو متصل (الشرط: `signal` موجود)، وزر الدخول مقفول لين تخلص قراءة الحالة ← `noCell` في `app/index.tsx`.
   - تجربة كاملة بدون راوتر: تصدير الويب + Playwright يعترض `192.168.1.1` ويرد طلب طلب بالتأخير الحقيقي (`--disable-web-security`، و`secret.ts` على الويب ذاكرة بس ← كلمة مؤقتة وقت البناء). جرّب الرئيسية وصفحة الراوتر، مو صفحة الراوتر بس.
   - **أوامر الحفظ 403** (٢٨ ديسمبر، `reports/bandly-net-pause-1228-192142.txt`): app.js يرسل PUT/POST/DELETE بترويسة `CSRFToken` (بدون sessionkey في الرابط) وجسم `{content, iv}` بدون `key` ← `wiredWrite()` لكل `noModem`. NR/FWA مثل ما هي (الرابط شغال عندهم). ينتظر تأكيد العضو.
+  - **الحظر انحفظ والنت شغال** (٢٨ ديسمبر ٨:١١ م، بعد إصلاح 403): `Internet_Blocking_Enable` لحاله ما قطع التلفزيون ولا الشاومي ← `wiredFilter()`: واي فاي = `oid=wifi_macfilter` PUT `{FilterLists, FilterMode:'1', Index}` لكل شبكة شغالة (mode 0 مطفي · 1 منع · 2 سماح، ٢٥ جهاز)، كيبل = `oid=macfilter`. من app.networksetting.js و app.security.js. الواي فاي ممكن يفصل ثواني. ينتظر تأكيد العضو.
   - ملفات الإعدادات وصلت: `dumps/router-Zyxel-EX3301-T0-AUTH-1226-1748.zip`.
   - ناقص: القناة وUPnP وDMZ وفتح المنافذ — كودها في `/static/js/app.{networksetting,security,systemmonitor,maintenance}.js` (ما كانت في الملفات)، `afterLoginPages()` يطلبها بزر «أرسل صفحة الإعدادات». وقطع/وصل PPPoE لآي بي جديد (PUT `oid=status` ‏Disconnect/Connect + `wanpppIdx`) معروف وما انبنى.
 
