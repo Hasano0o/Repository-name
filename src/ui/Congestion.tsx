@@ -13,6 +13,7 @@ import {
 import { C, R, S, tBg, tFg } from './theme';
 
 import { sheet } from '../i18n';
+import { Glow } from './PageKit';
 const NOTE = {
   free: 'البرج شبه فاضي — السرعة اللي تشوفها هي أقصى ما تعطيه إشارتك.',
   normal: 'ضغط طبيعي على البرج.',
@@ -147,7 +148,7 @@ export function CongestionCard({ routerId, signal, downBps, history, router }: {
   const peak = peakSentence(list);
 
   return (
-    <View style={s.card}>
+    <Glow>
       <View style={s.head}>
         <Text style={s.title}>زحمة البرج</Text>
         {lv && !own && (
@@ -201,12 +202,11 @@ export function CongestionCard({ routerId, signal, downBps, history, router }: {
           ({list.length} من 12 قياس)
         </Text>
       )}
-    </View>
+    </Glow>
   );
 }
 
 const s = sheet({
-  card: { backgroundColor: C.card, borderColor: C.cardBorder, borderWidth: 1.5, borderRadius: R.lg, padding: S.lg, gap: S.sm },
   head: { flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center' },
   title: { color: C.text, fontWeight: '800', fontSize: 15, textAlign: 'right' },
   badge: { fontWeight: '800', fontSize: 13 },

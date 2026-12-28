@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, RefreshControl, Modal } from 'react-native';
-import { ScrollView, View, Text, Pressable } from '../../src/i18n/rn';
+import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, LayoutChangeEvent, RefreshControl, Modal, ScrollView, Switch, useWindowDimensions, View as RNView } from 'react-native';
+import { View, Text, Pressable } from '../../src/i18n/rn';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useFocusEffect, router, Href } from 'expo-router';
@@ -15,7 +15,14 @@ import {
   GRADE_LABEL, GRADE_COLOR, BADGE_LABEL, isLowBand, bandName, freqName,
 } from '../../src/utils/towers';
 import { C, tBd, tBg, tFg, isDark } from '../../src/ui/theme';
-import { GlassCard } from '../../src/ui/GlassCard';
+import { Glow, Head, Hint, K, MainBtn, PG, pageHead, WarnBar, WavePage } from '../../src/ui/PageKit';
+import { TowerScene } from '../../src/ui/TowerArt';
+import { TowerIcon } from '../../src/ui/ReadingsHero';
+import { SigBars } from '../../src/ui/LockDeck';
+import { Icon } from '../../src/ui/Icon';
+import { Skeleton, ErrorCard } from '../../src/ui/States';
+import { FONT } from '../../src/ui/fonts';
+import { ltr } from '../../src/ui/deck';
 import { CongestionCard } from '../../src/ui/Congestion';
 import { TowerMapLink } from '../../src/ui/TowerMapLink';
 import { TowerMembersCard } from '../../src/ui/TowerMembers';
@@ -35,7 +42,7 @@ import { quickDownload } from '../../src/utils/speedtest';
 import { sheet } from '../../src/i18n';
 import { enbOf } from '../../src/utils/towerMap';
 import { TowersHero, HP } from '../../src/ui/TowersHero';
-import { TowerRadar } from '../../src/ui/TowerRadar';
+import { RadarLegend, TowerRadar } from '../../src/ui/TowerRadar';
 import { QuickTile, QuickGrid } from '../../src/ui/QuickTile';
 import { mergeScan, fingerprint, estimateKm, fmtDistance, scanKey, ScanHit, SeenLite, servingFromSignal } from '../../src/utils/cellScan';
 import { ScanBlip } from '../../src/utils/scanBlip';
@@ -50,24 +57,25 @@ import { RealTowers } from '../../src/ui/RealTowers';
 import { contributeTowers } from '../../src/services/towerDb';
 import { decideRoaming, roamingLine, RoamingInfo } from '../../src/utils/roaming';
 
-/** عنوان قسم (تصميم ٢٨ نوفمبر) */
-function SectionHead({ title, side }: { title: string; side?: string }) {
+/** رقم سريع تحت الرادار */
+function Stat({ icon, v, l, mid }: { icon: ReactNode; v: string; l: string; mid?: boolean }) {
   return (
-    <View style={s.secHead}>
-      <Text style={s.secTitle}>{title}</Text>
-      {!!side && <Text style={s.secSide}>{side}</Text>}
+    <View style={[s.stat, mid && s.statMid]}>
+      {icon}
+      <Text style={s.statV} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{v}</Text>
+      <Text style={s.statL} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{l}</Text>
     </View>
   );
 }
-
-/** أعمدة الإشارة الأربعة حسب التقييم */
-function Bars({ level, color }: { level: number; color: string }) {
+/** بطاقة تنفتح وتنقفل */
+function Fold({ open, onToggle, icon, title, children }: { open: boolean; onToggle: () => void; icon: ReactNode; title: string; children: ReactNode }) {
   return (
-    <View style={s.bars}>
-      {[6, 10, 14, 18].map((h, i) => (
-        <View key={h} style={[s.bar, { height: h, backgroundColor: i < level ? color : HP.track }]} />
-      ))}
-    </View>
+    <Glow>
+      <Pressable onPress={onToggle} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={title}>
+        <Head line={open} icon={icon} title={title} right={<View style={open && { transform: [{ rotate: '180deg' }] }}><PG n="chevD" size={21} color={K.sub} w={2.4} /></View>} />
+      </Pressable>
+      {open && children}
+    </Glow>
   );
 }
 const GRADE_BARS: Record<string, number> = { excellent: 4, good: 3, fair: 2, poor: 1, unknown: 0 };
@@ -142,7 +150,7 @@ function TowerGroupCard({ g, rank, lockedHere, canPin, busy, onLock, onCopy, not
           </Text>
           </View>
         </View>
-        <Bars level={GRADE_BARS[gr] ?? 0} color={color} />
+        <SigBars on={GRADE_BARS[gr] ?? 0} size={20} color={color} />
         <View style={s.rsrpBox}>
           <Text style={[s.rsrpVal, { color }]}>{g.best.rsrp ?? '—'}</Text>
           <Text style={[s.rsrpUnit, { color }]}>{GRADE_LABEL[gr]}</Text>
@@ -207,46 +215,36 @@ function TowerGroupCard({ g, rank, lockedHere, canPin, busy, onLock, onCopy, not
   );
 }
 
-/** سطر خلية مضغوط تحت الرادار: الرقم والتردد والمسافة والقوة + زر ثبّت — الضغط يفتح التفاصيل */
-function CellRow({ g, rank, lockedHere, canPin, busy, onLock, fresh, onOpen, op }: {
-  g: TowerGroup; rank?: number; lockedHere: boolean; canPin: boolean; busy: boolean;
+/** سطر خلية تحت الرادار: الشركة والرقم والتردد والقوة + زر اختيار — الضغط يفتح التفاصيل */
+function CellRow({ g, lockedHere, canPin, busy, onLock, fresh, onOpen, op }: {
+  g: TowerGroup; lockedHere: boolean; canPin: boolean; busy: boolean;
   onLock: (g: TowerGroup) => void; fresh?: boolean; onOpen: () => void; op?: SaCarrier | null;
 }) {
   const gr = cellGrade(g.best);
   const color = GRADE_COLOR[gr];
-  const freq = freqName(g.best);
-  const dist = estimateKm(g.best.rsrp, g.tech, g.best.band);
+  const bands = g.cells.map(c => bandName(c)).filter((x, i, a) => a.indexOf(x) === i).join(' + ');
+  /** الجوال الضيّق: الحافة الخضراء تكفي عن كلمة «الحالية» عشان تبان الترددات */
+  const narrow = useWindowDimensions().width < 370;
+  const btn = lockedHere ? 'فك' : 'اختيار';
   return (
     <Pressable onPress={onOpen} style={({ pressed }) => [s.cRow, g.inUse && s.cRowIn, lockedHere && s.cRowLock, pressed && { opacity: 0.8 }]}>
-      <View style={[s.cDot, { backgroundColor: LEVEL_SOFT[gr] }]}>
-        <Text style={[s.cDotTxt, { color }]}>{lockedHere ? '📌' : rank !== undefined ? rank : '●'}</Text>
-      </View>
+      {op ? <OperatorBadge name={op} small noEvent fixed /> : <TowerIcon size={22} color={K.blue} />}
       <View style={{ flex: 1, minWidth: 0 }}>
         <View style={s.titleRow}>
           <Text style={s.cName} numberOfLines={1}>{g.pci ? `خلية ${g.pci}` : 'خلية بدون رقم'}</Text>
-          <View style={[s.techTag, g.tech === 'NR' && { backgroundColor: C.violet }]}>
-            <Text style={s.techTagText}>{g.tech === 'NR' ? '5G' : '4G'}</Text>
-          </View>
-          {g.inUse && <View style={s.cNow}><Text style={s.cNowTxt}>متصل</Text></View>}
-          {fresh && <View style={s.freshTag}><Text style={s.freshTxt}>✨</Text></View>}
         </View>
-        <View style={s.subRow}>
-        <OperatorBadge name={op} small noEvent fixed />
-        <Text style={[s.cSub, { flexShrink: 1, marginTop: 0 }]} numberOfLines={1}>
-          {bandName(g.best)}{freq ? ` · ${freq}` : ''}{dist ? ` · ${fmtDistance(dist)}` : ''}
-        </Text>
+        <View style={s.titleRow}>
+          <Text style={[s.cSub, { flexShrink: 1 }]} numberOfLines={1}>{bands}</Text>
+          {g.inUse && !narrow && <View style={s.cNow}><Text style={s.cNowTxt} maxFontSizeMultiplier={1}>الحالية</Text></View>}
+          {fresh && !g.inUse && <View style={s.freshTag}><Text style={s.freshTxt} maxFontSizeMultiplier={1}>جديدة</Text></View>}
         </View>
       </View>
-      <View style={s.cRsrp}>
-        <Text style={[s.cRsrpVal, { color }]}>{g.best.rsrp ?? '—'}</Text>
-        <Text style={[s.cRsrpLbl, { color }]}>{GRADE_LABEL[gr]}</Text>
-      </View>
+      <RNView style={{ flexDirection: 'row', alignItems: 'baseline', gap: 1 }}><Text style={[s.cRsrpVal, { color }]}>{g.best.rsrp ?? '—'}</Text><Text style={[s.cRsrpLbl, { color }]}>dBm</Text></RNView>
+      <SigBars on={GRADE_BARS[gr] ?? 0} size={18} color={color} />
       {canPin && (
-        <Pressable
-          style={({ pressed }) => [s.cPin, lockedHere && s.pinBtnOn, (busy || pressed) && { opacity: 0.6 }]}
-          onPress={() => onLock(g)} disabled={busy} hitSlop={6}
-        >
-          <Text style={[s.cPinTxt, lockedHere && { color: C.onAccent }]}>{lockedHere ? 'فك' : '📌 ثبّت'}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel={btn} style={({ pressed }) => [s.cPin, lockedHere && s.cPinOn, (busy || pressed) && { opacity: 0.6 }]} onPress={() => onLock(g)} disabled={busy} hitSlop={6}>
+          <Icon name={lockedHere ? 'lock' : 'check'} size={13} color={lockedHere || isDark ? '#fff' : '#5a22d0'} stroke={3} />
+          <Text style={[s.cPinTxt, lockedHere && { color: '#fff' }]}>{btn}</Text>
         </Pressable>
       )}
     </Pressable>
@@ -326,7 +324,12 @@ export default function TowersScreen() {
   const scanCancel = useRef(false);
   const [prefill, setPrefill] = useState<{ tech: 'LTE' | 'NR'; arfcn: string; pci: string; n: number } | null>(null);
   const scrollRef = useRef<ScrollView>(null);
-  const manualY = useRef(0);
+  /** أماكن البطاقات داخل الصفحة — للنزول لها من الأزرار */
+  const ys = useRef<Record<string, number>>({});
+  const at = (k: string) => (e: LayoutChangeEvent) => { ys.current[k] = e.nativeEvent.layout.y; };
+  const headH = pageHead(insets.top, false);
+  const [guide, setGuide] = useState(false);
+  const [errs, setErrs] = useState(false);
   const [sheet, setSheet] = useState<{ title: string; sub: string; opts: LockOpt[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
@@ -438,6 +441,7 @@ export default function TowersScreen() {
     if (!info) return;
     const r = info;
     scanCancel.current = false;
+    setTimeout(() => alive.current && scrollRef.current?.scrollTo({ y: Math.max(0, headH + (ys.current.tools ?? 0) + 260), animated: true }), 400);
     setScanDone([]);
     setBusy(true);
     setError('');
@@ -554,7 +558,7 @@ export default function TowersScreen() {
     const c = g.cells.find(x => x === g.best && x.arfcn) ?? g.cells.find(x => x.arfcn);
     if (!c?.arfcn || !g.pci) return;
     setPrefill({ tech: c.tech, arfcn: c.arfcn, pci: g.pci, n: Date.now() });
-    setTimeout(() => scrollRef.current?.scrollTo({ y: Math.max(0, manualY.current - 12), animated: true }), 150);
+    setTimeout(() => scrollRef.current?.scrollTo({ y: Math.max(0, headH + (ys.current.manual ?? 0) - 12), animated: true }), 150);
   };
 
   /** القفل اليدوي — نفس الأمان: قياس قبل وبعد ورجوع تلقائي */
@@ -888,34 +892,44 @@ export default function TowersScreen() {
     else router.push(`/${a.kind}/${info.id}` as Href);
   };
 
-  return (
-    <LinearGradient colors={[C.bgTop, C.bgBottom]} style={{ flex: 1 }}>
-      <ScrollView
-        ref={scrollRef}
-        contentContainerStyle={[s.page, { paddingBottom: insets.bottom + 40 }]}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.blue} colors={[C.blue]} />}
-      >
-        {loading && (
-          <View style={s.center}>
-            <ActivityIndicator size="large" color={C.blue} />
-            <Text style={s.muted}>نقرأ الأبراج من الراوتر...</Text>
-          </View>
-        )}
+  const curLocked = !!primary && isPinned(primary);
+  const failed = trials.filter(x => x.verdict === 'worse' || x.verdict === 'noconn').slice(0, 6);
+  const usedBands = [...new Set(groups.filter(g => g.inUse).flatMap(g => g.cells.filter(c => c.kind !== 'neighbor').map(c => bandName(c))))].join(' + ');
+  const nearBest = others.filter(g => g.best.rsrp !== undefined).sort((a, b) => b.best.rsrp! - a.best.rsrp!)[0];
+  const nearDist = groups.map(g => estimateKm(g.best.rsrp, g.tech, g.best.band)).filter(d => !!d).sort((a, b) => a!.min - b!.min)[0];
+  const goTo = (y: number) => setTimeout(() => scrollRef.current?.scrollTo({ y: Math.max(0, headH + y - 12), animated: true }), 150);
+  const tested = groups.filter(g => pingOf(g)).sort((a, b) => pingOf(b)!.score - pingOf(a)!.score);
+  const best = tested[0];
+  const bestIsCurrent = !!best && (best.inUse || !!lockOf(best));
+  // أفضل للتحميل: أعلى سرعة مقاسة (لازم برجين مقاسين عشان تكون مقارنة)
+  const speedTested = groups.filter(g => pingOf(g)?.mbps !== undefined).sort((a, b) => pingOf(b)!.mbps! - pingOf(a)!.mbps!);
+  const bestDown = speedTested.length >= 2 ? speedTested[0] : undefined;
+  const downIsCurrent = !!bestDown && (bestDown.inUse || !!lockOf(bestDown));
+  const canTest = () => {
+    if (!canLock) { Alert.alert('اختبار الأبراج', lockRisk || 'راوترك ما يسمح بالتثبيت على برج من التطبيق، والاختبار يحتاجه.'); return false; }
+    if (!scanCands.length) { Alert.alert('اختبار الأبراج', 'ما ظهر لنا أبراج ثانية حولك نقدر نجربها. جرّب «البحث عن الأبراج» أول.'); return false; }
+    return true;
+  };
+  const startScan = () => {
+    if (!canTest()) return;
+    Alert.alert('أفضل برج للألعاب وللتحميل', fast ? `بنجرب أقوى ${scanCands.length} أبراج حولك. كل برج عنده ٢٠ ثانية يتصل، وإلا نتركه ونرجّعك. النت بينقطع أثناءها.\n\n«البنق والسرعة» يقيس كمان سرعة التحميل ٥ ثواني لكل برج (يستهلك تقريباً ٢٠–٣٠٠ ميقا).` : `بنجرب ${scanCands.length} أبراج، كل برج دقيقة إلى دقيقتين. النت بينقطع أثناءها، وممكن الراوتر يعيد التشغيل. وبعدها نرجّع إعدادك.\n\n«البنق والسرعة» يقيس كمان سرعة التحميل ٥ ثواني لكل برج (يستهلك تقريباً ٢٠–٣٠٠ ميقا).`, [
+            { text: 'إلغاء', style: 'cancel' },
+            { text: 'البنق بس', onPress: () => scanPings(scanCands, false) },
+            { text: 'البنق والسرعة', onPress: () => scanPings(scanCands, true) },
+          ]);
+  };
+  const search = () => { goTo(ys.current.near ?? 0); runScan(); };
+  const W = '#fff';
 
-        {!!error && (
-          <View style={s.errorCard}>
-            <Text style={s.errorText}>{error}</Text>
-            {info && (
-              <Pressable style={s.retryBtn} onPress={() => load(info)}>
-                <Text style={s.retryText}>إعادة المحاولة</Text>
-              </Pressable>
-            )}
-          </View>
-        )}
+  return (
+    <WavePage title="الأبراج" navy scrollRef={scrollRef} icon={<TowerIcon size={30} color="#e07bff" />} scene={<TowerScene w={128} h={88} dark />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#fff" colors={[C.blue]} />}>
+        {loading && <><Skeleton h={170} radius={22} /><Skeleton h={300} radius={22} /><Skeleton h={280} radius={22} /></>}
+        {!!error && <ErrorCard message={error} onRetry={info ? () => load(info) : undefined} />}
 
         {busy && !!status && (
           <View style={s.lockBanner}>
-            <ActivityIndicator color={C.blue} />
+            <ActivityIndicator color={K.blue} />
             <Text style={s.lockBannerText}>{status}</Text>
           </View>
         )}
@@ -924,24 +938,19 @@ export default function TowersScreen() {
 
         {!loading && primary && (
           <TowersHero
-            primary={primary} op={carrier}
+            primary={primary} op={carrier} bands={usedBands} near={nearBest}
             anchor={inUse.find(g => g.tech !== primary.tech) ?? pinnedGroups.find(g => g.inUse && g.tech !== primary.tech)}
             ping={pingOf(primary)}
           />
         )}
 
         {!loading && !!roamLine && (
-          <View style={s.roam}>
-            <Text style={s.roamTitle}>🔁 {roamLine.title}</Text>
-            <Text style={s.roamSub}>{roamLine.sub}</Text>
-          </View>
+          <WarnBar icon={<Icon name="refresh" size={21} color={K.gold} stroke={2.3} />}>{`${roamLine.title}\n${roamLine.sub}`}</WarnBar>
         )}
 
         {!loading && (pinnedGroups.length > 0 || orphanLocks.length > 0) && (
-          <GlassCard
-            title={pinnedGroups.length + orphanLocks.length > 1 ? `الأبراج المثبّتة (${pinnedGroups.length + orphanLocks.length})` : 'البرج المثبّت'}
-            icon="📌" tint={C.blueSoft} collapsible={false}
-          >
+          <Glow>
+            <Head icon={<Icon name="lock" size={18} color={W} />} tile={['#ffc53d', '#f08a10']} title={pinnedGroups.length + orphanLocks.length > 1 ? `الأبراج المثبّتة (${pinnedGroups.length + orphanLocks.length})` : 'البرج المثبّت'} />
             {pinnedGroups.map(g => (
               <TowerGroupCard key={'pin' + g.key} g={g} op={carrier} lockedHere canPin={canPin} busy={busy} onLock={onLock}
                 note={g.inUse
@@ -978,23 +987,35 @@ export default function TowersScreen() {
                 <Text style={s.unlockAllText}>فك كل التثبيتات</Text>
               </Pressable>
             )}
-          </GlassCard>
-        )}
-
-        {!loading && !!lockRisk && (
-          <View style={{ backgroundColor: C.card, borderColor: C.cardBorder, borderWidth: 1.5, borderRadius: 16, padding: 12, marginBottom: 12 }}>
-            <Text style={{ color: C.text, fontSize: 13, fontWeight: '700', lineHeight: 20, textAlign: 'right' }}>🛡️ {lockRisk}</Text>
-          </View>
+          </Glow>
         )}
 
         {!loading && (
-          <View style={{ gap: 10 }}>
-          <SectionHead title="الخلايا حولك" side={`${inUse.length + others.length}`} />
-          <View style={s.radarCard}>
-            {(others.length > 0 || !!primary) && (
-              <TowerRadar current={primary} others={others} scanning={!!cellScan} scanLeft={cellScan?.left}
-                isFresh={scanRes ? isFresh : undefined} onScan={runScan} canScan={!busy && cells.length > 0} />
-            )}
+          <View onLayout={at('near')}>
+          <Glow>
+            <View style={s.nearTop}>
+              <View style={{ flex: 1, minWidth: 0, gap: 9 }}>
+                <Head line={false} icon={<TowerIcon size={22} color={W} />} title="الأبراج القريبة منك" />
+                <Pressable onPress={runScan} disabled={busy || !!cellScan || !cells.length} accessibilityRole="button" accessibilityLabel="البحث عن الأبراج"
+                  style={({ pressed }) => [s.cyanBtn, !!cellScan && s.cyanOn, (busy || !cells.length || pressed) && { opacity: 0.6 }]}>
+                  <PG n="target" size={17} color={cellScan ? W : K.blue} />
+                  <Text style={[s.cyanT, !!cellScan && { color: W }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{cellScan ? `يدوّر… ${cellScan.left}` : 'دوّر على الأبراج'}</Text>
+                </Pressable>
+                {cells.length > 0 && (
+                  <Pressable onPress={() => goTo(ys.current.real ?? 0)} accessibilityRole="button" accessibilityLabel="مواقعها الحقيقية" style={({ pressed }) => [s.cyanBtn, pressed && { opacity: 0.6 }]}>
+                    <Icon name="pin" size={17} color={K.blue} />
+                    <Text style={s.cyanT} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>مواقعها الحقيقية</Text>
+                  </Pressable>
+                )}
+              </View>
+              <View style={{ width: '46%' }}><TowerRadar current={primary} others={others} scanning={!!cellScan} isFresh={scanRes ? isFresh : undefined} /></View>
+            </View>
+            <RadarLegend fresh={!!scanRes} />
+            <View style={{ flexDirection: 'row-reverse' }}>
+              <Stat icon={<PG n="target" size={22} color={K.violet} />} v={primary?.pci ?? '—'} l="خليتك الحين" />
+              <Stat mid icon={<Icon name="layers" size={22} color={K.blue} />} v={String(groups.length)} l="خلية حولك" />
+              <Stat icon={<Icon name="pin" size={22} color={K.red} />} v={nearDist ? fmtDistance({ min: (nearDist.min + nearDist.max) / 2, max: 0 }).split(' – ')[0] : '—'} l="الأقرب (تقدير)" />
+            </View>
             {!!scanRes && (() => {
               const st = scanRes.strongerKey ? groups.find(g => g.key === scanRes.strongerKey) : undefined;
               return (
@@ -1037,64 +1058,46 @@ export default function TowersScreen() {
                   </Pressable>
                 </View>
               ) : (
-                <CellRow key={g.key} g={g} op={carrier} rank={rank} lockedHere={isPinned(g)} canPin={canPin} busy={busy} onLock={onLock}
+                <CellRow key={g.key} g={g} op={carrier} lockedHere={isPinned(g)} canPin={canPin} busy={busy} onLock={onLock}
                   fresh={isFresh(g)} onOpen={() => setOpenCell(g.key)} />
               );
             })}
+            <View style={s.note}>
+              <PG n="info" size={25} color={K.blue} />
+              <Text style={s.noteT}>كل ما كانت القوة أقرب للصفر (مثل {ltr('-97')} أفضل من {ltr('-109')}) كانت الخلية أقوى.</Text>
+            </View>
             {others.length > 0 && (
               <Text style={s.hint}>اضغط أي خلية لتفاصيلها. مرتّبة حسب الجودة الفعلية (القوة + الجودة + نوع التردد)، مو القوة لحالها. اتجاه النقاط في الرادار للتوضيح بس.</Text>
             )}
-          </View>
+          </Glow>
           </View>
         )}
 
         {!loading && info && (
-          <>
-            <SectionHead title="أدوات الأبراج" />
+          <View onLayout={at('tools')} style={{ gap: 11 }}>
+          <Glow>
+            <Head line={false} icon={<TowerIcon size={22} color={W} />} title="أدوات الأبراج" />
             <QuickGrid>
-              {!!sigNow && <TowerMapLink router={info} signal={sigNow} tile />}
-              {!!sigNow && <TowerMembersCard router={info} signal={sigNow} tile />}
-              {trialCount > 0 && (
-                <QuickTile icon="⭐" color={HP.amber} title="سجل التجارب" sub="تجارب تثبيت سابقة" value={trialCount}
-                  onPress={() => router.push(`/trials/${info.id}` as Href)} />
-              )}
+              <QuickTile icon={<Icon name="speed" size={27} color={HP.violet} />} color={HP.violet} title="اختبار سرعة البرج" sub="قياس البنق والسرعة" disabled={busy} onPress={startScan} />
+              <QuickTile icon={<PG n="binoc" size={27} color={K.blue} />} color={K.blue} title="النواقل المدموجة" sub="كل ناقل وجودته" onPress={() => router.push(`/carriers/${info.id}` as Href)} />
+              <QuickTile icon={<TowerIcon size={27} color={K.blue} />} color={K.blue} title="البحث عن الأبراج" sub="في محيطك" disabled={busy || !!cellScan || !cells.length} onPress={search} />
+              {!!bandCfg && <QuickTile icon={<Icon name="layers" size={27} color={HP.violet} />} color={HP.violet} title="إدارة النطاقات" sub="تفعيل/تعطيل الترددات" onPress={() => router.push(`/bands/${info.id}` as Href)} />}
+              <QuickTile icon={<PG n="star" size={27} color="#ffb01f" fill="#ffc53d" />} color={K.gold} title="أفضل برج تلقائي" sub="اختيار الأنسب لك" disabled={busy} onPress={askScan} />
+              <QuickTile icon={<PG n="clip" size={27} color={HP.violet} />} color={HP.violet} title="سجل التجارب" sub="عمليات سابقة" value={trialCount || undefined} onPress={() => router.push(`/trials/${info.id}` as Href)} />
               {!!sigNow?.cellId && (
-                <QuickTile icon="📍" color={HP.green} title="المسافة الحقيقية"
-                  sub={realDist === 'busy' ? 'نحسب…' : realDist ? `جهة ${realDist.dir}` : 'لبرجك — اضغط واحسب'}
+                <QuickTile icon={<Icon name="pin" size={27} color={HP.green} />} color={HP.green} title="المسافة الحقيقية"
+                  sub={realDist === 'busy' ? 'نحسب…' : realDist ? `جهة ${realDist.dir}` : 'لبرجك، اضغط واحسب'}
                   value={realDist && realDist !== 'busy' ? (realDist.km < 1 ? `${Math.round(realDist.km * 1000)}م` : `${realDist.km.toFixed(1)}كم`) : undefined}
                   onPress={findRealDist} />
               )}
-              <QuickTile icon="📶" color={HP.violet} title="النواقل المدموجة" sub="كل ناقل وجودته بالتفصيل"
-                onPress={() => router.push(`/carriers/${info.id}` as Href)} />
+              {!!sigNow && <TowerMapLink router={info} signal={sigNow} tile />}
+              {!!sigNow && <TowerMembersCard router={info} signal={sigNow} tile />}
             </QuickGrid>
-          </>
-        )}
+          </Glow>
 
-        {/* زحمة البرج الحالي + أوقات الزحمة عبر اليوم (كانت مدفونة في التفاصيل) — وقت الفحص/التثبيت ما نسجّل */}
-        {!loading && info && !!sigNow && (
-          <CongestionCard routerId={info.id} signal={sigNow} downBps={busy ? 1e9 : downNow} router={busy ? undefined : info} />
-        )}
-
-
-        {!loading && canLock && others.some(g => g.pci && g.cells.some(c => c.arfcn)) && (() => {
-          const cands = scanCands;
-          const tested = groups.filter(g => pingOf(g)).sort((a, b) => pingOf(b)!.score - pingOf(a)!.score);
-          const best = tested[0];
-          const bestIsCurrent = !!best && (best.inUse || !!lockOf(best));
-          // أفضل للتحميل: أعلى سرعة مقاسة (لازم برجين مقاسين عشان تكون مقارنة)
-          const speedTested = groups.filter(g => pingOf(g)?.mbps !== undefined).sort((a, b) => pingOf(b)!.mbps! - pingOf(a)!.mbps!);
-          const bestDown = speedTested.length >= 2 ? speedTested[0] : undefined;
-          const downIsCurrent = !!bestDown && (bestDown.inUse || !!lockOf(bestDown));
-          const startScan = () => Alert.alert('أفضل برج للألعاب وللتحميل', fast ? `بنجرب أقوى ${cands.length} أبراج حولك. كل برج عنده ٢٠ ثانية يتصل، وإلا نتركه ونرجّعك. النت بينقطع أثناءها.\n\n«البنق والسرعة» يقيس كمان سرعة التحميل ٥ ثواني لكل برج (يستهلك تقريباً ٢٠–٣٠٠ ميقا).` : `بنجرب ${cands.length} أبراج، كل برج دقيقة إلى دقيقتين. النت بينقطع أثناءها، وممكن الراوتر يعيد التشغيل. وبعدها نرجّع إعدادك.\n\n«البنق والسرعة» يقيس كمان سرعة التحميل ٥ ثواني لكل برج (يستهلك تقريباً ٢٠–٣٠٠ ميقا).`, [
-            { text: 'إلغاء', style: 'cancel' },
-            { text: 'البنق بس', onPress: () => scanPings(cands, false) },
-            { text: 'البنق والسرعة', onPress: () => scanPings(cands, true) },
-          ]);
-          return (
-            <GlassCard title="أفضل برج للألعاب وللتحميل" subtitle="يجرّب الخلايا ويقيس البنق والسرعة" icon="⚡" tint={C.pinkSoft} defaultOpen={!!scan || scanDone.length > 0 || !!best}>
-              <Text style={s.muted}>
-                نثبّت على كل برج بالدور، ونقيس البنق لسيرفر لعبتك (وسرعة التحميل لو اخترتها)، وبعدها نرجّع إعدادك. النتيجة تظهر جنب كل برج تحت، ونقول لك أفضل واحد لكل استخدام وتثبّت عليه بضغطة.
-              </Text>
+          {canLock && (!!scan || scanDone.length > 0 || !!best) && (
+            <Glow>
+              <Head icon={<Icon name="speed" size={19} color={W} />} title="أفضل برج للألعاب وللتحميل" />
               {scan ? (
                 <>
                   <View style={s.scanRow}>
@@ -1109,15 +1112,7 @@ export default function TowersScreen() {
                     <Text style={s.scanStopTxt}>إيقاف ورجّع إعدادي</Text>
                   </Pressable>
                 </>
-              ) : (
-                <Pressable
-                  style={[s.scanBtn, busy && { opacity: 0.5 }]}
-                  disabled={busy}
-                  onPress={startScan}
-                >
-                  <Text style={s.scanBtnTxt}>قيس الأبراج ({cands.length})</Text>
-                </Pressable>
-              )}
+              ) : null}
               {scanDone.map(t => <Text key={t} style={s.scanLine}>• {t}</Text>)}
               {!scan && best && pingOf(best) && (
                 <View style={s.scanBest}>
@@ -1152,12 +1147,14 @@ export default function TowersScreen() {
               {!scan && !!best && !bestDown && speedTested.length < 2 && (
                 <Text style={s.hint}>💡 عشان نعرف أفضل برج للتحميل، اختر «البنق والسرعة» وقت الفحص.</Text>
               )}
-            </GlassCard>
-          );
-        })()}
+            </Glow>
+          )}
+          </View>
+        )}
 
         {!loading && !nrNow && !!nrAvail && (
-          <GlassCard title="أبراج 5G" subtitle="برجك يدعم 5G — اكشف خلاياه" icon="🛰️" tint={C.violetSoft} defaultOpen={!!nrScan || !!nrFound}>
+          <Glow>
+            <Head icon={<TowerIcon size={22} color={W} />} title="أبراج 5G" />
             {nrFound === null && (
               <Text style={s.hint}>
                 البرج يدعم 5G لكنه غير نشط الحين، فالراوتر ما يقيس خلاياه. الكشف يحمّل ملف قصير عشان يصحّيه ويقرأ خلاياه.
@@ -1176,31 +1173,65 @@ export default function TowersScreen() {
             ))}
             {nrScan ? (
               <View style={s.nrBusy}>
-                <ActivityIndicator color={C.violet} />
+                <ActivityIndicator color={K.violet} />
                 <Text style={s.nrBusyText}>نصحّي 5G ونقرأ الخلايا… {nrScan.left} ث</Text>
                 <Pressable onPress={() => { nrStop.current = true; }} hitSlop={8}>
                   <Text style={s.nrStop}>إيقاف</Text>
                 </Pressable>
               </View>
             ) : (
-              <Pressable style={[s.recBtn, { backgroundColor: C.violet }, busy && { opacity: 0.5 }]} onPress={revealNr} disabled={busy}>
-                <Text style={s.recBtnText}>{nrFound ? 'اكشف مرة ثانية' : '🛰️ اكشف أبراج 5G'}</Text>
-              </Pressable>
+              <MainBtn text={nrFound ? 'اكشف مرة ثانية' : 'اكشف أبراج 5G'} off={busy} onPress={revealNr} />
             )}
-          </GlassCard>
+          </Glow>
+        )}
+
+        {/* زحمة البرج الحالي + أوقات الزحمة عبر اليوم — وقت الفحص/التثبيت ما نسجّل */}
+        {!loading && info && !!sigNow && (
+          <CongestionCard routerId={info.id} signal={sigNow} downBps={busy ? 1e9 : downNow} router={busy ? undefined : info} />
+        )}
+
+        {!loading && (
+          <Glow>
+            <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 6 }}>
+              <View style={{ flex: 1, minWidth: 0, gap: 7 }}>
+                <Head line={false} icon={<PG n="book" size={20} color={W} />} tile={['#ffc53d', '#f08a10']} title="دليل الأبراج" />
+                <Hint>وش معنى أرقام الإشارة، وكيف تختار أفضل برج.</Hint>
+              </View>
+              <TowerScene w={132} h={92} />
+            </View>
+            <MainBtn text="قراءة الدليل" icon={<PG n="book" size={20} color={W} />} onPress={() => { setGuide(true); goTo(ys.current.guide ?? 0); }} />
+          </Glow>
+        )}
+
+        {!loading && !!primary && (
+          <Glow>
+            <Head line={false} icon={<Icon name="lock" size={18} color={W} />} tile={['#ffc53d', '#f08a10']} title="قفل الخلية والاتصال" />
+            {!!lockRisk && <Hint>{lockRisk}</Hint>}
+            {canPin ? (
+              <View style={s.lockRow}>
+                <Switch value={curLocked} disabled={busy} onValueChange={() => { onLock(primary); }} trackColor={{ true: isDark ? '#a04cff' : '#1565f0', false: isDark ? '#33406f' : '#c3cde4' }} thumbColor="#ffffff" accessibilityLabel="اقفل الاتصال على خليتك الحالية" />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={s.lockT}>اقفل الاتصال على خليتك الحالية</Text>
+                  <Text style={s.lockS}>{`PCI ${primary.pci ?? '—'} · ${bandName(primary.best)}`}</Text>
+                </View>
+              </View>
+            ) : !lockRisk && <Hint>راوترك ما يدعم التثبيت على برج أو تردد من التطبيق.</Hint>}
+          </Glow>
         )}
 
         {!loading && !!info && cells.length > 0 && (
+          <View onLayout={at('real')}>
           <RealTowers
             carrier={carrier} cells={cells} canPin={canPin} busy={busy}
             onLock={lockByPci}
             onHunt={pci => router.push(`/aim/${info.id}?tpci=${pci}` as Href)}
             onShareOn={() => contributeTowers(info.id, sigNow, cells, carrier, true).catch(() => {})}
           />
+          </View>
         )}
 
         {!loading && canLock && (
-          <View onLayout={e => { manualY.current = e.nativeEvent.layout.y; }}>
+          <View onLayout={at('manual')}>
           <ManualLock
             key={prefill?.n ?? 0}
             initial={prefill ?? undefined}
@@ -1214,7 +1245,20 @@ export default function TowersScreen() {
         )}
 
         {!loading && (
-          <GlassCard title="كيف نقرأ الأبراج؟" icon="ℹ️" tint={C.goldSoft} defaultOpen={false}>
+          <Fold open={errs} onToggle={() => setErrs(v => !v)} icon={<Icon name="chart" size={19} color={W} />} title="سجل الأخطاء في الاتصال">
+            {failed.length === 0 && <Hint center>ما فيه تثبيت فشل أو طلع أسوأ.</Hint>}
+            {failed.map(x => (
+              <View key={x.key + x.at} style={s.fail}>
+                <Text style={s.failT}>{x.label}</Text>
+                <Text style={s.failS}>{trialNote(x)}</Text>
+              </View>
+            ))}
+          </Fold>
+        )}
+
+        {!loading && (
+          <View onLayout={at('guide')}>
+          <Fold open={guide} onToggle={() => setGuide(v => !v)} icon={<PG n="help" size={20} color={W} />} title="كيف تقرأ قيم الأبراج؟">
             <Text style={s.hint}>
               البرج = العمود نفسه، ورقمه طويل (٥–٦ خانات، مثل 123456). وكل برج فيه عادة ٣ خلايا (سيكتورات) أو أكثر، كل وحدة تغطي جهة، ولها رقم قصير (PCI، مثل 214).
             </Text>
@@ -1222,7 +1266,7 @@ export default function TowersScreen() {
               كل بطاقة = خلية وحدة. نجمع الترددات اللي لها نفس رقم الخلية (PCI)، ولو الراوتر يعطينا رقم البرج يطلع جنبها «على البرج …».
             </Text>
             <Text style={s.hint}>
-              📌 التثبيت: اضغط «📌 ثبّت» على أي خلية — مستخدمة أو مجاورة. تقدر تثبّت الخلية نفسها، أو ترددها فقط (أأمن).
+              📌 التثبيت: اضغط «اختيار» على أي خلية — مستخدمة أو مجاورة. تقدر تثبّت الخلية نفسها، أو ترددها فقط (أأمن).
             </Text>
             <Text style={s.hint}>
               ✅ مدموج الآن: الراوتر يدمج ترددات من هذا البرج حالياً. ✅ دمج مؤكد: شفناه يدمج عليه من قبل.
@@ -1234,97 +1278,67 @@ export default function TowersScreen() {
             <Text style={s.hint}>
               الترددات المنخفضة مثل B20 (800) وB28 (700) توصل أبعد وتخترق الجدران، لكن سعتها أقل. والعالية مثل B3 (1800) وB1 (2100) أسرع لكن مداها أقصر.
             </Text>
-          </GlassCard>
+          </Fold>
+          </View>
         )}
-      </ScrollView>
       <LockSheet sheet={sheet} onClose={() => setSheet(null)} bottom={insets.bottom} />
-    </LinearGradient>
+    </WavePage>
   );
 }
 
 const s = sheet({
-  secHead: { flexDirection: 'row-reverse', alignItems: 'baseline', justifyContent: 'space-between', paddingHorizontal: 2, marginTop: 6 },
-  secTitle: { color: C.text, fontSize: 17.5, fontWeight: '900', textAlign: 'right' },
-  secSide: { color: C.sub, fontSize: 12.5, fontWeight: '700' },
-  radarCard: {
-    backgroundColor: C.card, borderRadius: 24, borderWidth: 1, borderColor: C.cardBorder, padding: 12, gap: 10,
-    shadowColor: C.shadow, shadowOpacity: isDark ? 0 : 0.06, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: isDark ? 0 : 1,
-  },
-  bars: { flexDirection: 'row', alignItems: 'flex-end', gap: 3, height: 18 },
   freshTag: { backgroundColor: HP.amber + '26', borderRadius: 7, paddingHorizontal: 6, paddingVertical: 1 },
   freshTxt: { color: HP.amber, fontWeight: '900', fontSize: 10.5 },
-  scanSum: { gap: 8, borderTopWidth: 1, borderTopColor: C.cardBorder, paddingTop: 10 },
-  scanSumTitle: { color: C.text, fontWeight: '900', fontSize: 14, textAlign: 'right' },
+  scanSum: { gap: 8, borderTopWidth: 1, borderTopColor: K.innerLine, paddingTop: 10 },
+  scanSumTitle: { color: K.text, fontWeight: '900', fontSize: 14, textAlign: 'right' },
   strong: { gap: 8, backgroundColor: HP.amber + '1a', borderRadius: 14, padding: 10, borderWidth: 1, borderColor: HP.amber + '55' },
-  strongTxt: { color: C.text, fontWeight: '900', fontSize: 13.5, textAlign: 'right' },
-  bar: { width: 4.5, borderRadius: 2 },
+  strongTxt: { color: K.text, fontWeight: '900', fontSize: 13.5, textAlign: 'right' },
   pingChip: { flexDirection: 'row-reverse', alignItems: 'center', gap: 4, borderWidth: 1.5, borderRadius: 14, paddingHorizontal: 7, paddingVertical: 3, backgroundColor: C.card },
   pingVal: { fontWeight: '900', fontSize: 12 },
-  pingAgo: { color: C.sub, fontSize: 9.5, fontWeight: '700' },
-  scanRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10, backgroundColor: C.rowBg, borderRadius: 14, padding: 10 },
-  scanTitle: { color: C.text, fontWeight: '800', fontSize: 13, textAlign: 'right' },
+  pingAgo: { color: K.sub, fontSize: 9.5, fontWeight: '700' },
+  scanRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10, backgroundColor: K.inner, borderRadius: 14, padding: 10 },
+  scanTitle: { color: K.text, fontWeight: '800', fontSize: 13, textAlign: 'right' },
   scanBtn: { backgroundColor: C.blue, borderRadius: 14, padding: 12, alignItems: 'center' },
   scanBtnTxt: { color: C.onAccent, fontWeight: '800', fontSize: 14 },
   scanStop: { borderWidth: 1, borderColor: C.red, borderRadius: 14, padding: 11, alignItems: 'center' },
   scanStopTxt: { color: C.red, fontWeight: '800', fontSize: 13 },
-  scanLine: { color: C.sub, fontSize: 12, textAlign: 'right' },
-  scanBest: { borderTopWidth: 1, borderTopColor: C.cardBorder, paddingTop: 10, gap: 8 },
+  scanLine: { color: K.sub, fontSize: 12, textAlign: 'right' },
+  scanBest: { borderTopWidth: 1, borderTopColor: K.innerLine, paddingTop: 10, gap: 8 },
   scanBestTxt: { color: C.green, fontWeight: '900', fontSize: 14, textAlign: 'right' },
   copyBtn: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: 14, backgroundColor: C.violetSoft },
   copyBtnText: { color: C.violet, fontWeight: '800', fontSize: 12 },
-  page: { padding: 16, gap: 14 },
-  center: { alignItems: 'center', gap: 10, paddingVertical: 30 },
-  muted: { color: C.sub, textAlign: 'center', lineHeight: 22 },
-  hint: { color: C.muted, fontSize: 12, textAlign: 'right', lineHeight: 19 },
+  muted: { color: K.sub, textAlign: 'center', lineHeight: 22 },
+  hint: { color: K.muted, fontSize: 12, textAlign: 'right', lineHeight: 19 },
   lowNote: { color: tFg('#b76e00'), fontSize: 12, textAlign: 'right', lineHeight: 19, fontWeight: '700' },
   link: { color: C.blue, fontSize: 12.5, textAlign: 'center', fontWeight: '700', marginTop: 2 },
-  errorCard: { backgroundColor: C.redSoft, borderColor: C.cardBorder, borderWidth: 1.5, borderRadius: 16, padding: 14, gap: 10 },
-  errorText: { color: C.red, fontWeight: '700', textAlign: 'right' },
-  retryBtn: { alignSelf: 'flex-end', backgroundColor: C.red, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 8 },
-  retryText: { color: tFg('#fff'), fontWeight: '700' },
 
-  cRow: {
-    flexDirection: 'row-reverse', alignItems: 'center', gap: 10, backgroundColor: C.rowBg, borderRadius: 16,
-    paddingVertical: 9, paddingHorizontal: 10, borderWidth: 1, borderColor: C.cardBorder,
-  },
-  cRowIn: { borderColor: C.green, borderWidth: 1.5 },
-  cRowLock: { borderColor: C.blue, borderWidth: 1.5 },
-  cDot: { width: 30, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  cDotTxt: { fontWeight: '900', fontSize: 12.5 },
-  cName: { color: C.text, fontWeight: '800', fontSize: 14.5, textAlign: 'right', flexShrink: 1 },
+  cRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 7, borderRadius: 16, paddingVertical: 7, paddingHorizontal: 9, borderWidth: 1.2, borderColor: K.innerLine, backgroundColor: K.inner },
+  cRowIn: { borderColor: isDark ? '#1fd07a' : '#22b866', borderWidth: 1.6, backgroundColor: isDark ? '#07352f' : '#e6fbef' },
+  cRowLock: { borderColor: K.pickLine, borderWidth: 1.6 },
+  cName: { color: K.text, fontWeight: '800', fontSize: 14, lineHeight: 21, textAlign: 'right', flexShrink: 1 },
   subRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 5, marginTop: 2 },
-  cSub: { color: C.sub, fontSize: 11.5, textAlign: 'right', marginTop: 2 },
-  cNow: { backgroundColor: C.green + '22', borderRadius: 7, paddingHorizontal: 6, paddingVertical: 1 },
-  cNowTxt: { color: C.green, fontWeight: '900', fontSize: 10.5 },
-  cRsrp: { alignItems: 'center', minWidth: 44 },
-  cRsrpVal: { fontWeight: '900', fontSize: 16, lineHeight: 19 },
-  cRsrpLbl: { fontSize: 9.5, fontWeight: '800' },
-  cPin: {
-    borderRadius: 999, borderWidth: 1.5, borderColor: C.blue, backgroundColor: tBg('#f5f8ff'),
-    paddingHorizontal: 10, paddingVertical: 5,
-  },
-  cPinTxt: { color: C.blue, fontWeight: '800', fontSize: 12 },
-  roam: { backgroundColor: HP.amber + '1a', borderColor: HP.amber + '66', borderWidth: 1.5, borderRadius: 18, padding: 12, gap: 4 },
-  roamTitle: { color: C.text, fontWeight: '900', fontSize: 14, textAlign: 'right' },
-  roamSub: { color: C.sub, fontSize: 12, textAlign: 'right', lineHeight: 19 },
+  cSub: { color: K.sub, fontSize: 11.5, lineHeight: 17, textAlign: 'right', fontFamily: FONT.numSemi },
+  cNow: { backgroundColor: isDark ? '#0a6a48' : '#c9f5d9', borderRadius: 999, paddingHorizontal: 7 },
+  cNowTxt: { color: isDark ? '#a8ffcf' : '#0a6a30', fontWeight: '800', fontSize: 10.5, lineHeight: 17 },
+  cRsrpVal: { fontSize: 18, lineHeight: 25, fontFamily: FONT.numHeavy },
+  cRsrpLbl: { fontSize: 9.5, fontFamily: FONT.numSemi },
+  cPin: { flexDirection: 'row-reverse', alignItems: 'center', gap: 4, minHeight: 32, borderRadius: 999, borderWidth: 1.2, borderColor: isDark ? '#a35cff' : '#c9b4f8', backgroundColor: isDark ? '#2a1470' : '#ebe1ff', paddingHorizontal: 10 },
+  cPinTxt: { color: isDark ? '#ffffff' : '#5a22d0', fontWeight: '800', fontSize: 12, lineHeight: 19 },
   pinNote: { borderRadius: 12, paddingVertical: 7, paddingHorizontal: 10 },
   pinNoteText: { fontSize: 12, fontWeight: '700', textAlign: 'right', lineHeight: 18 },
   unlockAll: { alignSelf: 'center', paddingVertical: 10, paddingHorizontal: 16 },
   unlockAllText: { color: C.red, fontWeight: '800', fontSize: 13 },
-  tower: {
-    backgroundColor: C.card, borderRadius: 20, borderWidth: 1, borderColor: C.cardBorder, padding: 12, gap: 9,
-    shadowColor: C.shadow, shadowOpacity: 0.05, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 1,
-  },
+  tower: { borderRadius: 18, padding: 11, gap: 9, borderWidth: 1.2, borderColor: K.innerLine, backgroundColor: K.inner },
   towerInUse: { borderColor: C.green, borderWidth: 1.5 },
-  towerLocked: { borderColor: C.blue, borderWidth: 2, backgroundColor: tBg('#f5f8ff') },
+  towerLocked: { borderColor: K.pickLine, borderWidth: 1.6 },
   head: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12 },
   avatar: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   avatarRank: { fontWeight: '900', fontSize: 13 },
   titleRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6 },
-  towerName: { color: C.text, fontWeight: '800', fontSize: 16.5, textAlign: 'right', flexShrink: 1 },
+  towerName: { color: K.text, fontWeight: '800', fontSize: 16.5, textAlign: 'right', flexShrink: 1 },
   techTag: { backgroundColor: C.blue, borderRadius: 7, paddingHorizontal: 7, paddingVertical: 1 },
   techTagText: { color: tFg('#fff'), fontWeight: '800', fontSize: 10.5 },
-  role: { color: C.sub, fontSize: 12, textAlign: 'right', marginTop: 3 },
+  role: { color: K.sub, fontSize: 12, textAlign: 'right', marginTop: 3 },
   rsrpBox: { alignItems: 'center', minWidth: 54 },
   rsrpVal: { fontWeight: '900', fontSize: 20, lineHeight: 24 },
   rsrpUnit: { fontSize: 10.5, fontWeight: '800' },
@@ -1335,51 +1349,57 @@ const s = sheet({
   },
   pinBtnOn: { backgroundColor: C.blue },
   pinBtnText: { color: C.blue, fontWeight: '800', fontSize: 12.5 },
-  qTrack: { height: 6, borderRadius: 3, backgroundColor: tBg('#edf1f8'), overflow: 'hidden', flexDirection: 'row-reverse' },
+  qTrack: { height: 6, borderRadius: 3, backgroundColor: K.track, overflow: 'hidden', flexDirection: 'row-reverse' },
   qFill: { height: 6, borderRadius: 3 },
   chips: { flex: 1, flexDirection: 'row-reverse', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
-  chip: {
-    flexDirection: 'row-reverse', alignItems: 'center', gap: 5,
-    backgroundColor: C.rowBg, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, borderWidth: 1, borderColor: tBd('#e7eefb'),
-  },
-  chipLabel: { color: C.muted, fontSize: 10.5, fontWeight: '700' },
-  chipVal: { color: C.text, fontSize: 12, fontWeight: '800' },
+  chip: { flexDirection: 'row-reverse', alignItems: 'center', gap: 5, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, borderWidth: 1, borderColor: K.innerLine, backgroundColor: isDark ? '#07123a' : '#ffffff' },
+  chipLabel: { color: K.muted, fontSize: 10.5, fontWeight: '700' },
+  chipVal: { color: K.text, fontSize: 12, fontWeight: '800' },
   badge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   badgeText: { fontWeight: '800', fontSize: 11 },
-  freqBand: { color: C.text, fontWeight: '800', fontSize: 12.5 },
-  freqRsrp: { color: C.sub, fontSize: 10.5, fontWeight: '700' },
+  freqBand: { color: K.text, fontWeight: '800', fontSize: 12.5 },
+  freqRsrp: { color: K.sub, fontSize: 10.5, fontWeight: '700' },
 
-  pinBanner: {
-    flexDirection: 'row', alignItems: 'center', gap: 12,
-    backgroundColor: tBg('#eef3ff'), borderColor: C.blue, borderWidth: 1.5, borderRadius: 18, padding: 14,
-  },
-  pinBannerTitle: { color: C.text, fontWeight: '900', fontSize: 15, textAlign: 'right' },
-  pinBannerSub: { color: C.sub, fontSize: 12, textAlign: 'right', marginTop: 2 },
+
+  cPinOn: { backgroundColor: isDark ? '#7a35f0' : '#5a22d0' },
+  nearTop: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8 },
+  cyanBtn: { minHeight: 38, borderRadius: 999, borderWidth: 1.4, borderColor: K.blue, backgroundColor: K.blue + '1c', flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 9 },
+  cyanOn: { backgroundColor: isDark ? '#0a86d8' : '#1565f0' },
+  cyanT: { color: K.text, fontSize: 12.5, lineHeight: 20, fontWeight: '800', flexShrink: 1 },
+  stat: { flex: 1, minWidth: 0, alignItems: 'center', gap: 1, paddingHorizontal: 4 },
+  statMid: { borderLeftWidth: 1, borderRightWidth: 1, borderColor: K.div },
+  statV: { color: K.text, fontSize: 15.5, lineHeight: 23, fontWeight: '800' },
+  statL: { color: K.sub, fontSize: 11, lineHeight: 17, fontWeight: '600' },
+  note: { flexDirection: 'row-reverse', alignItems: 'center', gap: 9, borderRadius: 14, borderWidth: 1.2, borderColor: K.innerLine, backgroundColor: K.inner, paddingHorizontal: 11, paddingVertical: 8 },
+  noteT: { flex: 1, minWidth: 0, color: K.text, fontSize: 12.5, lineHeight: 20, fontWeight: '600', textAlign: 'right' },
+  lockRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12, borderRadius: 16, borderWidth: 1.2, borderColor: K.innerLine, backgroundColor: K.inner, paddingHorizontal: 12, paddingVertical: 9 },
+  lockT: { color: K.text, fontSize: 14, lineHeight: 22, fontWeight: '800', textAlign: 'right' },
+  lockS: { color: K.sub, fontSize: 12, lineHeight: 18, fontFamily: FONT.numSemi, textAlign: 'right' },
+  fail: { borderRadius: 13, borderWidth: 1.2, borderColor: isDark ? '#7a2a48' : '#f5b5c0', backgroundColor: isDark ? '#2a0f2c' : '#fff3f5', paddingHorizontal: 11, paddingVertical: 7 },
+  failT: { color: K.text, fontSize: 13, lineHeight: 20, fontWeight: '800', textAlign: 'right' },
+  failS: { color: K.sub, fontSize: 12, lineHeight: 19, textAlign: 'right' },
 
   backdrop: { flex: 1, backgroundColor: tBg('rgba(13,35,80,0.35)') },
   sheet: {
-    backgroundColor: C.card, borderTopLeftRadius: 26, borderTopRightRadius: 26,
+    backgroundColor: isDark ? '#081440' : '#ffffff', borderTopLeftRadius: 26, borderTopRightRadius: 26,
     paddingHorizontal: 16, paddingTop: 10, gap: 10,
   },
   grabber: { alignSelf: 'center', width: 42, height: 5, borderRadius: 3, backgroundColor: tBg('#d9e1ef'), marginBottom: 4 },
-  sheetTitle: { color: C.text, fontWeight: '900', fontSize: 18, textAlign: 'right' },
-  sheetSub: { color: C.sub, fontSize: 12.5, textAlign: 'right', lineHeight: 19, marginBottom: 2 },
-  opt: { borderRadius: 16, borderWidth: 1, borderColor: tBd('#e7eefb'), backgroundColor: C.rowBg, padding: 12, gap: 4 },
+  sheetTitle: { color: K.text, fontWeight: '900', fontSize: 18, textAlign: 'right' },
+  sheetSub: { color: K.sub, fontSize: 12.5, textAlign: 'right', lineHeight: 19, marginBottom: 2 },
+  opt: { borderRadius: 16, borderWidth: 1, borderColor: tBd('#e7eefb'), backgroundColor: K.inner, padding: 12, gap: 4 },
   optMain: { borderColor: C.blue, borderWidth: 1.5, backgroundColor: tBg('#f5f8ff') },
   optHead: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8 },
-  optTitle: { flex: 1, color: C.text, fontWeight: '800', fontSize: 15, textAlign: 'right' },
+  optTitle: { flex: 1, color: K.text, fontWeight: '800', fontSize: 15, textAlign: 'right' },
   optTag: { borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, backgroundColor: tBg('#e7eefb') },
-  optTagText: { color: C.sub, fontWeight: '800', fontSize: 10.5 },
-  optDesc: { color: C.sub, fontSize: 12, textAlign: 'right', lineHeight: 18 },
+  optTagText: { color: K.sub, fontWeight: '800', fontSize: 10.5 },
+  optDesc: { color: K.sub, fontSize: 12, textAlign: 'right', lineHeight: 18 },
   optNote: { color: C.violet, fontSize: 11.5, textAlign: 'right', fontWeight: '700' },
   cancel: { paddingVertical: 12, alignItems: 'center' },
   cancelText: { color: C.red, fontWeight: '800', fontSize: 14 },
 
 
-  nrRow: {
-    flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center',
-    backgroundColor: C.card, borderRadius: 12, borderWidth: 1.5, borderColor: C.cardBorder, padding: 10,
-  },
+  nrRow: { flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center', borderRadius: 13, padding: 10, borderWidth: 1.2, borderColor: K.innerLine, backgroundColor: K.inner },
   nrBusy: {
     flexDirection: 'row-reverse', alignItems: 'center', gap: 10,
     backgroundColor: C.violetSoft, borderRadius: 14, padding: 12,
@@ -1387,14 +1407,6 @@ const s = sheet({
   nrBusyText: { flex: 1, color: C.violet, fontWeight: '700', textAlign: 'right' },
   nrStop: { color: C.red, fontWeight: '800' },
 
-  recOk: { color: C.green, fontWeight: '700', fontSize: 13, textAlign: 'right', lineHeight: 21 },
-  recName: { color: C.text, fontWeight: '800', fontSize: 16, textAlign: 'right' },
-  recBtn: { backgroundColor: C.blue, borderRadius: 14, paddingVertical: 12, alignItems: 'center' },
-  recBtnText: { color: C.onAccent, fontWeight: '800', fontSize: 14 },
-  carrLink: { backgroundColor: C.blueSoft, borderRadius: 14, paddingVertical: 11, paddingHorizontal: 14 },
-  carrLinkText: { color: C.blue, fontWeight: '700', fontSize: 13, textAlign: 'right' },
-  lockBanner: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: C.blueSoft, borderColor: C.cardBorder, borderWidth: 1.5, borderRadius: 16, padding: 12 },
-  lockBannerText: { flex: 1, color: C.text, fontWeight: '700', textAlign: 'right', fontSize: 13 },
-  unlockBtn: { borderWidth: 1, borderColor: C.blue, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 7 },
-  unlockText: { color: C.blue, fontWeight: '800', fontSize: 12 },
+  lockBanner: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10, borderRadius: 16, padding: 12, borderWidth: 1.2, borderColor: K.innerLine, backgroundColor: K.inner },
+  lockBannerText: { flex: 1, color: K.text, fontWeight: '700', textAlign: 'right', fontSize: 13 },
 });

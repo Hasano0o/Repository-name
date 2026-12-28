@@ -10,9 +10,10 @@ export interface RouterNews {
   title?: string; icon?: string; go?: NewsGo;
 }
 /** وين يودّي «جرّب» في نافذة «وش الجديد» (يحتاج راوتر محفوظ إلا settings) */
-export type NewsGo = 'router' | 'device' | 'labs' | 'settings' | 'pro';
+export type NewsGo = 'router' | 'device' | 'towers' | 'labs' | 'settings' | 'pro';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-28', drivers: '*', go: 'towers', icon: '🗼', title: 'صفحة الأبراج بشكل جديد', text: 'خليتك والأبراج القريبة والأدوات أوضح، نهاري وليلي' },
   { at: '2026-12-28', drivers: ['zte-ng', 'zyxel'], text: 'الدخول: نفرّق بين الكلمة الغلط والراوتر المقفول' },
   { at: '2026-12-28', drivers: ['hwwifi'], text: 'هواوي AX6: إصلاح «كلمة المرور رفضها الراوتر قبل»' },
   { at: '2026-12-28', drivers: ['huawei-lte'], text: 'هواوي H155-383: اسم المستخدم الغلط ما عاد يقفل الراوتر' },

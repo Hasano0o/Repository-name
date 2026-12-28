@@ -2,8 +2,8 @@
  * إطار صفحات «الجهاز» و«إعدادات الشبكة» و«باقتي» و«ملفاتي» و«مشاركة الواي فاي» — تصميم حسن ٢٨ ديسمبر ٢٠٢٦ (٤ صور: ليلي ونهاري).
  * الترويسة (الأمواج والبرج) مرسومة SVG ← حادة على كل الشاشات وبدون ملفات صور. عرض بس، المنطق في الشاشات.
  */
-import { ReactNode, useState } from 'react';
-import { ActivityIndicator, Image, ScrollView as RNScroll, useWindowDimensions, View as RNView } from 'react-native';
+import { ReactElement, ReactNode, RefObject, useState } from 'react';
+import { ActivityIndicator, Image, RefreshControlProps, ScrollView as RNScroll, useWindowDimensions, View as RNView } from 'react-native';
 import { router, Href, useIsFocused } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -56,6 +56,15 @@ const G = {
   copy: 'M8.500 8.500h12v12h-12zM15.500 8.500v-5h-12v12h5',
   arrowL: 'M20 12H4.500M11 5.500L4.500 12l6.500 6.500',
   bookmark: 'M6 3.500h12V21l-6-4.500L6 21z',
+  book: 'M12 6.500C10 5 7 4.500 3.500 4.500v13.500c3.500 0 6.500.5 8.500 2 2-1.500 5-2 8.500-2V4.500C17 4.500 14 5 12 6.500zM12 6.500V20',
+  pulse: 'M2.500 12.500h4l2.500-7 5 13 2.500-6h5',
+  binoc: 'M8 5h-2.500L3 14.500M16 5h2.500L21 14.500M9.500 8h5M6.500 20a3.700 3.700 0 1 0 0-7.400 3.700 3.700 0 0 0 0 7.400zM17.500 20a3.700 3.700 0 1 0 0-7.400 3.700 3.700 0 0 0 0 7.400zM10.200 15.500h3.600M8 5v7M16 5v7',
+  star: 'M12 3l2.700 5.800 6.300.8-4.600 4.300 1.200 6.200L12 17l-5.600 3.100 1.200-6.200L3 9.600l6.300-.8z',
+  clip: 'M8.500 4.500H5.500v16.500h13V4.500h-3M8.500 3h7v3.500h-7zM8.500 11h7M8.500 15.500h5',
+  target: 'M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 1.500V6M12 18v4.500M1.500 12H6M18 12h4.500',
+  info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5.500M12 7.500v.1',
+  link: 'M9 12h6M10 7.500H7.500a4.500 4.500 0 0 0 0 9H10M14 7.500h2.500a4.500 4.500 0 0 1 0 9H14',
+  help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.300 9.500c0-3.500 5.400-3.400 5.400 0 0 2-2.700 2.200-2.700 4.200M12 16.800v.1',
 };
 export type PGlyph = keyof typeof G;
 export const PG = ({ n, color, size = 22, w = 1.9, fill = 'none' }: { n: PGlyph; color: string; size?: number; w?: number; fill?: string }) => (
@@ -111,22 +120,28 @@ function Waves({ w, h, navy }: { w: number; h: number; navy: boolean }) {
   );
 }
 
-export function WavePage({ title, sub, art = 'none', navy = false, children }: { title: string; sub?: string; art?: TopArt; /** ترويسة كحلية حتى بالنهاري */ navy?: boolean; children: ReactNode }) {
+/** ارتفاع الترويسة = وين تبدأ البطاقات (للنزول لبطاقة معيّنة) */
+export const pageHead = (top: number, sub: boolean) => top + (sub ? 82 : 66);
+
+export function WavePage({ title, sub, art = 'none', navy = false, children, scene, icon, scrollRef, refreshControl }: {
+  /** رسمة عريضة يمين الترويسة بدل art */ scene?: ReactNode; /** جنب العنوان */ icon?: ReactNode; scrollRef?: RefObject<RNScroll | null>; refreshControl?: ReactElement<RefreshControlProps>;
+  title: string; sub?: string; art?: TopArt; /** ترويسة كحلية حتى بالنهاري */ navy?: boolean; children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const focused = useIsFocused();
   const [past, setPast] = useState(false);
-  const head = insets.top + (sub ? 82 : 66), h = head + 34;
+  const head = pageHead(insets.top, !!sub), h = head + 34;
   const deep = isDark || navy, fg = deep ? '#ffffff' : K.text;
   const base = isDark ? '#020617' : '#e6eefe';
   return (
     <LinearGradient colors={K.page} style={{ flex: 1 }}>
       {focused && <StatusBar style={isDark || (navy && !past) ? 'light' : 'dark'} />}
-      <RNScroll contentContainerStyle={{ paddingBottom: insets.bottom + 36 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
+      <RNScroll ref={scrollRef} refreshControl={refreshControl} contentContainerStyle={{ paddingBottom: insets.bottom + 36 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
         scrollEventThrottle={64} onScroll={e => { const p = e.nativeEvent.contentOffset.y > 60; if (p !== past) setPast(p); }}>
         <RNView pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: h }}>
           <Waves w={width} h={h} navy={navy} />
           <LinearGradient colors={[base + '00', base]} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 30 }} />
+          {!!scene && <RNView style={{ position: 'absolute', right: 0, bottom: 30 }}>{scene}</RNView>}
         </RNView>
         <RNView style={{ height: head, paddingTop: insets.top + 8, flexDirection: 'row', alignItems: 'flex-start', paddingHorizontal: 12 }}>
           <RNView style={{ width: 70 }}>
@@ -136,7 +151,10 @@ export function WavePage({ title, sub, art = 'none', navy = false, children }: {
             </Pressable>
           </RNView>
           <RNView style={{ flex: 1, minWidth: 0, alignItems: 'center' }}>
-            <Text style={[s.title, { color: fg }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1} accessibilityRole="header">{title}</Text>
+            <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8, maxWidth: '100%' }}>
+            {icon}
+            <Text style={[s.title, { color: fg, flexShrink: 1 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1} accessibilityRole="header">{title}</Text>
+            </View>
             {!!sub && <Text style={[s.titleSub, { color: deep ? '#d6e0ff' : K.sub }]} numberOfLines={2} maxFontSizeMultiplier={1}>{sub}</Text>}
           </RNView>
           <RNView style={{ width: 70, alignItems: 'flex-end', marginTop: -7 }}>{art !== 'none' && <Motif art={art} />}</RNView>

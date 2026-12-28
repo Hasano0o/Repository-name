@@ -50,7 +50,7 @@ export function TowerMapLink({ router, signal, tile }: { router: SavedRouter; si
     ]);
   };
 
-  if (tile) return <QuickTile icon="🗺️" color={HP.cyan} title="برجك على الخريطة" sub={`eNB ${enb}`} onPress={press} />;
+  if (tile) return <QuickTile icon={<TowerIcon size={27} color={HP.cyan} />} color={HP.cyan} title="برجك على الخريطة" sub={`eNB ${enb}`} onPress={press} />;
 
   return (
     <Pressable onPress={press} accessibilityRole="button" style={({ pressed }) => [s.row, pressed && { opacity: 0.85 }]}>

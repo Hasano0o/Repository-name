@@ -18,6 +18,9 @@ import { TowerMapView, mapsAvailable } from './TowerMapView';
 import { C, isDark } from './theme';
 import { HP } from './TowersHero';
 import { sheet } from '../i18n';
+import { Chip, Glow, Head, K, MainBtn, PG } from './PageKit';
+import { Icon } from './Icon';
+import { LinearGradient } from 'expo-linear-gradient';
 
 const RANGES = [3, 10, 30];
 const ALL_OPS: SaCarrier[] = ['stc', 'mobily', 'zain'];
@@ -37,16 +40,16 @@ export function RealTowers({ carrier, cells, canPin, busy, onLock, onHunt, onSha
 }) {
   const [range, setRange] = useState(10);
   const [state, setState] = useState<'idle' | 'busy' | { towers: RealTower[]; me: { lat: number; lon: number }; missing: SaCarrier[]; ops: SaCarrier[] } | { err: string }>('idle');
-  // «كل الشركات»: تعرف القريب منك لأي شركة قبل ما تشتري شريحة (حسن ٢٦ ديسمبر)
-  const [all, setAll] = useState(true);
+  // «كل الشبكات» أو شركة وحدة: تعرف القريب منك قبل ما تشتري شريحة (حسن ٢٦ ديسمبر)
+  const [net, setNet] = useState<'all' | SaCarrier>('all');
   // 🗺️ خريطة حقيقية (بناء ١.١.٣) أو الرادار — الخريطة الافتراضية لو المكتبة موجودة
   const [view, setView] = useState<'map' | 'radar'>(() => (mapsAvailable() ? 'map' : 'radar'));
   const [share, setShare] = useState(false);
   useEffect(() => { getMapShare().then(setShare).catch(() => {}); }, []);
 
-  const load = async (r = range, every = all) => {
+  const load = async (r = range, n = net) => {
     setState('busy');
-    const ops = every || !carrier ? ALL_OPS : [carrier];
+    const ops = n === 'all' ? ALL_OPS : [n];
     const res = await towersNear(ops, r);
     setState(res.ok ? { towers: res.towers, me: res.me, missing: res.missing, ops } : { err: WHY_TEXT[res.why] });
   };
@@ -54,10 +57,10 @@ export function RealTowers({ carrier, cells, canPin, busy, onLock, onHunt, onSha
 
   if (!hasLocation()) {
     return (
-      <View style={s.card}>
-        <Text style={s.title}>🌍 الأبراج الحقيقية حولك</Text>
+      <Glow>
+        <Head icon={<PG n="star" size={20} color="#fff" fill="#fff" />} tile={['#ffc53d', '#f08a10']} title="الأبراج الحقيقية حولك" />
         <Text style={s.hint}>{WHY_TEXT.old}</Text>
-      </View>
+      </Glow>
     );
   }
 
@@ -72,30 +75,24 @@ export function RealTowers({ carrier, cells, canPin, busy, onLock, onHunt, onSha
   const R = 138;
 
   return (
-    <View style={s.card}>
-      <View style={s.head}>
-        <Text style={s.title}>🌍 الأبراج الحقيقية حولك</Text>
-        {!!carrier && <OperatorBadge name={carrier} small />}
-      </View>
-      {!!carrier && (
-        <View style={s.ranges}>
-          {[true, false].map(v => (
-            <Pressable key={String(v)} disabled={state === 'busy'} onPress={() => { setAll(v); if (state !== 'idle') load(range, v); }} style={[s.rng, v === all && s.rngOn]}>
-              <Text style={[s.rngTxt, v === all && { color: '#fff' }]}>{v ? 'كل الشركات' : 'شركتي بس'}</Text>
-            </Pressable>
-          ))}
-        </View>
-      )}
+    <Glow>
+      <Head icon={<PG n="star" size={20} color="#fff" fill="#fff" />} tile={['#ffc53d', '#f08a10']} title="الأبراج الحقيقية حولك" right={carrier ? <OperatorBadge name={carrier} small /> : undefined} />
       <View style={s.ranges}>
-        {RANGES.map(r => (
-          <Pressable key={r} onPress={() => pick(r)} style={[s.rng, r === range && s.rngOn]}>
-            <Text style={[s.rngTxt, r === range && { color: '#fff' }]}>{r} كم</Text>
-          </Pressable>
-        ))}
-        <Pressable onPress={() => load()} disabled={state === 'busy'} style={[s.go, state === 'busy' && { opacity: 0.6 }]}>
-          {state === 'busy' ? <ActivityIndicator color="#fff" size="small" /> : <Text style={s.goTxt}>{state === 'idle' ? 'اعرض' : '↻'}</Text>}
-        </Pressable>
+        {(['all', 'mobily', 'zain', 'stc'] as const).map(o => {
+          const on = o === net, c = o === 'all' ? '#5a35d8' : BRAND_COLOR[o];
+          return (
+            <Pressable key={o} disabled={state === 'busy'} onPress={() => { setNet(o); if (state !== 'idle') load(range, o); }} accessibilityRole="button" accessibilityState={{ selected: on }} style={{ flex: 1, minWidth: 0 }}>
+              <LinearGradient colors={on ? [c, c + 'cc'] : [c + (isDark ? '40' : '1c'), c + (isDark ? '22' : '10')]} style={[s.op, { borderColor: on ? (isDark ? '#ffffffaa' : c) : c + '99' }]}>
+                <Text style={[s.rngTxt, on && { color: '#fff' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{o === 'all' ? 'كل الشبكات' : opLabel(o)}</Text>
+              </LinearGradient>
+            </Pressable>
+          );
+        })}
       </View>
+      <View style={s.ranges}>
+        {RANGES.map(r => <Chip key={r} tone="violet" label={`${r} كم`} on={r === range} disabled={state === 'busy'} onPress={() => pick(r)} />)}
+      </View>
+      <MainBtn text={state === 'idle' ? 'عرض الأبراج' : 'تحديث'} icon={<Icon name={state === 'idle' ? 'pin' : 'refresh'} size={20} color="#fff" stroke={2.4} />} busy={state === 'busy'} onPress={() => load()} />
 
       {typeof state === 'object' && 'err' in state && <Text style={s.err}>{state.err}</Text>}
 
@@ -220,38 +217,31 @@ export function RealTowers({ carrier, cells, canPin, busy, onLock, onHunt, onSha
           <Text style={s.hint}>يرسل أرقام خلايا راوترك وقوتها مع موقع تقريبي (حدود ٢٠٠ متر) — بدون اسمك ولا رقمك. كل ما زاد المساهمين صارت المواقع أدق.</Text>
         </View>
       </View>
-    </View>
+    </Glow>
   );
 }
 
 const s = sheet({
-  card: {
-    backgroundColor: C.card, borderRadius: 24, borderWidth: 1, borderColor: C.cardBorder, padding: 14, gap: 10,
-    shadowColor: C.shadow, shadowOpacity: isDark ? 0 : 0.06, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: isDark ? 0 : 1,
-  },
-  head: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between' },
-  title: { color: C.text, fontSize: 16, fontWeight: '900', textAlign: 'right' },
-  nearBox: { gap: 8, borderRadius: 16, borderWidth: 1, borderColor: C.cardBorder, padding: 12 },
+  nearBox: { gap: 8, borderRadius: 16, borderWidth: 1, borderColor: K.innerLine, padding: 12 },
   nearRow: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  nearTxt: { color: C.text, fontSize: 13, fontWeight: '800', flexShrink: 1, textAlign: 'left' },
+  nearTxt: { color: K.text, fontSize: 13, fontWeight: '800', flexShrink: 1, textAlign: 'left' },
   ranges: { flexDirection: 'row-reverse', gap: 8, alignItems: 'center' },
-  rng: { flex: 1, height: 38, borderRadius: 999, borderWidth: 1.5, borderColor: C.cardBorder, alignItems: 'center', justifyContent: 'center' },
+  rng: { flex: 1, height: 38, borderRadius: 999, borderWidth: 1.5, borderColor: K.innerLine, alignItems: 'center', justifyContent: 'center' },
   rngOn: { backgroundColor: HP.violet, borderColor: HP.violet },
-  rngTxt: { color: C.text, fontWeight: '800', fontSize: 13 },
-  go: { minWidth: 64, height: 38, borderRadius: 999, backgroundColor: HP.cyan, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
-  goTxt: { color: '#fff', fontWeight: '900', fontSize: 14 },
+  op: { height: 40, borderRadius: 14, borderWidth: 1.3, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  rngTxt: { color: K.text, fontWeight: '800', fontSize: 13 },
   err: { color: HP.red, fontSize: 12.5, fontWeight: '700', textAlign: 'right', lineHeight: 19 },
-  hint: { color: C.sub, fontSize: 11.5, textAlign: 'right', lineHeight: 17 },
+  hint: { color: K.sub, fontSize: 11.5, textAlign: 'right', lineHeight: 17 },
   legend: { flexDirection: 'row-reverse', flexWrap: 'wrap', justifyContent: 'center', gap: 12 },
   li: { flexDirection: 'row-reverse', alignItems: 'center', gap: 5 },
   ld: { width: 8, height: 8, borderRadius: 4 },
-  lt: { color: C.sub, fontSize: 11.5, fontWeight: '600' },
-  row: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10, borderTopWidth: 1, borderTopColor: C.cardBorder, paddingTop: 10 },
-  rowTitle: { color: C.text, fontSize: 14, fontWeight: '900', textAlign: 'right' },
-  rowSub: { color: C.sub, fontSize: 11.5, textAlign: 'right' },
+  lt: { color: K.sub, fontSize: 11.5, fontWeight: '600' },
+  row: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10, borderTopWidth: 1, borderTopColor: K.innerLine, paddingTop: 10 },
+  rowTitle: { color: K.text, fontSize: 14, fontWeight: '900', textAlign: 'right' },
+  rowSub: { color: K.sub, fontSize: 11.5, textAlign: 'right' },
   rowState: { fontSize: 12, fontWeight: '800', textAlign: 'right' },
   btn: { borderRadius: 999, borderWidth: 1.5, borderColor: HP.cyan, paddingHorizontal: 12, paddingVertical: 7 },
   btnTxt: { color: HP.cyan, fontWeight: '900', fontSize: 12.5 },
-  shareRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10, borderTopWidth: 1, borderTopColor: C.cardBorder, paddingTop: 10 },
-  shareTitle: { color: C.text, fontSize: 13.5, fontWeight: '900', textAlign: 'right' },
+  shareRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10, borderTopWidth: 1, borderTopColor: K.innerLine, paddingTop: 10 },
+  shareTitle: { color: K.text, fontSize: 13.5, fontWeight: '900', textAlign: 'right' },
 });

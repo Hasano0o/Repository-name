@@ -12,6 +12,7 @@ import { fetchMembers, TowerMembers } from '../services/community';
 import { C, tBd, tBg, tFg } from './theme';
 import { sheet, tr } from '../i18n';
 import { QuickTile } from './QuickTile';
+import { SG } from './SceneKit';
 import { HP } from './TowersHero';
 
 export function TowerMembersCard({ router, signal, tile }: { router: SavedRouter; signal: Signal | null; tile?: boolean }) {
@@ -44,7 +45,7 @@ export function TowerMembersCard({ router, signal, tile }: { router: SavedRouter
         'هذا عدد مستخدمي Bandly بس — جزء صغير من كل المتصلين على البرج.',
       ].filter(Boolean).map(x => tr(x)).join('\n\n'),
     );
-    return <QuickTile icon="👥" color={HP.b4} title="أعضاء Bandly" sub="على نفس برجك" value={m.users} onPress={more} />;
+    return <QuickTile icon={<SG n="people" size={26} color={HP.b4} />} color={HP.b4} title="أعضاء Bandly" sub="على نفس برجك" value={m.users} onPress={more} />;
   }
 
   return (
