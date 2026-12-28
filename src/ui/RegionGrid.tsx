@@ -3,7 +3,8 @@
  * «أقرب سيرفر» ما له دولة فيطلع بأيقونة الموقع. تحت: وصف المنطقة المختارة.
  * نفس المكوّن في مُحسّن الألعاب وكاشف اللاق. (تصميم ١٧ نوفمبر — من صورة حسن)
  */
-import { useState } from 'react';
+import { useContext, useState } from 'react';
+import { DeckCtx } from './GlassCard';
 import { View, Text, Pressable } from '../i18n/rn';
 import { LinearGradient } from 'expo-linear-gradient';
 import { REGIONS, regionById } from '../utils/latency';
@@ -46,12 +47,13 @@ export function RegionGrid({ value, onPick, disabled, title = 'سيرفر لعب
   /** المناطق من الأقرب للأبعد (من «أي سيرفر أقرب لك؟») — تحدد أول ٣ بلاطات */
   ranked?: string[];
 }) {
+  const deck = useContext(DeckCtx);
   const reg = regionById(value);
   const [all, setAll] = useState(false);
   const top = topThree(value, ranked);
   const list = all ? REGIONS : top.map(id => regionById(id));
   return (
-    <View style={s.card}>
+    <View style={[s.card, deck && isDark && { backgroundColor: '#0b1a4c', borderColor: '#24407f' }]}>
       <View style={s.head}>
         <View style={s.titleRow}>
           <LinearGradient colors={['#4f8bff', '#1d4ed8']} style={s.headIcon}>

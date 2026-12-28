@@ -5,7 +5,8 @@
  * - المناطق مجمّعة مثل «تغيير الخادم» في الألعاب، والأقرب مفتوحة والباقي ورا زر.
  * - سيرفر Bandly (المسرّع) يطلع لحاله للمقارنة لو موجود في accel.json.
  */
-import { useState } from 'react';
+import { useContext, useState } from 'react';
+import { DeckCtx } from './GlassCard';
 import { ActivityIndicator } from 'react-native';
 import { View, Text, Pressable } from '../i18n/rn';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -41,6 +42,7 @@ export function ServerMap({ res, extra, at, warn, now, total, current, busy, onM
   onMeasure: () => void;
   onPick: (id: string) => void;
 }) {
+  const deck = useContext(DeckCtx);
   const [more, setMore] = useState(false);
   const done = Object.keys(res).length;
   const measuring = !!now;
@@ -86,7 +88,7 @@ export function ServerMap({ res, extra, at, warn, now, total, current, busy, onM
   };
 
   return (
-    <View style={s.card}>
+    <View style={[s.card, deck && isDark && { backgroundColor: '#0b1a4c', borderColor: '#24407f' }]}>
       <View style={s.head}>
         <View style={s.titleRow}>
           <LinearGradient colors={['#34d399', '#0f9f6e']} style={s.headIcon}><Text style={{ fontSize: 16 }}>🌍</Text></LinearGradient>
