@@ -141,6 +141,21 @@ export function DiagRow() {
   );
 }
 
+/** ليش فشل التحقق؟ expo-updates يخفي السبب («Failed to check for update») ← نسأل سيرفرنا مباشرة: يرد وبكم ث، أو ما يوصل (٢٨ ديسمبر) */
+async function otaProbe(): Promise<{ ok: boolean; text: string }> {
+  const ctrl = new AbortController(), t0 = Date.now();
+  const t = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    const r = await fetch('https://has-host.com/ota/manifest', {
+      signal: ctrl.signal,
+      headers: { 'expo-platform': Platform.OS, 'expo-runtime-version': String(Updates.runtimeVersion ?? ''), 'expo-protocol-version': '1' },
+    });
+    return { ok: r.ok, text: `probe ${r.status} ${Date.now() - t0}ms` };
+  } catch (e: any) {
+    return { ok: false, text: `probe fail ${Date.now() - t0}ms (${String(e?.message ?? e).slice(0, 60)})` };
+  } finally { clearTimeout(t); }
+}
+
 export function VersionRow() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
@@ -175,11 +190,21 @@ export function VersionRow() {
   const check = async () => {
     setBusy(true); setMsg('');
     try {
-      const r = await Updates.checkForUpdateAsync();
+      // أول طلب يفشل كثير (الواي فاي توه صاحي أو السيرفر مشغول بالنشر) ← نعيد مرتين قبل ما نقول «ما قدرنا» (٢٨ ديسمبر)
+      const again = async <T,>(f: () => Promise<T>): Promise<T> => {
+        for (let i = 0; ; i++) {
+          try { return await f(); } catch (e) {
+            if (i >= 2) throw e;
+            setMsg('الاتصال ضعيف، نعيد المحاولة...');
+            await new Promise(ok => setTimeout(ok, i ? 8000 : 3000));
+          }
+        }
+      };
+      const r = await again(() => Updates.checkForUpdateAsync());
       if (!r.isAvailable) setMsg('✓ عندك آخر نسخة');
       else {
         setMsg('نحمّل التحديث...');
-        await Updates.fetchUpdateAsync();
+        await again(() => Updates.fetchUpdateAsync());
         setReady(true); setMsg('✓ التحديث جاهز');
       }
     } catch (e: any) {
@@ -187,8 +212,11 @@ export function VersionRow() {
       // (Caused by: …) — كان ينقص عند ٨٠ حرف. الحين: السبب بس على الشاشة + الرسالة كاملة تنحفظ وتنرسل للمطوّر.
       const full = String(e?.message ?? e).replace(/\s+/g, ' ').trim();
       const cause = full.match(/Caused by:?\s*(.+)$/i)?.[1] ?? full.replace(/^Call to function '[^']+' has been rejected\.?\s*/i, '');
-      setMsg(`ما قدرنا نتحقق: ${(cause || full).slice(0, 140)}`);
-      reportError('ota-check', `${full} · قناة ${Updates.channel ?? '؟'} · runtime ${Updates.runtimeVersion ?? '؟'} · ${Updates.isEmbeddedLaunch ? 'الأصلية' : 'تحديث ' + (Updates.updateId ?? '').slice(0, 8)}`).catch(() => {});
+      const probe = await otaProbe();
+      const vague = /Failed to (check for|download new) update|undefined reason/i.test(full);
+      setMsg(!vague ? `ما قدرنا نتحقق: ${(cause || full).slice(0, 140)}`
+        : probe.ok ? 'ما اكتمل التحديث، جرّب مرة ثانية' : 'ما وصلنا لسيرفر التحديثات، جرّب بعد دقيقة');
+      reportError('ota-check', `${probe.text} · ${full} · قناة ${Updates.channel ?? '؟'} · runtime ${Updates.runtimeVersion ?? '؟'} · ${Updates.isEmbeddedLaunch ? 'الأصلية' : 'تحديث ' + (Updates.updateId ?? '').slice(0, 8)}`).catch(() => {});
     } finally { setBusy(false); }
   };
 

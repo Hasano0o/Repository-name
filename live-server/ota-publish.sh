@@ -5,6 +5,9 @@
 # الرجوع للتحديث اللي قبل:  python3 /root/router-manager/mobile/live-server/ota_publish.py rollback
 # الحالة:                    python3 /root/router-manager/mobile/live-server/ota_publish.py status
 set -uo pipefail
+# التجميع ثقيل على المعالج والقرص ← أولوية أقل عشان nginx يرد على الأعضاء وقت النشر (٢٨ ديسمبر)
+renice -n 15 -p $$ >/dev/null 2>&1 || true
+ionice -c2 -n7 -p $$ >/dev/null 2>&1 || true
 MSG="${1:-تحديث}"
 APP=/root/router-manager/mobile
 HERE="$(cd "$(dirname "$0")" && pwd)"
