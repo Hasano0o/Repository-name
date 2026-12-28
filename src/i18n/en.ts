@@ -1248,6 +1248,8 @@ export const EN: Record<string, string> = {
   'حظر الأجهزة غير مدعوم لهذا الراوتر': "Blocking devices isn't supported on this router",
   'حظر الجهاز': 'Block device',
   'حظر': 'Block',
+  'ما انفك الحظر': 'Could not unblock',
+  'زيكسل EX3301-T0: إصلاح رفض الراوتر لحظر الأجهزة وحفظ الواي فاي': 'Zyxel EX3301-T0: fixed the router rejecting device blocking and Wi-Fi changes',
   'ما تم الحظر': "Couldn't block",
   'رجوع للتلقائي': 'Back to automatic',
   'بنشيل قفل التردد والبرج، ونخلي الراوتر يختار بنفسه. الإنترنت بينقطع لحظات.':
@@ -4830,6 +4832,7 @@ export const EN: Record<string, string> = {
 export const EN_PATTERNS: Record<string, string> = {
   'الراوتر ما قبل الدخول (رمز {0}) — جرّب بعد دقيقة، ولو تكرر اضغط «أرسل الخطأ للمطوّر».': "The router didn't accept the sign-in (code {0}). Try again in a minute. If it keeps happening, tap “Send error to developer”.",
   "ما قدرنا نقرأ صفحة حظر الأجهزة من الراوتر — ما غيّرنا شي. ({0})": "We couldn't read the device-blocking page from the router. Nothing was changed. ({0})",
+  'الراوتر رفض إعادة التشغيل ({0})': 'The router refused to restart ({0})',
   'الراوتر رفض الطلب ({0})': "The router rejected the request ({0})",
   "كل ما كانت القوة أقرب للصفر (مثل {0} أفضل من {1}) كانت الخلية أقوى.": "The closer the strength is to zero (for example, {0} is better than {1}), the stronger the cell.",
   "ومعها {0} · خلية {1} · {2}": "With {0} · Cell {1} · {2}",

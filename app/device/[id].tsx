@@ -145,8 +145,14 @@ export default function DeviceScreen() {
           setBusy(true);
           try {
             await withSession(info, drv => drv.blockDevice!(d.mac, block, d.name), false);
+            setError('');
             await load(info);
-          } catch (e: any) { setError(e?.message ?? String(e)); }
+          } catch (e: any) {
+            // الخطأ فوق الصفحة وزر الحظر تحتها ← العضو ما يشوفه (٢٨ ديسمبر)
+            const m = e?.message ?? String(e);
+            setError(m); reportError(block ? 'block' : 'unblock', e, info);
+            Alert.alert(block ? 'ما تم الحظر' : 'ما انفك الحظر', m);
+          }
           finally { setBusy(false); }
         },
       },

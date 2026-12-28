@@ -197,3 +197,30 @@ test('زيكسل: سبب رفض UserLogin مثل app.js — القفل والج�
   lock = false;
   await d.login('192.168.1.77', 'admin', PW);
 });
+// عضو ٢٨ ديسمبر: حظر جهاز ← PUT lanhosts 403 مرتين (المفتاح كان في الرابط، والصفحة ترسله في CSRFToken)
+test('زيكسل بدون شريحة: الحظر وفكه وإعادة التشغيل بترويسة CSRFToken مثل الصفحة · بدونها 403', async () => {
+  router('EX3301-T0', null);
+  const d = await driver(); await d.login('192.168.1.1', 'admin', PW);
+  const real = globalThis.fetch as any; let blocked = false, writes = 0;
+  const host = () => ({ lanhosts: [{ PhysAddress: 'aa:bb:cc:00:00:01', DeviceName: 'tv', curHostName: 'TV', icon: 'iTV', Active: true, Internet_Blocking_Enable: blocked }] });
+  const res = (status: number, body: unknown) => ({ ok: status < 400, status, headers: { get: () => null }, json: async () => { if (body === null) throw new Error('empty'); return body; }, text: async () => JSON.stringify(body) });
+  (globalThis as any).fetch = async (url: string, i: any = {}) => {
+    const u = new URL(url), m = i.method ?? 'GET';
+    if (u.pathname === '/cgi-bin/Reboot' || (u.searchParams.get('oid') === 'lanhosts' && m !== 'GET')) {
+      if (i.headers?.CSRFToken !== d.sessionkey || u.searchParams.has('sessionkey')) return res(403, null);
+      writes++;
+      if (m === 'PUT') {
+        const b = JSON.parse(i.body); assert.deepEqual(Object.keys(b).sort(), ['content', 'iv']);
+        blocked = JSON.parse(fromUtf8(aesCbcDecrypt(d.aesKey, unb64(b.iv), unb64(b.content)))).Internet_Blocking_Enable;
+      }
+      return res(200, { result: 'ZCFG_SUCCESS' });
+    }
+    if (u.searchParams.get('oid') === 'lanhosts') return res(200, { result: 'ZCFG_SUCCESS', Object: [host()] });
+    return real(url, i);
+  };
+  await d.blockDevice('AA:BB:CC:00:00:01', true); assert.equal(blocked, true);
+  await d.blockDevice('AA:BB:CC:00:00:01', false); assert.equal(blocked, false);
+  await d.reboot(); assert.equal(writes, 3);
+  (globalThis as any).fetch = async () => res(403, null);
+  await assert.rejects(d.reboot(), /403/);
+});

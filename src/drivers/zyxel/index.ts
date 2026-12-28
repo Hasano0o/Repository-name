@@ -119,6 +119,17 @@ export class ZyxelDriver implements RouterDriver {
     const key = rsaPkcs1Encrypt(this.rsaPem!, utf8(b64(aesKey)), n => Crypto.getRandomBytes(n));
     return JSON.stringify({ content: b64(content), key: b64(key), iv: b64(iv) });
   }
+  /**
+   * زيكسل بدون شريحة (EX/DX): أوامر الحفظ مثل app.js حق EX3301-T0 بالضبط — المفتاح في ترويسة CSRFToken مو في الرابط،
+   * والجسم {content, iv} بدون key. بدونها الراوتر يرد 403 فاضي (عضو EX3301-T0 ٢٨ ديسمبر · DX3300-T1 ٢٩ نوفمبر).
+   */
+  private wiredWrite(used: string, body?: unknown, pem?: string | null, aesKey = this.aesKey): { headers: Record<string, string>; body?: string } {
+    const headers = this.hdr({ CSRFToken: used, Origin: this.base(), 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' });
+    if (body === undefined) return { headers };
+    if (!pem) return { headers, body: JSON.stringify(body) };
+    const iv = Crypto.getRandomBytes(32);
+    return { headers, body: JSON.stringify({ content: b64(aesCbcEncrypt(aesKey, iv, utf8(JSON.stringify(body)))), iv: b64(iv) }) };
+  }
   private decrypt(j: any, aesKey = this.aesKey): any {
     if (!j || typeof j !== 'object' || !j.content || !j.iv) return j;
     const plain = aesCbcDecrypt(aesKey, unb64(j.iv), unb64(j.content));
@@ -291,7 +302,9 @@ export class ZyxelDriver implements RouterDriver {
       const body = zxwBlockPayload(await this.wiredHosts(true), mac, block);
       if (!body) throw noChange('الجهاز مو في قائمة راوترك الحين — ما غيّرنا شي.');
       await this.dalReq('PUT', 'lanhosts', body);
-      const after = zxwBlocked(await this.wiredHosts(true)).some(d => d.mac === mac.toUpperCase());
+      const read = async () => zxwBlocked(await this.wiredHosts(true)).some(d => d.mac === mac.toUpperCase());
+      let after = await read();
+      if (after !== block) { await new Promise(r => setTimeout(r, 2500)); after = await read(); }
       if (after !== block) throw new Error('الراوتر قبل أمر الحظر بس القائمة ما تغيّرت');
     };
     this.capabilities = ['reboot', 'devices', 'block'];
@@ -529,7 +542,9 @@ export class ZyxelDriver implements RouterDriver {
 
   async reboot(): Promise<void> {
     await this.ensure();
-    const r = await http(`${this.base()}/cgi-bin/Reboot?sessionkey=${this.sessionkey}`, { method: 'POST', headers: this.hdr() }, 8000);
+    const r = this.noModem ? await http(`${this.base()}/cgi-bin/Reboot`, { method: 'POST', ...this.wiredWrite(this.sessionkey) }, 8000)
+      : await http(`${this.base()}/cgi-bin/Reboot?sessionkey=${this.sessionkey}`, { method: 'POST', headers: this.hdr() }, 8000);
+    if (this.noModem && (r.status === 401 || r.status === 403)) { this.sessionkey = ''; throw new Error(`الراوتر رفض إعادة التشغيل (${r.status})`); }
     let j: any = null;
     try { j = this.decrypt(await r.json()); } catch {}
     if (j && j.result && j.result !== 'ZCFG_SUCCESS') throw new Error('الراوتر رفض إعادة التشغيل');
@@ -730,7 +745,9 @@ export class ZyxelDriver implements RouterDriver {
       const used = this.sessionkey, aesKey = this.aesKey, iv = this.iv;
       const q = Object.entries(query).map(([k, v]) => `&${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`).join('');
       const hasBody = body !== undefined && (method === 'PUT' || method === 'POST');
-      const r = await http(`${this.base()}/cgi-bin/DAL?oid=${oid}&sessionkey=${used}${q}`, {
+      const r = this.noModem && method !== 'GET'
+        ? await http(`${this.base()}/cgi-bin/DAL?oid=${oid}${q}`, { method, ...this.wiredWrite(used, hasBody ? body : undefined, pem, aesKey) }, this.wait(15000))
+        : await http(`${this.base()}/cgi-bin/DAL?oid=${oid}&sessionkey=${used}${q}`, {
         method,
         headers: this.hdr(hasBody ? { 'Content-Type': 'application/json', Origin: this.base() } : {}),
         ...(hasBody ? { body: pem ? this.encrypt(body, aesKey, iv) : JSON.stringify(body) } : {}),
