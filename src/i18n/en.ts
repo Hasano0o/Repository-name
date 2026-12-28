@@ -4,6 +4,7 @@
  * نص ما له ترجمة يطلع عربي — فزيد هنا بأي وقت.
  */
 export const EN: Record<string, string> = {
+  'هواوي H155-383: اسم المستخدم الغلط ما عاد يقفل الراوتر': 'Huawei H155-383: a wrong username no longer locks the router',
   "إلغاء الحظر": "Unblock",
   "احظر": "Block",
   "ألغِ الحظر": "Unblock",

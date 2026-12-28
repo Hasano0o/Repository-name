@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings' | 'pro';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-28', drivers: ['huawei-lte'], text: 'هواوي H155-383: اسم المستخدم الغلط ما عاد يقفل الراوتر' },
   { at: '2026-12-28', drivers: '*', go: 'device', icon: '✨', title: 'خمس صفحات بشكل جديد', text: 'الجهاز وإعدادات الشبكة وباقتي وملفاتي ومشاركة الواي فاي، نهاري وليلي' },
   { at: '2026-12-28', drivers: '*', go: 'device', icon: '💾', title: 'نسخة احتياطية لأسماء أجهزتك', text: 'احفظها في ملف واسترجعها في جوال ثاني' },
   { at: '2026-12-28', drivers: '*', go: 'router', icon: '🔗', title: 'صفحات «أفضل إعداد» والدمج بشكل جديد', text: 'كل خيارات الترددات والدمج، نهاري وليلي' },

@@ -13,6 +13,14 @@ export function isH168(deviceName?: string | null): boolean {
 }
 
 /**
+ * موديلات شفنا كود صفحتها: `hasTwoAccountFlag || isSupportUserName || (userName = "admin")`.
+ * H155-383: main.js من ملف عضو ٢٨ ديسمبر (كتب اسم من عنده ← 108006 ثم قفل، ومثله ٣ أعضاء بنفس اليوم).
+ */
+export function pageForcesAdmin(deviceName?: string | null): boolean {
+  return isH168(deviceName) || /H155-383/i.test(deviceName ?? '');
+}
+
+/**
  * اسم المستخدم اللي ترسله صفحة الراوتر. null = خلّ اللي كتبه العضو (الراوتر فيه حسابين أو خانة الاسم مفعّلة،
  * أو ما قدرنا نقرا الإعداد — ما نخمّن).
  */
