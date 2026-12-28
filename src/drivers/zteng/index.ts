@@ -85,6 +85,8 @@ const httpsTried = new Set<string>();
  * MU5252 (٨ نوفمبر): المحسّن سوّى ٨ دخولات كاملة في ٢٠ ثانية — يخاطر بقفل الدخول.
  */
 const deniedHosts = new Map<string, number>();
+/** دخول شغال لكل راوتر+كلمة (كل نسخ الدرايفر) */
+const loginRuns = new Map<string, { d: unknown; p: Promise<void> }>();
 const DENY_MS = 5 * 60_000;
 /** راوترات ردّت gwl_bandlock بالرفض ونجح عندها lte_ext_band — نروح له مباشرة (بدون دورة دخول على gwl كل مرة) */
 const extHosts = new Map<string, 'list' | 'hex'>();
@@ -166,25 +168,54 @@ export class ZteNgDriver implements RouterDriver {
   private async doLogin(user = false): Promise<void> {
     if (!this.password) throw new Error('نحتاج كلمة مرور الراوتر عشان نغيّر الإعدادات — حطها من إعدادات الراوتر في التطبيق.');
     const fp = bytesToHex(sha256(utf8ToBytes('bandly-ng:' + this.password)));
-    if (!user && await isBadPassword(this.host, fp)) {
+    // شاشتين تدخلان بنفس اللحظة بكلمة غلط = محاولتين محروقة من ٥ (add-error ١١ ديسمبر: فرق ١٧ms) ← الثانية تنتظر الأولى
+    const k = this.base() + fp;
+    const run = loginRuns.get(k);
+    if (run) {
+      await run.p;                       // فشلت ← نفس الخطأ بدون محاولة ثانية
+      if (run.d === this) return;
+    }
+    const p = this.loginOnce(fp, user);
+    const mine = { d: this as unknown, p };
+    loginRuns.set(k, mine);
+    try { await p; } finally { if (loginRuns.get(k) === mine) loginRuns.delete(k); }
+  }
+  private async loginOnce(fp: string, user: boolean): Promise<void> {
+    // «ng2»: قبل ٢٨ ديسمبر كان القفل والانقطاع ينحفظون «كلمة غلط» — نبدأ من جديد
+    const badKey = 'ng2:' + this.host;
+    if (!user && await isBadPassword(badKey, fp)) {
       throw new Error('كلمة المرور المحفوظة رفضها الراوتر قبل — ما جرّبناها مرة ثانية عشان ما ينقفل الدخول. حدّثها من إعدادات الراوتر.');
     }
     const info = await this.call('zwrt_web', 'web_login_info', {}, ZERO);
     const salt = str(info.zte_web_sault);
     if (!salt) throw new Error('الراوتر ما عطانا بيانات الدخول — جرّب بعد شوي');
-    let r: Record<string, unknown> | null = null;
-    try { r = await this.call('zwrt_web', 'web_login', { password: sha(sha(this.password) + salt) }, ZERO); } catch {}
-    const s2 = r ? str(r.ubus_rpc_session) : '';
+    const locked = (secs: number) => new Error(`الراوتر قافل الدخول بعد محاولات غلط — انتظر ${Math.max(1, Math.ceil(secs / 60))} دقيقة وجرّب.`);
+    // مثل الصفحة (login.js accountLocked): باقي ٠ محاولات والعدّاد شغال ← ما نرسل
+    const wait = Number(info.login_fail_lock_lefttime);
+    if (str(info.login_fail_num) === '0' && wait > 0) throw locked(wait);
+    let r: Record<string, unknown>;
+    try { r = await this.call('zwrt_web', 'web_login', { password: sha(sha(this.password) + salt) }, ZERO); }
+    catch (e: any) {
+      diag(`[zte-ng] web_login ✗ ${String(e?.message ?? e).slice(0, 80)}`);
+      throw new Error('الراوتر ما رد على الدخول — تأكد إنك على شبكته وجرّب بعد شوي.');   // انقطاع = مو كلمة غلط
+    }
+    const s2 = str(r.ubus_rpc_session);
     // MU5250: الراوتر يرجّع ubus_rpc_session حتى لو رفض الدخول (result ≠ 0) — جلسة بدون صلاحيات
     // ← كل أمر كتابة «Access denied (-32002)». صفحة الراوتر نفسها تشيك result === 0 (مثل MU5250-OpenUI).
-    const res = r && r.result !== undefined && r.result !== null ? str(r.result) : '';
+    const res = r.result !== undefined && r.result !== null ? str(r.result) : '';
+    const left = parseInt(str(r.login_fail_num), 10);
     // للتشخيص (FULL / «أرسل تشخيص»): رمز الدخول وأسماء الخانات بس — بدون الجلسة
-    diag(`[zte-ng] web_login: result=${res || '—'} · جلسة=${s2 ? 'فيه' : 'لا'} · خانات=${r ? Object.keys(r).join(',') : '—'}`);
+    diag(`[zte-ng] web_login: result=${res || '—'} · جلسة=${s2 ? 'فيه' : 'لا'} · باقي=${Number.isFinite(left) ? left : '—'} · خانات=${Object.keys(r).join(',')}`);
     if (!s2 || (res !== '' && res !== '0')) {
-      await markBadPassword(this.host, fp);
-      throw new Error(`الراوتر رفض الدخول${res ? ` (رمز ${res})` : ''} — غالباً كلمة المرور غلط. تأكد منها (الملصق تحت الراوتر أو اللي غيّرتها أنت)، واطلع من صفحة الراوتر لو فاتحها من جهاز ثاني — ما بنجرّب مرة ثانية لحالنا.`);
+      // رمز 2 يجي معه login_fail_lock_lefttime = مقفول (الكلمة ما انجرّبت)
+      if (res === '2') throw locked(Number(r.login_fail_lock_lefttime) || 300);
+      // رمز 3: الصفحة تعرض «lcd_loginfo» مو «كلمة غلط»
+      if (res === '3') throw new Error('فيه أحد داخل الراوتر من شاشته — اطلع منها وجرّب بعد شوي.');
+      if (res !== '1') throw new Error('الراوتر ما قبل طلب الدخول — جرّب بعد شوي، ولو تكرر اضغط «أرسل الخطأ للمطوّر».');
+      await markBadPassword(badKey, fp);
+      throw new Error(`الراوتر رفض الدخول (رمز 1) — غالباً كلمة المرور غلط${left >= 0 ? ` (باقي ${left} محاولات قبل ما ينقفل)` : ''}. تأكد منها (الملصق تحت الراوتر أو اللي غيّرتها أنت) — ما بنجرّب مرة ثانية لحالنا.`);
     }
-    await markBadPassword(this.host, null);
+    await markBadPassword(badKey, null);
     this.session = s2;
     this.devOk = false;
     await this.setEnstr();

@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'labs' | 'settings' | 'pro';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-28', drivers: ['zte-ng', 'zyxel'], text: 'الدخول: نفرّق بين الكلمة الغلط والراوتر المقفول' },
   { at: '2026-12-28', drivers: ['hwwifi'], text: 'هواوي AX6: إصلاح «كلمة المرور رفضها الراوتر قبل»' },
   { at: '2026-12-28', drivers: ['huawei-lte'], text: 'هواوي H155-383: اسم المستخدم الغلط ما عاد يقفل الراوتر' },
   { at: '2026-12-28', drivers: '*', go: 'device', icon: '✨', title: 'خمس صفحات بشكل جديد', text: 'الجهاز وإعدادات الشبكة وباقتي وملفاتي ومشاركة الواي فاي، نهاري وليلي' },

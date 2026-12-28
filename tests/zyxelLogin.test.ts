@@ -180,3 +180,20 @@ test('زيكسل بشريحة: القراءات مثل ما هي (مع بعض)',
   router('NR5103E'); const d = await driver(); await d.login('192.168.1.1', 'admin', PW);
   assert.equal(d.noModem, false); assert.equal(d.wait(8000), 8000);
 });
+
+test('زيكسل: سبب رفض UserLogin مثل app.js — القفل والجهاز الثاني مو «كلمة غلط»', async () => {
+  const { zxLoginFail } = require('../src/drivers/zyxel/loginFail');
+  assert.deepEqual(zxLoginFail({ result: 'Locked User', replyMsg: 'LockTime=180' }), { kind: 'locked', secs: 180 });
+  assert.equal(zxLoginFail({ result: 'Duplicated login' }).kind, 'busy');
+  assert.equal(zxLoginFail({ result: 'Maxium number of login account has reached' }).kind, 'busy');
+  assert.equal(zxLoginFail({ result: 'Invalid Username or Password' }).kind, 'password');
+  assert.equal(zxLoginFail(null).kind, 'other');
+  router();
+  const real = globalThis.fetch as any; let lock = true;
+  (globalThis as any).fetch = async (u: string, i: any) => (lock && u.endsWith('/UserLogin')
+    ? { ok: false, status: 401, headers: { get: () => null }, json: async () => ({ result: 'Locked User', replyMsg: 'LockTime=180' }), text: async () => '' } : real(u, i));
+  const d = await driver();
+  await assert.rejects(d.login('192.168.1.77', 'admin', PW), /قافل الدخول.*3 دقيقة/);
+  lock = false;
+  await d.login('192.168.1.77', 'admin', PW);
+});

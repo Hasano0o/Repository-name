@@ -734,6 +734,11 @@ export class ZteDriver implements RouterDriver {
         diag(`[zte] الدخول مقفول (result=5) · باقي ${Number.isFinite(secs) ? secs : '؟'}ث`);
         throw new Error(lockText(secs > 0 ? secs : 300));
       }
+      // الصيغة الأكيدة ورد مو 1/3 (صفحة خطأ، failure، رد فاضي) ← الراوتر ما حكم على الكلمة، ما نوسمها
+      if (((known && c.name === known) || lastTry) && !/"result"\s*:\s*"?[13]"?\s*[,}]/.test(out)) {
+        diag(`[zte] LOGIN رد غير متوقع: ${out.replace(/\s+/g, ' ').slice(0, 60)}`);
+        throw new Error('الراوتر ما قبل طلب الدخول — جرّب بعد شوي، ولو تكرر اضغط «أرسل الخطأ للمطوّر».');
+      }
       blindFails++;
       // انرفضت بالصيغة الأكيدة (المعروفة، أو المحاولة الأخيرة) = الكلمة نفسها غلط ← نتذكرها
       if ((known && c.name === known) || lastTry) await markBadPassword(host, fp);

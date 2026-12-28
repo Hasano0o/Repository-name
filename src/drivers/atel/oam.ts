@@ -115,6 +115,8 @@ export class AtelOamDriver implements RouterDriver {
     const err = back ? oamErrString(r.text) : '';
     diag(`[atel-oam] login (${user === 'admin' ? 'admin' : 'مستخدم مخصص'}، طول الكلمة ${password.length}) → ${r.status} · ${back ? `رجعنا لصفحة الدخول${err ? ` («${err.slice(0, 60)}»)` : ''}` : 'تحوّلنا للرئيسية'} · توكن الكوكي ${oamCookieToken(r.setCookie) ? '✓' : '✗'}`);
     let ok = !back && await this.refreshToken().catch(() => false);
+    // انتقلنا للرئيسية بس التوكن ما انقرا ← مو رفض للكلمة
+    if (!ok && !back) throw new Error('الراوتر قبل الدخول بس الجلسة ما ثبتت — جرّب بعد شوي.');
     if (!ok) {
       await markBadPassword(key, fp);
       throw new Error(err

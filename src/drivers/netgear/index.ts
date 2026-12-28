@@ -160,7 +160,9 @@ export class NetgearDriver implements RouterDriver {
     if (/\/success\.json/i.test(to) && !(after && this.loggedIn(after))) {
       throw new Error('الراوتر قبل الكلمة بس الجلسة ما ثبتت — سكّر صفحة الراوتر لو مفتوحة في المتصفح وجرّب بعد دقيقة');
     }
-    if (!after || !this.loggedIn(after)) {
+    // رد على الدخول بس ما قدرنا نقرأ حالته ← ما نحكم على الكلمة
+    if (!after) throw new Error('الراوتر ما رد بعد الدخول — تأكد إنك على شبكته وجرّب بعد شوي.');
+    if (!this.loggedIn(after)) {
       const c2 = num(pick(after, 'session.passwordCooloff'));
       await markBadPassword(key, fp);
       if (c2 && c2 > 0) throw new Error(`الكلمة غلط والراوتر قفل الدخول ${Math.ceil(c2)} ثانية. الكلمة هي كلمة لوحة الإدارة (الافتراضية على ملصق الجهاز أو شاشته) — مو كلمة الواي فاي.`);

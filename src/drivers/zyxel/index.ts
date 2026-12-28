@@ -15,6 +15,7 @@ import { RouterDriver, Capability, Uplink, DeviceDetails, Signal, Carrier, Usage
 import { zxLabs, zxRunLab, ZxLabIo } from './labs';
 import { zxLockFlags, zxAnyFlag, ZxLockFlags, ZxLockIo, ZxLockSnap, zxLock, zxUnlock, zxLocksOut, zxLockRead, zxLockRestore, zxScanCells, zxLockLabs, zxRunLockLab } from './lock';
 import { zxApns, zxApnPayload } from './ca';
+import { zxLoginFail } from './loginFail';
 import { unesc, zxWlanPayload, zxSecured, zxSmsList, zxSmsBody, zxBlocked, zxBlockPayload, zxAzimuth, ZxAzimuth, zxChannels, zxChannelPayload, ZxWifiVariant } from './extra';
 import { LockSnapshot, restoreMismatch } from '../lockSnapshot';
 import { noChange } from '../noChange';
@@ -148,7 +149,9 @@ export class ZyxelDriver implements RouterDriver {
     this.password = password || '';
     if (!this.password) throw new Error('نحتاج كلمة مرور الراوتر');
     const fp = bytesToHex(sha256(utf8ToBytes('bandly-zx:' + this.user + ':' + this.password)));
-    if (!(opts?.fresh || opts?.lastTry) && await isBadPassword(host, fp)) {
+    // «zx2»: قبل ٢٨ ديسمبر كان القفل وزحمة الجلسات ينحفظون «كلمة غلط» — نبدأ من جديد
+    const badKey = 'zx2:' + host;
+    if (!(opts?.fresh || opts?.lastTry) && await isBadPassword(badKey, fp)) {
       throw new Error('كلمة المرور المحفوظة رفضها الراوتر قبل — ما جرّبناها مرة ثانية عشان ما ينقفل الدخول. حدّثها من إعدادات الراوتر.');
     }
     const pem = await this.rsaKey();
@@ -172,10 +175,15 @@ export class ZyxelDriver implements RouterDriver {
     try { j = this.decrypt(await r.json(), aesKey); } catch {}
     const key = str(j?.sessionkey);
     if (r.status !== 200 || !key) {
-      if (r.status === 401 || /password|account/i.test(JSON.stringify(j ?? ''))) await markBadPassword(host, fp);
+      const no = zxLoginFail(j);
+      diag(`[zyxel] UserLogin → ${r.status} · ${no.kind}${no.secs ? ` · ${no.secs}ث` : ''}`);
+      if (no.kind === 'locked') throw new Error(`الراوتر قافل الدخول بعد محاولات غلط — انتظر ${Math.max(1, Math.ceil((no.secs ?? 300) / 60))} دقيقة وجرّب.`);
+      if (no.kind === 'busy') throw new Error('فيه جهاز ثاني داخل صفحة الراوتر — سكّرها منه وجرّب بعد دقيقة.');
+      if (no.kind === 'other' && r.status !== 401) throw new Error(`الراوتر ما كمّل الدخول (HTTP ${r.status}) — جرّب بعد شوي، ولو تكرر اضغط «أرسل الخطأ للمطوّر».`);
+      await markBadPassword(badKey, fp);
       throw new Error('كلمة المرور أو اسم المستخدم غلط (زيكسل يستخدم اسم مستخدم غالباً admin). تأكد منها — ما بنجرّب مرة ثانية لحالنا.');
     }
-    await markBadPassword(host, null);
+    await markBadPassword(badKey, null);
     this.aesKey = aesKey;
     this.iv = iv;
     this.sessionkey = key;

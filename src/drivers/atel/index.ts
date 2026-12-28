@@ -143,6 +143,8 @@ export class AtelSchdDriver implements RouterDriver {
       await markBadPassword(key, fp);
       throw new Error('الراوتر قفل الدخول (محاولات غلط كثيرة). انتظر ٥ دقايق وجرّب مرة وحدة: المستخدم admin والكلمة اللي على ملصق الجهاز (٦ خانات) — مو كلمة الواي فاي.');
     }
+    // 5xx وغيره = الراوتر نفسه تعثّر، مو رفض للكلمة
+    if (r.status !== 200 && r.status !== 400 && r.status !== 401) throw new Error(`الراوتر ما كمّل الدخول (HTTP ${r.status}) — جرّب بعد شوي.`);
     if (r.status !== 200) {
       await markBadPassword(key, fp);
       throw new Error('اسم المستخدم أو الكلمة غلط. المستخدم admin والكلمة اللي على ملصق الجهاز تحت (٦ خانات) — مو كلمة الواي فاي. انتبه: بعد ٥ محاولات غلط ينقفل.');

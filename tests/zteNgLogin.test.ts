@@ -179,3 +179,45 @@ test('أندرويد: ProtocolException مرة على POST /ubus/ ← نعيد �
   assert.equal(failed, 1);
   assert.ok(r.log.length >= 1);
 });
+
+/** راوتر يرد على web_login بردود جاهزة (الخانات من add-error ١١ ديسمبر) */
+function scripted(info: any, replies: any[]) {
+  let n = 0;
+  (globalThis as any).fetch = async (_u: string, init?: any) => {
+    const [{ params: [, , method] }] = JSON.parse(String(init.body));
+    const res = (o: unknown) => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => [{ result: [0, o] }], text: async () => '' } as any);
+    await new Promise(r => setTimeout(r, 3));
+    if (method === 'web_login_info') return res({ zte_web_sault: SALT, ...info });
+    if (method === 'web_login') { const x = replies[Math.min(n++, replies.length - 1)]; if (x instanceof Error) throw x; return res(x); }
+    return res({});
+  };
+  return () => n;
+}
+
+test('ZTE ng: القفل والانقطاع ما يحفظون الكلمة «مرفوضة»', async () => {
+  const good = { result: 0, ubus_rpc_session: 'a'.repeat(32) };
+  const n = scripted({}, [{ result: 2, msg: '', login_fail_lock_lefttime: 240 }, new Error('timeout'), good]);
+  const d = new ZteNgDriver(); await d.login('192.168.0.41', 'admin', PW);
+  await assert.rejects((d as any).doLogin(), /قافل الدخول.*4 دقيقة/);
+  await assert.rejects((d as any).doLogin(), /ما رد على الدخول/);
+  await (d as any).doLogin();
+  assert.equal(n(), 3);
+});
+
+test('ZTE ng: مقفول من web_login_info ← ما نرسل محاولة', async () => {
+  const n = scripted({ login_fail_num: 0, login_fail_lock_lefttime: 120 }, [{ result: 1 }]);
+  const d = new ZteNgDriver(); await d.login('192.168.0.42', 'admin', PW);
+  await assert.rejects((d as any).doLogin(true), /قافل الدخول.*2 دقيقة/);
+  assert.equal(n(), 0);
+});
+
+test('ZTE ng: نسختين بنفس اللحظة بكلمة غلط ← محاولة وحدة بس، وعدد الباقي يطلع', async () => {
+  const n = scripted({ login_fail_num: 5, login_fail_lock_lefttime: 0 }, [{ result: 1, msg: '', login_fail_num: 4 }]);
+  const a = new ZteNgDriver(), b = new ZteNgDriver();
+  await a.login('192.168.0.43', 'admin', 'wrong'); await b.login('192.168.0.43', 'admin', 'wrong');
+  const r = await Promise.allSettled([(a as any).doLogin(true), (b as any).doLogin(true), (a as any).doLogin(true)]);
+  assert.ok(r.every(x => x.status === 'rejected' && /باقي 4 محاولات/.test(String(x.reason))));
+  assert.equal(n(), 1);
+  await assert.rejects((a as any).doLogin(), /رفضها الراوتر قبل/);
+  assert.equal(n(), 1);
+});

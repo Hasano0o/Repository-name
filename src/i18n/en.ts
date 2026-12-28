@@ -4,6 +4,12 @@
  * نص ما له ترجمة يطلع عربي — فزيد هنا بأي وقت.
  */
 export const EN: Record<string, string> = {
+  'الدخول: نفرّق بين الكلمة الغلط والراوتر المقفول': 'Sign-in: we now tell a wrong password apart from a locked router',
+  'الراوتر ما رد على الدخول — تأكد إنك على شبكته وجرّب بعد شوي.': "The router didn't answer the sign-in. Check you're on its network and try again shortly.",
+  'الراوتر ما رد بعد الدخول — تأكد إنك على شبكته وجرّب بعد شوي.': "The router didn't answer after sign-in. Check you're on its network and try again shortly.",
+  'فيه أحد داخل الراوتر من شاشته — اطلع منها وجرّب بعد شوي.': "Someone is signed in on the router's own screen. Sign out there and try again shortly.",
+  'فيه جهاز ثاني داخل صفحة الراوتر — سكّرها منه وجرّب بعد دقيقة.': 'Another device is signed in to the router page. Close it there and try again in a minute.',
+  'الراوتر قبل الدخول بس الجلسة ما ثبتت — جرّب بعد شوي.': "The router accepted the sign-in but the session didn't hold. Try again shortly.",
   'هواوي AX6: إصلاح «كلمة المرور رفضها الراوتر قبل»': 'Huawei AX6: fixed the “router already rejected the password” error',
   'كلمة المرور رفضها الراوتر قبل. افتح «تعديل الراوتر» واكتبها من جديد — وقفنا المحاولات عشان ما ينقفل.': 'Wrong saved password. Open “Edit router” and enter it again. We stopped trying to avoid a lockout.',
   'الراوتر وصل الحد الأقصى من الأجهزة الداخلة على صفحته — سكّر صفحة الراوتر وتطبيق هواوي في الأجهزة الثانية، وجرّب بعد دقايق.': 'Too many devices are signed in to the router. Close its web page and the Huawei app on other devices, then try again in a few minutes.',
@@ -4744,6 +4750,9 @@ export const EN: Record<string, string> = {
 };
 
 export const EN_PATTERNS: Record<string, string> = {
+  'الراوتر رفض الدخول (رمز 1) — غالباً كلمة المرور غلط (باقي {0} محاولات قبل ما ينقفل). تأكد منها (الملصق تحت الراوتر أو اللي غيّرتها أنت) — ما بنجرّب مرة ثانية لحالنا.': 'The router rejected the sign-in. The password is probably wrong. Attempts left before lockout: {0}. Check the sticker, or the password you set. We won\'t retry on our own.',
+  'الراوتر ما كمّل الدخول (HTTP {0}) — جرّب بعد شوي.': "The router didn't finish the sign-in (HTTP {0}). Try again shortly.",
+  'الراوتر ما كمّل الدخول (HTTP {0}) — جرّب بعد شوي، ولو تكرر اضغط «أرسل الخطأ للمطوّر».': "The router didn't finish the sign-in (HTTP {0}). Try again shortly. If it keeps happening, tap “Send error to developer”.",
   'الراوتر رفض كلمة المرور — باقي {0} محاولة قبل ما ينقفل. هي كلمة صفحة الراوتر اللي اخترتها أول ما ركّبته.': 'The router rejected the password. Attempts left before lockout: {0}. Use the router page password you chose at setup.',
   'الراوتر قافل الدخول بعد محاولات غلط — انتظر {0} دقيقة وجرّب.': 'The router locked sign-in after wrong attempts. Wait {0} min, then try again.',
   'نحدّث لحاله خلال {0}': 'Updating in {0}',

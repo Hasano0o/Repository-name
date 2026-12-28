@@ -13,7 +13,7 @@ const out = fs.mkdtempSync(path.join(os.tmpdir(), 'bandly-tests-'));
 // الملفات اللي تحتاجها الاختبارات (كلها بدون react-native)
 const files = [
   'src/utils/netPauseCore.ts', 'src/store/netPause.ts', 'src/services/netPause.ts', 'src/utils/appBlockCore.ts', 'src/drivers/urlFilter.ts',
-  'src/utils/techRank.ts',
+  'src/utils/techRank.ts', 'src/drivers/zyxel/loginFail.ts',
   'src/utils/measureCore.ts',
   'src/utils/pdfImage.ts',
   'src/utils/carrierQuality.ts',
