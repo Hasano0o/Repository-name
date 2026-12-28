@@ -13,7 +13,7 @@ import type { Signal } from '../drivers/types';
 import type { SavedRouter } from '../store/routers';
 import { View, Text, Pressable } from '../i18n/rn';
 import { EN_MODE, L, sheet } from '../i18n';
-import { LEVEL_LABEL, Level, rsrpLevel, rsrqLevel, sinrLevel } from '../utils/signal';
+import { LEVEL_LABEL, Level, rsrpLevel, rsrqLevel } from '../utils/signal';
 import { bandMhz } from '../utils/bands';
 import { arfcnMhz } from '../utils/arfcn';
 import { measureLatency, measureUrl } from '../utils/latency';
@@ -149,12 +149,12 @@ export function DeckSignal({ signal, lteMhz, onDetails }: { signal: Signal | nul
       {techRows(signal).map(r => {
         const nr = r.tech === 'NR', b = parseInt((r.band ?? '').replace(/\D/g, ''), 10) || undefined;
         const code = b ? (nr ? 'n' : 'B') + b : nr ? '5G' : '4G';
-        const lv = rsrpLevel(r.rsrp), q = rsrqLevel(r.rsrq), sn = sinrLevel(r.sinr);
+        const lv = rsrpLevel(r.rsrp), q = rsrqLevel(r.rsrq);
         const acc = nr ? D.violet : D.blue, bw = parseFloat((r.bw ?? '').replace(/[^\d.]/g, '')) || undefined;
         const f = arfcnMhz(r.tech, r.arfcn);
-        // 4G: المربع الكبير SNR وفوقه جودة RSRQ — 5G بالعكس (مثل التصميم)، والرقمين يبانون في الاثنين
-        const big = nr ? { t: 'RSRQ (الجودة)', v: r.rsrq, l: q } : { t: 'SNR (النقاء)', v: r.sinr, l: sn };
-        const top = nr ? { t: 'SNR', v: r.sinr, l: sn } : { t: 'RSRQ', v: r.rsrq, l: q };
+        // 4G و5G نفس الترتيب: «جودة الإشارة» = RSRQ، والمربع الكبير = SNR (النقاء) — ملاحظة عضو ٢٨ ديسمبر
+        const big = { t: 'SNR (النقاء)', v: r.sinr };
+        const top = { t: 'RSRQ', v: r.rsrq, l: q };
         const box = isDark
           ? (nr ? ['#143a20', '#3c9d4a'] : ['#3b2206', '#c97a1c']) : (nr ? ['#d5f3d2', '#bfe8bb'] : ['#ffe3ae', '#ffd68c']);
         const boxFg = isDark ? (nr ? '#8dee5c' : '#ffc14d') : (nr ? '#0a6b20' : '#b04a00');
@@ -185,7 +185,7 @@ export function DeckSignal({ signal, lteMhz, onDetails }: { signal: Signal | nul
                 <View style={[s.qBox, { backgroundColor: box[0], borderColor: box[1] }]}>
                   <Text style={s.qLbl} numberOfLines={1} adjustsFontSizeToFit>{big.t}</Text>
                   <Text style={[s.qNum, { color: boxFg }]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.1}>
-                    {'\u2066' + (!nr && (big.v ?? 0) > 0 ? '+' : '') + nf(big.v, 1)}<Text style={s.qUnit}>{' dB\u2069'}</Text>
+                    {'\u2066' + ((big.v ?? 0) > 0 ? '+' : '') + nf(big.v, 1)}<Text style={s.qUnit}>{' dB\u2069'}</Text>
                   </Text>
                 </View>
               </View>
