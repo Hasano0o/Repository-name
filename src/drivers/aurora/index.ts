@@ -19,7 +19,7 @@ import { RouterDriver, Capability, Signal, NetworkInfo, DeviceDetails, Carrier, 
 import { noChange } from '../noChange';
 import { sha256 } from '@noble/hashes/sha2';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
-import { http } from '../http';
+import { http as rawHttp } from '../http';
 import { diag } from '../../services/diag';
 import { isLanHost } from '../../utils/host';
 import { isBadPassword, markBadPassword } from '../zte/formulaStore';
@@ -30,6 +30,12 @@ import {
   auroraWifiNets, auroraWifiOpen, auroraMasterBody, auroraBandMode, auroraGuestBody,
   auroraSmsList, uniDecode, uniEncode, isGsm7, smsTime, smsDate, auroraWan, auroraSim, auroraMask, num,
 } from './parse';
+
+/**
+ * الكوكي يدوي بس (omit). على الآيفون fetch يحط جرة النظام ثم **يضيف** ترويستنا فوقها (addValue) ← «CGISID=x,CGISID=x»،
+ * والراوتر يرد «session no exist» على كل أمر بعد دخول ناجح (عضو C082 Pro ٢٨ ديسمبر).
+ */
+const http = (url: string, init: RequestInit, ms: number) => rawHttp(url, { ...init, credentials: 'omit' } as RequestInit, ms);
 
 /** صفحات تغيّر شي — الجامع ما يفتحها */
 const AURORA_DANGER = /reboot|reset|restore|upgrade|firmware|update|logout|config_backup|set_config|file\.cgi/i;
@@ -114,20 +120,15 @@ export class AuroraDriver implements RouterDriver {
     } catch {}
   }
 
-  /** كوكيز الرد: Aurora = CGISID بس (مثل قبل)؛ جيب ASR = كل الكوكيز (ما ندري اسم كوكي جلسة صفحة الدخول) */
+  /** كوكيز الرد كلها (نديرها بأنفسنا بدل جرة النظام) */
   private cookieNames = '';
   private keepCookie(r: Response) {
     try {
       const sc = r.headers?.get?.('set-cookie') || '';
       if (!sc) return;
-      if (this.variant !== 'asr') {
-        const m = sc.match(/CGISID=([^;,\s]+)/);
-        if (m) this.cookie = 'CGISID=' + m[1];
-        return;
-      }
       this.cookie = asrMergeCookies(this.cookie, sc);
       const names = this.cookie.split(/;\s*/).map(kv => kv.split('=')[0]).join(',');
-      if (names !== this.cookieNames) { this.cookieNames = names; diag(`[asr] كوكيز: ${names}`); }
+      if (names !== this.cookieNames) { this.cookieNames = names; diag(`[${this.variant}] كوكيز: ${names}`); }
     } catch {}
   }
 
@@ -235,6 +236,12 @@ export class AuroraDriver implements RouterDriver {
     if (!msg) {
       await markBadPassword(key, null);
       this.creds = { user: username, password };
+      // الصفحة بعد result 3 مباشرة: account.get_info {type, session_id: CGISID} (قراءة) — ممكن تعطي _token
+      const sid = this.cookie.match(/(?:^|;\s*)CGISID=([^;]+)/)?.[1];
+      if (this.variant === 'aurora' && sid) {
+        const g = await this.raw('account', 'get_info', { type: 'admin', session_id: sid }, { timeout: 6000 }).catch(() => null);
+        diag(`[aurora] get_info → result ${g?.result ?? '؟'}${g?.system_err ? ` · ${g.system_err}` : ''} · token ${this.token ? '✓' : '✗'}`);
+      }
       return;
     }
     if ([0, 1, 2].includes(Number(o?.result))) await markBadPassword(key, fp);

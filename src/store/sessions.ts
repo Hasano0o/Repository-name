@@ -187,6 +187,8 @@ const NET_FAIL = /(تعذر الاتصال بالراوتر|Network request fail
 
 /** الراوتر يطلّعنا كل ما دخلنا — غالباً جهاز ثاني ماسك الجلسة (الراوتر يقبل جلسة وحدة) */
 const KICKED_MSG = 'الراوتر يطلّع التطبيق كل ما يدخل — غالباً تطبيق «HUAWEI AI Life» أو صفحة الراوتر مفتوحة في جوال أو كمبيوتر ثاني. سكّرها وجرّب مرة ثانية.';
+const KICKED_ANY = 'الراوتر يطلّع التطبيق كل ما يدخل — ممكن صفحة الراوتر مفتوحة في جوال أو كمبيوتر ثاني. سكّرها وجرّب مرة ثانية.';
+const kickedMsg = (r: SavedRouter) => (/^huawei/.test(r.driverId ?? '') ? KICKED_MSG : KICKED_ANY);
 const kickedAt = new Map<string, number>();
 /** رد مختصر للتشخيص: كود الخطأ أو أول الكلام */
 const short = (m: string) => (m.match(/\b(1\d{5})\b/)?.[1] ?? m.replace(/\s+/g, ' ').slice(0, 28));
@@ -206,7 +208,7 @@ export async function withSession<T>(
     // ندخل من جديد ونكمّل مرة وحدة، حتى لو retry=false: الأوامر نفسها تتكرر بأمان (نفس القيم)
     if (SESSION_GONE.test(msg)) {
       // لو طُردنا قبل شوي وما زبط الدخول: نوقف بسرعة بدل ما نعيد مع كل خطوة
-      if (Date.now() - (kickedAt.get(keyOf(r)) ?? 0) < 12_000) throw new Error(KICKED_MSG);
+      if (Date.now() - (kickedAt.get(keyOf(r)) ?? 0) < 12_000) throw new Error(kickedMsg(r));
       // ندخل من جديد ونعيد — بعض الموديلات (H155 مثلاً) تطرد كل الجلسات بعد تغيير الترددات
       // وتاخذ ثواني لين تقبل دخول جديد، فننتظر أطول شوي كل مرة
       const trail: string[] = [short(msg)];
@@ -248,8 +250,8 @@ export async function withSession<T>(
       kickedAt.set(keyOf(r), Date.now());
       diag(`[session] KICKED trail=${trail.join('>')}`);
       // نسجّله عند المطوّر (من أي شاشة) مع تسلسل الردود — مرة باليوم لكل جهاز
-      import('../services/errors').then(m => m.reportError('session', `${KICKED_MSG} [${trail.join(' → ')}]`, r)).catch(() => {});
-      throw new Error(KICKED_MSG);
+      import('../services/errors').then(m => m.reportError('session', `${kickedMsg(r)} [${trail.join(' → ')}]`, r)).catch(() => {});
+      throw new Error(kickedMsg(r));
     }
     if (!retry) throw e;
     if (AUTH_FAIL.test(msg)) throw e;

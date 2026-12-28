@@ -95,10 +95,17 @@ function aurora(pw: string) {
     wifi_if_5G: { ssid: 'Home5', key: 'oldpass5g', encryption: 'psk2+ccmp', hidden: '0', net_mode: '11anacax', channel: '36', bandwidth: 'HT80', isolate: '1' },
     wifi_if_DUAL: { ssid: 'HomeD', key: 'oldpassdd', encryption: 'sae-mixed', hidden: '0' },
     wifi_if_GUEST: { band_mode: '2.4G', ssid: 'Guest1', key: 'guestpass', encryption: 'psk2+ccmp', hidden: '0', isolate: '0', maxassoc: '16' } };
+  let jar = '';
   (globalThis as any).fetch = async (url: string, init?: any) => {
     const u = new URL(url);
     const headers = new Map<string, string>();
-    const res = (o: any) => ({ ok: true, status: 200, url, headers: { get: (k: string) => headers.get(k.toLowerCase()) ?? null }, text: async () => typeof o === 'string' ? o : JSON.stringify(o) } as any);
+    // مثل الآيفون (ExpoURLSessionTask): جرة النظام + ترويستنا مضافة فوقها بفاصلة
+    const useJar = init?.credentials !== 'omit';
+    const cookie = [useJar ? jar : '', init?.headers?.Cookie ?? ''].filter(Boolean).join(',');
+    const res = (o: any) => {
+      if (useJar && headers.has('set-cookie')) jar = headers.get('set-cookie')!.split(';')[0];
+      return { ok: true, status: 200, url, headers: { get: (k: string) => headers.get(k.toLowerCase()) ?? null }, text: async () => typeof o === 'string' ? o : JSON.stringify(o) } as any;
+    };
     if (u.pathname === '/') return res(INDEX);
     if (u.pathname === '/data/config.json') return res({ PLATFORM: 'WW_OPERATOR_STC', MODEL: 'WW_PRODUCT_MODEL_C082', SUBMODEL: 'WW_STC_TOB' });
     if (u.pathname !== '/api.cgi') return res('');
@@ -113,7 +120,7 @@ function aurora(pw: string) {
       if (body.username === 'admin' && body.password === md5(rand + pw)) { sid = 'S1'; tok = 'T0K'; headers.set('set-cookie', 'CGISID=abc123; path=/'); return res({ result: 3, _token: tok }); }
       retry--; return res({ result: 1 });
     }
-    if (!sid || init?.headers?.Cookie !== 'CGISID=abc123') return res({ system_err: 'session no exist' });
+    if (!sid || cookie !== 'CGISID=abc123') return res({ system_err: 'session no exist' });
     if (p === 'cm' && m === 'get_cell_info') return res({ celluar_basic_info: { data_mode: 22, network_name: 'STC', roaming: 0 }, signal_info: [{ rat: '4g', level: 4 }] });
     if (p === 'cm' && m === 'query_eng_info') return res({ result: 0, eng_info: { rat: 'nr5g-nsa', data: { lte: { rsrp: '-90', sinr: '10', band: '3', pci: '1' }, 'nr5g-nsa': { rsrp: '-85', sinr: '15', band: '78', pci: '9' } } } });
     if (p === 'cm' && m === 'get_current_wan_info') return res({ wan_type: 'mobile', contextlist: [{ connection_status: 1, ipv4_ip: '10.0.0.5', ipv4_dns1: '8.8.8.8' }] });

@@ -992,6 +992,9 @@ export const EN: Record<string, string> = {
   // ═══ الجلسة ═══
   'نوع الراوتر غير مدعوم': 'Router type not supported',
   'الراوتر ما رد — تأكد إنك متصل بشبكته': "The router didn't respond — make sure you're on its network",
+  'الراوتر يطلّع التطبيق كل ما يدخل — ممكن صفحة الراوتر مفتوحة في جوال أو كمبيوتر ثاني. سكّرها وجرّب مرة ثانية.': 'The router keeps signing the app out. Its web page may be open on another phone or computer. Close it and try again.',
+  'STC Aurora على الآيفون: القراءات ترجع': 'STC Aurora on iPhone: readings are back',
+  'كان يدخل ثم يطلع «الراوتر يطلّع التطبيق» والأرقام فاضية': 'It signed in, then showed "signed out" with empty readings',
   'الراوتر يطلّع التطبيق كل ما يدخل — غالباً تطبيق «HUAWEI AI Life» أو صفحة الراوتر مفتوحة في جوال أو كمبيوتر ثاني. سكّرها وجرّب مرة ثانية.':
     'The router keeps logging the app out — usually the “HUAWEI AI Life” app or the router page is open on another phone or computer. Close it and try again.',
 
