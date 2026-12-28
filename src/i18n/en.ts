@@ -4,6 +4,10 @@
  * نص ما له ترجمة يطلع عربي — فزيد هنا بأي وقت.
  */
 export const EN: Record<string, string> = {
+  'HG8245Q: الواي فاي، القناة، حظر الأجهزة، والأنوار (تجريبي)': 'HG8245Q: Wi-Fi, channel, device blocking and lights (experimental)',
+  'راوترك يقبل اسم الشبكة بالإنجليزي والأرقام بس': 'Your router only accepts network names in English letters and numbers',
+  'ما قدرنا نقرأ كلمة الواي فاي الحالية — ما غيّرنا شي': "Couldn't read the current Wi-Fi password. Nothing was changed.",
+  'قائمة الحظر في راوترك مليانة (٨ أجهزة لكل شبكة) — فك حظر جهاز أول': "Your router's block list is full (8 devices per network). Unblock a device first.",
   "📷 صوّر رمز الملصق": "📷 Scan the label code",
   "📷 صوّر ملصق الراوتر": "📷 Scan the router label",
   "ر.س": "SAR",

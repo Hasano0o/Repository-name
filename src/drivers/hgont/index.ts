@@ -16,6 +16,7 @@ import { isLanHost } from '../../utils/host';
 import { isBadPassword, markBadPassword } from '../zte/formulaStore';
 import type { ModelProfile } from '../models';
 import * as X from './x6';
+import * as Q from './q';
 import { ontHttpsPort, isOntLoginPage, tokenFromPage, tokenFromReply, productName, loginLanguage, lockInfo, loginBody, pageSendsLanguage, cookieFrom, deviceInfo, userDevices, uplinkState, opticInfo, pageUsesSha256, parseRandInfo, sha256LoginPassword, ontFailLocked } from './parse';
 
 export class HuaweiOntDriver implements RouterDriver {
@@ -101,18 +102,21 @@ export class HuaweiOntDriver implements RouterDriver {
 
   /** الموديل من صفحة معلومات الجهاز — صفحة الدخول أحياناً اسم الشركة («Mobily Fiber») */
   private real = '';
-  private realModel() { return X.isX6Model(this.model) ? this.model : this.real; }
+  /** موديل عرفنا أوامره من صفحاته */
+  private known(m: string) { return X.isX6Model(m) || Q.isQModel(m); }
+  private get isQ() { return Q.isQModel(this.realModel()); }
+  private realModel() { return this.known(this.model) ? this.model : this.real; }
   private async readRealModel(): Promise<void> {
     if (/^[A-Z]{2}\d{4}/i.test(this.model)) return;
     try {
       const m = deviceInfo((await this.get('/html/ssmp/deviceinfo/deviceinfo.asp')).text)?.model;
-      if (m) { this.real = m; diag(`[ont] الموديل الفعلي: ${m}`); this.applyX6(X.isX6Model(m)); }
+      if (m) { this.real = m; diag(`[ont] الموديل الفعلي: ${m}`); this.applyX6(this.known(m)); }
     } catch {}
   }
   private setModel(p: string) {
     this.model = p;
     this.name = /huawei/i.test(p) ? p : `هواوي فايبر ${p}`;
-    this.applyX6(X.isX6Model(this.realModel()));
+    this.applyX6(this.known(this.realModel()));
   }
 
   async identify(): Promise<ModelProfile | null> {
@@ -121,7 +125,7 @@ export class HuaweiOntDriver implements RouterDriver {
     return {
       id: 'hgont' + (key ? '-' + key : ''), label: this.name, brand: 'ont', tech: '4G',
       writeUnverified: true,
-      note: X.isX6Model(this.realModel())
+      note: this.known(this.realModel())
         ? 'راوتر فايبر (ألياف) — ما فيه شريحة ولا ترددات. التحكم: إعادة التشغيل، اسم الواي فاي وكلمته، القناة وعرضها وقوة الإرسال، تشغيل النطاقات، حظر الأجهزة، الأنوار.'
         : 'راوتر فايبر (ألياف) — ما فيه شريحة ولا ترددات. الدعم للحين: الدخول بس. أرسل ملفات راوترك عشان نضيف قوة الإشارة الضوئية والأجهزة.',
     };
@@ -360,7 +364,20 @@ export class HuaweiOntDriver implements RouterDriver {
       : `أرسلنا الأمر بس الراوتر ما طبّق ${what} — ما فيه شي تغيّر عندك`);
   }
   private async x6Basic() { return X.parseWlanBasic(await this.x6Page(X.PAGES.basic)); }
-  private async x6Adv_() { return X.parseAdvance(await this.x6Page(X.PAGES.adv)); }
+  private async x6Adv_() { return this.advRows(await this.x6Page(this.advPage())); }
+  private advPage() { return this.isQ ? X.PAGES.advForm : X.PAGES.adv; }
+  private advRows(html: string) { return this.isQ ? Q.parseAdvanceQ(html) : X.parseAdvance(html); }
+  /** القنوات المسموحة: من الصفحة، أو نسأل الراوتر (HG8245Q — WlanChannel.asp قراءة)، أو الافتراضية */
+  private async chansOf(r: X.AdvRow, width = r.width): Promise<string[]> {
+    if (r.possible.length) return r.possible;
+    if (this.isQ) try {
+      const c = Q.parseChannels((await this.req(Q.CHANNEL_PAGE, {
+        method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Referer: this.base() + X.PAGES.advForm }, body: Q.channelBody(r, width),
+      })).text);
+      if (c.length) return c;
+    } catch {}
+    return X.DEFAULT_CHANNELS[r.band];
+  }
   private x6Main<T extends { inst: number; band: '2.4' | '5' }>(rows: T[], band: '2.4' | '5'): T {
     const r = rows.find(x => x.band === band && (x.inst === 1 || x.inst === 5));
     if (!r) throw new Error(band === '5' ? 'ما لقينا شبكة 5 جيجا في الراوتر' : 'ما لقينا شبكة 2.4 جيجا في الراوتر');
@@ -380,14 +397,17 @@ export class HuaweiOntDriver implements RouterDriver {
   }
 
   private async x6Radios(): Promise<WifiRadio[]> {
-    return (await this.x6Adv_()).filter(r => r.inst === 1 || r.inst === 5).map(r => ({
-      band: r.band, channel: r.channel, allowed: r.possible.length ? r.possible : X.DEFAULT_CHANNELS[r.band], writable: true,
-    }));
+    const out: WifiRadio[] = [];
+    for (const r of (await this.x6Adv_()).filter(x => x.inst === 1 || x.inst === 5)) out.push({ band: r.band, channel: r.channel, allowed: await this.chansOf(r), writable: true });
+    return out;
   }
   private async x6Tuning(): Promise<WifiTuning[]> {
-    return (await this.x6Adv_()).filter(r => r.inst === 1 || r.inst === 5).map(r => ({
+    const rows = (await this.x6Adv_()).filter(r => r.inst === 1 || r.inst === 5);
+    const chans: string[][] = [];
+    for (const r of rows) chans.push(await this.chansOf(r));
+    return rows.map((r, i) => ({
       band: r.band, channel: r.channel, auto: r.auto, width: r.width, power: r.power,
-      channels: r.possible.length ? r.possible : X.DEFAULT_CHANNELS[r.band],
+      channels: chans[i],
       widths: X.widthChoices(r.band, r.width).map(v => ({ v, label: X.WIDTH_LABEL[v] ?? `عرض ${v}` })),
       powers: X.POWERS,
     }));
@@ -398,10 +418,10 @@ export class HuaweiOntDriver implements RouterDriver {
   }
   /** قناة / عرض / قوة — صفحة WlanAdvance؛ نتحقق من القيمة بالقراءة بعد الكتابة */
   private async x6Adv(band: '2.4' | '5', ch: X.AdvChange): Promise<void> {
-    const html = await this.x6Page(X.PAGES.adv);
-    const row = this.x6Main(X.parseAdvance(html), band);
+    const html = await this.x6Page(this.advPage());
+    const row = this.x6Main(this.advRows(html), band);
     if (!row.enabled) throw new Error(band === '5' ? 'شبكة 5 جيجا مطفية — شغّلها أول' : 'شبكة 2.4 جيجا مطفية — شغّلها أول');
-    const allowed = row.possible.length ? row.possible : X.DEFAULT_CHANNELS[band];
+    const allowed = ch.channel === undefined ? [] : await this.chansOf(row, ch.width);
     if (ch.channel !== undefined && !allowed.includes(ch.channel)) throw new Error(`القناة ${ch.channel} مو من قنوات راوترك (${allowed.join('، ')})`);
     if (ch.width !== undefined && !X.widthChoices(band, row.width).includes(ch.width)) throw new Error('هالعرض مو متاح لهالنطاق في راوترك');
     if (ch.power !== undefined && !X.POWERS.includes(ch.power)) throw new Error('قوة الإرسال لازم وحدة من: ' + X.POWERS.join('، '));
@@ -417,9 +437,9 @@ export class HuaweiOntDriver implements RouterDriver {
       ...(ch.power !== undefined && row.power !== ch.power ? { power: ch.power } : {}),
     };
     // الرمز من صفحة WlanAdvance.asp نفسها (wlanadvance_api.asp بيانات بس)
-    let form = '';
-    try { form = await this.x6Page(X.PAGES.advForm); } catch {}
-    await this.x6Send(X.advReq(row, eff), X.PAGES.advForm, form);
+    let form = this.isQ ? html : '';
+    if (!form) try { form = await this.x6Page(X.PAGES.advForm); } catch {}
+    await this.x6Send(this.isQ ? Q.qAdvReq(html, row, eff) : X.advReq(row, eff), X.PAGES.advForm, form);
     await this.x6Until(() => this.x6Adv_(), rows => {
       const r = rows.find(x => x.inst === row.inst);
       return !!r && (eff.auto === undefined || r.auto) && (eff.channel === undefined || (!r.auto && r.channel === eff.channel))
@@ -469,7 +489,8 @@ export class HuaweiOntDriver implements RouterDriver {
       const h = first ? html : await this.x6Page(X.PAGES.basic);
       first = false;
       const row = X.mainNets(X.parseWlanBasic(h)).find(r => r.inst === t.row.inst) ?? t.row;
-      await this.x6Send(X.wlanReq(row, { ssid: t.ssid, password: t.pw }), X.PAGES.basic, h);
+      const o = { ssid: t.ssid, password: t.pw };
+      await this.x6Send(this.isQ ? Q.qWlanReq(h, row, o) : X.wlanReq(row, o), X.PAGES.basic, h);
     }
     await this.x6Until(async () => X.mainNets(await this.x6Basic()), rs => todo.every(t => {
       const r = rs.find(x => x.inst === t.row.inst);
@@ -510,12 +531,13 @@ export class HuaweiOntDriver implements RouterDriver {
     const ssids = (st.ssids.length ? st.ssids : ['SSID-1', 'SSID-5']).filter(s => /^SSID-[15]$/.test(s));
     const missing = ssids.filter(s => !mine.some(r => r.ssid === s));
     if (st.enabled && !missing.length) return;
+    if (this.isQ && missing.some(s => st.rules.filter(r => r.ssid === s).length >= Q.MAX_RULES)) throw new Error('قائمة الحظر في راوترك مليانة (٨ أجهزة لكل شبكة) — فك حظر جهاز أول');
     if (!st.enabled) {
       await this.x6Send(X.macEnableReq(true), X.PAGES.mac, html);
       html = await this.x6Page(X.PAGES.mac);
     }
     for (const s of missing) {
-      await this.x6Send(X.macAddReq(s, m, (name ?? '').replace(/[^\w .\-]/g, '').slice(0, 31) || m), X.PAGES.mac, html);
+      await this.x6Send(X.macAddReq(s, m, this.isQ ? undefined : (name ?? '').replace(/[^\w .\-]/g, '').slice(0, 31) || m), X.PAGES.mac, html);
       html = await this.x6Page(X.PAGES.mac);
     }
     st = await this.x6Until(async () => X.parseMacFilter(await this.x6Page(X.PAGES.mac)),

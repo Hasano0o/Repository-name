@@ -14,7 +14,7 @@ import { ctorArgs } from './parse';
 /** ‏HG8245X6-8Ne (Mobily Fiber، ٢٥ ديسمبر): قارنّا صفحاته بـ HG8145X6-10 (AUTH ‏1225-1323) — نفس روابط set.cgi والخانات وترتيب stWlan/stWlanWifi */
 export const isX6Model = (m: string) => /^HG8(145X6-10|245X6-8Ne)/i.test((m || '').trim());
 /** صفحة الأنوار ledcfg.asp ما وصلت من HG8245X6-8Ne ← ما نفتحها له */
-export const hasX6Led = (m: string) => /^HG8145X6-10/i.test((m || '').trim());
+export const hasX6Led = (m: string) => /^HG8145X6-10|^HG8245Q$/i.test((m || '').trim());
 /** الراوتر يرجّع كلمة الواي فاي نجوم (wifiPasswordMask) ← ما نقدر نقارنها بعد التغيير */
 export const pskMasked = (psk?: string) => /^\*+$/.test(psk ?? '');
 /** أوامر الواي فاي عندنا لمسار WifiCover بس (HiLinkRoll=1). طافي ← الصفحة ترسل رابط ثاني */
@@ -214,6 +214,8 @@ export interface MacState { enabled: boolean; blacklist: boolean; rules: MacRule
 export function parseMacFilter(html: string): MacState {
   const v = (n: string) => html.match(new RegExp(`var\\s+${n}\\s*=\\s*['"](\\d?)['"]`))?.[1];
   const rules = ctorArgs(html, 'stMacFilter')
+    // HG8245Q: القاعدة بدون اسم جهاز (domain, SSIDName, MAC)
+    .map(a => (validMac(a[2] ?? '') && a[3] === undefined ? [a[0], a[1], '', a[2]] : a))
     .filter(a => /^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/i.test(a[3] ?? '') && /WLANMacFilter\.\d+$/i.test(a[0] ?? ''))
     .map(a => ({ domain: a[0], ssid: a[1], name: a[2] ?? '', mac: a[3].toUpperCase() }));
   const ssids = ctorArgs(html, 'stSsidBandInfo').map(a => instOf(a[0] ?? '')).filter(Boolean).map(i => `SSID-${i}`);
@@ -224,9 +226,9 @@ export const macEnableReq = (on: boolean): X6Req => ({
   path: `/set.cgi?x=${SECURITY}&RequestFile=html/bbsp/wlanmacfilter/wlanmacfilter.asp`,
   fields: [['x.WlanMacFilterRight', on ? 1 : 0]],
 });
-export const macAddReq = (ssid: string, mac: string, name: string): X6Req => ({
+export const macAddReq = (ssid: string, mac: string, name?: string): X6Req => ({
   path: `/add.cgi?x=${MACFILTER}&RequestFile=html/bbsp/wlanmacfilter/wlanmacfilter.asp`,
-  fields: [['x.SourceMACAddress', mac.toUpperCase()], ['x.SSIDName', ssid], ['x.DeviceName', name], ['x.Enable', 1]],
+  fields: [['x.SourceMACAddress', mac.toUpperCase()], ['x.SSIDName', ssid], ...(name === undefined ? [] : [['x.DeviceName', name]] as [string, string][]), ['x.Enable', 1]],
 });
 export const macDelReq = (domains: string[]): X6Req => ({
   path: `/del.cgi?x=${MACFILTER}&RequestFile=html/bbsp/wlanmacfilter/wlanmacfilter.asp`,
