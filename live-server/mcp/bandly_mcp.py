@@ -63,6 +63,41 @@ def _mask_tail(v: str) -> str:
 _STOK = re.compile(r'(?i)(;stok=)[0-9a-f]{8,64}')
 
 
+# هواوي ONT: new stPreSharedKey("…","كلمة الواي فاي","") — كلمات بالموضع بدون اسم (نفس src/utils/ctorSecrets.ts)
+_CT_ARG = re.compile(r'(?i)pass|pwd|psk|^kpp$|secret|(?:^|_|wep|wpa|radius)key$|radiuskey')
+_CT_NOT = re.compile(r'(?i)index|enable|flag|mode|level|len|policy|time')
+_CT_NAME = re.compile(r'(?i)presharedkey|wepkey|password|passwd|psk')
+_CT_DEF = re.compile(r'function\s+(\w+)\s*\(([^)]*)\)')
+_CT_VAL = r'"(?:[^"\\\n]|\\.)*"|\'(?:[^\'\\\n]|\\.)*\'|[\w.+-]+'
+_CT_VALS = re.compile(_CT_VAL)
+_CT_NEW = re.compile(r'\bnew\s+(\w+)\s*\((\s*(?:' + _CT_VAL + r')\s*(?:,\s*(?:' + _CT_VAL + r')\s*)*)\)')
+
+
+def scrub_ctors(text: str) -> str:
+    """على الملف كامل (قبل grep/القص) — التعريف ممكن يكون بعيد عن القيم"""
+    at = {}
+    for m in _CT_DEF.finditer(text):
+        hit = {i for i, a in enumerate(m.group(2).split(',')) if i and _CT_ARG.search(a.strip()) and not _CT_NOT.search(a)}
+        if hit:
+            at[m.group(1)] = hit
+
+    def one(m):
+        pos, by_name = at.get(m.group(1), set()), bool(_CT_NAME.search(m.group(1)))
+        if not pos and not by_name:
+            return m.group(0)
+        n = [-1]
+
+        def val(v):
+            n[0] += 1
+            s = v.group(0)
+            if s[0] not in '"\'' or not (n[0] in pos or (by_name and n[0] > 0)) or not s[1:-1] or not s[1:-1].strip('*'):
+                return s
+            return s[0] + '•••' + s[0]
+        head = m.group(0)[:m.start(2) - m.start(0)]
+        return head + _CT_VALS.sub(val, m.group(2)) + ')'
+    return _CT_NEW.sub(one, text)
+
+
 def scrub(text: str) -> str:
     text = _STOK.sub(r'\1•••', text)
     def kv(m):
@@ -264,7 +299,7 @@ def t_read(a):
         return _cap(f'{pid_of(p)} مجلد — {len(names)}:\n' + '\n'.join(names))
     if p.endswith('.zip') and not member:
         return t_zip_list({'path': a.get('path')})
-    text = _decode(_read_bytes(p, member))
+    text = scrub_ctors(_decode(_read_bytes(p, member)))
     grep = a.get('grep')
     if grep:
         try:

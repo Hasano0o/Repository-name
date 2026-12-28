@@ -14,6 +14,7 @@ import { LIVE_BASE } from './live';
 import { readAmdConfig, idToFile, findAmdIds, AmdConfig } from './amdRefs';
 import { fhBody, fhDecrypt, fhKey } from '../drivers/fiberhome/crypto';
 import { ontHttpsPort } from '../drivers/hgont/parse';
+import { scrubCtors } from '../utils/ctorSecrets';
 
 // مكتبات كبيرة ما تنعدّل — أسماؤها تكفي. ما نتخطى polyfill/vue-i18n/vue-router/axios/bootstrap بعد:
 // FiberHome يخبّي فيها RequireJS ودوال الاتصال ($post) وأسماء الإعدادات (تقرير ٢٦ أكتوبر) — صغيرة ونحتاجها
@@ -252,7 +253,7 @@ export function angularChunks(text: string): string[] {
 
 /** احتياط: ما نرسل رموز جلسة أو قيم خانات حتى لو موجودة في الصفحة */
 export function scrub(text: string): string {
-  return text
+  return scrubCtors(text)
     .replace(/(<meta[^>]+name=["']?csrf[\w-]*["']?[^>]*content=)["'][^"']*["']/gi, '$1"«محذوف»"')
     // اسم مستخدم LuCI المعبّى بالصفحة (root/admin) مو سر — نخليه عشان نعرف وش الراوتر يبي (سلام OpenWrt — ٢٠ نوفمبر)
     .replace(/<input[^>]*>/gi, tag => /name=["']?luci_username\b/i.test(tag) ? tag : tag.replace(/(\svalue=)["'][^"']*["']/i, '$1"«محذوف»"'));

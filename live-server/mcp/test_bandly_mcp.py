@@ -40,6 +40,13 @@ class Scrub(unittest.TestCase):
             self.assertNotIn(leak, t, leak)
         self.assertIn('aa:bb:cc', t)
 
+    def test_ont_ctor_passwords(self):
+        t = M.scrub_ctors('function stPreSharedKey(domain, psk, kpp){}\nnew stPreSharedKey("A\\x2e1","MyWifi12","");new stWlan("d","Net")')
+        self.assertNotIn('MyWifi12', t)
+        self.assertIn('new stPreSharedKey("A\\x2e1","•••","")', t)
+        self.assertIn('new stWlan("d","Net")', t)
+        M.scrub_ctors('new Foo(' + 'a' * 5000 + '(')   # ما يعلّق
+
     def test_stok_keeps_path(self):
         t = M.scrub('location.href = "/cgi-bin/luci/;stok=7dd052135cf67612eb7944103d1d8336/admin/system/reboot"')
         self.assertNotIn('7dd052135cf6', t)
