@@ -135,7 +135,7 @@ const s = sheet({
   top: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10 },
   txt: { flex: 1, minWidth: 0, gap: 1 },
   titleRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6 },
-  title: { color: '#ffffff', fontFamily: FONT.bold, fontSize: EN_MODE ? 16 : 20, lineHeight: 30, textAlign: 'right', flexShrink: 1 },
+  title: { color: '#ffffff', fontFamily: FONT.bold, fontSize: EN_MODE ? 16 : 20, lineHeight: 30, textAlign: 'right', flex: 1 }, // flex مو flexShrink: أندرويد يقيسه أقصر ويخفي «المزايا»
   sub: { color: 'rgba(255,255,255,0.92)', fontFamily: FONT.semibold, fontSize: EN_MODE ? 11 : 12.5, lineHeight: 21, textAlign: 'right' },
   open: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6, backgroundColor: '#ffffff', borderRadius: 18, paddingHorizontal: EN_MODE ? 11 : 15, height: 36, shadowColor: '#000000', shadowOpacity: 0.25, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 3 },
   openTxt: { fontFamily: FONT.bold, fontSize: 14.5 },

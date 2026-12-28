@@ -77,8 +77,8 @@ export function TempCard({ r, tint }: { r: SavedRouter; tint?: string }) {
         <LinearGradient colors={['#f43f5e', '#f97316']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.icon}>
           <ThermoIcon />
         </LinearGradient>
-        <View style={s.headTxt}>
-          <Text style={s.title} numberOfLines={1}>{bat ? 'الحرارة والبطارية' : 'حرارة الراوتر'}</Text>
+        <View style={[s.headTxt, bat && { minWidth: 108 }]}>
+          <Text style={s.title} numberOfLines={1} adjustsFontSizeToFit>{bat ? 'الحرارة والبطارية' : 'حرارة الراوتر'}</Text>
           <Text style={[s.word, { color: COL[lv] }]} numberOfLines={1}>{WORD[lv]}</Text>
         </View>
         <View style={s.vals}>
@@ -87,7 +87,7 @@ export function TempCard({ r, tint }: { r: SavedRouter; tint?: string }) {
             return (
               <View key={t.key} style={[s.cell, { borderColor: COL[l] + '40' }]}>
                 <Text style={[s.val, { color: COL[l] }]}>{t.c}°</Text>
-                <Text style={s.lbl} numberOfLines={1}>{t.label}</Text>
+                <Text style={s.lbl} numberOfLines={1} adjustsFontSizeToFit>{t.label}</Text>
               </View>
             );
           })}
@@ -114,12 +114,13 @@ const s = sheet({
   },
   row: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8 },
   icon: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  headTxt: { alignItems: 'flex-end', minWidth: 74 },
-  title: { color: C.text, fontSize: 13, fontWeight: '900' },
-  word: { fontSize: 10.5, fontWeight: '800' },
+  // النص ياخذ عرض مكانه كامل: أندرويد يقيس العربي العريض أقصر من رسمه، فكانت الكلمة الثانية تختفي («حرارة» · «داخل»)
+  headTxt: { minWidth: 88 },
+  title: { color: C.text, fontSize: 13, fontWeight: '900', textAlign: 'right' },
+  word: { fontSize: 10.5, fontWeight: '800', textAlign: 'right' },
   vals: { flex: 1, flexDirection: 'row-reverse', gap: 6 },
   cell: { flex: 1, alignItems: 'center', backgroundColor: isDark ? '#ffffff12' : '#ffffffcc', borderRadius: 12, borderWidth: 1, paddingVertical: 4 },
   val: { fontSize: 15, lineHeight: 18, fontFamily: FONT.numHeavy, includeFontPadding: false },
-  lbl: { color: C.sub, fontSize: 9, fontWeight: '700' },
+  lbl: { color: C.sub, fontSize: 9, fontWeight: '700', alignSelf: 'stretch', textAlign: 'center' },
   tip: { fontSize: 10.5, fontWeight: '700', textAlign: 'right', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 5, overflow: 'hidden' },
 });
