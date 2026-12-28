@@ -68,6 +68,16 @@ export default function ProScreen() {
     } finally { setBusy(false); }
   };
 
+  // أندرويد: الكود العام ما ينقبل في صفحة قوقل بلاي — مكانه نافذة الشراء (طرق الدفع ← استخدام رمز)
+  const doCode = () => {
+    if (Platform.OS !== 'android') { void redeemCode(); return; }
+    Alert.alert(tr('عندي كود'), tr('كود من إعلان: اختر باقتك واضغط زر الاشتراك، وفي نافذة قوقل افتح طرق الدفع واختر «استخدام رمز».\n\nكود خاص فيك: افتحه من قوقل بلاي.'), [
+      { text: tr('إلغاء'), style: 'cancel' },
+      { text: tr('كود خاص فيني'), onPress: () => { void redeemCode(); } },
+      ...(chosen && st.why !== 'sub' ? [{ text: tr('كود من إعلان'), onPress: () => { void doBuy(); } }] : []),
+    ]);
+  };
+
   const status = st.why === 'sub'
     ? 'اشتراكك فعّال ✅'
     : st.why === 'gift'
@@ -152,7 +162,7 @@ export default function ProScreen() {
 
       <View style={s.links}>
         <Link label="استعادة المشتريات" onPress={doRestore} />
-        <Link label="عندي كود" onPress={() => { void redeemCode(); }} />
+        <Link label="عندي كود" onPress={doCode} />
         {st.why === 'sub' && <Link label="إدارة الاشتراك" onPress={() => { void manageSub(); }} />}
       </View>
       <View style={s.links}>
