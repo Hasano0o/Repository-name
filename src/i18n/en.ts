@@ -4,6 +4,23 @@
  * نص ما له ترجمة يطلع عربي — فزيد هنا بأي وقت.
  */
 export const EN: Record<string, string> = {
+  "الراوتر ما أعطانا قراءة الفايبر — يا إما الكيبل مفصول، أو النت داخل له من كابل إيثرنت مو فايبر.": "The router didn't give us a fiber reading. Either the cable is unplugged, or its internet comes in over Ethernet, not fiber.",
+  "تأكد إن كيبل الفايبر (الأصفر/الأخضر الرفيع) راكب في منفذ PON/OPTICAL": "Make sure the thin yellow/green fiber cable is plugged into the PON/OPTICAL port",
+  "لو لمبة LOS حمراء تولّع: الخط مقطوع — بلاغ لشركتك": "If the red LOS light is on, the line is cut. Report it to your provider",
+  "هذا يتصلح من جهة الشركة (تخفيف إشارة) — بلاغ مع رقم القراءة": "Your provider has to fix this (signal attenuation). Report it with the reading",
+  "تأكد إن الكيبل مو مقطوع أو مضغوط تحت باب/أثاث": "Check that the cable isn't cut or squeezed under a door or furniture",
+  "افصل وصلة الفايبر من الراوتر وركّبها مرة ثانية بهدوء (لا تلمس رأسها)": "Unplug the fiber connector from the router and gently plug it back in (don't touch its tip)",
+  "لو ما تحسّن: بلاغ لشركتك واذكر الرقم — العطل غالباً خارج البيت": "If it doesn't improve, report it to your provider with the reading. The fault is usually outside the house",
+  "شيك على مسار الكيبل: ثنية حادة؟ مضغوط تحت شي؟ مربوط بقوة؟": "Check the cable route: a sharp bend? Squeezed under something? Tied too tight?",
+  "افصل الوصلة وركّبها من جديد": "Unplug the connector and plug it back in",
+  "لو استمر النزول يومين: بلاغ للشركة": "If the drop lasts two days, report it to your provider",
+  "الإرسال برا النطاق — لو فيه تقطيع بلاغ للشركة": "Transmit is out of range. If the connection drops, report it to your provider",
+  "لو النت بطيء: شيك الواي فاي (قرّب أو استخدم 5GHz/كيبل) و«ضغط الشبكة»": "If the internet is slow, check the Wi-Fi (move closer, or use 5GHz or a cable) and network congestion",
+  "ما يحتاج شي لو النت ثابت": "Nothing to do if the internet is stable",
+  "لو فيه تقطيع: تأكد إن الكيبل بدون ثنيات حادة ولا مضغوط، ونظّف أو أعد تركيب الوصلة": "If it drops, make sure the cable has no sharp bends and isn't squeezed, then clean or refit the connector",
+  "شيك مسار الكيبل (ثنيات، ضغط، ربطات قوية)": "Check the cable route (bends, pressure, tight ties)",
+  "أعد تركيب الوصلة بهدوء": "Gently refit the connector",
+  "لو ما تحسّن: كلّم شركتك واطلب فني يقيس الخط — اذكر الرقم": "If it doesn't improve, ask your provider for a technician to measure the line, and give them the reading",
   'اختبر الحين': 'Test now',
   'أقل من −27': 'below −27',
   '−24 إلى −27': '−24 to −27',

@@ -17,7 +17,7 @@ import { K } from './PageKit';
 import { BoxArt, CpeArt } from './RouterArt';
 import { isDark as D } from './theme';
 import type { OpticReading } from '../drivers/types';
-import { adviseFiber, ETH_UPLINK, usualRx, FiberSample } from '../utils/fiberAdvice';
+import { adviseFiber, ETH_UPLINK, fiberLevel, usualRx, FiberSample } from '../utils/fiberAdvice';
 import { fiberAgo, fiberAxis, gaugePos } from '../utils/fiberBar';
 
 type G3 = [string, string, ...string[]];
@@ -134,7 +134,7 @@ function Chart({ w, rx, usual }: { w: number; rx: number[]; usual?: number }) {
       <Path d={`${d}L${ex} ${H - B}L${L} ${H - B}Z`} fill="url(#fcA)" />
       {usual !== undefined && <Line x1={L} x2={w - R} y1={Y(usual)} y2={Y(usual)} stroke={D ? '#dfe8ff' : '#3a4380'} strokeWidth={1.2} strokeDasharray="4 5" opacity={0.7} />}
       <Path d={d} stroke={C} strokeWidth={2.4} fill="none" strokeLinejoin="round" strokeLinecap="round" />
-      {rx.slice(0, -1).map((v, i) => <Circle key={i} cx={X(i)} cy={Y(v)} r={3} fill={D ? '#eafff3' : C} stroke={D ? C : '#ffffff'} strokeWidth={1.3} />)}
+      {rx.slice(0, -1).map((v, i) => <Circle key={i} cx={X(i)} cy={Y(v)} r={rx.length > 12 ? 2 : 3} fill={D ? '#eafff3' : C} stroke={D ? C : '#ffffff'} strokeWidth={1.3} />)}
       <Circle cx={ex} cy={ey} r={9} fill={C} opacity={0.28} /><Circle cx={ex} cy={ey} r={5} fill="#ffffff" stroke={C} strokeWidth={2.6} />
       <Rect x={w - bw - 1} y={by} width={bw} height={21} rx={10.5} fill={D ? '#0b4a2b' : '#0a7f36'} stroke={D ? '#23b56c' : '#0a7f36'} strokeWidth={1} />
       <SvgText x={w - 1 - bw / 2} y={by + 14.6} fontSize={11.5} fontFamily={FONT.numSemi} fill="#ffffff" textAnchor="middle">{`${last.toFixed(1)} dBm`}</SvgText>
@@ -154,26 +154,23 @@ export interface NeoFiberProps extends Omit<NeoHeadProps, 'statusText' | 'status
 
 const PLAIN: { edge: G3; panel: G3 } = { edge: D ? ['#2f5bd8', '#4a3cc8', '#8a4dff'] : ['#cfdcf8', '#dde6fb', '#d3cdf8'], panel: D ? ['#0a1546', '#060d30', '#0d1040'] : ['#ffffff', '#fafcff', '#f4f7ff'] };
 
-export function NeoFiber(p: NeoFiberProps) {
-  const rx = p.optic?.rx, tx = p.optic?.tx, temp = p.optic?.tempC;
-  const usual = usualRx(p.hist);
-  const adv = rx !== undefined ? adviseFiber(rx, tx, p.hist) : null;
-  const L = LEVELS[adv?.level ?? 'unknown'];
-  // أقوى من −8 درجته «فيها مشكلة» بس مو ضعف — نسميها باسمها
-  const lvT = word(rx !== undefined && rx > -8 ? 'قوية زيادة' : L.t);
-  const recent = p.hist.slice(-12).map(h => h.rx);
-  const lo = Math.min(...recent), hi = Math.max(...recent);
-  const W = p.width - 16, inner = W - 28;
-  const alarm = !!adv && (adv.drop !== undefined || adv.level === 'poor');
-  const at_ = alarm ? TONE.poor : L.tone;
+type FiberAdv = ReturnType<typeof adviseFiber>;
 
+/** العدّاد ومفتاح الدرجات والقراءات الثلاث — في صفحة الراوتر وفي «حالة الفايبر» */
+export function FiberReading({ W, optic, hist, onPress }: { W: number; optic: OpticReading; hist: FiberSample[]; onPress?: () => void }) {
+  const rx = optic.rx, tx = optic.tx, temp = optic.tempC, inner = W - 28;
+  if (rx === undefined) return null;
+  const usual = usualRx(hist);
+  const L = LEVELS[fiberLevel(rx)];
+  // أقوى من −8 درجته «فيها مشكلة» بس مو ضعف — نسميها باسمها
+  const lvT = word(rx > -8 ? 'قوية زيادة' : L.t);
   const pill = (extra?: ReactNode) => (
     <View style={[s.lv, { backgroundColor: L.tone.bg, borderColor: L.tone.line }]}>
       {extra}<Text style={[s.lvT, { minWidth: fitW(lvT, 13.5) }]} numberOfLines={1} maxFontSizeMultiplier={FS}>{lvT}</Text>
     </View>
   );
   const gw = D ? W - 10 : inner;
-  const gauge = rx !== undefined && (
+  const gauge = (
     <RNView style={{ width: gw, height: gw * (202 / 360), alignSelf: 'center' }}>
       <Gauge w={gw} pos={gaugePos(rx)} over={rx > -8} />
       <View style={s.mid} pointerEvents="none">
@@ -203,6 +200,86 @@ export function NeoFiber(p: NeoFiberProps) {
       </NeonCard>
     </RNView>
   );
+  return (
+    <>
+      <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : undefined} accessibilityLabel={onPress ? 'حالة الفايبر' : undefined} style={({ pressed }) => [{ gap: 9 }, pressed && s.press]}>
+        {D ? (
+          <>
+            {gauge}
+            <NeonCard glow="#4a5cff" {...PLAIN} style={s.legBox}>{legend}</NeonCard>
+          </>
+        ) : (
+          <NeonCard glow="#2f6bff" {...PLAIN} style={s.card}>
+            <View style={s.top}>
+              <View style={s.titleR}><Icon name="tower" size={21} color="#3a2fd8" stroke={2.4} /><Text style={s.title} maxFontSizeMultiplier={FS}>قوة الإشارة</Text></View>
+              {pill(<MiniBars color="#ffffff" size={16} on={L.bars} />)}
+            </View>
+            {gauge}
+            {legend}
+          </NeonCard>
+        )}
+      </Pressable>
+      <View style={s.tiles}>
+        {tile('الإرسال', tx !== undefined ? tx.toFixed(1) : '—', 'dBm', D ? '#4fc3ff' : '#0b76e0', <Icon name="swap" size={21} color={D ? '#ffffff' : '#2a3ad0'} stroke={2.5} />, ['#1f7bff', '#2aa6ff'], ['#0a2a78', '#07164a', '#0a2468'])}
+        {tile('المعتاد', usual !== undefined ? usual.toFixed(1) : '—', 'dBm', D ? '#2fe58a' : '#0a8a3c', <Icon name="pulse" size={21} color={D ? '#7dffb8' : '#2a3ad0'} stroke={2.5} />, ['#17c98a', '#1fae9a'], ['#07443c', '#06203a', '#083c3a'])}
+        {tile('الحرارة', temp !== undefined ? String(Math.round(temp)) : '—', '°C', temp !== undefined && temp >= 70 ? K.red : D ? '#ffc83d' : '#c75a00', <Icon name="thermo" size={21} color={D ? '#ff7a80' : '#2a3ad0'} stroke={2.3} />, ['#8a4dff', '#c85cff'], ['#3a1478', '#160a48', '#3a1650'])}
+      </View>
+    </>
+  );
+}
+
+/** التشخيص بلونه — steps: خطوات الحل تحته («حالة الفايبر») */
+export function FiberAdviceCard({ adv, steps }: { adv: FiberAdv; steps?: boolean }) {
+  const L = LEVELS[adv.level], none = adv.level === 'unknown';
+  const alarm = adv.drop !== undefined || adv.level === 'poor';
+  const at_ = alarm ? TONE.poor : L.tone;
+  const head = (
+    <>
+      <RNView style={[s.advI, { backgroundColor: at_.line + '2e' }]}><Icon name={alarm || none ? 'alert' : 'medal'} size={23} color={at_.c} stroke={2.2} /></RNView>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={[s.advT, { color: at_.c }]}>{adv.title}</Text>
+        <Text style={s.advW}>{signs(adv.why)}</Text>
+      </View>
+      {!none && <MiniBars color={at_.c} size={34} on={L.bars} />}
+    </>
+  );
+  const panel: G3 = alarm ? (D ? ['#4a1024', '#2a0a20'] : ['#fff4f5', '#ffe9ec']) : adv.level === 'fair' || none ? (D ? ['#46350a', '#1f1a1e'] : ['#fffaf0', '#fff3da']) : D ? ['#073a34', '#06203a'] : ['#f4fdf7', '#eaf9f0'];
+  return (
+    <NeonCard glow={at_.line} edge={[at_.line + (D ? '' : '66'), at_.line + (D ? '99' : '44')]} panel={panel} style={steps ? s.advBox : s.adv}>
+      {steps ? <View style={s.advRow}>{head}</View> : head}
+      {steps && adv.steps.map((x, i) => (
+        <View key={x} style={s.step}>
+          <View style={[s.stepN, { backgroundColor: at_.line + '2e' }]}><Text style={[s.stepNT, { color: at_.c }]} maxFontSizeMultiplier={1}>{i + 1}</Text></View>
+          <Text style={s.stepT}>{signs(x)}</Text>
+        </View>
+      ))}
+    </NeonCard>
+  );
+}
+
+/** بطاقة «آخر القراءات» */
+export function FiberRecent({ W, hist, updatedAt, n = 12 }: { W: number; hist: FiberSample[]; updatedAt?: number; n?: number }) {
+  const recent = hist.slice(-n).map(h => h.rx), usual = usualRx(hist);
+  const lo = Math.min(...recent), hi = Math.max(...recent);
+  return (
+    <NeonCard glow="#4a5cff" {...PLAIN} style={s.card}>
+      <View style={s.top}>
+        <View style={s.titleR}><MiniBars color={D ? '#a9b6ff' : '#3a4ae0'} size={20} on={4} /><Text style={s.title} maxFontSizeMultiplier={FS}>آخر القراءات</Text></View>
+        <View style={s.now}><Icon name="clock" size={13} color={K.sub} stroke={2.3} /><Text style={s.nowT} numberOfLines={1} maxFontSizeMultiplier={FS}>{fiberAgo(updatedAt)}</Text></View>
+      </View>
+      {recent.length >= 2 ? (
+        <>
+          <Chart w={W - 28} rx={recent} usual={usual} />
+          <Text style={s.foot}>{signs(`من ${lo.toFixed(1)} إلى ${hi.toFixed(1)} dBm · المنقّط = المعتاد عندك`)}</Text>
+        </>
+      ) : <Text style={s.foot}>يطلع الخط بعد قراءتين — نحفظ قراءة كل ١٠ دقايق وأنت فاتح الصفحة.</Text>}
+    </NeonCard>
+  );
+}
+
+export function NeoFiber(p: NeoFiberProps) {
+  const rx = p.optic?.rx, W = p.width - 16;
+  const adv = rx !== undefined ? adviseFiber(rx, p.optic?.tx, p.hist) : null;
   const tabs: { icon: IconName; label: string; go: () => void; on?: boolean; c?: string }[] = [
     { icon: 'sun', label: 'القراءة', on: true, go: p.onTop }, { icon: 'speed', label: 'اختبار السرعة', go: p.onSpeed },
     { icon: 'wifi', label: p.width < 372 && !EN_MODE ? 'الواي فاي' : 'الواي فاي بالغرف', go: p.onRooms }, { icon: 'chart', label: 'حالة الفايبر', go: p.onStatus, c: K.green },
@@ -217,42 +294,12 @@ export function NeoFiber(p: NeoFiberProps) {
           <Text style={s.noneS}>{p.optic?.viaEthernet ? ETH_UPLINK.why : p.supported ? 'يا إما كيبل الفايبر مفصول، أو النت داخل للراوتر من كيبل إيثرنت.' : 'نضيفها أول ما توصلنا ملفات صفحته.'}</Text>
         </NeonCard>
       ) : (
-        <>
-          <Pressable onPress={p.onStatus} accessibilityRole="button" accessibilityLabel="حالة الفايبر" style={({ pressed }) => [{ gap: 9 }, pressed && s.press]}>
-            {D ? (
-              <>
-                {gauge}
-                <NeonCard glow="#4a5cff" {...PLAIN} style={s.legBox}>{legend}</NeonCard>
-              </>
-            ) : (
-              <NeonCard glow="#2f6bff" {...PLAIN} style={s.card}>
-                <View style={s.top}>
-                  <View style={s.titleR}><Icon name="tower" size={21} color="#3a2fd8" stroke={2.4} /><Text style={s.title} maxFontSizeMultiplier={FS}>قوة الإشارة</Text></View>
-                  {pill(<MiniBars color="#ffffff" size={16} on={L.bars} />)}
-                </View>
-                {gauge}
-                {legend}
-              </NeonCard>
-            )}
-          </Pressable>
-          <View style={s.tiles}>
-            {tile('الإرسال', tx !== undefined ? tx.toFixed(1) : '—', 'dBm', D ? '#4fc3ff' : '#0b76e0', <Icon name="swap" size={21} color={D ? '#ffffff' : '#2a3ad0'} stroke={2.5} />, ['#1f7bff', '#2aa6ff'], ['#0a2a78', '#07164a', '#0a2468'])}
-            {tile('المعتاد', usual !== undefined ? usual.toFixed(1) : '—', 'dBm', D ? '#2fe58a' : '#0a8a3c', <Icon name="pulse" size={21} color={D ? '#7dffb8' : '#2a3ad0'} stroke={2.5} />, ['#17c98a', '#1fae9a'], ['#07443c', '#06203a', '#083c3a'])}
-            {tile('الحرارة', temp !== undefined ? String(Math.round(temp)) : '—', '°C', temp !== undefined && temp >= 70 ? K.red : D ? '#ffc83d' : '#c75a00', <Icon name="thermo" size={21} color={D ? '#ff7a80' : '#2a3ad0'} stroke={2.3} />, ['#8a4dff', '#c85cff'], ['#3a1478', '#160a48', '#3a1650'])}
-          </View>
-        </>
+        <FiberReading W={W} optic={p.optic!} hist={p.hist} onPress={p.onStatus} />
       )}
 
       {!!adv && (
         <Pressable onPress={p.onStatus} accessibilityRole="button" style={({ pressed }) => pressed && s.press}>
-          <NeonCard glow={at_.line} edge={[at_.line + (D ? '' : '66'), at_.line + (D ? '99' : '44')]} panel={alarm ? (D ? ['#4a1024', '#2a0a20'] : ['#fff4f5', '#ffe9ec']) : adv.level === 'fair' ? (D ? ['#46350a', '#1f1a1e'] : ['#fffaf0', '#fff3da']) : D ? ['#073a34', '#06203a'] : ['#f4fdf7', '#eaf9f0']} style={s.adv}>
-            <RNView style={[s.advI, { backgroundColor: at_.line + '2e' }]}><Icon name={alarm ? 'alert' : 'medal'} size={23} color={at_.c} stroke={2.2} /></RNView>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={[s.advT, { color: at_.c }]}>{adv.title}</Text>
-              <Text style={s.advW}>{signs(adv.why)}</Text>
-            </View>
-            <MiniBars color={at_.c} size={34} on={L.bars} />
-          </NeonCard>
+          <FiberAdviceCard adv={adv} />
         </Pressable>
       )}
 
@@ -264,20 +311,7 @@ export function NeoFiber(p: NeoFiberProps) {
         </LinearGradient>
       </Pressable>
 
-      {rx !== undefined && (
-        <NeonCard glow="#4a5cff" {...PLAIN} style={s.card}>
-          <View style={s.top}>
-            <View style={s.titleR}><MiniBars color={D ? '#a9b6ff' : '#3a4ae0'} size={20} on={4} /><Text style={s.title} maxFontSizeMultiplier={FS}>آخر القراءات</Text></View>
-            <View style={s.now}><Icon name="clock" size={13} color={K.sub} stroke={2.3} /><Text style={s.nowT} numberOfLines={1} maxFontSizeMultiplier={FS}>{fiberAgo(p.updatedAt)}</Text></View>
-          </View>
-          {recent.length >= 2 ? (
-            <>
-              <Chart w={inner} rx={recent} usual={usual} />
-              <Text style={s.foot}>{signs(`من ${lo.toFixed(1)} إلى ${hi.toFixed(1)} dBm · المنقّط = المعتاد عندك`)}</Text>
-            </>
-          ) : <Text style={s.foot}>يطلع الخط بعد قراءتين — نحفظ قراءة كل ١٠ دقايق وأنت فاتح الصفحة.</Text>}
-        </NeonCard>
-      )}
+      {rx !== undefined && <FiberRecent W={W} hist={p.hist} updatedAt={p.updatedAt} />}
 
       <View style={s.tabs}>
         {tabs.map(t => (
@@ -334,6 +368,12 @@ const s = sheet({
   noneT: { color: K.text, fontFamily: FONT.bold, fontSize: 16, lineHeight: 25, textAlign: 'center' },
   noneS: { color: K.sub, fontFamily: FONT.medium, fontSize: 13, lineHeight: 21, textAlign: 'center' },
   adv: { flexDirection: 'row-reverse', alignItems: 'center', gap: 11, paddingHorizontal: 12, paddingVertical: 11 },
+  advBox: { paddingHorizontal: 13, paddingTop: 12, paddingBottom: 13, gap: 11 },
+  advRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 11 },
+  step: { flexDirection: 'row-reverse', alignItems: 'flex-start', gap: 9 },
+  stepN: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  stepNT: { fontFamily: FONT.numSemi, fontSize: 12.5, lineHeight: 17 },
+  stepT: { flex: 1, minWidth: 0, color: K.text, fontFamily: FONT.medium, fontSize: 13.5, lineHeight: 23, textAlign: 'right' },
   advI: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   advT: { fontFamily: FONT.bold, fontSize: 15.5, lineHeight: 25, textAlign: 'right' },
   advW: { color: D ? '#dbe6ff' : '#2b3472', fontFamily: FONT.medium, fontSize: 12.5, lineHeight: 20, textAlign: 'right' },

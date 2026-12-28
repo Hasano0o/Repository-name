@@ -14,6 +14,7 @@ const scan = require(require('path').join(ROOT, 'tests/i18nScan.cjs'));
  * (شوف الناقص: node tests/i18nScan.cjs <الملف>)
  */
 const DONE = [
+  'app/fiber/[id].tsx', 'src/ui/NeoFiber.tsx', 'src/ui/FiberHero.tsx', 'src/utils/fiberAdvice.ts',
   'app/device/[id].tsx', 'app/network/[id].tsx', 'app/plan/[id].tsx', 'app/profiles/[id].tsx', 'app/wifi/[id].tsx', 'src/ui/PageKit.tsx', 'src/ui/AddKit.tsx', 'src/ui/DeviceRow.tsx', 'src/ui/UsageRing.tsx',
   'app/arrange/[id].tsx', 'src/ui/ManageBar.tsx', 'src/ui/NeoReading.tsx', 'src/ui/AllFeaturesCard.tsx', 'src/utils/homeLayoutCore.ts',
   'app/technician.tsx', 'src/services/techContact.ts', 'src/ui/TechDir.tsx', 'src/ui/TechRequest.tsx', 'src/utils/techRank.ts', 'src/ui/RateTech.tsx',
