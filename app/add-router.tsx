@@ -1,12 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { cleanPassword, passwordShape } from '../src/utils/password';
 import { ROUTER_HOSTS } from '../src/utils/routerHosts';
-import { ActivityIndicator, Alert, AppState, KeyboardAvoidingView, Linking, Platform, } from 'react-native';
-import { Pressable, ScrollView, Text, TextInput, View } from '../src/i18n/rn';
+import { ActivityIndicator, Alert, AppState, Linking, Platform, } from 'react-native';
+import { Pressable, Text, TextInput, View } from '../src/i18n/rn';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Icon, IconName } from '../src/ui/Icon';
-import { C, R, S, T, tBd, tBg, tFg } from '../src/ui/theme';
+import { Icon } from '../src/ui/Icon';
+import { PG } from '../src/ui/PageKit';
+import { A, ABrand, ACard, AddHero, AddPage, AField, AHead, AIcon, ARow, AStep } from '../src/ui/AddKit';
+import { C, S, isDark, tBd, tBg, tFg } from '../src/ui/theme';
 import { isLanHost, cleanHostInput, looksLikeAddress } from '../src/utils/host';
 import { detectDriver } from '../src/drivers/registry';
 import { markAddStep } from '../src/services/stats';
@@ -33,10 +35,10 @@ import { sheet } from '../src/i18n';
 import { TP_NEW_UI_TEXT, TP_NEW_UI_TITLE, isTpNewUi } from '../src/utils/tplinkWifi';
 /** عناوين الراوترات الشائعة — اختصار بضغطة */
 const COMMON_HOSTS: { host: string; hint: string; color: string }[] = [
-  { host: '192.168.8.1', hint: 'هواوي', color: '#e5484d' },
+  { host: '192.168.8.1', hint: 'Huawei', color: '#e5484d' },
   { host: '192.168.0.1', hint: 'ZTE', color: '#2f6bff' },
   { host: '192.168.31.1', hint: 'شاومي', color: '#ff7a1a' },
-  { host: '192.168.1.1', hint: 'غيره', color: '#7c5cff' },
+  { host: '192.168.1.1', hint: 'أخرى', color: '#7c5cff' },
 ];
 
 /**
@@ -107,8 +109,9 @@ export default function AddRouterScreen() {
   /** ورقة «كلمة دخول جديدة» (H155 على كلمة المصنع): البيانات اللي ندخل فيها */
   const [newPassFor, setNewPassFor] = useState<{ host: string; username: string; password: string } | null>(null);
   const [passHelp, setPassHelp] = useState(false);
-  // الشرح مفتوح من البداية للجدد
-  const [guide, setGuide] = useState(true);
+  /** الراوترات المضافة قبل — لبطاقة «إدارة جهازك الحالي» */
+  const [mine, setMine] = useState<SavedRouter[]>([]);
+  useEffect(() => { if (!editId) listRouters().then(setMine).catch(() => {}); }, [editId]);
   const [showPass, setShowPass] = useState(false);
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState('');
@@ -440,7 +443,7 @@ export default function AddRouterScreen() {
     if (!d.adminPassword) {
       // رمز QR فيه الواي فاي بس — نوضح الخطوة الجاية بدل ما يحتار (أغلب الآيفون هنا: يقرأ QR بس)
       Alert.alert('باقي كلمة مرور الإدارة',
-        `${d.wifi?.ssid ? 'تمام، قرينا الواي فاي ✓\n\n' : ''}اكتب «كلمة مرور الإدارة» المكتوبة على الملصق (غالباً جنب كلمة Password أو كلمة الدخول) في خانة كلمة المرور، واضغط «اتصل وأضف الراوتر».\n\nبعض الراوترات تستخدم نفس كلمة سر الواي فاي أو «admin».`);
+        `${d.wifi?.ssid ? 'تمام، قرينا الواي فاي ✓\n\n' : ''}اكتب «كلمة مرور الإدارة» المكتوبة على الملصق (غالباً جنب كلمة Password أو كلمة الدخول) في خانة كلمة المرور، واضغط «إضافة وتثبيت».\n\nبعض الراوترات تستخدم نفس كلمة سر الواي فاي أو «admin».`);
     }
   }
 
@@ -786,180 +789,115 @@ ${res.msg ?? ''}`);
 
   const isEdit = Boolean(editId);
 
+  const fieldIcon = isDark ? '#4fd6c8' : '#0a7f9e';
+  const eyeColor = isDark ? '#e6ebff' : '#16224a';
+  const startScan = () => { if (ensureScanner()) setScanning(true); };
+
+  // التصميم: صورة حسن ٢٨ ديسمبر (ليلي ونهاري) — القطع في src/ui/AddKit.tsx
   return (
-    <LinearGradient colors={[tBg('#eaf2ff'), tBg('#f3efff'), tBg('#eaf9f3')]} style={styles.flex}>
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 0}
-      >
-        <ScrollView
-          style={styles.flex}
-          contentContainerStyle={styles.content}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          automaticallyAdjustKeyboardInsets
-          showsVerticalScrollIndicator={false}
-        >
-          {/* الترويسة */}
-          <LinearGradient
-            colors={[tBg('#2f6bff'), tBg('#6a4cff')]}
-            start={{ x: 1, y: 0 }}
-            end={{ x: 0, y: 1 }}
-            style={styles.hero}
-          >
-            <View style={styles.heroIcon}>
-              <Text style={{ fontSize: 30 }}>{isEdit ? '✏️' : '📡'}</Text>
-            </View>
-            <Text style={styles.heroTitle}>{isEdit ? 'تعديل الراوتر' : 'أضف راوترك'}</Text>
-            <Text style={styles.heroSub}>
-              {isEdit
-                ? 'عدّل البيانات وأدخل كلمة المرور عشان نتأكد من الدخول'
-                : 'اتصل بشبكة الراوتر أول، وبعدها أدخل بيانات الدخول'}
-            </Text>
-            <View style={styles.safe}>
-              <Icon name="lock" size={13} color={tFg('#fff')} />
-              <Text style={styles.safeText}>{Platform.OS === 'web' ? 'كلمة المرور تنحفظ مشفّرة على جهازك فقط' : 'كلمة المرور تنحفظ مشفّرة على جوالك فقط'}</Text>
-            </View>
-          </LinearGradient>
+    <AddPage title={isEdit ? 'تعديل الراوتر' : 'إضافة راوتر'}>
+      <AddHero
+        edit={isEdit}
+        title={isEdit ? 'عدّل راوترك' : 'أضف راوترك'}
+        sub={isEdit ? 'عدّل البيانات وأدخل كلمة المرور عشان نتأكد من الدخول' : 'اتصل بشبكة الراوتر وأدخل بياناته لإدارته ومراقبته في Bandly.'}
+        pill={isEdit ? 'تأكد من اتصالك بشبكة الراوتر قبل الحفظ' : 'تأكد من اتصالك بشبكة الراوتر قبل الإضافة'}
+        icon={<Icon name="wifi" size={18} color={isDark ? '#ffffff' : '#0a4fd8'} stroke={2.4} />}
+      />
 
-          {/* كيف أضيف راوتري؟ — أكبر عقبة عند الجدد (الإحصائيات: «ما عرف كيف يضيفه») */}
-          {!isEdit && (
-            <View style={styles.guide}>
-              <Pressable onPress={() => setGuide(v => !v)} style={styles.guideHead} hitSlop={6}>
-                <View style={styles.guideIcon}><Text style={{ fontSize: 17 }}>🧭</Text></View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.guideTitle}>كيف أضيف راوتري؟</Text>
-                  <Text style={styles.guideSub}>٤ خطوات — أقل من دقيقة</Text>
-                </View>
-                <Text style={styles.guideArrow}>{guide ? '▲' : '▼'}</Text>
-              </Pressable>
-              {guide && (
-                <View style={{ gap: 10 }}>
-                  {[
-                    ['📶', 'اتصل بواي فاي الراوتر', 'جوالك لازم يكون على شبكة الراوتر نفسه. لو ما زبط، اطفِ بيانات الجوال مؤقتاً.'],
-                    ['🏷️', 'اقلب الراوتر وشوف الملصق', 'تحته أو خلفه: العنوان (غالباً 192.168.8.1 أو 192.168.0.1) وكلمة المرور (Password).'],
-                    ['📷', 'صوّر الملصق أو اكتب البيانات', 'زر «صوّره» يعبّي العنوان وكلمة المرور لحاله — أو اكتبها تحت.'],
-                    ['✅', 'اضغط «اتصل وأضف الراوتر»', 'التطبيق يتعرّف على نوع الراوتر ويدخل لحاله. كلمة المرور تبقى على جوالك بس.'],
-                  ].map(([ic, t, d], i) => (
-                    <View key={i} style={styles.guideRow}>
-                      <View style={styles.guideNum}><Text style={styles.guideNumTxt}>{i + 1}</Text></View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.guideRowTitle}>{ic} {t}</Text>
-                        <Text style={styles.guideRowDesc}>{d}</Text>
-                      </View>
-                    </View>
-                  ))}
-                  <Pressable onPress={() => Linking.openURL('https://t.me/hasa_n20').catch(() => {})}
-                    style={({ pressed }) => [styles.tgBtn, pressed && { opacity: 0.85 }]}>
-                    <Icon name="send" size={17} color="#ffffff" />
-                    <Text style={styles.tgTxt}>ما زبط؟ كلّم المبرمج في تيليجرام يشرح لك</Text>
-                  </Pressable>
-                </View>
-              )}
-            </View>
-          )}
+      {/* كيف أضيف راوتري؟ — أكبر عقبة عند الجدد (الإحصائيات: «ما عرف كيف يضيفه») */}
+      {!isEdit && (
+        <ACard>
+          <AHead icon={<AIcon n="help" size={24} />} title="كيف أضيف راوتري؟" />
+          <View>
+            <AStep n={1} icon={<Icon name="wifi" size={21} color={A.accent2} stroke={2.6} />} text="اتصل بشبكة الواي فاي للراوتر." />
+            <AStep n={2} icon={<AIcon n="laptop" size={24} />} text={'أدخل عنوان الراوتر في خانة العنوان تحت\nمثل: 192.168.8.1 أو 192.168.0.1'} />
+            <AStep n={3} icon={<AIcon n="user" size={21} />} text="اكتب بيانات الدخول (اسم المستخدم وكلمة المرور)." />
+            <AStep n={4} last icon={<AIcon n="done" size={22} />} text="اضغط «إضافة وتثبيت» لإتمام الربط." />
+          </View>
+        </ACard>
+      )}
 
-          {/* النموذج */}
-          <View style={styles.card}>
-            {!isDevice && (<>
-            <LinearGradient
-              colors={[tBg('#eef3ff'), tBg('#f4efff')]}
-              start={{ x: 1, y: 0 }}
-              end={{ x: 0, y: 1 }}
-              style={styles.credBox}
+      {!isDevice && (
+        <ACard>
+          <AHead icon={<AIcon n="key" size={24} />} title="بيانات دخول الراوتر" right={canScan ? (
+            <Pressable onPress={startScan} disabled={busy} hitSlop={8} accessibilityRole="button" accessibilityLabel="عبّي البيانات تلقائي من صورة الملصق"
+              style={({ pressed }) => [styles.autoBtn, pressed && { opacity: 0.75 }]}>
+              <Text style={styles.autoTxt} maxFontSizeMultiplier={1.1}>تلقائي</Text>
+            </Pressable>
+          ) : undefined} />
+          <AField label="اسم المستخدم" focused={focus === 'user'} icon={<Icon name="user" size={19} color={fieldIcon} stroke={2.3} />}>
+            <TextInput
+              value={username}
+              onChangeText={setUsername}
+              onFocus={() => setFocus('user')}
+              onBlur={() => setFocus(null)}
+              placeholder="admin"
+              placeholderTextColor={A.muted}
+              style={[styles.input, styles.ltr]}
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="username"
+              returnKeyType="next"
+              accessibilityLabel="اسم المستخدم"
+            />
+          </AField>
+          <AField label="كلمة المرور" labelIcon={<AIcon n="lock" size={15} />} focused={focus === 'pass'} icon={(
+            <Pressable
+              onPress={() => setShowPass((v) => !v)}
+              hitSlop={12}
+              accessibilityRole="button"
+              accessibilityLabel={showPass ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
             >
-              <View style={styles.credHead}>
-                <View style={styles.credIcon}><Text style={{ fontSize: 17 }}>🔑</Text></View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.credTitle}>بيانات دخول الراوتر</Text>
-                  <Text style={styles.credSub}>مكتوبة على الملصق تحت الراوتر (Password)</Text>
-                </View>
-                {canScan && (
-                  <Pressable
-                    onPress={() => ensureScanner() && setScanning(true)}
-                    disabled={busy}
-                    hitSlop={6}
-                    style={({ pressed }) => [styles.credScan, pressed && { opacity: 0.75 }]}
-                  >
-                    <Text style={styles.credScanTxt}>📷 صوّره</Text>
-                  </Pressable>
-                )}
-              </View>
-              <Field label="اسم المستخدم" icon="user" color={tFg('#12b76a')} focused={focus === 'user'}>
-                <TextInput
-                  value={username}
-                  onChangeText={setUsername}
-                  onFocus={() => setFocus('user')}
-                  onBlur={() => setFocus(null)}
-                  placeholder="admin"
-                  placeholderTextColor={tFg('#9aa3bd')}
-                  style={[styles.input, styles.ltr]}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  autoComplete="username"
-                  returnKeyType="next"
-                />
-              </Field>
+              <Icon name={showPass ? 'eye' : 'eye-off'} size={20} color={eyeColor} />
+            </Pressable>
+          )}>
+            <TextInput
+              value={passwordState}
+              onChangeText={setPassword}
+              onFocus={() => setFocus('pass')}
+              onBlur={() => setFocus(null)}
+              placeholder="••••••••"
+              placeholderTextColor={A.muted}
+              style={[styles.input, styles.ltr]}
+              autoCapitalize="none"
+              autoCorrect={false}
+              secureTextEntry={!showPass}
+              // ظاهرة 👁 ← بدون اقتراحات (الكيبورد يضيف مسافة/علامات اتجاه)
+              keyboardType={showPass && Platform.OS === 'android' ? 'visible-password' : 'default'}
+              spellCheck={false}
+              autoComplete="password"
+              textContentType="password"
+              returnKeyType="done"
+              onSubmitEditing={() => onSave()}
+              accessibilityLabel="كلمة المرور"
+            />
+          </AField>
 
-              <Field label="كلمة المرور" icon="lock" color={tFg('#f97316')} focused={focus === 'pass'}>
-                <View style={styles.passwordRow}>
-                  <TextInput
-                    value={passwordState}
-                    onChangeText={setPassword}
-                    onFocus={() => setFocus('pass')}
-                    onBlur={() => setFocus(null)}
-                    placeholder="••••••••"
-                    placeholderTextColor={tFg('#9aa3bd')}
-                    style={[styles.input, styles.ltr, styles.passwordInput]}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    secureTextEntry={!showPass}
-                    // ظاهرة 👁 ← بدون اقتراحات (الكيبورد يضيف مسافة/علامات اتجاه)
-                    keyboardType={showPass && Platform.OS === 'android' ? 'visible-password' : 'default'}
-                    spellCheck={false}
-                    autoComplete="password"
-                    textContentType="password"
-                    returnKeyType="done"
-                    onSubmitEditing={() => onSave()}
-                  />
-                  <Pressable
-                    onPress={() => setShowPass((v) => !v)}
-                    hitSlop={10}
-                    style={styles.eye}
-                    accessibilityRole="button"
-                    accessibilityLabel={showPass ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
-                  >
-                    <Icon name={showPass ? 'eye-off' : 'eye'} size={20} color={C.sub} />
-                  </Pressable>
-                </View>
-              </Field>
+          {isHwEdit && (
+            <AField label="كلمة صفحة المطوّر (اختياري)" labelIcon={<AIcon n="lock" size={15} />} focused={focus === 'dev'}>
+              <TextInput
+                value={devPw}
+                onChangeText={setDevPw}
+                onFocus={() => setFocus('dev')}
+                onBlur={() => setFocus(null)}
+                placeholder="فاضية = نفس كلمة الراوتر"
+                placeholderTextColor={A.muted}
+                style={[styles.input, styles.ltr]}
+                autoCapitalize="none"
+                autoCorrect={false}
+                secureTextEntry={!showPass}
+                spellCheck={false}
+                autoComplete="off"
+                returnKeyType="done"
+              />
+            </AField>
+          )}
+          {isHwEdit && <Text style={styles.devHint}>بعض راوترات هواوي من شركات الاتصالات لها كلمة ثانية لصفحة Developer options. اكتبها بس لو تعرفها — لا تخمّن، المحاولات الغلط تقفل الراوتر.</Text>}
 
-              {isHwEdit && (
-                <Field label="كلمة صفحة المطوّر" hint="اختياري" icon="lock" color={tFg('#8b5cf6')} focused={focus === 'dev'}>
-                  <TextInput
-                    value={devPw}
-                    onChangeText={setDevPw}
-                    onFocus={() => setFocus('dev')}
-                    onBlur={() => setFocus(null)}
-                    placeholder="فاضية = نفس كلمة الراوتر"
-                    placeholderTextColor={tFg('#9aa3bd')}
-                    style={[styles.input, styles.ltr]}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    secureTextEntry={!showPass}
-                    spellCheck={false}
-                    autoComplete="off"
-                    returnKeyType="done"
-                  />
-                </Field>
-              )}
-              {isHwEdit && <Text style={styles.devHint}>بعض راوترات هواوي من شركات الاتصالات لها كلمة ثانية لصفحة Developer options. اكتبها بس لو تعرفها — لا تخمّن، المحاولات الغلط تقفل الراوتر.</Text>}
-
-              <Pressable onPress={() => setPassHelp(v => !v)} hitSlop={6} style={styles.helpToggle}>
-                <Text style={styles.helpToggleTxt}>{passHelp ? '▲' : '▼'}  وين ألقى كلمة المرور؟</Text>
-              </Pressable>
-              {passHelp && (
+          <Pressable onPress={() => setPassHelp(v => !v)} hitSlop={8} style={styles.helpToggle}>
+            <Text style={styles.helpToggleTxt}>{passHelp ? '▲' : '▼'}  وين ألقى كلمة المرور؟</Text>
+          </Pressable>
+          {passHelp && (
                 <View style={styles.helpBox}>
                   {[
                     ['1', 'اقلب الراوتر', 'فيه ملصق تحته أو خلفه، عليه بيانات الراوتر.'],
@@ -978,33 +916,38 @@ ${res.msg ?? ''}`);
                   <Text style={styles.helpNote}>نسيتها؟ زر Reset (اضغطه ١٠ ثواني بقلم) يرجّع كلمة الملصق — بس يمسح إعداداتك كلها، فخلّه آخر حل.</Text>
                 </View>
               )}
-            </LinearGradient>
-            {!!scanMsg && <Text style={styles.passHint}>{scanMsg}</Text>}
+          {!!scanMsg && <Text style={styles.passHint}>{scanMsg}</Text>}
+        </ACard>
+      )}
 
-            <DesktopNetCard net={net} />
-            <Field label="عنوان الراوتر (IP)" icon="tower" color={tFg('#2f6bff')} focused={focus === 'host'}>
-              <TextInput
-                value={host}
-                onChangeText={pickHost}
-                onFocus={() => setFocus('host')}
-                onBlur={() => setFocus(null)}
-                placeholder="192.168.8.1"
-                placeholderTextColor={tFg('#9aa3bd')}
-                style={[styles.input, styles.ltr]}
-                autoCapitalize="none"
-                autoCorrect={false}
-                autoComplete="off"
-                keyboardType="numbers-and-punctuation"
-                returnKeyType="next"
-              />
-            </Field>
-            {!editId && model.state === 'found' && (
-              <View style={styles.modelOk}>
-                <Icon name="check" size={18} color={tFg('#12b76a')} stroke={3} />
-                <Text style={styles.modelTxt}>تعرّفنا على راوترك: <Text style={styles.modelBold}>{model.label}</Text></Text>
-              </View>
-            )}
-            {!editId && model.state === 'found' && !!model.other && (
+      <ACard>
+        {!isDevice && (<>
+          <DesktopNetCard net={net} />
+          <AHead icon={<AIcon n="net" size={23} />} title="عنوان الراوتر (IP)" />
+          <AField focused={focus === 'host'}>
+            <TextInput
+              value={host}
+              onChangeText={pickHost}
+              onFocus={() => setFocus('host')}
+              onBlur={() => setFocus(null)}
+              placeholder="192.168.8.1"
+              placeholderTextColor={A.muted}
+              style={[styles.input, styles.ltr]}
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="off"
+              keyboardType="numbers-and-punctuation"
+              returnKeyType="next"
+              accessibilityLabel="عنوان الراوتر (IP)"
+            />
+          </AField>
+          {!editId && model.state === 'found' && (
+            <View style={styles.modelOk}>
+              <Icon name="check" size={21} color={A.okTick} stroke={3.2} />
+              <Text style={styles.modelOkTxt}>تعرفنا على الراوتر: <Text style={styles.modelBold}>{model.label}</Text></Text>
+            </View>
+          )}
+          {!editId && model.state === 'found' && !!model.other && (
               <Pressable
                 onPress={() => { const o = model.other!; const cur = { host: model.host!, label: model.label!, cell: !!model.cell }; pickHost(o.host); setModel({ state: 'found', label: o.label, host: o.host, cell: o.cell, other: cur }); }}
                 style={styles.modelWait}
@@ -1022,7 +965,7 @@ ${res.msg ?? ''}`);
                 <Text style={styles.modelTxt}>نتعرّف على راوترك…</Text>
               </View>
             )}
-            {!editId && model.state === 'none' && !isDevice && (
+          {!editId && model.state === 'none' && !isDevice && (
               <View style={styles.noneCard}>
                 <Text style={styles.noneTitle}>📶 ما لقينا راوترك من جوالك</Text>
                 <Text style={styles.noneStep}>١. افتح إعدادات الواي فاي في جوالك واتصل بشبكة الراوتر — اسمها مكتوب على الملصق تحت الراوتر (WiFi Name / SSID).</Text>
@@ -1042,146 +985,78 @@ ${res.msg ?? ''}`);
                 <Text style={styles.modelNone}>أو اختر نوع راوترك تحت 👇</Text>
               </View>
             )}
-            <Text style={styles.hostsCap}>وش نوع راوترك؟ اختره والعنوان يتعبى لحاله 👇</Text>
-            <View style={styles.hosts}>
-              {COMMON_HOSTS.map(h => {
-                const on = host.trim() === h.host;
-                const col = tFg(h.color);
-                return (
-                  <Pressable
-                    key={h.host}
-                    onPress={() => pickHost(h.host)}
-                    style={({ pressed }) => [
-                      styles.hostChip,
-                      { borderColor: on ? col : tBd(h.color + '40'), backgroundColor: on ? col : tBg(h.color + '12') },
-                      on && { shadowColor: h.color, shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 4 },
-                      pressed && { opacity: 0.75, transform: [{ scale: 0.97 }] },
-                    ]}
-                  >
-                    {on && <View style={styles.hostCheck}><Text style={{ color: col, fontSize: 10, fontWeight: '900' }}>✓</Text></View>}
-                    <Text style={[styles.hostBrand, { color: on ? tFg('#fff') : col }]}>{h.hint}</Text>
-                    <Text style={[styles.hostIp, { color: on ? tFg('rgba(255,255,255,0.9)') : C.sub }]}>{h.host}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            </>)}
-
-            <Field label="اسم الراوتر" hint="اختياري" icon="home" color={tFg('#8b5cf6')} focused={focus === 'name'}>
-              <TextInput
-                value={name}
-                onChangeText={setName}
-                onFocus={() => setFocus('name')}
-                onBlur={() => setFocus(null)}
-                placeholder="مثال: راوتر الصالة"
-                placeholderTextColor={tFg('#9aa3bd')}
-                style={styles.input}
-                returnKeyType="next"
-              />
-            </Field>
-
-
-            <Pressable
-              onPress={() => onSave()}
-              disabled={busy}
-              style={({ pressed }) => [styles.primaryWrap, (busy || pressed) && { opacity: 0.85 }]}
-            >
-              <LinearGradient
-                colors={[tBg('#2f6bff'), tBg('#6a4cff')]}
-                start={{ x: 1, y: 0 }}
-                end={{ x: 0, y: 0 }}
-                style={styles.primaryBtn}
-              >
-                {busy ? (
-                  <View style={styles.busyRow}>
-                    <ActivityIndicator color={tFg('#fff')} />
-                    {!!step && <Text style={styles.primaryBtnText}>{step}</Text>}
-                  </View>
-                ) : (
-                  <Text style={styles.primaryBtnText}>
-                    {isEdit ? '💾 حفظ التعديلات' : '🔗 اتصل وأضف الراوتر'}
-                  </Text>
-                )}
-              </LinearGradient>
-            </Pressable>
-
-            <Pressable onPress={() => nav.back()} disabled={busy} style={styles.ghostBtn}>
-              <Text style={styles.ghostBtnText}>إلغاء</Text>
-            </Pressable>
+          <View style={styles.div} />
+          <AHead icon={<AIcon n="stack" size={22} />} title="نوع الراوتر" />
+          <View style={styles.hosts}>
+            {COMMON_HOSTS.map(h => (
+              <ABrand key={h.host} name={h.hint} ip={h.host} color={h.color} other={h.host === '192.168.1.1'} on={host.trim() === h.host} onPress={() => pickHost(h.host)} />
+            ))}
           </View>
+        </>)}
 
-          {/* «هذا الجهاز» — للأجهزة اللي تشتغل بنظام أندرويد وفيها شريحة */}
-          {!isEdit && Platform.OS === 'android' && (
-            <Pressable
-              onPress={onAddDevice}
-              disabled={busy}
-              style={({ pressed }) => [styles.deviceCard, pressed && { opacity: 0.8 }]}
-            >
-              <View style={styles.deviceIcon}><Text style={{ fontSize: 24 }}>📱</Text></View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.deviceTitle}>اقرأ إشارة هذا الجهاز</Text>
-                <Text style={styles.deviceSub}>
-                  لو Bandly مثبّت على جهاز فيه الشريحة نفسها (جهاز إنترنت منزلي بنظام أندرويد، أو جوالك) — بدون عنوان ولا كلمة مرور
-                </Text>
-              </View>
-              <Icon name="chevron" size={18} color={C.blue} />
-            </Pressable>
-          )}
+        <AHead small icon={<AIcon n="pen" size={21} />} title="اسم الراوتر (اختياري)" />
+        <AField focused={focus === 'name'}>
+          <TextInput
+            value={name}
+            onChangeText={setName}
+            onFocus={() => setFocus('name')}
+            onBlur={() => setFocus(null)}
+            placeholder="مثال: راوتر المنزل، المكتب"
+            placeholderTextColor={A.muted}
+            style={styles.input}
+            returnKeyType="next"
+            accessibilityLabel="اسم الراوتر (اختياري)"
+          />
+        </AField>
 
-          {/* راوتر تجريبي — يشوف التطبيق كامل بدون راوتر */}
-          {!isEdit && (
-            <Pressable
-              onPress={async () => { const id = await addDemoRouter(); nav.replace({ pathname: '/router/[id]', params: { id } }); }}
-              disabled={busy}
-              style={({ pressed }) => [styles.deviceCard, styles.demoCard, pressed && { opacity: 0.8 }]}
-            >
-              <View style={[styles.deviceIcon, { backgroundColor: tBg('#f3edff') }]}><Text style={{ fontSize: 24 }}>🧪</Text></View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.deviceTitle}>جرّب بدون راوتر · Demo</Text>
-                <Text style={styles.deviceSub}>راوتر تجريبي بقراءات وأبراج وترددات — تشوف فيه كل المزايا قبل ما تربط راوترك</Text>
-              </View>
-              <Icon name="chevron" size={18} color={tFg('#7c3aed')} />
-            </Pressable>
-          )}
+        <Pressable
+          onPress={() => onSave()}
+          disabled={busy}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: busy, busy }}
+          style={({ pressed }) => [{ marginTop: 3 }, (busy || pressed) && { opacity: 0.85 }]}
+        >
+          <LinearGradient colors={A.main} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0.2 }} style={styles.primaryBtn}>
+            {busy ? <ActivityIndicator color="#fff" /> : <PG n={isEdit ? 'save' : 'link'} size={22} color="#fff" w={2.3} />}
+            {(!busy || !!step) && <Text style={[styles.primaryBtnText, busy && { fontSize: 14 }]}>{busy ? step : isEdit ? 'حفظ التعديلات' : 'إضافة وتثبيت'}</Text>}
+          </LinearGradient>
+        </Pressable>
+        <Pressable onPress={() => nav.back()} disabled={busy} accessibilityRole="button" style={({ pressed }) => [styles.ghostBtn, pressed && { opacity: 0.7 }]}>
+          <Text style={styles.ghostBtnText}>إلغاء</Text>
+        </Pressable>
+      </ACard>
 
-          {/* امسح ملصق الراوتر — يعبّي البيانات لحاله */}
-          {!isDevice && canScan && (
-            <Pressable
-              onPress={() => ensureScanner() && setScanning(true)}
-              disabled={busy}
-              style={({ pressed }) => [styles.deviceCard, styles.scanCard, pressed && { opacity: 0.8 }]}
-            >
-              <View style={[styles.deviceIcon, { backgroundColor: tBg('#e9fbf2') }]}><Text style={{ fontSize: 24 }}>📷</Text></View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.deviceTitle}>امسح ملصق الراوتر</Text>
-                <Text style={styles.deviceSub}>
-                  {scanMsg || 'صوّر الملصق اللي تحت الراوتر ونعبّي العنوان وكلمة المرور والواي فاي لحالها'}
-                </Text>
-              </View>
-              <Icon name="chevron" size={18} color={tFg('#12b76a')} />
-            </Pressable>
-          )}
-          {/* عدّة الألياف بدون دخول (حسن ٢٣ نوفمبر): السرعة مقابل الباقة + الواي فاي بالغرف */}
-          {!isEdit && (
-            <Pressable
-              onPress={() => nav.push('/fiberkit' as any)}
-              disabled={busy}
-              style={({ pressed }) => [styles.deviceCard, { borderColor: tBd('#9fdccd') }, pressed && { opacity: 0.8 }]}
-            >
-              <View style={[styles.deviceIcon, { backgroundColor: tBg('#e3f6f1') }]}><Text style={{ fontSize: 24 }}>🌐</Text></View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.deviceTitle}>ما أبي أدخل الراوتر</Text>
-                <Text style={styles.deviceSub}>عندك ألياف أو أي راوتر؟ افحص سرعتك مقابل باقتك والواي فاي بالغرف — بدون كلمة مرور</Text>
-              </View>
-              <Icon name="chevron" size={18} color={tFg('#0d9488')} />
-            </Pressable>
-          )}
-          <HwNewPassSheet current={newPassFor?.password ?? null} onClose={() => setNewPassFor(null)}
+      {!isEdit && mine.length > 0 && (
+        <ARow icon={<AIcon n="phone" />} title="إدارة جهازك الحالي" sub="إذا كان راوترك مضافاً مسبقاً في Bandly." off={busy}
+          onPress={() => { if (mine.length === 1) nav.replace({ pathname: '/router/[id]', params: { id: mine[0].id } }); else nav.dismissTo('/'); }} />
+      )}
+      {/* راوتر تجريبي — يشوف التطبيق كامل بدون راوتر */}
+      {!isEdit && (
+        <ARow icon={<AIcon n="pad" size={27} />} title="جرب بدون راوتر (Demo)" sub="استكشف التطبيق بجهاز تجريبي والتعرف على المزايا." off={busy}
+          onPress={async () => { const id = await addDemoRouter(); nav.replace({ pathname: '/router/[id]', params: { id } }); }} />
+      )}
+      {/* امسح ملصق الراوتر — يعبّي البيانات لحاله */}
+      {!isDevice && canScan && (
+        <ARow icon={<AIcon n="camera" size={25} />} title="امسح ملصق الراوتر" sub={scanMsg || 'اقرأ بيانات الراوتر مباشرة من الملصق (SSID / كلمة المرور).'} off={busy} onPress={startScan} />
+      )}
+      {/* «هذا الجهاز» — للأجهزة اللي تشتغل بنظام أندرويد وفيها شريحة */}
+      {!isEdit && Platform.OS === 'android' && (
+        <ARow icon={<AIcon n="signal" size={22} />} title="اقرأ إشارة هذا الجهاز" sub="لو الشريحة داخل الجهاز نفسه — بدون عنوان ولا كلمة مرور." off={busy} onPress={onAddDevice} />
+      )}
+      {/* عدّة الألياف بدون دخول (حسن ٢٣ نوفمبر): السرعة مقابل الباقة + الواي فاي بالغرف */}
+      {!isEdit && (
+        <ARow icon={<AIcon n="globe" size={23} />} title="ما أبي أدخل الراوتر" sub="افحص سرعتك مقابل باقتك والواي فاي بالغرف — بدون كلمة مرور." off={busy} onPress={() => nav.push('/fiberkit' as any)} />
+      )}
+      {!isEdit && (
+        <ARow icon={<AIcon n="chat" size={23} />} title="ما زبط معك؟" sub="كلّم المبرمج في تيليجرام يشرح لك." onPress={() => { Linking.openURL('https://t.me/hasa_n20').catch(() => {}); }} />
+      )}
+      <Text style={styles.safeText}>{Platform.OS === 'web' ? 'كلمة المرور تنحفظ مشفّرة على جهازك فقط' : 'كلمة المرور تنحفظ مشفّرة على جوالك فقط'}</Text>
+
+      <HwNewPassSheet current={newPassFor?.password ?? null} onClose={() => setNewPassFor(null)}
             onSubmit={np => { const c = newPassFor; setNewPassFor(null); if (c) onSave({ ...c, newPass: np }); }} />
           <LabelScannerHost visible={scanning} onClose={() => setScanning(false)} onResult={onScanned} />
 
-          {isEdit && (
+      {isEdit && (
             <Pressable
               onPress={onDelete}
               disabled={busy}
@@ -1191,76 +1066,32 @@ ${res.msg ?? ''}`);
               <Text style={styles.deleteText}>حذف الراوتر من التطبيق</Text>
             </Pressable>
           )}
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </LinearGradient>
-  );
-}
-
-function Field({
-  label, hint, icon, color, focused, children,
-}: {
-  label: string; hint?: string; icon: IconName; color: string; focused?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <View style={styles.field}>
-      <View style={styles.labelRow}>
-        <View style={[styles.labelIcon, { backgroundColor: color }]}>
-          <Icon name={icon} size={13} color={tFg('#fff')} />
-        </View>
-        <Text style={styles.label}>{label}</Text>
-        {!!hint && <Text style={styles.labelHint}>{hint}</Text>}
-      </View>
-      <View style={[styles.inputWrap, focused && { borderColor: color, backgroundColor: tBg('#f3f6fa') }]}>
-        {children}
-      </View>
-    </View>
+    </AddPage>
   );
 }
 
 const styles = sheet({
-  flex: { flex: 1 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: C.bg },
-  content: { padding: S.lg, paddingBottom: 200, gap: 14 },
-
-  hero: {
-    borderRadius: 26, paddingVertical: 22, paddingHorizontal: 18, alignItems: 'center', gap: 6,
-    shadowColor: '#2f6bff', shadowOpacity: 0.3, shadowRadius: 14, shadowOffset: { width: 0, height: 8 }, elevation: 6,
-  },
-  heroIcon: {
-    width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: tBg('rgba(255,255,255,0.2)'), borderWidth: 1, borderColor: tBd('rgba(255,255,255,0.4)'), marginBottom: 4,
-  },
-  heroTitle: { color: tFg('#fff'), fontSize: 22, fontWeight: '900' },
-  heroSub: { color: tFg('rgba(255,255,255,0.88)'), fontSize: 13, textAlign: 'center', lineHeight: 20 },
-  safe: {
-    flexDirection: 'row-reverse', alignItems: 'center', gap: 6, marginTop: 6,
-    backgroundColor: tBg('rgba(255,255,255,0.18)'), borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6,
-  },
-  safeText: { color: tFg('#fff'), fontSize: 11.5, fontWeight: '700' },
-
-  card: {
-    backgroundColor: tBg('rgba(255,255,255,0.92)'), borderRadius: 24, padding: S.lg,
-    borderWidth: 1, borderColor: tBd('#ffffff'),
-    shadowColor: C.shadow, shadowOpacity: 0.07, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 2,
-  },
-  field: { marginBottom: S.md },
-  labelRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8, marginBottom: 7 },
-  labelIcon: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  label: { fontSize: 13.5, color: C.text, fontWeight: '800', textAlign: 'right' },
-  devHint: { fontSize: 11.5, color: C.sub, textAlign: 'right', marginTop: 6, lineHeight: 18 },
-  labelHint: { fontSize: 11, color: C.muted, fontWeight: '600' },
-  inputWrap: { borderRadius: 16, borderWidth: 1.5, borderColor: tBd('#d8e0eb'), backgroundColor: tBg('#e9eef5') },
-  input: {
-    paddingHorizontal: S.md, paddingVertical: S.sm, color: C.text, fontSize: 15, minHeight: 50,
-    textAlign: 'right',
-  },
+  input: { color: A.text, fontSize: 14.5, fontWeight: '600', minHeight: 42, paddingVertical: 6, textAlign: 'right' },
   ltr: { textAlign: 'left', writingDirection: 'ltr', fontWeight: '700', letterSpacing: 0.3 },
-  modelOk: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8, backgroundColor: tBg('#12b76a14'), borderColor: tBd('#12b76a40'), borderWidth: 1.5, borderRadius: 14, paddingVertical: 10, paddingHorizontal: 12, marginBottom: 10 },
+  devHint: { fontSize: 11.5, color: A.sub, textAlign: 'right', lineHeight: 18 },
+  autoBtn: { backgroundColor: '#0a9a45', borderRadius: 999, paddingHorizontal: 18, paddingVertical: 3 },
+  autoTxt: { color: '#ffffff', fontSize: 12.5, lineHeight: 20, fontWeight: '800' },
+  helpToggle: { alignSelf: 'flex-end', paddingVertical: 2 },
+  helpToggleTxt: { color: isDark ? '#c79bff' : A.accent, fontSize: 12, lineHeight: 19, fontWeight: '700' },
+  passHint: { color: A.sub, fontSize: 11.5, textAlign: 'right', lineHeight: 18 },
+  modelOk: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8, backgroundColor: A.ok, borderColor: A.okLine, borderWidth: 1.3, borderRadius: 14, paddingVertical: 5, paddingHorizontal: 12 },
+  modelOkTxt: { flex: 1, minWidth: 0, color: A.text, fontSize: 13, lineHeight: 22, fontWeight: '700', textAlign: 'center' },
+  modelBold: { fontWeight: '900', color: A.okText },
+  div: { height: 1, backgroundColor: A.div, marginVertical: 1 },
+  hosts: { flexDirection: 'row', gap: 7 },
+  primaryBtn: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 9, borderRadius: 16, minHeight: 46, paddingHorizontal: 14, paddingVertical: 8, borderWidth: isDark ? 1 : 0, borderColor: '#c79bff' },
+  primaryBtnText: { color: '#ffffff', fontSize: 16, lineHeight: 25, fontWeight: '800', flexShrink: 1, textAlign: 'center' },
+  ghostBtn: { minHeight: 42, borderRadius: 15, borderWidth: 1.2, borderColor: A.fieldLine, alignItems: 'center', justifyContent: 'center' },
+  ghostBtnText: { color: A.text, fontSize: 14, lineHeight: 22, fontWeight: '700' },
+  safeText: { color: A.muted, fontSize: 11, lineHeight: 17, textAlign: 'center' },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: C.bg },
   modelWait: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8, paddingVertical: 8, marginBottom: 6 },
   modelTxt: { color: C.text, fontSize: 14, fontWeight: '700', textAlign: 'right', flex: 1 },
-  modelBold: { fontWeight: '900', color: tFg('#0f9d58') },
   modelNone: { color: C.sub, fontSize: 12.5, textAlign: 'right', marginBottom: 8 },
   noneCard: { backgroundColor: tBg('#fff7ed'), borderColor: tBd('#fed7aa'), borderWidth: 1.5, borderRadius: 16, padding: 12, gap: 6, marginBottom: 8 },
   noneTitle: { color: tFg('#9a3412'), fontSize: 14.5, fontWeight: '900', textAlign: 'right' },
@@ -1270,33 +1101,6 @@ const styles = sheet({
   noneBtn2: { backgroundColor: C.card, borderWidth: 1.5, borderColor: tBd('#fed7aa') },
   noneBtnTxt: { color: tFg('#ffffff'), fontSize: 13, fontWeight: '900' },
   noneBtnTxt2: { color: tFg('#c2410c') },
-  hostsCap: { color: C.sub, fontSize: 12, fontWeight: '700', textAlign: 'right', marginTop: -4, marginBottom: 8 },
-  hosts: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8, marginBottom: S.md },
-  hostChip: {
-    flexBasis: '47%', flexGrow: 1, borderRadius: 16, borderWidth: 1.5,
-    paddingVertical: 10, paddingHorizontal: 8, alignItems: 'center', gap: 2,
-  },
-  hostCheck: {
-    position: 'absolute', top: 6, left: 6, width: 18, height: 18, borderRadius: 9,
-    backgroundColor: tBg('#ffffff'), alignItems: 'center', justifyContent: 'center',
-  },
-  hostBrand: { fontSize: 15, fontWeight: '900' },
-  hostIp: { fontSize: 11.5, fontWeight: '700', writingDirection: 'ltr' },
-  guide: { backgroundColor: C.card, borderRadius: R.lg, padding: 14, gap: 12, borderWidth: 1.5, borderColor: tBd('#c7d7ff') },
-  guideHead: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10 },
-  guideIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: tBg('#eef3ff'), alignItems: 'center', justifyContent: 'center' },
-  guideTitle: { color: C.text, fontSize: 15.5, fontWeight: '900', textAlign: 'right' },
-  guideSub: { color: C.sub, fontSize: 11.5, textAlign: 'right' },
-  guideArrow: { color: C.blue, fontSize: 13, fontWeight: '800' },
-  guideRow: { flexDirection: 'row-reverse', gap: 10, alignItems: 'flex-start' },
-  guideNum: { width: 24, height: 24, borderRadius: 12, backgroundColor: C.blue, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
-  guideNumTxt: { color: '#ffffff', fontSize: 12, fontWeight: '900' },
-  guideRowTitle: { color: C.text, fontSize: 13.5, fontWeight: '800', textAlign: 'right' },
-  guideRowDesc: { color: C.sub, fontSize: 12, lineHeight: 18, textAlign: 'right', marginTop: 1 },
-  tgBtn: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#229ED9', borderRadius: 14, paddingVertical: 11, marginTop: 2 },
-  tgTxt: { color: '#ffffff', fontSize: 13.5, fontWeight: '900' },
-  helpToggle: { alignSelf: 'flex-end', paddingVertical: 4, marginTop: -4, marginBottom: S.sm },
-  helpToggleTxt: { color: C.blue, fontSize: 13, fontWeight: '800' },
   helpBox: { backgroundColor: tBg('#ffffff'), borderRadius: 14, padding: S.md, gap: 10, marginBottom: S.md },
   helpRow: { flexDirection: 'row-reverse', gap: 10, alignItems: 'flex-start' },
   helpNum: { width: 24, height: 24, borderRadius: 12, backgroundColor: C.blue, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
@@ -1304,49 +1108,6 @@ const styles = sheet({
   helpTitle: { color: C.text, fontSize: 13.5, fontWeight: '800', textAlign: 'right' },
   helpDesc: { color: C.sub, fontSize: 12, lineHeight: 18, textAlign: 'right', marginTop: 1 },
   helpNote: { color: tFg('#b45309'), fontSize: 11.5, lineHeight: 17, textAlign: 'right', backgroundColor: tBg('#fff7e6'), borderRadius: 10, padding: 8 },
-  passwordRow: { position: 'relative', justifyContent: 'center' },
-  passwordInput: { paddingRight: 46 },
-  eye: {
-    position: 'absolute', right: S.sm, top: 0, bottom: 0, width: 40,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  credBox: {
-    borderRadius: 20, padding: S.md, paddingBottom: 2, marginBottom: S.md,
-    borderWidth: 1.5, borderColor: tBd('#c9d8ff'),
-    shadowColor: '#2f6bff', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 2,
-  },
-  credHead: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10, marginBottom: S.md },
-  credIcon: { width: 36, height: 36, borderRadius: 12, backgroundColor: tBg('#ffffff'), alignItems: 'center', justifyContent: 'center' },
-  credTitle: { color: C.text, fontSize: 15.5, fontWeight: '900', textAlign: 'right' },
-  credSub: { color: C.sub, fontSize: 11.5, textAlign: 'right', marginTop: 1 },
-  credScan: { backgroundColor: tBg('#12b76a'), borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 },
-  credScanTxt: { color: tFg('#fff'), fontSize: 12, fontWeight: '800' },
-  passHint: { color: C.muted, fontSize: 11.5, textAlign: 'right', marginTop: -6, lineHeight: 17 },
-
-  primaryWrap: {
-    marginTop: S.lg, borderRadius: 16,
-    shadowColor: '#2f6bff', shadowOpacity: 0.35, shadowRadius: 10, shadowOffset: { width: 0, height: 6 }, elevation: 5,
-  },
-  primaryBtn: { borderRadius: 16, paddingVertical: S.md, alignItems: 'center', justifyContent: 'center', minHeight: 54 },
-  primaryBtnText: { fontSize: 16, color: tFg('#ffffff'), fontWeight: '800' },
-  busyRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10 },
-  ghostBtn: { marginTop: S.sm, paddingVertical: S.sm, alignItems: 'center' },
-  ghostBtnText: { fontSize: T.body, color: C.sub, fontWeight: '700' },
-
-  deviceCard: {
-    flexDirection: 'row-reverse', alignItems: 'center', gap: 12,
-    backgroundColor: tBg('rgba(255,255,255,0.92)'), borderRadius: 20, padding: S.md,
-    borderWidth: 1.5, borderColor: tBd('#cfdcff'),
-  },
-  scanCard: { borderColor: tBd('#bfeed6') },
-  demoCard: { borderColor: tBd('#ddd0ff') },
-  deviceIcon: {
-    width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: tBg('#eef3ff'),
-  },
-  deviceTitle: { color: C.text, fontSize: 15, fontWeight: '900', textAlign: 'right' },
-  deviceSub: { color: C.sub, fontSize: 11.5, lineHeight: 17, textAlign: 'right', marginTop: 2 },
-
   deleteBtn: {
     flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 8,
     backgroundColor: tBg('#fff1f2'), borderColor: tBd('#fecdd3'), borderWidth: 1, borderRadius: 16, paddingVertical: 14,
