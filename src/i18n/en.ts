@@ -1540,7 +1540,7 @@ export const EN: Record<string, string> = {
   'حار شوي — ممكن يخفّض السرعة لحاله. بعّده عن الشمس المباشرة': 'A bit hot — it may slow itself down. Keep it out of direct sun',
   'الراوتر حار جداً — بعّده عن الشمس والأجهزة الحارة، وخلّ حوله تهوية': 'Very hot — move it away from sun and heat, and give it airflow',
   'دافي': 'Warm', 'حار': 'Hot', 'حار جداً': 'Very hot',
-  'المرسل': 'Transmitter', 'المودم': 'Modem', 'مودم 5G': '5G modem', 'شريحة 5G': '5G chip', 'داخل الجهاز': 'Inside',
+  'المرسل': 'Transmitter', 'المودم': 'Modem', 'مودم 5G': '5G modem', 'شريحة 5G': '5G chip', 'داخل الجهاز': 'Inside', 'الداخل': 'Inside',
   'الراوتر حار': 'Router is hot',
   'لما يوصل 75° (للراوترات اللي تعطي الحرارة)': 'When it reaches 75° (routers that report temperature)',
   'Bandly صار في Google Play — قيّمه هناك، ولو نزّلته من ملف APK حمّله من المتجر عشان توصلك التحديثات الكبيرة تلقائي': 'Bandly is now on Google Play — rate it there, and if you installed the APK file, get it from the store so big updates arrive automatically',

@@ -3,7 +3,6 @@
  * تنحفظ لحالها (services/bestLocks)، والعضو يرجّعها بضغطة «رجّعه» — نكتبها ونقرأ الراوتر بعدها ونتأكد.
  * قبل أول حفظ تطلع سطر تعريف صغير (١٣ ديسمبر).
  */
-import { tintEdge } from './cardTint';
 import { useCallback, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, AppState, Switch } from 'react-native';
 import { View, Text, Pressable, TextInput } from '../i18n/rn';
@@ -14,8 +13,10 @@ import { restoreBest, deleteBest, checkBest, canSaveBest, setBestPlace, saveCurr
 import { requirePro } from './proGate';
 import { findBest, lockFound, dismissFound, setAutoBest } from '../services/bestFind';
 import { PLACES, TAG_TEXT, HOLD_MS, type BestLock, type BestPending } from '../utils/bestLocksCore';
-import { C, tBg, tBd, tFg } from './theme';
-import { sheet } from '../i18n';
+import { C, isDark, tBg, tBd, tFg } from './theme';
+import { CornerWave, NeonCard, StarStage } from './HomeArt';
+import { Icon } from './Icon';
+import { EN_MODE, sheet, tr } from '../i18n';
 
 const ago = (t: number) => {
   const m = Math.max(1, Math.round((Date.now() - t) / 60_000));
@@ -82,15 +83,27 @@ export function BestLocksEntry({ r, onApplied, tint }: { r: SavedRouter; onAppli
   useBestWatch(r, load, onApplied);
   if (!canSaveBest(r)) return null;
   const sub = found ? (found.grade === 'excellent' ? `لقينا لك تردد ممتاز: ${found.key}` : `لقينا لك تردد جيد: ${found.key}`) : n ? `${n} محفوظ — رجّعه بضغطة` : 'احفظ التثبيت اللي يعجبك وترجّعه بعدين';
+  return <BestEntryView n={n} found={!!found} sub={sub} tint={tint} onPress={() => router.push(`/best/${r.id}` as Href)} />;
+}
+
+/** الشكل (تصميم حسن ٢٨ ديسمبر): نجمة على منصتها، وآخر كلمة بالعنوان ملوّنة */
+export function BestEntryView({ n, found, sub, tint, onPress }: { n: number; found: boolean; sub: string; tint?: string; onPress: () => void }) {
+  const title = tr('إعداداتي الممتازة'), cut = title.lastIndexOf(' ') + 1;
   return (
-    <Pressable onPress={() => router.push(`/best/${r.id}` as Href)} accessibilityRole="button" style={[s.entry, { backgroundColor: C.card, borderColor: found ? tBd('#7fd6ae') : C.cardBorder }, !found && tintEdge(tint)]}>
-      <Text style={s.emptyIcon}>⭐</Text>
-      <View style={s.info}>
-        <Text style={s.label}>إعداداتي الممتازة</Text>
-        <Text style={[s.hint, found ? { color: tFg('#0a7d4f') } : null]} numberOfLines={1}>{sub}</Text>
-      </View>
-      {(found || n > 0) && <Text style={[s.badge, { backgroundColor: found ? '#0a7d4f' : '#e39a00' }]}>{found ? 'جديد' : n}</Text>}
-      <Text style={s.chev}>‹</Text>
+    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => pressed && { opacity: 0.85 }}>
+      <NeonCard glow={found ? '#12b76a' : '#6a4bff'} tint={found ? undefined : tint} bg={<CornerWave />}
+        edge={found ? ['#3ee08a', '#0a9d5c'] : isDark ? ['#2aa6ff', '#6a5cff', '#e05bff'] : ['#8fc0ff', '#a9b4ff', '#d3a6ff']}
+        panel={isDark ? ['#06205c', '#070b34', '#1a0a4a'] : ['#ffffff', '#f7f8ff', '#f1ebff']}>
+        <View style={s.eRow}>
+          <StarStage w={54} />
+          <View style={s.eTxt}>
+            <Text style={s.eTitle} numberOfLines={1} maxFontSizeMultiplier={1.15}>{title.slice(0, cut)}<Text style={s.eHi}>{title.slice(cut)}</Text></Text>
+            <Text style={[s.eSub, found && { color: isDark ? '#5ff0a8' : '#0a7d4f' }]} numberOfLines={2} maxFontSizeMultiplier={1.15}>{sub}</Text>
+          </View>
+          {(found || n > 0) && <Text style={[s.badge, { backgroundColor: found ? '#0a7d4f' : isDark ? '#7a35ea' : '#6d2fe0' }]}>{found ? 'جديد' : n}</Text>}
+          <View style={s.eGo}><View style={{ transform: [{ rotate: EN_MODE ? '0deg' : '180deg' }] }}><Icon name="chevron" size={16} color={isDark ? '#ffffff' : '#3a1fa8'} stroke={3} /></View></View>
+        </View>
+      </NeonCard>
     </Pressable>
   );
 }
@@ -315,8 +328,12 @@ const s = sheet({
   placeIn: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 4, minWidth: 92, fontSize: 12, color: C.text, textAlign: 'right' },
   placeSave: { backgroundColor: '#e39a00', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6 },
   emptyIcon: { fontSize: 22 },
-  entry: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10, borderRadius: 16, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 10, marginBottom: 12 },
+  eRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 9 },
+  eTxt: { flex: 1, minWidth: 0 },
+  eTitle: { color: isDark ? '#ffffff' : '#150f5c', fontSize: 17, lineHeight: 27, fontWeight: '800', textAlign: 'right' },
+  eHi: { color: isDark ? '#c295ff' : '#6d2fe0', fontWeight: '800' },
+  eSub: { color: isDark ? '#d5dcf7' : '#3a4380', fontSize: 11.5, lineHeight: 18, fontWeight: '500', textAlign: 'right' },
+  eGo: { width: 34, height: 38, borderRadius: 11, borderWidth: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: isDark ? '#0f1f55' : '#ffffff', borderColor: isDark ? '#35508f' : '#d3c8f5' },
   badge: { color: '#fff', fontSize: 11, fontWeight: '800', minWidth: 22, textAlign: 'center', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 10, overflow: 'hidden' },
-  chev: { fontSize: 22, color: C.sub, marginTop: -2 },
   saveBtn: { backgroundColor: '#e39a00', borderRadius: 12, height: 40, alignItems: 'center', justifyContent: 'center', marginTop: 10, paddingHorizontal: 12 },
 });

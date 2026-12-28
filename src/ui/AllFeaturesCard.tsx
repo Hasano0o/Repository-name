@@ -1,17 +1,20 @@
 /**
- * بطاقة «كل المزايا» في صفحة الراوتر — تصميم حسن ٢٥ ديسمبر (صورة):
- * كحلي بنفسجي بموجة وإطار مضيء · طبقات مجسّمة · تاج · «افتح» أبيض · حبات بأيقونات وبينها فواصل.
+ * بطاقة «كل المزايا» في صفحة الراوتر — تصميم حسن ٢٨ ديسمبر (صورة، قبله ٢٥ ديسمبر):
+ * إطار مضيء · طبقات مجسّمة · تاج · «افتح» · حبات بإطار وأيقونات. النهاري: نفسه على أبيض بنفسجي.
  * لو العضو اختار لونها من «رتّب صفحتي» ← نفس التصميم بدرجات لونه.
  */
-import { Fragment } from 'react';
 import { useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path, Circle, Defs, LinearGradient as SvgGrad, Stop } from 'react-native-svg';
 import { View, Text, Pressable } from '../i18n/rn';
 import { sheet, EN_MODE } from '../i18n';
 import { shade } from './Cards';
-import { FONT } from './fonts';
+import { FONT, fitW } from './fonts';
 import { Icon, IconName } from './Icon';
+import { NeonCard } from './HomeArt';
+import { isDark } from './theme';
+
+const INK = isDark ? '#ffffff' : '#4a22b8';
 
 export interface AllItem { key: string; title: string; icon: IconName }
 
@@ -56,7 +59,7 @@ function Crown() {
 }
 /** أيقونات الحبات مثل الصورة؛ الباقي بأيقونته من «كل المزايا» */
 function ChipIcon({ it }: { it: AllItem }) {
-  const w = '#ffffff';
+  const w = INK;
   if (it.key === 'newip') return (
     <Svg width={14} height={14} viewBox="0 0 24 24">
       <Path d="M12 5v6M12 11l-6 4M12 11l6 4M6 15l-2.5 5M6 15l4 5M18 15l-4 5M18 15l2.5 5" stroke={w} strokeWidth={1.7} />
@@ -78,19 +81,24 @@ export function AllFeaturesCard({ items, sub, tint, onPress }: { items: AllItem[
   const { width } = useWindowDimensions();
   const n = width >= 372 && !EN_MODE ? 3 : 2;
   const chips = items.slice(0, n), rest = Math.max(0, items.length - n);
-  const deep = tint ? shade(tint, 0.62) : '#1f138c', mid = tint ? shade(tint, 0.45) : '#2c1ba6', wave = tint ?? '#6438ee';
+  const wave = tint ?? (isDark ? '#a02cff' : '#c9a8ff');
+  const btn = tint ? shade(tint, 0.45) : '#5a22d8';
+  const btnInk = isDark ? (tint ? shade(tint, 0.65) : '#24168f') : '#ffffff';
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel="كل المزايا" hitSlop={4}
-      style={({ pressed }) => [s.wrap, { shadowColor: tint ?? '#5a4bff', backgroundColor: deep }, pressed && { opacity: 0.9, transform: [{ scale: 0.98 }] }]}>
-      <LinearGradient colors={tint ? ['#ffffff', tint, shade(tint)] : ['#b9d2ff', '#7f8dff', '#c65cff']} start={{ x: 0.3, y: 0 }} end={{ x: 0.8, y: 1 }} style={s.edge}>
-        <LinearGradient colors={[deep, mid, tint ? shade(tint, 0.35) : '#5a1fc4']} locations={[0, 0.72, 1]} start={{ x: 0.35, y: 0 }} end={{ x: 1, y: 1 }} style={s.card}>
-          <Svg width="100%" height="100%" viewBox="0 0 100 40" preserveAspectRatio="none" style={s.bg}>
-            <Defs>
-              <SvgGrad id="afWave" x1="0" y1="0" x2="1" y2="0.6"><Stop offset="0" stopColor={wave} stopOpacity={0.95} /><Stop offset="1" stopColor={wave} stopOpacity={0.12} /></SvgGrad>
-            </Defs>
-            <Path d="M0 0H46C38 2 34 12 26 16C18 20 9 17 0 23Z" fill="url(#afWave)" />
-            <Path d="M0 0H58C46 3 41 15 30 19C20 23 9 21 0 28Z" fill="url(#afWave)" opacity={0.35} />
-          </Svg>
+      style={({ pressed }) => pressed && { opacity: 0.9, transform: [{ scale: 0.98 }] }}>
+        <NeonCard glow="#a03cff" tint={tint} style={s.card}
+          edge={isDark ? ['#ff6bf0', '#9a5cff', '#e05bff'] : ['#c79bff', '#a9a4ff', '#e3a6ff']}
+          panel={isDark ? (tint ? [shade(tint, 0.62), shade(tint, 0.8), shade(tint, 0.7)] : ['#2a0f86', '#120c56', '#34107c']) : ['#ffffff', '#f6f1ff', '#eadfff']}
+          bg={
+            <Svg width="100%" height="100%" viewBox="0 0 100 40" preserveAspectRatio="none">
+              <Defs>
+                <SvgGrad id="afWave" x1="0" y1="0" x2="1" y2="0.6"><Stop offset="0" stopColor={wave} stopOpacity={isDark ? 0.75 : 0.5} /><Stop offset="1" stopColor={wave} stopOpacity={0.05} /></SvgGrad>
+              </Defs>
+              <Path d="M0 0H42C34 3 28 9 20 14C12 18 6 20 0 27Z" fill="url(#afWave)" />
+              <Path d="M0 0H50C40 4 32 11 27 20C18 30 8 32 0 40Z" fill="url(#afWave)" opacity={0.4} />
+            </Svg>
+          }>
           <View style={s.top}>
             <Layers w={EN_MODE ? 50 : 62} base={tint ?? '#7a52f0'} />
             <View style={s.txt}>
@@ -100,49 +108,41 @@ export function AllFeaturesCard({ items, sub, tint, onPress }: { items: AllItem[
               </View>
               <Text style={s.sub} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.15}>{sub}</Text>
             </View>
-            <View style={s.open}>
-              <Text style={[s.openTxt, { color: tint ? shade(tint, 0.3) : '#24168f' }]} maxFontSizeMultiplier={1.15}>افتح</Text>
-              <View style={{ transform: [{ rotate: EN_MODE ? '0deg' : '180deg' }] }}><Icon name="chevron" size={15} color={tint ? shade(tint, 0.3) : '#24168f'} stroke={3} /></View>
+            <View style={[s.open, { backgroundColor: isDark ? '#ffffff' : btn }]}>
+              <Text style={[s.openTxt, { color: btnInk, minWidth: fitW('افتح', 15) }]} maxFontSizeMultiplier={1.15}>افتح</Text>
+              <View style={{ transform: [{ rotate: EN_MODE ? '0deg' : '180deg' }] }}><Icon name="chevron" size={15} color={btnInk} stroke={3} /></View>
             </View>
           </View>
           <View style={s.chips}>
-            {chips.map((it, i) => (
-              <Fragment key={it.key}>
-                {i > 0 && <View style={s.sep} />}
-                <View style={[s.chip, !!tint && { backgroundColor: 'rgba(255,255,255,0.16)' }]}>
-                  <ChipIcon it={it} />
-                  <Text style={s.chipTxt} numberOfLines={1} maxFontSizeMultiplier={1.05}>{it.title}</Text>
-                </View>
-              </Fragment>
+            {chips.map(it => (
+              <View key={it.key} style={s.chip}>
+                <ChipIcon it={it} />
+                <Text style={[s.chipTxt, { minWidth: 0, width: fitW(it.title, 11) }]} numberOfLines={1} maxFontSizeMultiplier={1.05}>{it.title}</Text>
+              </View>
             ))}
             {rest > 0 && (
-              <LinearGradient colors={tint ? [tint, shade(tint)] : ['#8a4dff', '#5560ff']} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={s.more}>
+              <LinearGradient colors={tint ? [tint, shade(tint)] : isDark ? ['#8a3cff', '#1fa8ff'] : ['#7a35f0', '#1f7cff']} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={s.more}>
                 <Text style={s.moreTxt} maxFontSizeMultiplier={1.05}>+{rest}</Text>
               </LinearGradient>
             )}
           </View>
-        </LinearGradient>
-      </LinearGradient>
+        </NeonCard>
     </Pressable>
   );
 }
 
 const s = sheet({
-  wrap: { borderRadius: 24, shadowOpacity: 0.6, shadowRadius: 13, shadowOffset: { width: 0, height: 3 }, elevation: 8, marginVertical: 3 },
-  edge: { borderRadius: 24, padding: 1.8 },
-  card: { borderRadius: 22.5, paddingHorizontal: 14, paddingTop: 11, paddingBottom: 14, gap: 9, overflow: 'hidden' },
-  bg: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 },
+  card: { paddingHorizontal: 13, paddingTop: 12, paddingBottom: 13, gap: 11 },
   top: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10 },
   txt: { flex: 1, minWidth: 0, gap: 1 },
   titleRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6 },
-  title: { color: '#ffffff', fontFamily: FONT.bold, fontSize: EN_MODE ? 16 : 20, lineHeight: 30, textAlign: 'right', flex: 1 }, // flex مو flexShrink: أندرويد يقيسه أقصر ويخفي «المزايا»
-  sub: { color: 'rgba(255,255,255,0.92)', fontFamily: FONT.semibold, fontSize: EN_MODE ? 11 : 12.5, lineHeight: 21, textAlign: 'right' },
-  open: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6, backgroundColor: '#ffffff', borderRadius: 18, paddingHorizontal: EN_MODE ? 11 : 15, height: 36, shadowColor: '#000000', shadowOpacity: 0.25, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 3 },
+  title: { color: isDark ? '#ffffff' : '#1a1160', fontFamily: FONT.bold, fontSize: EN_MODE ? 16 : 20, lineHeight: 30, textAlign: 'right', flex: 1 }, // flex مو flexShrink: أندرويد يقيسه أقصر ويخفي «المزايا»
+  sub: { color: isDark ? '#e6e0ff' : '#463a86', fontFamily: FONT.semibold, fontSize: EN_MODE ? 11 : 12.5, lineHeight: 21, textAlign: 'right' },
+  open: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6, borderRadius: 18, paddingHorizontal: EN_MODE ? 11 : 15, height: 36, shadowColor: '#000000', shadowOpacity: 0.25, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 3 },
   openTxt: { fontFamily: FONT.bold, fontSize: 14.5 },
-  chips: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between' },
-  sep: { width: 1, height: 9, backgroundColor: 'rgba(255,255,255,0.35)' },
-  chip: { flexDirection: 'row-reverse', alignItems: 'center', gap: 5, backgroundColor: 'rgba(150,130,255,0.27)', borderRadius: 12, paddingHorizontal: 8, height: 28, flexShrink: 1 },
-  chipTxt: { color: '#ffffff', fontFamily: FONT.semibold, fontSize: 11, flexShrink: 1 },
-  more: { borderRadius: 12, height: 28, minWidth: 44, paddingHorizontal: 9, alignItems: 'center', justifyContent: 'center' },
+  chips: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6 },
+  chip: { flex: 1, minWidth: 0, flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 4, backgroundColor: isDark ? '#ffffff14' : '#ffffffcc', borderWidth: 1, borderColor: isDark ? '#7a4fd6' : '#cdb8f5', borderRadius: 14, paddingHorizontal: 5, height: 31 },
+  chipTxt: { color: isDark ? '#ffffff' : '#2e1a80', textAlign: 'center', fontFamily: FONT.semibold, fontSize: 11, flexShrink: 1 },
+  more: { borderRadius: 14, height: 31, minWidth: 44, paddingHorizontal: 9, alignItems: 'center', justifyContent: 'center' },
   moreTxt: { color: '#ffffff', fontFamily: FONT.bold, fontSize: 13 },
 });
