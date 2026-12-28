@@ -951,7 +951,7 @@ export default function RouterDashboard() {
       case 'modems': return <ModemsCard r={r} tint={tint} />;
       case 'temp': return <TempCard r={r} tint={tint} />;
       case 'ports': return <AntennaPortsCard r={r} tint={tint} />;
-      case 'esim': return <EsimCard r={r} model={details?.model} tint={tint} />;
+      case 'esim': return <EsimCard r={r} tint={tint} />;
       case 'games': return <ToolTile key={c} wide icon="game" color={tint ?? tFg('#ec4899')} title="مُحسّن الألعاب" sub="أقل بنق للعبتك" onPress={go('ping')} />;
       // اقتراح عضو ٢٢ نوفمبر: «باقتي» انتقلت لكل المزايا — هنا الاستهلاك بس (لو فيه باقة)
       case 'usage': return <PlanUsageStrip routerId={r.id} refresh={usage} tint={tint} />;
