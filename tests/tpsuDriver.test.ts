@@ -366,7 +366,7 @@ test('tpsu: MR505 — نفس الواجهة بس فيه شريحة ← إشار�
   const d = new TplinkSuDriver();
   assert.equal(await d.detect('192.168.0.1'), true);
   assert.equal(typeof d.getSignal, 'function');
-  assert.equal((await d.identify()).id, 'tplink-su-lte-archer-mr505');
+  assert.equal((await d.identify()).id, 'tplink-su-sim-archer-mr505');
   // راوتر محفوظ: نسخة جديدة تدخل بدون detect
   const s2 = new TplinkSuDriver();
   assert.equal(s2.getSignal, undefined);
@@ -414,4 +414,61 @@ test('tpsu: MR505 — FULL فيه بلوكات الشريحة بدون IMSI/IMEI
   const Q = require('../src/utils/dumpQuality');
   assert.equal(Q.isRealFile({ p: '/_bandly/tpsu/143_1-0-0.txt', t }), true);
   assert.equal(Q.isRealFile({ p: '/_bandly/diag.txt', t: 'x'.repeat(200) }), false);
+});
+
+test('tpsu: MR505 — نفس أرقام صورة العضو (B7+B3 · -89 · -16 · SNR 0) ما تضيع', async () => {
+  const row = (i: number, f: Record<string, string>) => Object.entries(f).map(([k, v]) => `${k} ${i} ${v}\r\n`).join('');
+  router({ cfg: MR({ '144|1,0,0': 'id 144|1,0,0\r\nispName we\r\nispMcc 425\r\nispMnc 9\r\n', '151|1,0,0': 'id 151|1,0,0\r\n'
+    + row(0, { networkType: '7', cellConnectionStatus: '1', band: '7', RSRP: '-89', RSRQ: '-16', SNR: '0' }) + row(1, { networkType: '7', cellConnectionStatus: '2', band: '3', RSRP: '-88', RSRQ: '-15', SNR: '0' }) }) });
+  const d = new TplinkSuDriver();
+  await d.login('192.168.0.1', 'admin', 'pass1234', { fresh: true });
+  const s = await d.getSignal();
+  assert.deepEqual([s.band, s.rsrp, s.rsrq, s.sinr], ['B7', -89, -16, 0]);
+  assert.deepEqual((await d.getCarriers()).map((c: any) => c.band), [7, 3]);
+  assert.equal((await d.getCarriers())[1].sinr, undefined);
+  assert.deepEqual(await d.getRoaming(), { flag: false, serving: '42509' });
+  const x = await d.getDeviceDetails();
+  assert.deepEqual([x.operator, x.wanIp, x.simStatus], ['we', '10.1.2.3', 'جاهزة']);
+});
+
+test('tpsu: MR505 — الرسائل: الأوامر حرف بحرف من كود الصفحة، والفشل يوصل العضو', async () => {
+  const box = (id: string, who: string, m: string[][]) => `id ${id}\r\npageNumber 1\r\ntotalNumber ${m.length}\r\n` + m.map((r, i) => `index ${i} ${r[0]}\r\n${who} ${i} ${r[1]}\r\ncontent ${i} ${encodeURIComponent(r[2])}\r\nrecvTime ${i} ${encodeURIComponent(r[3])}\r\nunread ${i} ${r[4]}\r\n`).join('');
+  const cfg = MR({
+    '156|1,0,0': box('156|1,0,0', 'from', [['1', 'STC', 'قديمة', '2026-12-01 10:00', '0'], ['2', '900', 'سطر\x12ثاني', '2026-12-29 10:00', '1'], ['0', '', '', '', '0']]),
+    '159|1,0,0': box('159|1,0,0', 'from', [['1', '900', 'سطر\x12ثاني', '2026-12-29 10:00', '1']]),
+    '157|1,0,0': box('157|1,0,0', 'to', [['1', '0500000000', 'مرحبا', '', '0']]),
+    '141|1,0,0': 'id 141|1,0,0\r\nregStat 1\r\nsmsSendResult 1\r\n',
+  });
+  const st = router({ cfg });
+  const d = new TplinkSuDriver();
+  await d.login('192.168.0.1', 'admin', 'pass1234', { fresh: true });
+  const l = await d.listSms('inbox');
+  assert.deepEqual(l.map((m: any) => [m.phone, m.content, m.unread]), [['STC', 'قديمة', false], ['900', 'سطر\nثاني', true]]);
+  assert.equal((await d.listSms('sent'))[0].phone, '0500000000');
+  await d.markSmsRead('2');
+  await d.sendSms('050 000-0000', 'رصيد\nالحين');
+  assert.deepEqual(st.cmds, ['sms -refresh unreadBox pageNum:1', 'sms -refresh sendBox pageNum:1', 'sms -read index:2', 'sms -send index:-1 to:0500000000 content:رصيد الحين']);
+  await assert.rejects(d.sendSms('abc', 'x'), /رقم/);
+  await assert.rejects(d.sendSms('0500000000', 'ا'.repeat(336)), /335/);
+  await assert.rejects(d.deleteSms('1'), /لسا ما انفتح/);
+  assert.equal(st.cmds.length, 4);
+  cfg['141|1,0,0'] = 'id 141|1,0,0\r\nsmsSendResult 2\r\n';
+  await assert.rejects(d.sendSms('0500000000', 'x'), /رفضت/);
+});
+
+test('tpsu: MR505 — FULL يسحب كود صفحة الترددات لحاله؛ وموديلات الواي فاي ما تتغيّر', async () => {
+  router({ cfg: MR({ '149|1,0,0': 'id 149|1,0,0\r\nselectedMode 0\r\nsupportBandList W1;W3;B1;B3;B7\r\nselectedBand 3,7\r\n' }) });
+  const d = new TplinkSuDriver();
+  await d.login('192.168.0.1', 'admin', 'pass1234', { fresh: true });
+  const pg = '/modules/advanced/network/mobileWan/controllers.js';
+  assert.ok(d.afterLoginPages().includes(pg));
+  assert.equal((await d.fetchAuthPage(pg)).ok, true);
+  assert.equal((await d.fetchAuthPage('/modules/advanced/system/reboot/controllers.js')).ok, false);
+  const labs = await d.getLabs();
+  assert.deepEqual(labs.map((x: any) => x.id), ['su-usage', 'su-bands']);
+  assert.equal(labs[1].rows[2].value, 'B1 · B3 · B7');
+  router();
+  const w = new TplinkSuDriver();
+  await w.login('192.168.0.1', 'admin', 'pass1234', { fresh: true });
+  assert.ok(!w.listSms && !w.getLabs && !w.sendSms && !w.getSignal && !w.afterLoginPages().some((p: string) => /modules/.test(p)));
 });
