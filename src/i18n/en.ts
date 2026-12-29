@@ -5299,7 +5299,7 @@ export const EN_PATTERNS: Record<string, string> = {
   'باقتي · {0} جيجا': 'My plan · {0} GB',
   '{0}: خلصت باقة {1} جيجا حسب عدّاد الراوتر.': '{0}: the {1} GB plan ran out per the router\'s counter.',
   '{0}: استهلكت {1}% من باقة {2} جيجا · باقي {3} يوم للتجديد.': '{0}: used {1}% of the {2} GB plan · {3} days to renewal.',
-  '{0}: الترددات المدموجة ما رجعت حتى مع التحميل. افتح Bandly ← «غيّر التردد» ← «نشّط الدمج».': '{0}: aggregated bands didn’t come back even with a download. Open Bandly ← «Change band» ← «Activate CA».',
+  '{0}: الترددات المدموجة ما رجعت حتى مع التحميل. افتح صفحة الراوتر واضغط «نشّط الدمج».': '{0}: aggregated bands didn’t come back even with a download. Open the router page and tap “Activate CA”.',
   '{0}: الدمج كان عالق فأعدنا الاتصال بالشركة — رجع {1} ترددات مدموجة.': '{0}: CA was stuck, so we reconnected to the carrier — {1} aggregated bands are back.',
   '{0}: أعدنا الاتصال والدمج ما رجع — غالباً البرج ما يعطي دمج الحين. لو طوّل، أعد تشغيل الراوتر.': '{0}: we reconnected but CA didn’t come back — the tower likely isn’t giving CA right now. If it lasts, restart the router.',
   'الكود {0}': 'the code {0}',

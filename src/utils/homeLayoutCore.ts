@@ -26,7 +26,7 @@ export interface CardInfo {
 
 /** الترتيب الأصلي */
 export const CARDS: CardInfo[] = [
-  { id: 'ca', title: 'تجميع الترددات', icon: 'layers', color: '#2f6bff', plain: true },
+  { id: 'ca', title: 'نشّط الدمج', icon: 'layers', color: '#2f6bff', plain: true },
   { id: 'net', title: 'حالة الإنترنت', icon: 'globe', color: '#0e7490', plain: true },
   { id: 'gamecard', title: 'بنق الألعاب', icon: 'game', color: '#7c3aed', plain: true },
   { id: 'guide', title: 'دليل تحسين الشبكة', icon: 'compass', color: '#2563eb', plain: true },

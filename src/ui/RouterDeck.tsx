@@ -212,10 +212,10 @@ export function DeckCa({ r, hasCa }: { r: SavedRouter; hasCa: boolean }) {
   const { act, msg, activate, label } = useCaActivate(r, noop); // البطاقة تحت تسمع للنتيجة لحالها (onWoke)
   return (
     <View style={{ alignItems: 'center', gap: 4 }}>
-      <Pressable onPress={() => activate(hasCa)} disabled={!!act} accessibilityRole="button" accessibilityLabel="دمج الترددات" style={({ pressed }) => [s.ca, pressed && s.press]}>
+      <Pressable onPress={() => activate(hasCa)} disabled={!!act} accessibilityRole="button" accessibilityLabel="نشّط الدمج" style={({ pressed }) => [s.ca, pressed && s.press]}>
         <LinearGradient colors={isDark ? ['#9b35ff', '#5a1cc4'] : ['#b04dff', '#7a2ee8']} style={s.fill} />
         <View>{act ? <ActivityIndicator size="small" color="#fff" /> : <LinkIcon color="#fff" size={18} />}</View>
-        <Text style={s.caTxt} numberOfLines={1} adjustsFontSizeToFit>{act ? label : 'دمج الترددات'}</Text>
+        <Text style={s.caTxt} numberOfLines={1} adjustsFontSizeToFit>{label}</Text>
       </Pressable>
       {!!msg && !act && <Text style={[s.caMsg, { color: msg.ok ? D.good : D.sub }]}>{msg.text}</Text>}
     </View>
