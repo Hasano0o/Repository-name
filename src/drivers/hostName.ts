@@ -101,3 +101,49 @@ export async function zteRename(
   }
   throw new Error('الراوتر قبل الاسم بس ما حفظه');
 }
+
+// ═══ باقي العائلات (حسن ٢٩ ديسمبر: «خله للكل») — كل أمر من صفحة راوتر عضو ═══
+//  زيكسل PUT lanhosts {HostName, DeviceIcon, MacAddress, Internet_Blocking_Enable} (NR5103EV2، ١٦ حرف) · ZTE الجديد router_modify_lan_hostname (U60 Pro، ٣٢)
+//  OPPO TerminalMgr/SetTerminalName {Name, Mac} (T2، ٣٢ بايت) · Green Packet POST setting/host/hostname {HostName, IndexId}
+//  فايبرهوم Hosts.Host.<n>.DevName (LG6851F، ٣٢ وبدون مسافة ولا عربي) · Aurora statistics.set_alias {mac, alias} (٢٠)
+//  TP-Link الجديدة «main staMgt -add mac: name:» (C80، ٣٢) · هواوي فايبر set.cgi x.UserDevAlias (HG8145X6-10)
+/** رموز تكسر الأوامر أو صفحات الراوتر — نمنعها عند الكل */
+export const BAD_NAME = /[<>&"'`\\;,]/;
+/** ينظّف ويفحص ← يكتب ← يقرأ الاسم من الراوتر ويتأكد */
+export async function saveName(o: {
+  raw: string; max: number; bytes?: boolean; bad?: RegExp;
+  write: (name: string) => Promise<unknown>;
+  /** الاسم الحالي في الراوتر — null = الجهاز ما طلع في القائمة */
+  read: () => Promise<string | null | undefined>;
+  wait?: Wait; gap?: number; tries?: number;
+}): Promise<void> {
+  const name = o.raw.trim(), wait = o.wait ?? (ms => new Promise<void>(r => setTimeout(r, ms)));
+  if (!name) throw noChange('اكتب اسم للجهاز.');
+  if ((o.bytes ? nameBytes(name) : name.length) > o.max) throw noChange(o.bytes ? 'الاسم طويل على الراوتر، اختصره.' : `الاسم طويل، راوترك يقبل ${o.max} حرف بالكثير.`);
+  if ((o.bad ?? BAD_NAME).test(name)) throw noChange('الراوتر ما يقبل الرموز في الاسم.');
+  await o.write(name);
+  let seen = false;
+  for (let i = 0; i < (o.tries ?? 3); i++) {
+    await wait(o.gap ?? 1000);
+    const now = await o.read().catch(() => null);
+    if (now === name) return;
+    if (now !== null) seen = true;
+  }
+  throw new Error(seen ? 'الراوتر قبل الاسم بس ما حفظه' : 'أرسلنا الاسم بس ما قدرنا نتأكد إنه انحفظ');
+}
+export const nameIn = (l: ConnectedDevice[], mac: string): string | null => { const d = l.find(x => up(x.mac) === up(mac)); return d ? d.name ?? '' : null; };
+
+/** زيكسل X_ZYXEL_ConnectionType: «Wi-Fi 2.4GHz» · «Wi-Fi 5GHz» · «Ethernet» */
+export const zxKind = (t: unknown): WifiKind | undefined => freqKind(s(t).replace(/^wi-?fi\s*/i, ''), t);
+/** ZTE الجديد interface_type — نفس getConnectedSsidInfo في util.js (‎2.4 قبل 5) */
+export const ngKind = (t: unknown): WifiKind | undefined => (s(t).includes('2.4') ? '2.4' : s(t).includes('5') ? '5' : undefined);
+/** TP-Link الجديدة: نوع الجهاز (basicDevice/models.js) */
+export const suKind = (t: unknown): WifiKind | undefined => {
+  const n = s(t);
+  return n === '0' ? 'wired' : ['1', '2', '5', '6', '7', '8', '13'].includes(n) ? '2.4' : ['3', '4', '9', '10', '11', '12', '14'].includes(n) ? '5' : undefined;
+};
+/** هواوي فايبر: LANn = كيبل · SSID1–4 = ٢.٤ · SSID5–8 = ٥ */
+export const ontKind = (port: unknown): WifiKind | undefined => (/^LAN[1-9]/i.test(s(port)) ? 'wired' : /^SSID[1-4]$/i.test(s(port)) ? '2.4' : /^SSID[5-8]$/i.test(s(port)) ? '5' : undefined);
+/** الراوتر يقول «كيبل» بس وما يعطي نطاق الواي فاي */
+export const wiredOnly = (t: unknown): { wifi?: WifiKind } => (/^eth/i.test(s(t)) ? { wifi: 'wired' } : {});
+export const kindOf = (k: WifiKind | undefined): { wifi?: WifiKind } => (k ? { wifi: k } : {});

@@ -241,7 +241,7 @@ test('زيكسل بدون شريحة: الحظر يضيف الجهاز لفلت�
       const u = new URL(url), oid = u.searchParams.get('oid') ?? '', ok = (b: unknown) => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => b, text: async () => JSON.stringify(b) });
       if ((i.method ?? 'GET') === 'GET') return ok({ result: 'ZCFG_SUCCESS', Object: obj[oid]?.() ?? [] });
       const e = JSON.parse(i.body), b = JSON.parse(fromUtf8(aesCbcDecrypt(d.aesKey, unb64(e.iv), unb64(e.content))));
-      if (oid === 'lanhosts') lan.find(h => h.PhysAddress === b.MacAddress)!.Internet_Blocking_Enable = b.Internet_Blocking_Enable;
+      if (oid === 'lanhosts') { const h = lan.find(h => h.PhysAddress === b.MacAddress)!; h.Internet_Blocking_Enable = b.Internet_Blocking_Enable; h.curHostName = b.HostName; }
       if (oid === 'wifi_macfilter') { const a = auth[wlan.findIndex(w => w.Index === b.Index)]; a.mode = Number(b.FilterMode); a.list = b.FilterLists; }
       if (oid === 'macfilter') { mf.MAC = b[0]; if (b[1].Action === 'ADD') mf.whitelist.push(b[1]); else mf.whitelist.splice(b[1].Index - 1, 1); }
       return ok({ result: 'ZCFG_SUCCESS' });
@@ -254,6 +254,11 @@ test('زيكسل بدون شريحة: الحظر يضيف الجهاز لفلت�
     await d.blockDevice(E.toUpperCase(), true, 'my tv');
     assert.equal(mf.whitelist[0].HostName, 'my-tv'); assert.equal(mf.MAC.Filter_Enable, true); assert.deepEqual(auth.map(a => a.mode), [1, 0, 0]);
     await d.blockDevice(E.toUpperCase(), false); assert.equal(mf.whitelist.length, 0);
+    assert.equal(await d.canRenameDevice(), true);
+    await d.renameDevice(E.toUpperCase(), 'كمبيوتر');
+    assert.equal(lan[1].curHostName, 'كمبيوتر'); assert.equal(lan[1].Internet_Blocking_Enable, false); assert.equal(mf.whitelist.length, 0);
+    assert.deepEqual((await d.getDevices()).map((x: any) => x.wifi), ['5', 'wired']);
+    await assert.rejects(d.renameDevice(E.toUpperCase(), 'a'.repeat(17)), (e: any) => e.noChange === true);
     // «السماح فقط» ما ينلمس، وردين ما يتطابقون ← ما نكتب
     const { zxwWifiDeny } = require('../src/drivers/zyxel/wired');
     assert.deepEqual(zxwWifiDeny([wlan[0]], [{ ssid: 'A', mode: 2, list: X }], W, true), { puts: [], allow: 1, full: false });

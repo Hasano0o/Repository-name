@@ -88,7 +88,7 @@ function aurora(pw: string) {
   const log: string[] = [];
   let tok = '', sid = '', retry = 5, rand = '';
   const bands = { wcdma: { support: [1], config: [1] }, lte: { support: [1, 3, 8, 28], config: [1, 3, 8, 28] }, 'nr-nsa': { support: [41, 78], config: [41, 78] }, nr: { support: [41, 78], config: [41, 78] } };
-  let blocked: string[] = [];
+  let alias = ''; let blocked: string[] = [];
   const sent: any[] = [];
   const wifi: any = { switch: 'on', maxassoc: '32', mode: '2.4G 5G',
     wifi_if_24G: { ssid: 'Home24', key: 'oldpass24', encryption: 'psk2+ccmp', hidden: '0', net_mode: '11bgnax', channel: '6', bandwidth: 'HT20', isolate: '0', extra: 'x' },
@@ -133,9 +133,10 @@ function aurora(pw: string) {
     }
     if (p === 'statistics' && m === 'get_conn_clients_info') {
       if (body.request_type === 'get_forbidden_users') return res({ result: 0, clients_info: blocked.map(mac => ({ mac })) });
-      return res({ result: 0, clients_info: [{ mac: 'aa:bb:cc:dd:ee:ff', ip: '192.168.8.100', name: 'phone', type: 'WIFI' }] });
+      return res({ result: 0, clients_info: [{ mac: 'aa:bb:cc:dd:ee:ff', ip: '192.168.8.100', name: 'phone', alias, type: 'WIFI' }] });
     }
     if (p === 'statistics' && m === 'get_black_white_mode') return res({ result: 0, mode: 'black' });
+    if (p === 'statistics' && m === 'set_alias') { assert.equal(body.mac, 'AA:BB:CC:DD:EE:FF'); alias = body.alias; return res({ result: 0 }); }
     if (p === 'statistics' && m === 'set_forbidden') { blocked = body.enable === '1' ? [body.mac] : []; return res({ result: 0 }); }
     if (p === 'statistics' && m === 'stat_get_common_data') return res({ statistics: { rx_bytes: '100', tx_bytes: '50', duration: '60', total_rx_bytes: '1000', total_tx_bytes: '500' } });
     if (p === 'wireless' && m === 'wifi_get_ap_config') return res({ result: 0, config: wifi });
@@ -164,6 +165,8 @@ test('Aurora: دخول ← الإشارة والشبكة والجهاز · ال�
   assert.deepEqual((await d.getUsage()), { downloadBytes: 1000, uploadBytes: 500, monthSecs: undefined });
   r.expire();
   assert.equal((await d.getDevices())[0].mac, 'AA:BB:CC:DD:EE:FF');
+  await d.renameDevice('AA:BB:CC:DD:EE:FF', 'جوال أبوي');
+  assert.deepEqual((await d.getDevices()).map((x: any) => [x.name, x.hostName]), [['جوال أبوي', 'phone']]);
   assert.equal(r.log.filter(x => x === 'POST account.login').length, 2);
 });
 

@@ -71,9 +71,10 @@ function router(opts: { password?: string; ignoreWrites?: boolean; no501?: boole
       case 'GET /setting/network/cellselect/preferredlist': return res(200, ok({ Items: st.pref }));
       case 'POST /setting/network/cellselect/preferredlist': return W(() => { for (const it of b.Items) st.pref.push({ ...it, IndexId: String(st.nextPref++), OperateType: 'none' }); });
       case 'DELETE /setting/network/cellselect/preferredlist': return W(() => { st.pref = st.pref.filter((x: any) => !b.Items.some((y: any) => y.IndexId === x.IndexId)); });
+      case 'POST /setting/host/hostname': assert.deepEqual(b, { HostName: b.HostName, IndexId: '4' }); return W(() => { st.host = b.HostName; });
       case 'POST /setting/system/maintenance/reboot': st.cmds.push('reboot'); return res(200, ok({}));
       case 'POST /setting/system/maintenance/factoryreset': st.cmds.push('reset'); return res(200, ok({}));
-      case 'GET /setting/host/hostsinfo': return res(200, ok({ OnlineItems: [{ HostName: 'PS5', MacAddress: 'aa:bb:cc:00:00:01', IpAddress: '192.168.0.20' }], OfflineItems: [] }));
+      case 'GET /setting/host/hostsinfo': return res(200, ok({ OnlineItems: [{ IndexId: '4', HostName: st.host ?? 'PS5', MacAddress: 'aa:bb:cc:00:00:01', IpAddress: '192.168.0.20' }], OfflineItems: [] }));
       case 'GET /setting/wifi/macfilterconfig': return res(200, ok({ Settings: st.macMode }));
       case 'POST /setting/wifi/macfilterconfig': return W(() => { st.macMode = b.Settings; });
       case 'GET /setting/wifi/macfilteraccesslist?Mode=blacklist': return res(200, ok({ AccessList: st.black }));
@@ -231,4 +232,16 @@ test('Green Packet: فيرموير يرد 501 على ltediscretebandsetting ← 
   await assert.rejects(d.setBand([3]), (e: any) => /501/.test(e.message) && /ما غيّرنا/.test(e.message));
   await d.setBand([]); // فك = ما فيه قفل أصلاً ← يمر
   assert.equal(st.posts.filter((x: string) => /ltediscretebandsetting/.test(x)).length, 0);
+});
+
+test('Green Packet: الاسم ينتقل للراوتر بـ IndexId، ولو ما انحفظ نقولها', async () => {
+  router();
+  const d = driver();
+  await d.login('192.168.0.1', 'admin', 'admin');
+  await d.renameDevice('AA:BB:CC:00:00:01', 'سوني الصالة');
+  assert.equal((await d.getDevices())[0].name, 'سوني الصالة');
+  router({ ignoreWrites: true });
+  const e = driver();
+  await e.login('192.168.0.1', 'admin', 'admin');
+  await assert.rejects(e.renameDevice('AA:BB:CC:00:00:01', 'x1'), /ما حفظه/);
 });

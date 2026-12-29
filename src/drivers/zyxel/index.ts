@@ -8,6 +8,7 @@
  *  - البيانات: /cgi-bin/DAL?oid=cellwan_status&sessionkey=…
  *  - كلمة مرور انرفضت ← نتذكرها وما نعيدها (زيكسل يقفل الدخول بعد محاولات).
  */
+import { kindOf, saveName, zxKind } from '../hostName';
 import * as Crypto from 'expo-crypto';
 import { sha256 } from '@noble/hashes/sha2';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
@@ -25,7 +26,7 @@ import { buildSnapshot } from '../../utils/snapshot';
 import { isBadPassword, markBadPassword } from '../zte/formulaStore';
 import { ModelProfile } from '../models';
 import { aesCbcEncrypt, aesCbcDecrypt, b64, unb64, rsaPkcs1Encrypt, utf8, fromUtf8 } from './crypto';
-import { zxStatus, ZxStatus, zxWiredWritable, zxwExtras, zxwWlanPayload, zxwOneSsid, zxwSecured, zxwDevices, zxwBlocked, zxwBlockPayload, zxwLanFilterOk, zxwLink, zxwWifiBlocked, zxwWifiDeny } from './wired';
+import { zxStatus, ZxStatus, zxWiredWritable, zxwExtras, zxwWlanPayload, zxwOneSsid, zxwSecured, zxwDevices, zxwBlocked, zxwBlockPayload, zxwLanFilterOk, zxwLink, zxwWifiBlocked, zxwWifiDeny, zxNameable, zxNameOf, zxNamePayload } from './wired';
 import { zxCells, zxPcc, zxNrMain, zxTac } from './ca';
 
 const num = (v: unknown): number | undefined => {
@@ -611,7 +612,7 @@ export class ZyxelDriver implements RouterDriver {
         const nmK = keys.find(k => /host.?name|devicename|^name$/i.test(k));
         const act = keys.find(k => /^active$/i.test(k));
         if (!act || x[act] === true || /true|1/i.test(str(x[act]))) {
-          out.push({ mac: str(x[macK]).toUpperCase(), ip: ipK ? str(x[ipK]) : undefined, name: nmK ? str(x[nmK]) || undefined : undefined });
+          out.push({ mac: str(x[macK]).toUpperCase(), ip: ipK ? str(x[ipK]) : undefined, name: str(x.curHostName) || (nmK ? str(x[nmK]) || undefined : undefined), ...(str(x.curHostName) && str(x.DeviceName) ? { hostName: str(x.DeviceName) } : {}), ...kindOf(zxKind(x.X_ZYXEL_ConnectionType)) });
         }
         return;
       }
@@ -620,6 +621,24 @@ export class ZyxelDriver implements RouterDriver {
     walk(o);
     const seen = new Set<string>();
     return out.filter(d => (seen.has(d.mac) ? false : (seen.add(d.mac), true)));
+  }
+
+  /** صفحة Connectivity: نفس نموذج الجهاز (الاسم ١٦ حرف). موديل بدون شريحة ما فتحنا كتابته ← لا */
+  async canRenameDevice(): Promise<boolean> {
+    await this.ensure();
+    if (this.noModem && !(this as any).blockDevice) return false;
+    return zxNameable(await this.wiredHosts());
+  }
+  async renameDevice(mac: string, name: string): Promise<void> {
+    await this.ensure();
+    await saveName({
+      raw: name, max: 16, gap: 1500, read: async () => zxNameOf(await this.wiredHosts(true), mac),
+      write: async n => {
+        const body = zxNamePayload(await this.wiredHosts(true), mac, n);
+        if (!body) throw noChange('ما لقينا الجهاز في قائمة الراوتر.');
+        await this.dalReq('PUT', 'lanhosts', body);
+      },
+    });
   }
 
   // ─── الترددات ووضع الشبكة (cellwan_band — من تقرير FWA505) ───

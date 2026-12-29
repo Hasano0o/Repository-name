@@ -9,6 +9,7 @@
  * كل تغيير نتأكد منه بإعادة القراءة، وفيه لقطة + إرجاع متحقق منه.
  * لسا ما انجرّب على راوتر حقيقي — أي رد غريب يطلع برسالة فيها اسم الأمر عشان يوصلنا في التقرير.
  */
+import { nameIn, saveName } from '../hostName';
 import {
   RouterDriver, Capability, Signal, NetworkInfo, SignalSnapshot, CellTower, BandConfig, ActiveLock, CellLockTarget, CellLockState,
   ConnectedDevice, DeviceDetails, Carrier, SmsMessage, RouterExtras, WifiRadio, AntennaSetInfo, LabItem,
@@ -370,6 +371,18 @@ export class GreenPacketDriver implements RouterDriver {
     const b = await this.blackList().catch(() => [] as { mac: string; row: any }[]);
     const bl = new Set(b.map(x => x.mac));
     return devicesFrom(h).map(d => ({ ...d, blocked: bl.has(d.mac) }));
+  }
+  async canRenameDevice(): Promise<boolean> { return true; }
+  async renameDevice(mac: string, name: string): Promise<void> {
+    await saveName({
+      raw: name, max: 32, read: async () => nameIn(await this.getDevices(), mac),
+      write: async n => {
+        const l = (await this.get('/setting/host/hostsinfo'))?.OnlineItems;
+        const row = (Array.isArray(l) ? l : []).find((x: any) => String(x?.MacAddress ?? '').toUpperCase() === mac.toUpperCase());
+        if (!row || row.IndexId === undefined || row.IndexId === '') throw noChange('ما لقينا الجهاز في قائمة الراوتر.');
+        await this.post('/setting/host/hostname', { HostName: n, IndexId: row.IndexId });
+      },
+    });
   }
   private async filterMode(): Promise<string> { return String((await this.get('/setting/wifi/macfilterconfig'))?.Settings ?? ''); }
   private async blackList(): Promise<{ mac: string; row: any }[]> {

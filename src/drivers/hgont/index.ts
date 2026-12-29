@@ -7,6 +7,8 @@
  * ⚠️ DG8245V يقفل بعد ٣ محاولات غلط (errloginlockNum='3'، LockTime 60) ← محاولة وحدة لكل دخول،
  *    والكلمة المرفوضة تنحفظ وما نعيدها لحالنا (نفس ZTE).
  */
+import { kindOf, ontKind, saveName } from '../hostName';
+import { noChange } from '../noChange';
 import { RouterDriver, Capability, DeviceDetails, NetworkInfo, ConnectedDevice, OpticReading, RouterExtras, WifiRadio, WifiTuning } from '../types';
 import { sha256 } from '@noble/hashes/sha2';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
@@ -298,7 +300,23 @@ export class HuaweiOntDriver implements RouterDriver {
   /** الأجهزة المتصلة (Online بس) — GetLanUserDevInfo.asp (قراءة بس؛ الحظر ما شفنا أمره) */
   async getDevices(): Promise<ConnectedDevice[]> {
     const r = await this.fetchAuthPage('/html/bbsp/common/GetLanUserDevInfo.asp');
-    return userDevices(r.text).filter(d => d.online).map(d => ({ mac: d.mac, ip: d.ip, name: d.name }));
+    return userDevices(r.text).filter(d => d.online).map(d => ({ mac: d.mac, ip: d.ip, name: d.name, ...(d.hostName ? { hostName: d.hostName } : {}), ...kindOf(ontKind(d.port)) }));
+  }
+  /** الموديلات اللي فتحنا كتابتها بس (نفس شرط الحظر)، وغير HG8245Q (صفحته ما شفنا فيها الاسم) */
+  async canRenameDevice(): Promise<boolean> {
+    return !!this.blockDevice && !this.isQ && X.nameShown(await this.x6Page(X.NAME_PAGE));
+  }
+  async renameDevice(mac: string, name: string): Promise<void> {
+    const rows = async () => userDevices((await this.fetchAuthPage('/html/bbsp/common/GetLanUserDevInfo.asp')).text);
+    const m = X.normMac(mac);
+    await saveName({
+      raw: name, max: 32, bytes: true, gap: 1500, read: async () => (await rows()).find(d => d.mac === m)?.name ?? null,
+      write: async n => {
+        const d = (await rows()).find(x => x.mac === m);
+        if (!d?.domain || !/^InternetGatewayDevice\.LANDevice\.1\.X_HW_UserDev\.\d+$/.test(d.domain)) throw noChange('ما لقينا الجهاز في قائمة الراوتر.');
+        await this.x6Send(X.aliasReq(d.domain, n, d.type || '0'), X.NAME_PAGE, await this.x6Page(X.NAME_PAGE));
+      },
+    });
   }
 
   // ───────────────────────── HG8145X6-10: أوامر التغيير (الدفعة الأولى — x6.ts) ─────────────────────────

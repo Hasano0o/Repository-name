@@ -2,6 +2,7 @@
  * جيب M2A-77 (MiFi، فيرموير M2A_77_EU — ليبيا ٨ نوفمبر) — قراءة الردود. بدون react-native (ينختبر).
  * من صفحاته نفسها: debug.html (cmd 100 = معلومات الشبكة) · bandSelect.html (181/182) · js/devicemanagement.js (215).
  */
+import { wiredOnly } from '../hostName';
 import type { Signal, ConnectedDevice } from '../types';
 
 /** 2147483647 = «ما فيه قيمة» عندهم (debug.html: if (res.rsrp !== 2147483647)) */
@@ -44,7 +45,7 @@ export function m2aDevices(r: any): ConnectedDevice[] {
   for (const d of list) {
     const mac = String(d?.mac ?? '').toUpperCase();
     if (!/^([0-9A-F]{2}[:-]){5}[0-9A-F]{2}$/.test(mac)) continue;
-    out.push({ mac, ip: String(d?.ipv ?? d?.ip ?? '') || undefined, name: String(d?.name ?? '') || undefined, blocked: Number(d?.forbid) === 1 });
+    out.push({ mac, ip: String(d?.ipv ?? d?.ip ?? '') || undefined, name: String(d?.name ?? '') || undefined, blocked: Number(d?.forbid) === 1, ...wiredOnly(d?.iface) });
   }
   return out;
 }

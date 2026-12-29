@@ -138,15 +138,19 @@ export function deviceInfo(html: string): OntDeviceInfo | null {
   return { serial: v(1), hardware: v(2), software: v(3), model: v(4), mac: v(7) };
 }
 
-export interface OntUserDev { ip?: string; mac: string; port?: string; online: boolean; conn?: string; name?: string }
+export interface OntUserDev { ip?: string; mac: string; port?: string; online: boolean; conn?: string; name?: string; domain?: string; hostName?: string; type?: string }
 
+/** الراوتر يكتب بايتات UTF-8 كـ ‎\xNN — نجمعها (بدونها الاسم العربي يطلع رموز وما يتطابق بعد الحفظ) */
+const utf = (v: string) => { try { return /[\x80-\xff]/.test(v) && !/[^\x00-\xff]/.test(v) ? decodeURIComponent(v.replace(/[^]/g, c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0'))) : v; } catch { return v; } };
+const clean = (v?: string) => (/^-*$/.test((v ?? '').trim()) ? '' : utf(v!.trim()));
 /** GetLanUserDevInfo.asp — new USERDevice(domain, IP, MAC, Port, IpType, DevType, Status, ConnType, Time, HostName, …) */
 export function userDevices(html: string): OntUserDev[] {
   return ctorArgs(html, 'USERDevice')
     .filter(a => /^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/i.test(a[2] ?? ''))
     .map(a => ({
       ip: a[1] || undefined, mac: a[2].toUpperCase(), port: a[3] || undefined,
-      online: /^online$/i.test(a[6] ?? ''), conn: a[7] || undefined, name: (a[9] ?? '').trim() || undefined,
+      online: /^online$/i.test(a[6] ?? ''), conn: a[7] || undefined, name: clean(a[13]) || clean(a[9]) || undefined,
+      domain: a[0], type: a[14], ...(clean(a[13]) && clean(a[9]) ? { hostName: clean(a[9]) } : {}),
     }));
 }
 

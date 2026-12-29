@@ -222,6 +222,13 @@ export function parseMacFilter(html: string): MacState {
   return { enabled: v('enableFilter') === '1', blacklist: v('Mode') !== '1', rules, ssids };
 }
 
+/** userdetdevinfo.asp ‏OnApply: الاسم (UserDevAlias) ونوع الجهاز مثل ما هو. الشركة تخفي الخانة بـ IsDevTypeFlag='0' (HG8145X6-10 عند حسن) ← نفتحها بس لو '1' */
+export const NAME_PAGE = '/html/bbsp/userdevinfo/userdetdevinfo.asp';
+export const nameShown = (html: string): boolean => /var\s+IsDevTypeFlag\s*=\s*['"]?1['"]?\s*;/.test(html);
+export const aliasReq = (domain: string, name: string, type: string): X6Req => ({
+  path: `/set.cgi?x=${domain}&RequestFile=html/bbsp/userdevinfo/userdetdevinfo.asp`,
+  fields: [['x.UserDevAlias', name], ['x.UserSpecifiedDeviceType', type]],
+});
 export const macEnableReq = (on: boolean): X6Req => ({
   path: `/set.cgi?x=${SECURITY}&RequestFile=html/bbsp/wlanmacfilter/wlanmacfilter.asp`,
   fields: [['x.WlanMacFilterRight', on ? 1 : 0]],

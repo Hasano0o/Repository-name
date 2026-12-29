@@ -4,6 +4,8 @@
  *   carrierAggregation.js · device.js · trafficStat.js · smsInbox.js · configManage.js · ipv4Settings.js · antennaSet.js · simInfo.js
  * بدون react-native — تنختبر في Node.
  */
+import { kindOf } from '../hostName';
+import type { WifiKind } from '../types';
 import type { Carrier, ConnectedDevice, SmsMessage, ApnProfile, DnsConfig, AntennaInfo } from '../types';
 
 const str = (v: unknown) => (v === undefined || v === null ? '' : String(v).trim());
@@ -87,14 +89,20 @@ export function idleFromCA(active: Carrier[], scc: FhCellRaw[], nums?: number): 
 /* ═══ الأجهزة (device.js + global_var.js hostObj) ═══
  * InternetAccess: الصفحة «مسموح» لو < 2 · الحظر = "2" · الاسم DevName (اللي سمّاه المستخدم) وإلا HostName.
  */
-export interface FhHost { child_node_idx?: string; HostName?: string; DevName?: string; MACAddress?: string; IPAddress?: string; Active?: string; InternetAccess?: string }
+export interface FhHost { child_node_idx?: string; HostName?: string; DevName?: string; MACAddress?: string; IPAddress?: string; Active?: string; InternetAccess?: string; Layer2Interface?: string }
 const macOf = (v: unknown) => str(v).toUpperCase();
 const ipv4 = (v: unknown) => (/^\d{1,3}(\.\d{1,3}){3}$/.test(str(v)) && str(v) !== '0.0.0.0' ? str(v) : undefined);
-const nameOf = (h: FhHost) => str(h.DevName) || str(h.HostName) || undefined;
+const real = (v: unknown) => (/^(null|unknown)$/i.test(str(v)) ? '' : str(v));
+const nameOf = (h: FhHost) => real(h.DevName) || str(h.HostName) || undefined;
+/** device.js getConnectionType: LANEthernet = كيبل · WLANConfiguration.<n> أقل من MainSSIDIndex_58G = ٢.٤ */
+export function fhKind(l2: unknown, main5: number): WifiKind | undefined {
+  const t = str(l2), n = Number(t.replace(/\.$/, '').split('.').pop());
+  return /LANEthernetInterfaceConfig/.test(t) ? 'wired' : /WLANConfiguration/.test(t) && n > 0 && main5 > 0 ? (n < main5 ? '2.4' : '5') : undefined;
+}
 export const hostBlocked = (h: FhHost) => Number(str(h.InternetAccess)) >= 2;
-export function devicesFrom(hosts: FhHost[]): ConnectedDevice[] {
+export function devicesFrom(hosts: FhHost[], main5 = 0): ConnectedDevice[] {
   return hosts.filter(h => str(h.Active) === '1' && macOf(h.MACAddress))
-    .map(h => ({ mac: macOf(h.MACAddress), ip: ipv4(h.IPAddress), name: nameOf(h), blocked: hostBlocked(h) }));
+    .map(h => ({ mac: macOf(h.MACAddress), ip: ipv4(h.IPAddress), name: nameOf(h), blocked: hostBlocked(h), ...(real(h.DevName) && str(h.HostName) ? { hostName: str(h.HostName) } : {}), ...kindOf(fhKind(h.Layer2Interface, main5)) }));
 }
 export function blockedFrom(hosts: FhHost[]): ConnectedDevice[] {
   return hosts.filter(h => hostBlocked(h) && macOf(h.MACAddress))

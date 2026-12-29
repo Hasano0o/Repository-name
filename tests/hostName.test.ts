@@ -1,7 +1,12 @@
 /** نوع الشبكة لكل جهاز + كتابة الاسم في الراوتر. الردود بنفس خانات الراوترات الحقيقية، والقيم مصطنعة */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hwHosts, hwMerge, hwRename, nameBytes, zteNames, zteRename, zteWifi } from '../src/drivers/hostName';
+import { hwHosts, hwMerge, hwRename, nameBytes, ngKind, ontKind, saveName, suKind, zteNames, zteRename, zteWifi, zxKind } from '../src/drivers/hostName';
+import { fhKind } from '../src/drivers/fiberhome/v2extra';
+import { srtKind } from '../src/drivers/srt/parse';
+import { zxNameable, zxNameOf, zxNamePayload } from '../src/drivers/zyxel/wired';
+import { userDevices } from '../src/drivers/hgont/parse';
+import { aliasReq, nameShown } from '../src/drivers/hgont/x6';
 
 const A = 'AA:BB:CC:00:00:01', B = 'AA:BB:CC:00:00:02', C = 'AA:BB:CC:00:00:03';
 const now = async () => {};
@@ -59,4 +64,33 @@ test('ZTE: EDIT_HOSTNAME بالماك مثل ما يكتبه الراوتر، و
   await assert.rejects(zteRename(io(), A, 'a;b', now), /الرموز/);
   await assert.rejects(zteRename(io(), B, 'x', now), /ما لقينا/);
   assert.equal(sent.length, 0);
+});
+
+test('نوع الشبكة لباقي العائلات، والقيمة الغريبة ← بدون علامة', () => {
+  assert.deepEqual(['Wi-Fi 2.4GHz', 'Wi-Fi 5GHz', 'Ethernet', 'Unknown', undefined].map(zxKind), ['2.4', '5', 'wired', undefined, undefined]);
+  assert.deepEqual(['main_2.4g', 'guest_5g', 'mlo', ''].map(ngKind), ['2.4', '5', undefined, undefined]);
+  assert.deepEqual(['0', '1', '3', '14', '99', undefined].map(suKind), ['wired', '2.4', '5', '5', undefined, undefined]);
+  assert.deepEqual(['LAN1', 'SSID1', 'SSID5', 'LAN0', 'SSID0', '--'].map(ontKind), ['wired', '2.4', '5', undefined, undefined, undefined]);
+  assert.deepEqual(['IGD.LANDevice.1.WLANConfiguration.1', 'IGD.LANDevice.1.WLANConfiguration.9.', 'IGD.LANDevice.1.LANEthernetInterfaceConfig.2', ''].map(x => fhKind(x, 9)), ['2.4', '5', 'wired', undefined]);
+  assert.equal(fhKind('IGD.LANDevice.1.WLANConfiguration.1', 0), undefined);
+  assert.deepEqual([{ rt_hosts_wifi_ap_index: 3 }, { rt_hosts_type: 'eth' }, { rt_hosts_type: 'wifi', rt_hosts_wifi_ap_index: 4 }, { rt_hosts_type: 'wifi', rt_hosts_wifi_ap_index: 1 }, { rt_hosts_type: 'usb' }].map(srtKind), ['5', 'wired', '5', '2.4', undefined]);
+});
+
+test('زيكسل: الاسم بنفس نموذج الصفحة، والحظر يبقى مثل ما هو', () => {
+  const o = { lanhosts: [{ PhysAddress: 'aa:bb:cc:00:00:01', DeviceName: 'tv', curHostName: 'TV', icon: 'itv', Active: true, Internet_Blocking_Enable: true, X_ZYXEL_ConnectionType: 'Wi-Fi 5GHz' }] };
+  assert.equal(zxNameable(o), true); assert.equal(zxNameable({ lanhosts: [{ PhysAddress: 'aa:bb:cc:00:00:01' }] }), false);
+  assert.deepEqual(zxNamePayload(o, A, 'شاشة'), { HostName: 'شاشة', DeviceIcon: 'itv', MacAddress: 'aa:bb:cc:00:00:01', Internet_Blocking_Enable: true });
+  assert.equal(zxNamePayload(o, B, 'x'), null); assert.equal(zxNameOf(o, A), 'TV');
+});
+
+test('هواوي فايبر: الاسم المستعار يغلب، وما يفتح إلا لو الصفحة تعرض الخانة', () => {
+  const row = (alias: string) => `new USERDevice("InternetGatewayDevice.LANDevice.1.X_HW_UserDev.4","192\\x2e168\\x2e100\\x2e10","aa\\x3abb\\x3acc\\x3a00\\x3a00\\x3a01","SSID5","DHCP","","Online","WIFI","0\\x3a39","PS5","1","0","0","${alias}","0","1")`;
+  const [a, b] = userDevices(`var x = new Array(${row('سوني')},${row('')},null);`);
+  assert.deepEqual([a.name, a.hostName, a.type, a.port], ['سوني', 'PS5', '0', 'SSID5']); assert.equal(b.name, 'PS5');
+  assert.equal(nameShown("var IsDevTypeFlag = '0';"), false); assert.equal(nameShown("var IsDevTypeFlag = '1';"), true); assert.equal(nameShown(''), false);
+  assert.equal(aliasReq('D.1', 'x', '0').path, '/set.cgi?x=D.1&RequestFile=html/bbsp/userdevinfo/userdetdevinfo.asp');
+});
+
+test('الجهاز اختفى من القائمة بعد الكتابة ← ما نقول «ما انحفظ»', async () => {
+  await assert.rejects(saveName({ raw: 'x', max: 20, write: async () => {}, read: async () => null, wait: now }), /نتأكد/);
 });

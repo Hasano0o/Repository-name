@@ -8,6 +8,7 @@
  *   NasMng/GetBandInfo: Band[] · CaBand[] — NasMng/GetCaInfo: Status (1 = الدمج شغال)
  *   القيم الغلط: -32768 (الصفحة تعرضها «/»)
  */
+import { kindOf } from '../hostName';
 import { Signal, CellTower, NetworkModeOption, ConnectedDevice, Carrier, SmsMessage } from '../types';
 
 const INVALID = -32768;
@@ -117,6 +118,8 @@ export function devicesFrom(r: any): ConnectedDevice[] {
     mac: String(x.Mac).toUpperCase(),
     ip: str(x.IpAddr),
     name: x.Name && x.Name !== '*' ? String(x.Name) : undefined,
+    // 1 كيبل · 2 واي فاي ٢.٤ · 3 واي فاي ٥ (نص صفحة الأجهزة)
+    ...kindOf(({ 1: 'wired', 2: '2.4', 3: '5' } as const)[Number(x.ConnectionType) as 1 | 2 | 3]),
   }));
 }
 

@@ -33,6 +33,7 @@ const { publicKey } = nc.generateKeyPairSync('rsa', { modulusLength: 1024, publi
 const DEV_ONLY = /nwinfo_set_(lte_ext_band|nrbandlock)$/;
 
 /** devPw: كلمة خيارات المطوّر (الافتراضي = كلمة الدخول) · ACL: الترددات تبي جلسة دخلت خيارات المطوّر، وgwl_bandlock مو موجود */
+const ngNames: any[] = [];
 function router(opts: { devPw?: string; httpsOnly?: boolean; model?: string; gwlInvalid?: boolean; listFmt?: boolean; nrNumeric?: boolean; defaults?: Record<string, string>; denyAll?: boolean } = {}) {
   const good = new Set<string>();
   const dev = new Set<string>();
@@ -90,9 +91,11 @@ function router(opts: { devPw?: string; httpsOnly?: boolean; model?: string; gwl
     if (method === 'get_v3t_sim_info') return ok({ v3t_1_st_slot: '0', v3t_2_st_slot: '1' });
     if (method === 'get_device_info' && Array.isArray(p.deviceInfoList)) return ok({ V3E1_lpr_flight_status: flight.V3E1, V3E2_lpr_flight_status: flight.V3E2 });
     if (method === 'device_tsp_lpr_flight_mode_set') { if (p.moduleName !== 'web' || !/^V3E[12]$/.test(p.parameter) || !/^(on|off)$/.test(p.action)) return res([{ jsonrpc: '2.0', id: 1, result: [2] }]); flight[p.parameter] = p.action; return ok({ result: 'success' }); }
+    if (method === 'router_modify_lan_hostname') { ngNames.push({ mac: p.mac, hostname: p.hostname }); return ok({ result: 'success' }); }
+    if (method === 'router_get_modified_lan_hostname') return ok({ devices: ngNames });
     if (method === 'router_get_user_list_num') return ok({ access_total_num: 3, lan_num: 1, wireless_num: 2 });
     if (method === 'router_wireless_access_list') return ok({ wireless_access_list_info: p.start_id === 1 ? [
-      { mac_address: 'aa:bb:cc:00:00:01', ip_address: '192.168.0.100', hostname: 'iPhone' },
+      { mac_address: 'aa:bb:cc:00:00:01', ip_address: '192.168.0.100', hostname: 'iPhone', interface_type: 'main_5g' },
       { mac_address: 'aa:bb:cc:00:00:02', ip_address: '192.168.0.101', hostname: '' }] : [] });
     if (method === 'router_lan_access_list') return ok({ lan_access_list_info: [{ mac_address: 'aa:bb:cc:00:00:03', ip_address: '192.168.0.102', hostname: 'PC' }] });
     if (method === 'get' && p.config === 'zwrt_zte_nwinfo') return opts.defaults ? ok({ values: opts.defaults }) : ok({});
@@ -245,6 +248,11 @@ test('الأجهزة المتصلة: واي فاي (router_wireless_access_list)
   assert.equal(l[0].name, 'iPhone');
   assert.equal(l[1].name, undefined);
   assert.equal(l[2].ip, '192.168.0.102');
+  assert.deepEqual(l.map((x: any) => x.wifi), ['5', undefined, 'wired']);
+  await d.renameDevice('AA:BB:CC:00:00:03', 'كمبيوتر');
+  assert.deepEqual(ngNames, [{ mac: 'AA:BB:CC:00:00:03', hostname: 'كمبيوتر' }]);
+  assert.equal((await d.getDevices())[2].name, 'كمبيوتر');
+  ngNames.length = 0;
 });
 
 test('MU5252 الشريحة الأساسية (5G) مطفية: netinfo بدون خانات الإشارة ← التعرّف ينجح من بصمة الدخول (كان «ما يتعرّف»)', async () => {

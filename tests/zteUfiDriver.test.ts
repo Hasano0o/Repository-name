@@ -24,6 +24,7 @@ function router(opts: { password?: string; newZte?: boolean; ignoreWrites?: bool
     if (u.pathname === '/goform/goform_get_cmd_process') {
       const cmd = u.searchParams.get('cmd')!;
       if (cmd === 'station_list') return res({ station_list: [{ mac_addr: 'aa:bb:cc:00:00:09', hostname: 'Phone', ip_addr: '192.168.0.100' }] });
+      if (cmd === 'hostNameList') return res({ devices: st.names ?? [] });
       if (cmd === 'lan_station_list') return res({ lan_station_list: [] });
       const out: any = {};
       for (const k of cmd.split(',')) out[k] = k === 'loginfo' ? (st.logged ? 'ok' : '') : k === 'psw_fail_num_str' ? String(st.fail) : (st.db[k] ?? '');
@@ -42,6 +43,7 @@ function router(opts: { password?: string; newZte?: boolean; ignoreWrites?: bool
       if (!opts.ignoreWrites) for (const [k, v] of Object.entries(b)) { const m = k.match(/^band(\d+)_lock$/); if (m && st.db['lockband' + m[1]] !== '') st.db['lockband' + m[1]] = v; }
       return res({ result: 'success' });
     }
+    if (b.goformId === 'EDIT_HOSTNAME') { st.names = [{ mac: b.mac, hostname: b.hostname }]; return res({ result: 'success' }); }
     if (b.goformId === 'WIFI_MAC_FILTER') { st.db.ACL_mode = b.ACL_mode; st.db.wifi_mac_black_list = b.wifi_mac_black_list ?? ''; return res({ result: 'success' }); }
     if (['DISCONNECT_NETWORK', 'CONNECT_NETWORK', 'RESTORE_FACTORY_SETTINGS', 'REBOOT_DEVICE'].includes(b.goformId)) return res({ result: 'success' });
     return res({ result: 'failure' });
@@ -133,4 +135,12 @@ test('ZTE جيب 4G (XFNJ): PASSWORD_ENCODE=false في js/set.js ← الكلم�
   await d.login('192.168.8.1', 'admin', '12345678', { fresh: true });
   assert.equal(logins.length, 1);
   assert.equal(logins[0].password, '12345678');
+});
+
+test('ZTE جيب 4G: الاسم ينتقل للراوتر (EDIT_HOSTNAME)', async () => {
+  router();
+  const d = driver();
+  await d.login('192.168.0.1', 'admin', 'admin', { fresh: true });
+  await d.renameDevice('AA:BB:CC:00:00:09', 'جوالي');
+  assert.deepEqual((await d.getDevices()).map((x: any) => [x.name, x.hostName]), [['جوالي', 'Phone']]);
 });

@@ -13,8 +13,8 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'towers' | 'labs' | 'settings' | 'pro';
 
 export const ROUTER_NEWS: RouterNews[] = [
-  { at: '2026-12-29', drivers: ['huawei-lte', 'hwwifi'], text: 'الأجهزة المتصلة: يطلع لك كل جهاز على 2.4 أو 5 أو كيبل' },
-  { at: '2026-12-29', drivers: ['huawei-lte', 'zte'], text: 'اسم الجهاز اللي تكتبه ينتقل للراوتر نفسه (تجريبي)' },
+  { at: '2026-12-29', drivers: '*', go: 'device', icon: '📶', title: 'نوع شبكة كل جهاز', text: 'الأجهزة المتصلة: 2.4 أو 5 أو كيبل، لو راوترك يعطيها' },
+  { at: '2026-12-29', drivers: ['huawei-lte', 'zte', 'zte-ng', 'zte-ufi', 'zyxel', 'oppo', 'greenpacket', 'fiberhome', 'aurora', 'tplink-su', 'hgont'], text: 'اسم الجهاز اللي تكتبه ينتقل للراوتر نفسه (تجريبي)' },
   { at: '2026-12-28', drivers: ['hgont'], text: 'HG8245Q: الواي فاي، القناة، حظر الأجهزة، والأنوار (تجريبي)' },
   { at: '2026-12-28', drivers: '*', icon: '➕', title: 'صفحة إضافة الراوتر بشكل جديد', text: 'خطوات أوضح واختيار نوع الراوتر بضغطة، نهاري وليلي' },
   { at: '2026-12-28', drivers: '*', go: 'pro', icon: '📱', title: 'اربط جهازك الثاني', text: 'اشتراك Pro واحد يفتح على آيفون وأندرويد بكود من ٦ أرقام' },

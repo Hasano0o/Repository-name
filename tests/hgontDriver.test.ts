@@ -136,7 +136,7 @@ test('DG8245V بعد الدخول: معلومات الجهاز والأجهزة 
     + 'new USERDevice("InternetGatewayDevice.LANDevice.1.X_HW_UserDev.2","192\\x2e168\\x2e1\\x2e80","46\\x3a55\\x3a87\\x3aea\\x3af1\\x3a7e","LAN1","DHCP","","Online","ETH","1\\x3a02","My\\x20PC","1","0","0","","","0"),null);';
   const list = P.userDevices(ud);
   assert.equal(list.length, 2);
-  assert.deepEqual(list[0], { ip: '192.168.1.79', mac: '5E:4F:A7:20:EC:17', port: 'SSID1', online: false, conn: 'WIFI', name: 'iPhone' });
+  assert.deepEqual(list[0], { ip: '192.168.1.79', mac: '5E:4F:A7:20:EC:17', port: 'SSID1', online: false, conn: 'WIFI', name: 'iPhone', domain: 'InternetGatewayDevice.LANDevice.1.X_HW_UserDev.1', type: '' });
   assert.equal(list[1].online, true); assert.equal(list[1].name, 'My PC');
 });
 

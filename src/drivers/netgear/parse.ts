@@ -4,6 +4,7 @@
  *  • القراءة كلها من GET /api/model.json?internalapi=1 (JSON متداخل: wwan · wwanadv · general · power · router · sms · wifi · session)
  *  • أي كتابة = POST form على /Forms/config (أو مسار خاص) + err_redirect=/error.json + ok_redirect=/success.json + token=session.secToken
  */
+import { wiredOnly } from '../hostName';
 import type { Signal, Carrier, ConnectedDevice, SmsMessage, Usage, CellTower } from '../types';
 
 /** «/» حقت الراوتر: ملف نصوص نتقير + فورم الدخول على /Forms/config */
@@ -211,7 +212,7 @@ export function devicesFrom(j: any, blocked: { MAC?: string }[] = []): Connected
     const mac = String(c?.MAC ?? c?.mac ?? '').toUpperCase();
     if (!mac) continue;
     const name = str(c?.name);
-    out.push({ mac, ip: str(c?.ipv4 ?? c?.IP), name: name && name !== '*' ? name : undefined, blocked: bl.has(mac) || undefined });
+    out.push({ mac, ip: str(c?.ipv4 ?? c?.IP), name: name && name !== '*' ? name : undefined, blocked: bl.has(mac) || undefined, ...wiredOnly(c?.source) });
   }
   return out;
 }

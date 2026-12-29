@@ -38,7 +38,7 @@ function router(over: Partial<{ model: string; whitelist: boolean }> = {}) {
       1: { name: 'TestNet24', psk: 'TestPass1234', en: true, beacon: 'WPAand11i', ch: '6', auto: false, width: '0', power: 100 } as Net,
       5: { name: 'TestNet5', psk: 'TestPass1234', en: true, beacon: 'WPAand11i', ch: '44', auto: true, width: '4', power: 100 } as Net,
     } as Record<number, Net>,
-    rebooted: 0, posts: [] as { path: string; body: URLSearchParams }[], dropRebootReply: false, ignoreWrites: false,
+    rebooted: 0, posts: [] as { path: string; body: URLSearchParams }[], dropRebootReply: false, ignoreWrites: false, alias: '', nameFlag: '1',
   };
   const TOKEN = 'a'.repeat(64);
   const basic = () => {
@@ -66,6 +66,7 @@ var MacFilterSrc = new Array(${st.rules.map(r => `new stMacFilter("InternetGatew
       const x = u.searchParams.get('x') ?? '';
       if (/ResetBoard/.test(x)) { st.rebooted++; if (st.dropRebootReply) throw new Error('Network request failed'); return res(''); }
       if (/X_HW_SSMPPDT\.Deviceinfo$/.test(x)) { st.led = body.get('x.X_HW_LedSwitch')!; return res(''); }
+      if (x === 'InternetGatewayDevice.LANDevice.1.X_HW_UserDev.4') { assert.equal(body.get('x.UserSpecifiedDeviceType'), '7'); st.alias = body.get('x.UserDevAlias')!; return res(''); }
       if (/SetWifiCoverEnable/.test(x)) { const i = body.get('x.RadioInst') === '2' ? 5 : 1; st.nets[i].en = body.get('y.Enable') === '1'; return res(''); }
       if (u.searchParams.get('w')?.includes('WifiCoverSetWlanBasic')) {
         const i = parseInt(u.searchParams.get('y')!.match(/\.(\d+)$/)![1], 10);
@@ -89,6 +90,8 @@ var MacFilterSrc = new Array(${st.rules.map(r => `new stMacFilter("InternetGatew
     if (p === '/html/amp/wlanadv/wlanadvance_api.asp') return res(adv());
     if (p === '/html/amp/wlanadv/WlanAdvance.asp') return res(`<input id="hwonttoken" value="${TOKEN}">`);
     if (p === '/html/bbsp/wlanmacfilter/wlanmacfilter.asp') return res(mac());
+    if (p === '/html/bbsp/userdevinfo/userdetdevinfo.asp') return res(`<input id="hwonttoken" value="${TOKEN}"><script>var IsDevTypeFlag = '${st.nameFlag}';</script>`);
+    if (p === '/html/bbsp/common/GetLanUserDevInfo.asp') return res(`new Array(new USERDevice(${q(['InternetGatewayDevice.LANDevice.1.X_HW_UserDev.4', '192.168.100.5', 'aa:bb:cc:dd:ee:01', 'SSID5', 'DHCP', '', 'Online', 'WIFI', '0:10', 'PS5', '1', '0', '0'])},"${esc(st.alias)}","7","1"),null)`);
     if (p === '/html/ssmp/ledcfg/ledcfg.asp') return res(led());
     if (p === '/html/ssmp/reset/reset.asp') return res(`<input id="hwonttoken" value="${TOKEN}"><script>function btnReboot(){ ResetBoard }</script>`);
     return res('', 404);
@@ -274,4 +277,16 @@ test('Mobily Fiber: الموديل من معلومات الجهاز، بدون �
 test('مسار WifiCover طافي في الصفحة ← ما نرسل', async () => {
   assert.equal(X.wifiCoverOff("var HiLinkRoll = '1'; var HilinkStart = '1'; if (0 == HilinkStart) { HiLinkRoll = 0; }"), false);
   assert.equal(X.wifiCoverOff("var HiLinkRoll = '1'; var HilinkStart = '0';"), true);
+});
+
+test('اسم الجهاز ينتقل للراوتر (UserDevAlias) والنوع يبقى · الخانة مخفية ← مقفول · ما انحفظ ← نقولها', async () => {
+  const { d, st } = router();
+  assert.equal(await d.canRenameDevice(), true);
+  await d.renameDevice('AA:BB:CC:DD:EE:01', 'سوني');
+  const [x] = await d.getDevices();
+  assert.deepEqual([x.name, x.hostName, x.wifi], ['سوني', 'PS5', '5']);
+  st.ignoreWrites = true;
+  await assert.rejects(d.renameDevice('AA:BB:CC:DD:EE:01', 'x2'), /ما حفظه/);
+  st.nameFlag = '0'; const e = router(); e.st.nameFlag = '0';
+  assert.equal(await e.d.canRenameDevice(), false);
 });

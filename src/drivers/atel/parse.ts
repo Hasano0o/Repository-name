@@ -2,6 +2,8 @@
  * Asiatelco «/schd/» — سلام HomeFi Max الخارجي (JW515، 192.168.100.1). منطق صافي بدون شبكة عشان ينختبر.
  * من ملفات «مو مدعوم؟» لعضو (٢٠ نوفمبر ٢٠٢٦، جدة): index.html + /schd/html/login-admin.html + script.js.
  */
+import { wiredOnly } from '../hostName';
+import type { ConnectedDevice } from '../types';
 import type { Signal } from '../types';
 
 /** «/» يحوّل لـ /schd/html/login-admin.html بعد ما يسأل /rest/1.0/WebHeader/ */
@@ -173,14 +175,14 @@ export function mergeService(s: Signal, svc: any): Signal {
 }
 
 /** الأجهزة المتصلة من ConnectedDevices (مصفوفة — AUTH ٢١ نوفمبر): الاسم «*» = غير معروف */
-export function devicesFrom(j: any): { mac: string; ip?: string; name?: string }[] {
+export function devicesFrom(j: any): ConnectedDevice[] {
   if (!Array.isArray(j)) return [];
-  const out: { mac: string; ip?: string; name?: string }[] = [];
+  const out: ConnectedDevice[] = [];
   for (const d of j) {
     const mac = str(d?.ConnectedDeviceMacAddress);
     if (!mac) continue;
     const name = str(d?.ConnectedDeviceFriendlyName) ?? str(d?.ConnectedDeviceHostName);
-    out.push({ mac: mac.toUpperCase(), ip: str(d?.ConnectedDeviceIPv4Address), name: name && name !== '*' ? name : undefined });
+    out.push({ mac: mac.toUpperCase(), ip: str(d?.ConnectedDeviceIPv4Address), name: name && name !== '*' ? name : undefined, ...wiredOnly(d?.ConnectedDeviceConnectionType) });
   }
   return out;
 }

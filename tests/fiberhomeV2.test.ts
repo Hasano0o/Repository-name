@@ -36,7 +36,7 @@ var x_wan_Enable="Enable",x_wan_Name="Name",x_wan_WANEnable="WANEnable",x_wan_Wa
 var x_DMZ_obj="DMZ.";var x_DMZ_Enable="Enable",x_DMZ_DMZHostIP="DMZHostIP";
 var x_PCCInfo_obj="IGD.X_FH.PCCInfo.";var x_PCCInfo2_obj="IGD.X_FH.PCCInfo2.";var x_PCCInfo_Type="Type",x_PCCInfo_Band="Band",x_PCCInfo_Pci="Pci",x_PCCInfo_Arfcn="Arfcn",x_PCCInfo_DlBandWidth="DlBandWidth";
 var x_SCCInfo_obj="IGD.X_FH.SCCInfo.";var x_SCCInfo_Type="Type",x_SCCInfo_State="State",x_SCCInfo_Band="Band",x_SCCInfo_Pci="Pci",x_SCCInfo_Arfcn="Arfcn",x_SCCInfo_DlBandWidth="DlBandWidth";
-var x_Hosts_Host_obj="IGD.LANDevice.1.Hosts.Host.";var x_Host_HostName="HostName",x_Host_DevName="DevName",x_Host_MacAddress="MACAddress",x_Host_IPAddress="IPAddress",x_Host_Active="Active",x_Host_InternetAccess="InternetAccess";
+var x_Hosts_Host_obj="IGD.LANDevice.1.Hosts.Host.";var x_Host_HostName="HostName",x_Host_DevName="DevName",x_Host_MacAddress="MACAddress",x_Host_IPAddress="IPAddress",x_Host_Active="Active",x_Host_InternetAccess="InternetAccess",x_Host_Layer2Interface="Layer2Interface";
 var x_TrafficStats_obj="IGD.X_FH.TrafficStats.";var x_MonthRxBytes="MonthRxBytes",x_MonthTxBytes="MonthTxBytes";
 var x_SMS_recv_msg_obj="IGD.X_FH.SMS.Recv.";var x_SMS_send_msg_obj="IGD.X_FH.SMS.Send.";var x_SMS_recv_isOpened_obj="isOpened";var x_NetworkSet_AirplaneEnable="AirplaneEnable";
 var x_Configuration_Management_obj="IGD.X_FH_MobileNetwork.ConfigurationManagement.Management.";var x_Management_ProfileName="ProfileName",x_Management_Enable="Enable",x_Management_AuthenticationType="AuthenticationType",x_Management_APN="APN",x_Management_UserName="UserName",x_Management_Password="Password";
@@ -195,7 +195,7 @@ function router(opts: { password?: string; sidLen?: number; operator?: string } 
       if (m === 'add_xmlnode' && d.dmz) { const i = String(dmzIdx.length + 1); dmzIdx.push(i); assert.equal(d.dmz, DMZ_PATH, 'المسار مثل dmzSet.js'); out = { dmz: i }; }
       if (m === 'add_xmlnode' && d.Management) { const i = String(apns.length + 1); apns.push({ child_node_idx: i, ProfileName: '', Enable: '0', AuthenticationType: '0', APN: '', UserName: '' }); out = { Management: i }; }
       // الراوتر يطبّق الكتابة على القوائم (الأجهزة/APN) مثل ما يطبقها على الخانات
-      for (const h of hosts) { const v = db[`IGD.LANDevice.1.Hosts.Host.${h.child_node_idx}.InternetAccess`]; if (v !== undefined) h.InternetAccess = v; }
+      for (const h of hosts) { const v = db[`IGD.LANDevice.1.Hosts.Host.${h.child_node_idx}.InternetAccess`]; if (v !== undefined) h.InternetAccess = v; const dn = db[`IGD.LANDevice.1.Hosts.Host.${h.child_node_idx}.DevName`]; if (dn !== undefined) h.DevName = dn; }
       for (const a of apns) for (const f of ['ProfileName', 'Enable', 'AuthenticationType', 'APN', 'UserName'] as const) {
         const v = db[`IGD.X_FH_MobileNetwork.ConfigurationManagement.Management.${a.child_node_idx}.${f}`]; if (v !== undefined) (a as any)[f] = v;
       }
@@ -532,4 +532,16 @@ test('FiberHome v2: الثانويات النايمة (deactivated) لحالها
   assert.deepEqual(b(1, [rows[0], { Type: 'LTE SCC 2', State: 'actived', Band: '3' }]), []);
   const on = ['20', '1'].map(x => ({ Type: 'LTE SCC', State: 'actived', Band: x })).concat([{ Type: 'NR SCC', State: 'actived', Band: '41' }]);
   assert.equal(X.carriersFromCA({ Type: 'LTE PCC', Band: '3' }, { Type: 'NR PCC', Band: '78' }, on, 2).length, 5, 'الشغّال صراحة ما ينقص بالعدد');
+});
+
+test('FiberHome v2: الاسم ينكتب في DevName ويتأكد، والعربي نوقفه قبل الإرسال', async () => {
+  const r = router();
+  const d = await driver();
+  await d.login('192.168.8.1', 'admin', 'pw');
+  assert.equal(await d.canRenameDevice(), true);
+  await d.renameDevice('aa:bb:cc:00:00:02', 'My-TV');
+  assert.equal(r.db['IGD.LANDevice.1.Hosts.Host.2.DevName'], 'My-TV');
+  assert.equal((await d.getDevices()).find((x: any) => x.mac === 'AA:BB:CC:00:00:02').name, 'My-TV');
+  await assert.rejects(d.renameDevice('AA:BB:CC:00:00:02', 'تلفزيون'), (e: any) => e.noChange === true);
+  assert.equal(r.db['IGD.LANDevice.1.Hosts.Host.2.DevName'], 'My-TV');
 });

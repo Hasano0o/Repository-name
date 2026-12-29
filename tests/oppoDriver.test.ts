@@ -81,7 +81,8 @@ function router(opts: { password?: string; pkcs1Only?: boolean } = {}) {
       case '/NetStats/GetStats': return { ErrorCode: 0, Stats: [{ BytesReceived: 5000, BytesSent: 700, RateReceived: 8000, RateSent: 800 }] };
       case '/ommng/Reboot': st.cmds.push('reboot'); assert.equal(d, undefined); return { ErrorCode: 0 };
       case '/ommng/Reset': st.cmds.push('reset'); return { ErrorCode: 0 };
-      case '/TerminalMgr/GetOnlineTerminal': return { ErrorCode: 0, OnlineTerminal: [{ Mac: 'aa:bb:cc:dd:ee:01', Name: 'PS5', IpAddr: '192.168.0.20', ConnectionType: 1 }, { Mac: 'aa:bb:cc:dd:ee:02', Name: '*', IpAddr: '192.168.0.21', ConnectionType: 3 }] };
+      case '/TerminalMgr/SetTerminalName': assert.deepEqual(d, { Name: d.Name, Mac: 'aa:bb:cc:dd:ee:01' }); (st as any).host = d.Name; return { ErrorCode: 0 };
+      case '/TerminalMgr/GetOnlineTerminal': return { ErrorCode: 0, OnlineTerminal: [{ Mac: 'aa:bb:cc:dd:ee:01', Name: (st as any).host ?? 'PS5', IpAddr: '192.168.0.20', ConnectionType: 1 }, { Mac: 'aa:bb:cc:dd:ee:02', Name: '*', IpAddr: '192.168.0.21', ConnectionType: 3 }] };
       case '/MacFilter/GetEnable': return { ErrorCode: 0, Enable: st.macEnable };
       case '/MacFilter/GetMode': return { ErrorCode: 0, Mode: st.macMode };
       case '/MacFilter/GetMacList': return { ErrorCode: 0, BlackList: st.macMode === 0 ? st.black : [], WhiteList: st.macMode === 1 ? [] : [] };
@@ -336,4 +337,14 @@ test('OPPO: قناة الواي فاي — wifi0 = 5G و wifi1 = 2.4G، و0 = ت
   await d.setWifiChannel('5', '149');
   assert.equal(st.dev.wifi0.Channel, 149); assert.equal(st.dev.wifi1.Channel, 6);
   assert.deepEqual(Object.keys(st.dev.wifi0).sort(), ['Channel', 'Mode', 'Strength', 'Width']);
+});
+
+test('OPPO: نوع الشبكة لكل جهاز، والاسم ينتقل للراوتر', async () => {
+  router();
+  const d = driver();
+  await d.login('192.168.0.1', 'admin', 'pw');
+  assert.deepEqual((await d.getDevices()).map((x: any) => x.wifi), ['wired', '5']);
+  await d.renameDevice('AA:BB:CC:DD:EE:01', 'سوني');
+  assert.equal((await d.getDevices())[0].name, 'سوني');
+  await assert.rejects(d.renameDevice('AA:BB:CC:DD:EE:01', 'ا'.repeat(17)), (e: any) => e.noChange === true);
 });

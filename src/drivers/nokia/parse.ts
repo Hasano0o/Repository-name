@@ -11,6 +11,7 @@
  *     device_cfg[]: HostName MACAddress IPAddress InterfaceType Active X_ALU_COM_IsBeacon
  * ملف صافي (عليه اختبارات).
  */
+import { wiredOnly } from '../hostName';
 import type { Signal, Carrier, CellTower, ConnectedDevice } from '../types';
 
 const num = (v: unknown): number | undefined => {
@@ -101,5 +102,5 @@ export function devicesFrom(r: any): ConnectedDevice[] {
   const list: any[] = Array.isArray(r?.device_cfg) ? r.device_cfg : [];
   return list
     .filter(d => d && d.Active && Number(d.X_ALU_COM_IsBeacon) !== 1 && d.MACAddress)
-    .map(d => ({ mac: String(d.MACAddress).toUpperCase(), ip: str(d.IPAddress), name: str(d.HostName) }));
+    .map(d => ({ mac: String(d.MACAddress).toUpperCase(), ip: str(d.IPAddress), name: str(d.HostName), ...wiredOnly(d.InterfaceType) }));
 }

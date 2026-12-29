@@ -7,6 +7,7 @@
  *    (الحسبة طابقت تسجيل C64 الحقيقي حرف بحرف — ٢٥ ديسمبر ٢٠٢٦).
  *  • التشفير (code=16 «enable» ← 00000): «get» ← ee/nn/seq، وبعد الدخول «set RSA(k=…&i=…)»؛ بعدها sign=RSA(k=…&i=…&s=seq+طول) + data=AES.
  */
+import { kindOf, suKind } from '../hostName';
 import { isTpNewUi } from '../../utils/tplinkWifi';
 import { uplinkOf } from '../hwwifi/parse';
 import type { ConnectedDevice, Uplink } from '../types';
@@ -83,7 +84,7 @@ export function suClients(b?: SuBlock): ConnectedDevice[] {
     const mac = (r.mac ?? '').replace(/-/g, ':').toUpperCase();
     if (!/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(mac) || mac === '00:00:00:00:00:00') break;
     if (r.online !== '1') continue;
-    out.push({ mac, ip: r.ip && r.ip !== '0.0.0.0' ? r.ip : undefined, name: r.name?.trim() || undefined, ...(r.blocked === '1' ? { blocked: true } : {}) });
+    out.push({ mac, ip: r.ip && r.ip !== '0.0.0.0' ? r.ip : undefined, name: r.name?.trim() || undefined, ...kindOf(suKind(r.type)), ...(r.blocked === '1' ? { blocked: true } : {}) });
   }
   return out;
 }
@@ -155,6 +156,8 @@ export function suBlacklist(b?: SuBlock): { mac: string; name?: string }[] {
 export const suCmd = {
   aclOn: 'advanced bm -enable',
   block: (mac: string, name: string) => `advanced bm -add list:black name:${encodeURIComponent(name)} mac:${mac}`,
+  /** connectedClientsProxy.updateName */
+  rename: (mac: string, name: string) => `main staMgt -add mac:${mac} name:${encodeURIComponent(name)}`,
   unblock: (mac: string) => `advanced bm rule -del list:black mac:${mac}`,
   /** الحدود بالبت (كيلو × ١٠٢٤) — صفر = بدون حد */
   limit: (mac: string, name: string, up: number, down: number, on: boolean) =>

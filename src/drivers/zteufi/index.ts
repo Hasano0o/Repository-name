@@ -10,6 +10,7 @@
  *   • الأجهزة station_list · الحظر WIFI_MAC_FILTER {ACL_mode 2 + wifi_mac_black_list (١٠ بالكثير، بـ ;)}
  * لسا ما انجرّب على جهاز حقيقي — أي رد غريب يطلع برسالة فيها اسم الأمر.
  */
+import { zteNames, zteRename } from '../hostName';
 import {
   RouterDriver, Capability, Signal, NetworkInfo, SignalSnapshot, CellTower, BandConfig, ActiveLock, ConnectedDevice, DeviceDetails,
 } from '../types';
@@ -255,11 +256,19 @@ export class ZteUfiDriver implements RouterDriver {
     const [w, l, f] = await Promise.all([
       this.getRaw('station_list').catch(() => ({})), this.getRaw('lan_station_list').catch(() => ({})), this.filter().catch(() => null),
     ]);
+    const names = zteNames(await this.getRaw('hostNameList').catch(() => null));
     const rows: any[] = [...(Array.isArray(w?.station_list) ? w.station_list : []), ...(Array.isArray(l?.lan_station_list) ? l.lan_station_list : [])];
     const black = new Set(f?.mode === '2' ? f.black : []);
     const seen = new Set<string>();
     return rows.filter(x => x?.mac_addr).map(x => ({ mac: String(x.mac_addr).toUpperCase(), ip: str(x.ip_addr), name: str(x.hostname) }))
-      .filter(d => !seen.has(d.mac) && !!seen.add(d.mac)).map(d => ({ ...d, blocked: black.has(d.mac) }));
+      .filter(d => !seen.has(d.mac) && !!seen.add(d.mac)).map(d => ({ ...d, ...(names.has(d.mac) ? { name: names.get(d.mac), hostName: d.name } : {}), blocked: black.has(d.mac) }));
+  }
+  async canRenameDevice(): Promise<boolean> { return true; }
+  /** EDIT_HOSTNAME من service.js في MF920VS / olax */
+  async renameDevice(mac: string, name: string): Promise<void> {
+    await zteRename({
+      getRaw: f => this.getRaw(f), act: async b => { await this.act(b, 'تغيير اسم الجهاز'); return 'success'; }, refused: () => new Error('الراوتر رفض تغيير الاسم'),
+    }, mac, name, async ms => { await sleep(ms); });
   }
   private async filter() {
     const r = await this.get(['ACL_mode', 'wifi_mac_black_list', 'wifi_mac_white_list']);

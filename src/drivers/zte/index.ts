@@ -1183,10 +1183,10 @@ export class ZteDriver implements RouterDriver {
     if (!names?.size) return out;
     return out.map(d => (names.has(d.mac.replace(/-/g, ':')) ? { ...d, name: names.get(d.mac.replace(/-/g, ':')), hostName: d.name } : d));
   }
-  /** الأمر في صفحات goform كلها اللي وصلتنا؛ راوتر الكتابة فيه موقوفة أو بـ ubus ← لا */
+  /** الأمر في صفحات goform كلها اللي وصلتنا؛ ومنها G5؛ راوتر الكتابة فيه موقوفة ← لا */
   async canRenameDevice(): Promise<boolean> {
     const p = await this.identify().catch(() => null);
-    return !!p && p.write !== 'ubus' && (!p.writeUnverified || !!p.writeAllow?.includes('EDIT_HOSTNAME'));
+    return !!p && (!p.writeUnverified || !!p.writeAllow?.includes('EDIT_HOSTNAME'));
   }
   async renameDevice(mac: string, name: string): Promise<void> {
     await this.ensure();

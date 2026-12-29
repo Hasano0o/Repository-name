@@ -15,6 +15,7 @@
  * أول دخول ميداني: عضو STC 5G Enterprise آيفون ٢٧ ديسمبر.
  *  • مركز التحكم (٢٧ ديسمبر): اسم/كلمة الواي فاي · الضيوف · تشغيل كل نطاق · عدد الأجهزة — wireless.wifi_set_ap_config من wireless.html
  */
+import { nameIn, saveName } from '../hostName';
 import { RouterDriver, Capability, Signal, NetworkInfo, DeviceDetails, Carrier, ConnectedDevice, Traffic, Usage, BandConfig, ActiveLock, LockSnapshot, WifiRadio, SmsMessage, RouterExtras } from '../types';
 import { noChange } from '../noChange';
 import { sha256 } from '@noble/hashes/sha2';
@@ -341,6 +342,17 @@ export class AuroraDriver implements RouterDriver {
     const o = await this.call('statistics', 'get_conn_clients_info', { request_type: 'get_active_users' });
     if (!Array.isArray(o?.clients_info)) throw new Error('ما قدرنا نقرأ الأجهزة المتصلة من الراوتر');
     return auroraClients(o.clients_info);
+  }
+  async canRenameDevice(): Promise<boolean> { return true; }
+  /** user.html edit_alias: statistics.set_alias {mac, alias} — ٢٠ حرف */
+  async renameDevice(mac: string, name: string): Promise<void> {
+    await saveName({
+      raw: name, max: 20, read: async () => nameIn(await this.getDevices(), mac),
+      write: async n => {
+        const r = await this.call('statistics', 'set_alias', { mac: mac.toUpperCase().replace(/-/g, ':'), alias: n }, { write: true });
+        if (r?.result !== 0) throw new Error(`الراوتر رفض تغيير الاسم (${r?.result ?? 'رد غير متوقع'})`);
+      },
+    });
   }
   async getBlockedDevices(): Promise<ConnectedDevice[]> {
     const o = await this.call('statistics', 'get_conn_clients_info', { request_type: 'get_forbidden_users' });

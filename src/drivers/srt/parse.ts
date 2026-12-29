@@ -7,6 +7,8 @@
  *    والرد password_decode. وإلا JSON عادي.
  *  • القراءة: POST /action/get_mgdb_params {"keys":[…]} ← {retcode, data:{…}} (بعد الدخول) · /goform/get_login_info ← loginStatus 1.
  */
+import { kindOf } from '../hostName';
+import type { WifiKind } from '../types';
 import { hmac } from '@noble/hashes/hmac';
 import { md5 } from '@noble/hashes/legacy';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
@@ -259,6 +261,11 @@ export function srtWan(s: unknown): { connected: boolean; ip?: string; gateway?:
   return { connected, ip: v(3), gateway: v(5), dns: [v(6), v(7)].filter((x): x is string => !!x), ipv6: v(8) };
 }
 
+/** home.js showClients بنفس ترتيبه: ap_index 3 = ٥ · type eth = كيبل · wifi: ap_index 2/4 = ٥ وإلا ٢.٤ (بدون رقم ← ما نخمّن) */
+export function srtKind(h: any): WifiKind | undefined {
+  const i = String(h?.rt_hosts_wifi_ap_index ?? ''), t = String(h?.rt_hosts_type ?? '');
+  return i === '3' ? '5' : t === 'eth' ? 'wired' : t === 'wifi' ? (i === '2' || i === '4' ? '5' : i ? '2.4' : undefined) : undefined;
+}
 /** router_get_hosts_info (home.js initClients/showClients): data.rt_hosts_list[] */
 export function srtHosts(data: any, denyList?: string): import('../types').ConnectedDevice[] {
   const list: any[] = Array.isArray(data?.rt_hosts_list) ? data.rt_hosts_list : [];
@@ -269,7 +276,7 @@ export function srtHosts(data: any, denyList?: string): import('../types').Conne
       const mac = String(h.rt_hosts_mac).trim().toUpperCase();
       const name = String(h.rt_hosts_hostname ?? '').trim();
       const ip = String(h.rt_hosts_ip ?? '').trim();
-      return { mac, ...(ip ? { ip } : {}), ...(name ? { name } : {}), ...(deny.has(mac) ? { blocked: true } : {}) };
+      return { mac, ...(ip ? { ip } : {}), ...(name ? { name } : {}), ...kindOf(srtKind(h)), ...(deny.has(mac) ? { blocked: true } : {}) };
     });
 }
 

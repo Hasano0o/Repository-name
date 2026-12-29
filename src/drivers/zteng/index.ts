@@ -13,6 +13,7 @@
  *      إعادة التشغيل: zwrt_mc.device.manager.device_reboot
  *  - تثبيت البرج: موقوف — فكّه ما يسري إلا بإعادة تشغيل أو تبديل وضع الشبكة.
  */
+import { kindOf, ngKind, saveName, zteNames } from '../hostName';
 import { sha256 } from '@noble/hashes/sha2';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
 import {
@@ -644,12 +645,12 @@ export class ZteNgDriver implements RouterDriver {
   async getDevices(): Promise<ConnectedDevice[]> {
     const out: ConnectedDevice[] = [];
     const seen = new Set<string>();
-    const add = (list: unknown) => {
+    const add = (list: unknown, wired = false) => {
       for (const x of (Array.isArray(list) ? list : []) as any[]) {
         const mac = str(x?.mac_address).toUpperCase();
         if (!mac || seen.has(mac)) continue;
         seen.add(mac);
-        out.push({ mac, ip: str(x?.ip_address) || undefined, name: str(x?.hostname) || undefined });
+        out.push({ mac, ip: str(x?.ip_address) || undefined, name: str(x?.hostname) || undefined, ...kindOf(wired ? 'wired' : ngKind(x?.interface_type)) });
       }
     };
     const n = await this.authRead(() => this.call('zwrt_router.api', 'router_get_user_list_num', {}));
@@ -657,10 +658,20 @@ export class ZteNgDriver implements RouterDriver {
     for (let a = 1; a <= Math.max(total, 1) && a <= 256; a += 64) {
       try { add((await this.call('zwrt_router.api', 'router_wireless_access_list', { start_id: a, end_id: a + 63 })).wireless_access_list_info); } catch {}
     }
-    try { add((await this.call('zwrt_router.api', 'router_lan_access_list', {})).lan_access_list_info); } catch {}
+    try { add((await this.call('zwrt_router.api', 'router_lan_access_list', {})).lan_access_list_info, true); } catch {}
     diag(`[zte-ng] الأجهزة: ${out.length} · access_total_num=${total}`);
     if (!out.length && total > 0) throw new Error(`الراوتر يقول ${total} أجهزة بس ما أعطانا القائمة`);
-    return out;
+    const names = out.length ? await this.editedNames().catch(() => null) : null;
+    return names?.size ? out.map(d => (names.has(d.mac) ? { ...d, name: names.get(d.mac), hostName: d.name } : d)) : out;
+  }
+  private async editedNames(): Promise<Map<string, string>> { return zteNames(await this.call('zwrt_router.api', 'router_get_modified_lan_hostname', {})); }
+  async canRenameDevice(): Promise<boolean> { return true; }
+  /** service_rpc.js (U60 Pro) editHostName — الاسم ٣٢ حرف */
+  async renameDevice(mac: string, name: string): Promise<void> {
+    await saveName({
+      raw: name, max: 32, write: n => this.write('zwrt_router.api', 'router_modify_lan_hostname', { mac: mac.toUpperCase(), hostname: n }),
+      read: async () => (await this.editedNames()).get(mac.toUpperCase()) ?? '',
+    });
   }
 
   /**

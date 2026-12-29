@@ -14,6 +14,7 @@
  * كل تغيير نتأكد منه بإعادة القراءة، وفيه لقطة + إرجاع متحقق منه (مثل هواوي و ZTE).
  * لسا ما انجرّب على راوتر حقيقي — أي رد غريب يطلع برسالة فيها اسم الأمر عشان يوصلنا في التقرير.
  */
+import { saveName } from '../hostName';
 import { RouterDriver, Capability, Signal, NetworkInfo, SignalSnapshot, CellTower, BandConfig, ActiveLock, CellLockTarget, CellLockState, DeviceDetails, RouterExtras, WifiRadio, Carrier, ConnectedDevice, Usage, SmsMessage, ApnProfile, DnsConfig, AntennaInfo } from '../types';
 import { carriersFromCA, idleFromCA, devicesFrom, blockedFrom, smsFrom, smsRef, smsSchema, apnsFrom, dnsFrom, DNS_OPERATORS, antennaFrom, antennaValues, FhCellRaw, FhHost } from './v2extra';
 import { LockSnapshot, restoreMismatch } from '../lockSnapshot';
@@ -53,7 +54,7 @@ const V2_WRITE = /^(set_value_by_xmlnode|set_single_by_xmlnode|add_set_xmlnode|a
  * ميزات الفيرموير الجديد بس (صفحاتها وصلت منه) — على الفيرموير القديم نخفيها من الكائن نفسه،
  * عشان التطبيق (اللي يقرّر الأزرار من وجود الدالة) ما يعرض شي ما نعرف صفحته.
  */
-const V2_ONLY = ['getCarriers', 'getDevices', 'getBlockedDevices', 'blockDevice', 'getUsage', 'listSms', 'markSmsRead', 'deleteSms', 'sendSms',
+const V2_ONLY = ['getCarriers', 'getDevices', 'canRenameDevice', 'renameDevice', 'getBlockedDevices', 'blockDevice', 'getUsage', 'listSms', 'markSmsRead', 'deleteSms', 'sendSms',
   'getApnProfiles', 'setApn', 'selectApn', 'getDns', 'setDns', 'getAntenna', 'setAntenna', 'reconnectData', 'reattach', 'wakeRadio'] as const;
 /** الواي فاي في الفيرموير الجديد (wifiBasic.js / wifiBasic_5g.js): Radio.1/2.Enable · SSID.<n>.SSID · AccessPoint.<n>.PreSharedKey */
 const V2_WIFI = ['x_wifi_Radio_obj', 'x_wifi_SSID_obj', 'x_wifi_AccessPoint_obj', 'x_wifi_Enable', 'x_wifi_SSID', 'x_wifi_ModeEnabled'];
@@ -831,10 +832,30 @@ export class FiberhomeDriver implements RouterDriver {
     const node: Record<string, string> = { MACAddress: n.x_Host_MacAddress, IPAddress: n.x_Host_IPAddress, Active: n.x_Host_Active, InternetAccess: n.x_Host_InternetAccess };
     if (n.x_Host_HostName) node.HostName = n.x_Host_HostName;
     if (n.x_Host_DevName) node.DevName = n.x_Host_DevName;
+    if (n.x_Host_Layer2Interface) node.Layer2Interface = n.x_Host_Layer2Interface;
     const rows = listOf(await this.post('get_xml_childnode_value', { url: n.x_Hosts_Host_obj, node })).map((r: any) => ({ ...r, child_node_idx: String(r?.child_node_idx ?? '') }));
     return { n, rows };
   }
-  async getDevices(): Promise<ConnectedDevice[]> { return devicesFrom((await this.hosts()).rows); }
+  private main5 = 0;
+  async getDevices(): Promise<ConnectedDevice[]> {
+    const { n, rows } = await this.hosts();
+    if (!this.main5 && n.x_Host_Layer2Interface && n.x_MainSSIDIndex_58G_obj) this.main5 = Number((await this.readMany({ m: n.x_MainSSIDIndex_58G_obj }).catch(() => ({} as Record<string, unknown>))).m) || 0;
+    return devicesFrom(rows, this.main5);
+  }
+  async canRenameDevice(): Promise<boolean> { return this.api === 'v2' && !!(await this.hosts()).n.x_Host_DevName; }
+  /** device.js onSubmit_change: Hosts.Host.<n>.DevName — فحص الصفحة: ٣٢ حرف بدون مسافات، وما فيه عربي */
+  async renameDevice(mac: string, name: string): Promise<void> {
+    if (/[^\x21-\x7e]/.test(name.trim())) throw noChange('راوترك يقبل الاسم بالإنجليزي وبدون مسافات بس.');
+    const row = async () => { const h = await this.hosts(); return { n: h.n, h: h.rows.find(r => String(r.MACAddress ?? '').toUpperCase() === mac.toUpperCase()) }; };
+    await saveName({
+      raw: name, max: 32, read: async () => { const { h } = await row(); return h ? String(h.DevName ?? '') : null; },
+      write: async v => {
+        const { n, h } = await row();
+        if (!h?.child_node_idx || !n.x_Host_DevName) throw noChange('ما لقينا الجهاز في قائمة الراوتر.');
+        await this.setSingle(n.x_Hosts_Host_obj + h.child_node_idx + '.' + n.x_Host_DevName, v, true);
+      },
+    });
+  }
   async getBlockedDevices(): Promise<ConnectedDevice[]> { return blockedFrom((await this.hosts()).rows); }
   /** device.js FBlacklist: Hosts.Host.<n>.InternetAccess = "1" مسموح / "2" محظور */
   async blockDevice(mac: string, block: boolean): Promise<void> {

@@ -242,7 +242,7 @@ test('srtHosts: rt_hosts_list + المحظورين من deny list', () => {
   ] }, 'AA:BB:CC:00:11:33;');
   assert.equal(l.length, 2);
   assert.deepEqual(l[0], { mac: 'AA:BB:CC:00:11:22', ip: '192.168.8.100', name: 'Galaxy-A56' });
-  assert.deepEqual(l[1], { mac: 'AA:BB:CC:00:11:33', blocked: true });
+  assert.deepEqual(l[1], { mac: 'AA:BB:CC:00:11:33', wifi: 'wired', blocked: true });
   assert.deepEqual(P.srtHosts(null), []);
 });
 

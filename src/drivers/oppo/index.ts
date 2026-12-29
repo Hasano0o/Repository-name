@@ -10,6 +10,7 @@
  *
  * لسا ما انجرّب على راوتر حقيقي — أي رد غريب يطلع برسالة فيها اسم الأمر عشان يوصلنا في التقرير.
  */
+import { nameIn, saveName } from '../hostName';
 import * as Crypto from 'expo-crypto';
 import {
   RouterDriver, Capability, Signal, NetworkInfo, SignalSnapshot, CellTower, BandConfig, ConnectedDevice, Usage,
@@ -246,6 +247,18 @@ export class OppoDriver implements RouterDriver {
     const [r, b] = await Promise.all([this.api('/TerminalMgr/GetOnlineTerminal'), this.blocked().catch(() => [])]);
     const blocked = new Set(b.map(x => x.mac));
     return devicesFrom(r).map(d => ({ ...d, blocked: blocked.has(d.mac) }));
+  }
+  async canRenameDevice(): Promise<boolean> { return true; }
+  async renameDevice(mac: string, name: string): Promise<void> {
+    await saveName({
+      raw: name, max: 32, bytes: true, read: async () => nameIn(await this.getDevices(), mac),
+      write: async n => {
+        const l = (await this.api('/TerminalMgr/GetOnlineTerminal'))?.OnlineTerminal;
+        const row = (Array.isArray(l) ? l : []).find((x: any) => String(x?.Mac ?? '').toUpperCase() === mac.toUpperCase());
+        if (!row) throw noChange('ما لقينا الجهاز في قائمة الراوتر.');
+        await this.must('/TerminalMgr/SetTerminalName', { Name: n, Mac: row.Mac }, 'اسم الجهاز');
+      },
+    });
   }
   private async filterState() {
     const [en, mode] = await Promise.all([this.api('/MacFilter/GetEnable'), this.api('/MacFilter/GetMode')]);

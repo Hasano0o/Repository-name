@@ -67,7 +67,7 @@ const CFG = (): Record<string, string> => {
     '64|1,0,0': 'id 64|1,0,0\r\nenable 1\r\n', '73|1,0,0': 'id 73|1,0,0\r\ndevName 0 \r\nmac 0 00-00-00-00-00-00\r\n',
     '85|1,0,0': 'id 85|1,0,0\r\nmultiCountryCodeSwitch 0\r\nspeedLimit 1\r\n',
     '13|1,0,0': 'id 13|1,0,0\r\nip 0 192.168.0.100\r\nmac 0 02-00-00-00-00-01\r\nonline 0 1\r\nblocked 0 0\r\nup 0 8192\r\ndown 0 1048576\r\nupLimit 0 0\r\ndownLimit 0 0\r\nname 0 Hasan%20Phone\r\nslEnable 0 0\r\n'
-      + 'ip 1 192.168.0.101\r\nmac 1 02-00-00-00-00-02\r\nonline 1 1\r\nblocked 1 0\r\nup 1 0\r\ndown 1 1048576\r\nupLimit 1 0\r\ndownLimit 1 0\r\nname 1 TV\r\nslEnable 1 0\r\n',
+      + 'ip 1 192.168.0.101\r\nmac 1 02-00-00-00-00-02\r\nonline 1 1\r\nblocked 1 0\r\nup 1 0\r\ndown 1 1048576\r\nupLimit 1 0\r\ndownLimit 1 0\r\nname 1 TV\r\nslEnable 1 0\r\ntype 0 3\r\ntype 1 0\r\n',
   };
 };
 function router(o: { cfg?: Record<string, string>; refuse?: string; password?: string; gdpr?: boolean; wrong?: number; state?: number; expireAfter?: number } = {}) {
@@ -120,6 +120,7 @@ function router(o: { cfg?: Record<string, string>; refuse?: string; password?: s
       if (m) { set('73|1,0,0', 'devName 0', m[1]); set('73|1,0,0', 'mac 0', m[2]); }
       if (/^advanced bm rule -del list:black mac:[0-9A-F-]{17}$/.test(q)) set('73|1,0,0', 'mac 0', '00-00-00-00-00-00');
       m = /^main staMgt -add mac:02-00-00-00-00-02 name:TV upload:(\d+) download:(\d+) slEnable:([01])$/.exec(q);
+      const nm = /^main staMgt -add mac:02-00-00-00-00-02 name:(\S+)$/.exec(q); if (nm) set('13|1,0,0', 'name 1', nm[1]);
       if (m) { set('13|1,0,0', 'upLimit 1', m[1]); set('13|1,0,0', 'downLimit 1', m[2]); set('13|1,0,0', 'slEnable 1', m[3]); }
       return say('00000\r\n');
     }

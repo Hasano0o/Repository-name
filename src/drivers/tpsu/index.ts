@@ -4,6 +4,8 @@
  * المرحلة ٢ (٢٥ ديسمبر): الحظر · تحديد السرعة · الواي فاي (اسم/كلمة/قناة/تشغيل) · الضيوف · DNS · UPnP · DMZ · الأنوار · إعادة التشغيل —
  * من كود صفحات C50/C80 (parse.ts)، كل تغيير نقرأه بعده. المرحلة ٢ لسا ما انجرّبت ميداني.
  */
+import { nameIn, saveName } from '../hostName';
+import { noChange } from '../noChange';
 import { RouterDriver, Capability, DeviceDetails, ConnectedDevice, Uplink, RouterExtras, WifiRadio, DnsConfig, Traffic, SpeedLimit } from '../types';
 import { sha256 } from '@noble/hashes/sha2';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
@@ -246,6 +248,17 @@ export class TplinkSuDriver implements RouterDriver {
   /** سطر الجهاز من جدول الراوتر — الأوامر تاخذ الـ MAC بنفس كتابته هناك */
   private async client(mac: string): Promise<Record<string, string> | undefined> {
     return (await this.read([SU.clients]))?.b[SU.clients]?.rows.find(r => sameMac(r.mac, mac));
+  }
+  async canRenameDevice(): Promise<boolean> { return true; }
+  async renameDevice(mac: string, name: string): Promise<void> {
+    await saveName({
+      raw: name, max: 32, read: async () => nameIn(await this.getDevices(), mac),
+      write: async n => {
+        const c = await this.client(mac);
+        if (!c) throw noChange('ما لقينا الجهاز في قائمة الراوتر.');
+        await this.send('name', SU_CODE.INSTR, suCmd.rename(c.mac, n));
+      },
+    });
   }
   async blockDevice(mac: string, block: boolean, name?: string): Promise<void> {
     const t = await this.readMany([SB.acl, SB.black]);

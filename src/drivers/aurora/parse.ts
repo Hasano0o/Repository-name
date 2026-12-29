@@ -15,6 +15,7 @@
  *     0 الاسم/الكلمة · 1 الكلمة · 2 الاسم · 4 مهلة · 5 «hack detected» · 6 مقفول
  *   account.get_retrytimes_and_time {type} ← المحاولات الباقية/وقت القفل (الصفحة: ٥ محاولات)
  */
+import { wiredOnly } from '../hostName';
 import { md5 } from '@noble/hashes/legacy';
 import { bytesToHex } from '@noble/hashes/utils';
 import type { Signal, Carrier, ConnectedDevice, WifiRadio } from '../types';
@@ -210,6 +211,7 @@ export function auroraClients(list: any, blocked = false): ConnectedDevice[] {
   return list.filter(c => c?.mac).map(c => ({
     mac: String(c.mac).toUpperCase().replace(/-/g, ':'),
     ip: str(c.ip), name: str(c.alias) ?? str(c.name),
+    ...(str(c.alias) && str(c.name) ? { hostName: str(c.name) } : {}), ...wiredOnly(c.type),
     ...(blocked ? { blocked: true } : {}),
   }));
 }

@@ -2,6 +2,7 @@
  * زيكسل بدون شريحة (EX3301-T0 — عضو ٢٦ ديسمبر): دوال صافية منقولة من app.js في صفحة هالموديل نفسه.
  * القراءة (oid=status · wlan · lanhosts) لكل موديلات الكيبل، والكتابة بس للموديل اللي عندنا كود صفحته.
  */
+import { kindOf, zxKind } from '../hostName';
 import type { ConnectedDevice, LineInfo, RouterExtras, Uplink } from '../types';
 
 /** الموديلات اللي قرينا كود الحفظ من صفحتها — غيرها قراءة بس */
@@ -101,7 +102,11 @@ export function zxwExtras(list: any[], n24: number): RouterExtras {
 const ICONS = ['imobile', 'igame', 'ipc', 'icamera', 'itv', 'iothers', 'istb', 'irouter', 'istereo', 'iprinter', 'iserver', 'itelephone'];
 const hosts = (o: any): any[] => (Array.isArray(o?.lanhosts) ? o.lanhosts : []).filter((h: any) => /^([0-9a-f]{2}[:-]){5}[0-9a-f]{2}$/i.test(s(h?.PhysAddress)));
 const hostName = (h: any) => s(h.curHostName) || s(h.DeviceName);
-const dev = (h: any): ConnectedDevice => ({ mac: s(h.PhysAddress).toUpperCase(), ip: ipOk(h.IPAddress) ? s(h.IPAddress) : undefined, name: /^unknown$/i.test(hostName(h)) ? undefined : hostName(h) || undefined });
+const dev = (h: any): ConnectedDevice => ({ mac: s(h.PhysAddress).toUpperCase(), ip: ipOk(h.IPAddress) ? s(h.IPAddress) : undefined, name: /^unknown$/i.test(hostName(h)) ? undefined : hostName(h) || undefined, ...(s(h.curHostName) && s(h.DeviceName) ? { hostName: s(h.DeviceName) } : {}), ...kindOf(zxKind(h.X_ZYXEL_ConnectionType)) });
+/** الصفحة نفسها فيها خانة الاسم (curHostName) */
+export const zxNameable = (o: any): boolean => hosts(o).some(h => 'curHostName' in h);
+export const zxNameOf = (o: any, mac: string): string | null => { const h = hosts(o).find(x => s(x.PhysAddress).toUpperCase() === mac.toUpperCase()); return h ? hostName(h) : null; };
+export const zxNamePayload = (o: any, mac: string, name: string) => { const h = hosts(o).find(x => s(x.PhysAddress).toUpperCase() === mac.toUpperCase()); const b = h && zxwBlockPayload(o, mac, !!h.Internet_Blocking_Enable); return b ? { ...b, HostName: name } : null; };
 const active = (h: any) => h.Active === undefined || h.Active === true || Number(h.Active) === 1;
 export const zxwDevices = (o: any): ConnectedDevice[] => hosts(o).filter(h => active(h) && !h.Internet_Blocking_Enable).map(dev);
 export const zxwBlocked = (o: any): ConnectedDevice[] => hosts(o).filter(h => !!h.Internet_Blocking_Enable).map(h => ({ ...dev(h), blocked: true }));
