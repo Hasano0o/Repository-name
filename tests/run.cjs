@@ -163,7 +163,7 @@ const files = [
   'src/drivers/huawei/opCellLock.ts',
   'src/drivers/huawei/apn-dns.ts',
   'src/drivers/huawei/carriers.ts', 'src/drivers/huawei/oldWeb.ts',
-  'src/drivers/huawei/extras.ts',
+  'src/drivers/huawei/extras.ts', 'src/drivers/huawei/ports.ts',
   'src/drivers/huawei/more.ts',
   'src/drivers/huawei/rsaEnc.ts',
   'src/drivers/huawei/wifi.ts',

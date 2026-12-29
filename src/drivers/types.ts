@@ -139,7 +139,19 @@ export interface RouterExtras {
   netWatch?: { on: boolean; url: string; times: number; gapSec: number };
   /** صحة الجهاز: البطارية والحرارة (°م) — throttle = الراوتر قاعد يخفّف قوته بسبب الحرارة */
   health?: { battery?: number; charging?: boolean; tempC?: number; throttle?: boolean };
+  /** منافذ مفتوحة يدوي لجهاز — undefined = الراوتر ما يدعمها من التطبيق */
+  ports?: PortRule[];
+  portMax?: number;
+  /** الراوتر ما عنده آي بي عام ← المنفذ ما ينوصل له من برّا البيت */
+  behindNat?: boolean;
+  /** أجهزة لها آي بي ثابت */
+  fixedIps?: FixedIp[];
+  fixedMax?: number;
+  /** الراوتر يحدّث نظامه لحاله */
+  autoUpdate?: boolean;
 }
+export interface PortRule { name: string; on: boolean; ip: string; from: number; to: number; lanFrom?: number; proto: 'both' | 'tcp' | 'udp' }
+export interface FixedIp { mac: string; ip: string; name: string }
 
 export interface TimeRule { id: string; mac: string; on: boolean; days: string; start: string; end: string; raw?: string }
 
@@ -610,6 +622,12 @@ export interface RouterDriver {
   setNat?(t: 'cone' | 'symmetric'): Promise<void>;
   setUpnp?(on: boolean): Promise<void>;
   setDmz?(on: boolean, ip: string, mac?: string): Promise<void>;
+  addPort?(r: PortRule): Promise<void>;
+  /** on = undefined ← حذف */
+  editPort?(r: PortRule, on?: boolean): Promise<void>;
+  /** ip = null ← شيل التثبيت */
+  setFixedIp?(h: { mac: string; ip: string | null; name?: string }): Promise<void>;
+  setAutoUpdate?(on: boolean): Promise<void>;
   setLedNight?(on: boolean, start: string, end: string): Promise<void>;
   setLed?(on: boolean): Promise<void>;
   setAutoReboot?(on: boolean): Promise<void>;

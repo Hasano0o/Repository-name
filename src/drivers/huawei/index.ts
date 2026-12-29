@@ -13,7 +13,7 @@ import { bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils';
 import {
   RouterDriver, Capability, Signal, ConnectedDevice, Usage, NetworkInfo, Traffic,
   BandConfig, SmsMessage, DeviceDetails, CellTower, CellLockTarget, CellLockState, DataPlan, ActiveLock,
-  ApnProfile, DnsConfig, Carrier, SignalSnapshot, TimeRule, BandRoles, DevModeState } from '../types';
+  ApnProfile, DnsConfig, Carrier, SignalSnapshot, TimeRule, PortRule, BandRoles, DevModeState } from '../types';
 import { http as rawHttp } from '../http';
 import { sesInfoCookie, hasSesTok, tokenFromReply, isHuaweiSessionReply, cookieShape, xmlUnesc, escCount, privacyNeed, privacyAccepted, privacyBrief, stateFlags } from './session';
 import { Platform } from 'react-native';
@@ -30,6 +30,7 @@ import { pageForcesAdmin, h168LoginUser } from './h168';
 import { isBadPassword, markBadPassword } from '../zte/formulaStore';
 import { parseTxPower, parseDlMcs, parseUlMcs } from '../../utils/linkHealth';
 import { endcPci, lteWidth, neighborPcis, nrWidth } from './oldWeb';
+import * as ports from './ports';
 import { buildSnapshot } from '../../utils/snapshot';
 import { noChange } from '../noChange';
 import { NetStandard, standardOf, standardBody, standardFullBody } from './netStandard';
@@ -2459,8 +2460,11 @@ export class HuaweiDriver implements RouterDriver {
     await this.writeNetMode({ mode });
   }
   // ───── APN و DNS (منفصلة في apn-dns.ts) ─────
+  /** وش تدعم صفحة هالراوتر (ports.ts) — مرة لكل جلسة */
+  private memo: NonNullable<ports.PortIo['memo']> = {};
   private io() {
     return {
+      memo: this.memo,
       get: (p: string) => this.get(p),
       post: (p: string, b: string) => this.post(p, b),
       log: (...a: unknown[]) => this.log(...a),
@@ -2505,6 +2509,10 @@ export class HuaweiDriver implements RouterDriver {
   setNat(t: 'cone' | 'symmetric') { return extras.setNat(this.io(), t); }
   setUpnp(on: boolean) { return extras.setUpnp(this.io(), on); }
   setDmz(on: boolean, ip: string, mac?: string) { return extras.setDmz(this.io(), on, ip, mac); }
+  addPort(r: PortRule) { return ports.addPort(this.io(), r); }
+  editPort(r: PortRule, on?: boolean) { return ports.editPort(this.io(), r, on); }
+  setFixedIp(h: { mac: string; ip: string | null; name?: string }) { return ports.setFixedIp(this.io(), h); }
+  setAutoUpdate(on: boolean) { return ports.setAutoUpdate(this.io(), on); }
   setLedNight(on: boolean, start: string, end: string) { return extras.setLedNight(this.io(), on, start, end); }
   setAutoReboot(on: boolean) { return extras.setAutoReboot(this.io(), on); }
   setGuest(on: boolean, offHours: number) { return extras.setGuest(this.io(), on, offHours); }

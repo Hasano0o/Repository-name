@@ -10,6 +10,7 @@
 import { RouterExtras, TimeRule } from '../types';
 import { noChange } from '../noChange';
 import { ensureSession, type Io } from './apn-dns';
+import { readPorts, type PortIo } from './ports';
 
 const tag = (xml: string, t: string) => xml.match(new RegExp(`<${t}>([^<]*)</${t}>`))?.[1];
 const inner = (xml: string) => xml.match(/<response>([\s\S]*)<\/response>/)?.[1] ?? '';
@@ -18,7 +19,7 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 const xml = (o: Record<string, string>) => Object.entries(o).map(([k, v]) => `<${k}>${esc(v)}</${k}>`).join('');
 const ok = async (io: Io, p: string) => { try { const x = await io.get(p); return x.includes('<error>') ? null : x; } catch { return null; } };
 
-export async function getExtras(io: Io): Promise<RouterExtras> {
+export async function getExtras(io: PortIo): Promise<RouterExtras> {
   await ensureSession(io);
   const out: RouterExtras = {};
   const nat = await ok(io, 'security/nat');
@@ -125,6 +126,8 @@ export async function getExtras(io: Io): Promise<RouterExtras> {
     const fw = await ok(io, 'security/firewall-switch');
     if (fw && (tag(fw, 'FirewallMainSwitch') === '0' || tag(fw, 'firewallurlfilterswitch') === '0')) { out.urlFilterOff = true; out.urlFilterCanOn = true; }
   }
+  // ── المنافذ · الآي بي الثابت · التحديث التلقائي (الواجهة القديمة) ──
+  Object.assign(out, await readPorts(io));
   // ── مدة التشغيل ──
   const bt = await ok(io, 'device/boot_time');
   if (bt && tag(bt, 'boot_time')) out.uptime = tag(bt, 'boot_time');

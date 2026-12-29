@@ -12,7 +12,7 @@ import { router, useLocalSearchParams, Href } from 'expo-router';
 import { SavedRouter, getRouter, getLabel, setPassword } from '../../src/store/routers';
 import { reportError } from '../../src/services/errors';
 import { withSession } from '../../src/store/sessions';
-import { ConnectedDevice, RouterExtras, TimeRule } from '../../src/drivers/types';
+import { ConnectedDevice, PortRule, RouterExtras, TimeRule } from '../../src/drivers/types';
 import { Icon } from '../../src/ui/Icon';
 import { FootWaves, HeroCard, RouterHero, SetRow } from '../../src/ui/ControlArt';
 import { FONT, fitW } from '../../src/ui/fonts';
@@ -20,10 +20,11 @@ import { Glow, Hint, K, PG, WavePage } from '../../src/ui/PageKit';
 import { isDark } from '../../src/ui/theme';
 
 import { EN_MODE, sheet, tr } from '../../src/i18n';
+import { toLatinDigits } from '../../src/i18n/lookup';
 /** تغييرها يعيد تشغيل الواي فاي — الجوال ينفصل وسطها */
 const RADIO: string[] = ['guest', 'b2.4', 'b5'];
 const NET_DROP = /تعذر الاتصال|ما رد|ما قدرنا نوصل|timeout|network|fetch|abort/i;
-type Key = 'nat' | 'upnp' | 'dmz' | 'led' | 'reboot' | 'guest' | 'b2.4' | 'b5' | 'rule' | 'url' | 'recover' | 'sleep' | 'wifi' | 'reset' | 'power' | 'watch';
+type Key = 'nat' | 'upnp' | 'dmz' | 'led' | 'reboot' | 'guest' | 'b2.4' | 'b5' | 'rule' | 'url' | 'recover' | 'sleep' | 'wifi' | 'reset' | 'power' | 'watch' | 'ports' | 'fixed' | 'autoup';
 
 const hhmm = (mins: number) => `${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')}`;
 /** مدة التشغيل: «01:01:47» → «ساعة و ١ دقيقة» */
@@ -70,6 +71,9 @@ const shiftTime = (t: string, mins: number) => {
 /** «https://www.TikTok.com/foo» → «tiktok.com» */
 const cleanUrl = (u: string) => u.trim().toLowerCase().replace(/^[a-z]+:\/\//, '').replace(/^www\./, '').replace(/[/?#].*$/, '');
 
+const PROTOS = [['both', 'الاثنين'], ['tcp', 'TCP'], ['udp', 'UDP']] as const;
+const portText = (p: PortRule) => (p.from === p.to ? `${p.from}` : `${p.from}-${p.to}`);
+interface PortSheet { kind: 'port' | 'ip'; devs: ConnectedDevice[]; mac: string; name: string; port: string; ip: string; proto: PortRule['proto']; err: string }
 const LED_PRESETS = [
   { label: '١٢ص – ٦ص', start: '00:00', end: '06:00' },
   { label: '١١م – ٧ص', start: '23:00', end: '07:00' },
@@ -143,6 +147,7 @@ export default function ControlCenter() {
   /** وقت مخصص لوضع الليل (طلب حسن ٢٩ نوفمبر) — null = مقفول */
   const [ledCustom, setLedCustom] = useState<{ start: string; end: string } | null>(null);
   const [ruleSheet, setRuleSheet] = useState<{ devs: ConnectedDevice[]; mac: string; days: string; start: string; end: string } | null>(null);
+  const [portSheet, setPortSheet] = useState<PortSheet | null>(null);
   const [urlInput, setUrlInput] = useState('');
   /** أجهزة الشبكة + اللي يتطبق عليها الحجب (فاضي = كل الأجهزة) — للراوترات اللي تدعم التخصيص */
   const [devList, setDevList] = useState<ConnectedDevice[]>([]);
@@ -210,6 +215,42 @@ export default function ControlCenter() {
     if (!info) return;
     const devs = await withSession(info, d => (d.getDevices ? d.getDevices() : Promise.resolve([] as ConnectedDevice[])), false).catch(() => []);
     setPicker(devs.filter(d => d.ip));
+  };
+
+  /* ═══ فتح منفذ وآي بي ثابت ═══ */
+  const openPortSheet = async (kind: PortSheet['kind']) => {
+    if (!info) return;
+    const devs = await withSession(info, d => (d.getDevices ? d.getDevices() : Promise.resolve([] as ConnectedDevice[])), false).catch(() => []);
+    if (mounted.current) setPortSheet({ kind, devs: devs.filter(d => d.mac && /^\d+\.\d+\.\d+\.\d+$/.test(d.ip ?? '')), mac: '', name: '', port: '', ip: '', proto: 'both', err: '' });
+  };
+  const savePort = () => {
+    const p = portSheet, dev = p?.devs.find(d => d.mac === p.mac);
+    if (!p) return;
+    const bad = (err: string) => setPortSheet({ ...p, err });
+    if (!dev?.ip) return bad('اختر الجهاز أول.');
+    if (p.kind === 'ip') {
+      const ip = toLatinDigits(p.ip).trim(), mac = dev.mac.toUpperCase();
+      if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) return bad('اكتب الآي بي كامل، مثل 192.168.8.120');
+      setPortSheet(null);
+      return void apply('fixed', d => d.setFixedIp({ mac, ip, name: dev.hostName || dev.name }), x => !!x.fixedIps?.some(f => f.mac === mac && f.ip === ip));
+    }
+    const m = toLatinDigits(p.port).trim().match(/^(\d{1,5})(?:\s*-\s*(\d{1,5}))?$/);
+    const from = Number(m?.[1]), to = Number(m?.[2] ?? m?.[1]);
+    if (!m || from < 1 || to > 65535 || from > to) return bad('اكتب رقم من 1 إلى 65535، أو مدى مثل 3074-3080');
+    const r: PortRule = { name: p.name, on: true, ip: dev.ip, from, to, proto: p.proto };
+    setPortSheet(null);
+    void apply('ports', d => d.addPort(r), x => !!x.ports?.some(y => y.ip === r.ip && y.from === from && y.to === to && y.proto === r.proto));
+  };
+  const removePort = (p: PortRule) => Alert.alert('إغلاق المنفذ', `بنقفل المنفذ ${portText(p)} عن ${devNames[p.ip] || p.ip}.`, [
+    { text: 'إلغاء', style: 'cancel' },
+    { text: 'احذف', style: 'destructive', onPress: () => apply('ports', d => d.editPort(p), x => !x.ports?.some(y => y.ip === p.ip && y.from === p.from && y.to === p.to && y.proto === p.proto)) },
+  ]);
+  const setUpdates = (on: boolean) => {
+    const go = () => apply('autoup', d => d.setAutoUpdate(on), x => x.autoUpdate === on);
+    if (on) return void go();
+    Alert.alert('إيقاف التحديث التلقائي', 'الراوتر ما يحدّث نظامه لحاله، فما توصله إصلاحات الأمان إلا لو حدّثته بنفسك من صفحته.', [
+      { text: 'إلغاء', style: 'cancel' }, { text: 'أوقفه', style: 'destructive', onPress: go },
+    ]);
   };
 
   const bandOff = (band: '2.4' | '5') => Alert.alert(
@@ -330,7 +371,7 @@ export default function ControlCenter() {
     }
   };
 
-  const empty = ex && !ex.nat && ex.upnp === undefined && !ex.dmz && !ex.ledNight && ex.led === undefined && !ex.autoReboot && !ex.guest && !ex.bands && !ex.timeRules && !ex.urlBlocks && ex.autoRecover === undefined && ex.wifiSleep === undefined && !ex.health && ex.directPower === undefined && !ex.netWatch;
+  const empty = ex && !ex.nat && ex.upnp === undefined && !ex.dmz && !ex.ledNight && ex.led === undefined && !ex.autoReboot && !ex.guest && !ex.bands && !ex.timeRules && !ex.urlBlocks && ex.autoRecover === undefined && ex.wifiSleep === undefined && !ex.health && ex.directPower === undefined && !ex.netWatch && !ex.ports && !ex.fixedIps && ex.autoUpdate === undefined;
   const toggleOpen = (k: string) => setOpen(o => (o === k ? '' : k));
   /** صف يفتح تحته */
   const fold = (k: string) => ({ open: open === k, onPress: () => toggleOpen(k) });
@@ -386,6 +427,51 @@ export default function ControlCenter() {
                         ))}
                       </View>
                     )}
+              </SetRow>
+            )}
+            {!!ex?.ports && (
+              <SetRow icon={<Icon name="login" size={22} color={w} stroke={2.3} />} hue="purple" title="فتح منفذ لجهاز" sub="لكاميرا أو سيرفر أو لعبة تطلب رقم منفذ معيّن." {...fold('ports')}
+                right={busy === 'ports' ? <ActivityIndicator color={K.violet} /> : ex.ports.length ? <Badge text={String(ex.ports.length)} tone="info" /> : undefined}>
+                {open === 'ports' && (
+                  <View style={{ gap: 9 }}>
+                    {ex.behindNat && <Badge text="⚠️ خطك بدون آي بي عام — المنفذ ما ينوصل له من برّا البيت" tone="warn" />}
+                    {ex.ports.map((p, i) => (
+                      <View key={i} style={s.rule}>
+                        <View style={{ flex: 1, gap: 2 }}>
+                          <Text style={s.ruleDev} numberOfLines={1}>{p.name ? `${portText(p)} · ${p.name}` : portText(p)}</Text>
+                          <Text style={s.ruleTime} numberOfLines={1}>{devNames[p.ip] || p.ip} · {p.proto === 'both' ? 'TCP + UDP' : p.proto.toUpperCase()}</Text>
+                        </View>
+                        <Switch value={p.on} disabled={!!busy} {...TRACK}
+                          onValueChange={v => apply('ports', d => d.editPort(p, v), x => !!x.ports?.some(y => y.ip === p.ip && y.from === p.from && y.proto === p.proto && y.on === v))} />
+                        <Pressable onPress={() => removePort(p)} disabled={!!busy} hitSlop={8} accessibilityRole="button" accessibilityLabel="احذف" style={s.ruleDel}><Icon name="trash" size={16} color={K.red} /></Pressable>
+                      </View>
+                    ))}
+                    {ex.ports.length < (ex.portMax ?? 16) && (
+                      <Pressable onPress={() => openPortSheet('port')} disabled={!!busy} style={s.addBtn}><Icon name="plus" size={16} color={K.blue} stroke={2.4} /><Text style={s.addTxt}>افتح منفذ</Text></Pressable>
+                    )}
+                  </View>
+                )}
+              </SetRow>
+            )}
+            {!!ex?.fixedIps && (
+              <SetRow icon={<Icon name="pin" size={23} color={w} />} hue="green" title="آي بي ثابت لجهاز" sub="الجهاز ياخذ نفس الآي بي دايماً. ثبّته قبل ما تفتح له منفذ." {...fold('fixed')}
+                right={busy === 'fixed' ? <ActivityIndicator color={K.violet} /> : ex.fixedIps.length ? <Badge text={String(ex.fixedIps.length)} tone="info" /> : undefined}>
+                {open === 'fixed' && (
+                  <View style={{ gap: 9 }}>
+                    {ex.fixedIps.map(f => (
+                      <View key={f.mac} style={s.rule}>
+                        <View style={{ flex: 1, gap: 2 }}>
+                          <Text style={s.ruleDev} numberOfLines={1}>{devNames[f.mac] || f.name || f.mac}</Text>
+                          <Text style={s.ruleTime}>{f.ip}</Text>
+                        </View>
+                        <Pressable onPress={() => apply('fixed', d => d.setFixedIp({ mac: f.mac, ip: null }), x => !x.fixedIps?.some(y => y.mac === f.mac))} disabled={!!busy} hitSlop={8} accessibilityRole="button" accessibilityLabel="احذف" style={s.ruleDel}><Icon name="trash" size={16} color={K.red} /></Pressable>
+                      </View>
+                    ))}
+                    {ex.fixedIps.length < (ex.fixedMax ?? 32) && (
+                      <Pressable onPress={() => openPortSheet('ip')} disabled={!!busy} style={s.addBtn}><Icon name="plus" size={16} color={K.blue} stroke={2.4} /><Text style={s.addTxt}>ثبّت آي بي لجهاز</Text></Pressable>
+                    )}
+                  </View>
+                )}
               </SetRow>
             )}
             {!!ex?.dmz && (
@@ -624,6 +710,12 @@ export default function ControlCenter() {
               </SetRow>
             )}
 
+            {ex?.autoUpdate !== undefined && (
+              <SetRow icon={<Icon name="refresh" size={23} color={w} stroke={2.3} />} hue="blue" title="تحديث الراوتر التلقائي"
+                sub={ex.autoUpdate ? 'شغّال — الراوتر يحدّث نظامه لحاله، والتحديث ممكن يغيّر بعض الميزات.' : 'طافي — نظام الراوتر يبقى على نسخته لين تحدّثه بنفسك.'}
+                right={<Toggle value={ex.autoUpdate} busy={busy === 'autoup'} onChange={setUpdates} />} />
+            )}
+
             {(ex?.uptime || ex?.autoRecover !== undefined || ex?.health || ex?.netWatch) && (
               <SetRow icon={<PG n="tools" size={23} color={w} />} hue="teal" title="الصيانة" warn={hot} {...fold('care')}
                 sub={ex?.health?.throttle ? 'الراوتر حار وقاعد يخفّف قوته — افتح وشف الحل.' : hot ? 'حرارة الراوتر عالية — افتح وشف الحل.' : 'صحة الراوتر، ورجوع النت لحاله لو طاح.'}>
@@ -735,6 +827,64 @@ export default function ControlCenter() {
             )) : <Text style={[s.rowSub, { textAlign: 'center', padding: 20 }]}>ما لقينا أجهزة متصلة</Text>}
           </ScrollView>
         </View>
+      </Modal>
+
+      <Modal visible={!!portSheet} transparent animationType="slide" onRequestClose={() => setPortSheet(null)} statusBarTranslucent>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, justifyContent: 'flex-end' }}>
+        <Pressable style={s.backdrop} onPress={() => setPortSheet(null)} />
+        {portSheet && (
+          <View style={[s.sheet, { paddingBottom: insets.bottom + 16 }]}>
+            <View style={s.grip} />
+            <Text style={s.sheetTitle}>{portSheet.kind === 'port' ? 'افتح منفذ لجهاز' : 'آي بي ثابت لجهاز'}</Text>
+            <Text style={s.sheetSub}>{portSheet.kind === 'port' ? 'أي أحد من برّا يقدر يوصل للجهاز على هالمنفذ. افتح اللي تحتاجه بس.' : 'لو غيّرت الرقم، افصل الجهاز ورجّعه عشان ياخذ الجديد.'}</Text>
+            <Text style={s.label}>الجهاز</Text>
+            <ScrollView style={{ maxHeight: 150 }} keyboardShouldPersistTaps="handled">
+              <View style={s.chips}>
+                {portSheet.devs.length ? portSheet.devs.map(d => {
+                  const on = portSheet.mac === d.mac;
+                  return (
+                    <Pressable key={d.mac} style={[s.chip, on && s.chipOn]}
+                      onPress={() => setPortSheet({ ...portSheet, mac: d.mac, err: '', ip: ex?.fixedIps?.find(f => f.mac === d.mac.toUpperCase())?.ip ?? d.ip ?? '' })}>
+                      <Text style={[s.chipTxt, on && s.chipTxtOn]} numberOfLines={1}>{d.name || d.ip || d.mac}</Text>
+                    </Pressable>
+                  );
+                }) : <Text style={s.rowSub}>ما لقينا أجهزة متصلة</Text>}
+              </View>
+            </ScrollView>
+            {portSheet.kind === 'port' ? (
+              <>
+                <Text style={s.label}>رقم المنفذ</Text>
+                <View style={s.urlRow}>
+                  <TextInput value={portSheet.port} onChangeText={t => setPortSheet(p => p && ({ ...p, port: t, err: '' }))} placeholder="3074" placeholderTextColor={K.muted}
+                    keyboardType="numbers-and-punctuation" maxLength={11} autoCorrect={false} style={s.urlInput} />
+                  <TextInput value={portSheet.name} onChangeText={t => setPortSheet(p => p && ({ ...p, name: t.replace(/[^A-Za-z0-9 _-]/g, '') }))} placeholder="PS5" placeholderTextColor={K.muted}
+                    maxLength={32} autoCorrect={false} accessibilityLabel="اسم المنفذ" style={s.urlInput} />
+                </View>
+                <Text style={s.rowSub}>الخانة الثانية اسم بالإنجليزي، اختياري.</Text>
+                <View style={[s.seg, { marginTop: 8 }]}>
+                  {PROTOS.map(([v, t]) => (
+                    <Pressable key={v} onPress={() => setPortSheet({ ...portSheet, proto: v })} style={[s.segBtn, portSheet.proto === v && s.segOn]}>
+                      <Text style={[s.segTxt, portSheet.proto === v && s.segTxtOn]}>{t}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </>
+            ) : (
+              <>
+                <Text style={s.label}>الآي بي</Text>
+                <View style={s.urlRow}>
+                  <TextInput value={portSheet.ip} onChangeText={t => setPortSheet(p => p && ({ ...p, ip: t, err: '' }))} placeholder="192.168.8.120" placeholderTextColor={K.muted}
+                    keyboardType="numbers-and-punctuation" maxLength={15} autoCorrect={false} style={s.urlInput} />
+                </View>
+              </>
+            )}
+            {!!portSheet.err && <Text style={s.errTxt}>{portSheet.err}</Text>}
+            <Pressable onPress={savePort} style={({ pressed }) => [s.saveBtn, pressed && { opacity: 0.85 }]}>
+              <Text style={s.saveTxt}>{portSheet.kind === 'port' ? 'افتح المنفذ' : 'ثبّت'}</Text>
+            </Pressable>
+          </View>
+        )}
+        </KeyboardAvoidingView>
       </Modal>
 
       <Modal visible={!!ruleSheet} transparent animationType="slide" onRequestClose={() => setRuleSheet(null)}>
