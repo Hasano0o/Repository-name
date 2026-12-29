@@ -3,6 +3,7 @@
 
   POST /live-api/pro/hook     ← RevenueCat Webhook (ترويسة Authorization = data/rc_hook_secret)
   python3 prosubs.py --stats  ← كم مشترك الحين
+  bash prosubs.sh --list      ← كل اشتراك (آيفون/أندرويد) + هل فيه تنبيه ما وصل (قراءة بس، بدون إعادة تشغيل)
 
 - التركيب: bash live-server/prosubs.sh (يولّد السر ويعيد تشغيل الخدمة) · التراجع: prosubs.sh --off
 - ما نحفظ ولا نرسل هوية العضو: رقم العملية محفوظ كبصمة بس.
@@ -14,6 +15,7 @@ import hashlib
 import hmac
 import html
 import json
+import os
 import sqlite3
 import sys
 import time
@@ -23,7 +25,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
 
-DATA = Path(__file__).resolve().parent / "data"
+DATA = Path(os.environ.get("BANDLY_DATA") or Path(__file__).resolve().parent / "data")
 RIYADH = timezone(timedelta(hours=3))
 USD_SAR = 3.75
 MAX_BODY = 64_000
@@ -245,5 +247,32 @@ def facts(day: str | None = None, now_ms: int | None = None) -> dict | None:
                    **{k: n.get(k, 0) for k in ("renewal", "cancel", "billing", "refund")}}}
 
 
+def listing(now_ms: int | None = None) -> str:
+    """المشتركين الحين حسب المتجر + آخر حدث وصل من RevenueCat. ما فيه أسماء: آبل وقوقل ما يعطونها."""
+    if not (DATA / "prosubs.sqlite").exists():
+        return "ما وصل من RevenueCat أي حدث للحين"
+    now = now_ms or int(time.time() * 1000)
+    when = lambda ms: datetime.fromtimestamp(ms / 1000, RIYADH).strftime("%m-%d %H:%M")
+    c = _db()
+    try:
+        rows = c.execute("select store,plan,trial,renew,exp,at from sub where sandbox=0 and exp>? order by at desc", (now,)).fetchall()
+        last = c.execute("select max(at) from ev where sandbox=0 and kind!='test'").fetchone()[0]
+        lost = c.execute("select kind,at from ev where sandbox=0 and sent=0 order by at desc").fetchall()
+    finally:
+        c.close()
+    out = []
+    for name, mine in (("🍎 آيفون", lambda s: s != "PLAY_STORE"), ("🤖 أندرويد", lambda s: s == "PLAY_STORE")):
+        rs = [r for r in rows if mine(r[0])]
+        out.append(f"{name}: {len(rs)} (مدفوع {sum(not r[2] for r in rs)} · تجربة {sum(bool(r[2]) for r in rs)})")
+        out += [f"  {'تجربة' if t else 'مدفوع'} · {p} · لين {_day(x)} · {'يتجدد' if rn else 'ألغى التجديد'} · آخر حركة {when(a)}"
+                for _, p, t, rn, x, a in rs]
+    out.append(f"آخر حدث وصل من المتاجر: {when(last) if last else 'ما فيه'}")
+    out.append(f"تنبيهات ما وصلت البوت: {len(lost)}")
+    out += [f"  {TITLE.get(k, k)} · {when(a)}" for k, a in lost[:20]]
+    return "\n".join(out)
+
+
+if __name__ == "__main__" and "--list" in sys.argv:
+    print(listing())
 if __name__ == "__main__" and "--stats" in sys.argv:
     print(facts() or "ما فيه عمليات حقيقية للحين")

@@ -2,11 +2,15 @@
 # تنبيهات اشتراكات Bandly Pro للبوت (RevenueCat Webhook) — على الرسيفر:
 #   bash prosubs.sh            ← تركيب/تحديث + يطبع الرابط والسر
 #   bash prosubs.sh --secret   ← يطبع السر مرة ثانية
+#   bash prosubs.sh --list     ← المشتركين الحين: آيفون وأندرويد (قراءة بس)
 #   bash prosubs.sh --off      ← يوقف الاستقبال (التراجع)
 set -e
 D=/root/bandly-live; S=$D/data/rc_hook_secret; SRC=$(cd "$(dirname "$0")" && pwd)
 URL=https://has-host.com/live-api/pro/hook
 case "$1" in
+  --list)
+    PY=$(systemctl show -p ExecStart --value bandly-live | grep -oE '/[^ ;]*/bin/' | head -1)python3; [ -x "$PY" ] || PY=python3
+    BANDLY_DATA=$D/data exec "$PY" "$SRC/prosubs.py" --list;;
   --secret) cat "$S"; exit 0;;
   --off) rm -f "$S"; echo "✓ وقفت تنبيهات الاشتراكات (احذف الـ Webhook من RevenueCat بعد)"; exit 0;;
 esac
