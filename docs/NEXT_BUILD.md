@@ -14,6 +14,8 @@
   1. شيك صور EAS المتاحة (docs.expo.dev ← build-reference/infrastructure) وإن Expo SDK 57 يدعم Xcode 27؛ لو ما يدعمه ← ترقية Expo SDK (فرع لحاله + اختبار كامل: الويدجت، صيد الإشارة، bandly-tls، bandly-cell، react-native-purchases).
   2. حط في `eas.json` تحت `ios-store`: `"ios": { "image": "<صورة فيها Xcode 27>" }` (أو `"latest"`).
   3. بعد الرفع تأكد إن إيميل آبل ما يرجع فيه ITMS-90725.
+- **٢٩ ديسمبر ٢٠٢٦ — EAS وفّر Xcode 27** (docs.expo.dev ← infrastructure): `macos-tahoe-26.6-xcode-27.2` · `…-27.0` · `latest` = 27.1 RC. `sdk-57` باقي على Xcode 26.6.
+  ⚠️ على SDK 57 لا تغيّر الصورة لحالها: التطبيق ما يفتح على iOS 27 إلا بدورة حياة UIKit scene ← `ios.enableSceneSupport` في `expo-build-properties` (تأكد إن النسخة المركبة تدعمه)، أو ترقية SDK 58. لازم تجربة TestFlight على آيفون حقيقي قبل المراجعة.
 - آخر موعد آمن: بناء iOS واحد على الأقل بـ Xcode 27 **قبل نهاية مارس ٢٠٢٧**.
 
 ## ⚠️ البناء الجاي للآيفون — يرجع للرسيفر (٢٦ ديسمبر ٢٠٢٦)
