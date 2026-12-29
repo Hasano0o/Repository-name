@@ -3,10 +3,11 @@
  * بدون شريحة ← صفحة «راوتر واي فاي». المرحلة ١ (الدخول · الأجهزة · النت من وين) مؤكدة ميداني على C50 (صورة عضو ٢٥ ديسمبر ١٢:٤٤).
  * المرحلة ٢ (٢٥ ديسمبر): الحظر · تحديد السرعة · الواي فاي (اسم/كلمة/قناة/تشغيل) · الضيوف · DNS · UPnP · DMZ · الأنوار · إعادة التشغيل —
  * من كود صفحات C50/C80 (parse.ts)، كل تغيير نقرأه بعده. المرحلة ٢ لسا ما انجرّبت ميداني.
+ * موديلات الشريحة (Archer MR505 — ٢٩ ديسمبر): نفس الواجهة + بلوكات LTE ‏(lte.ts). قراءة بس، وما تأثر على موديلات الواي فاي.
  */
 import { nameIn, saveName } from '../hostName';
 import { noChange } from '../noChange';
-import { RouterDriver, Capability, DeviceDetails, ConnectedDevice, Uplink, RouterExtras, WifiRadio, DnsConfig, Traffic, SpeedLimit } from '../types';
+import { RouterDriver, Capability, DeviceDetails, ConnectedDevice, Uplink, RouterExtras, WifiRadio, DnsConfig, Traffic, SpeedLimit, Signal, NetworkInfo, Carrier, CellTower, SignalSnapshot } from '../types';
 import { sha256 } from '@noble/hashes/sha2';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
 import { http } from '../http';
@@ -20,6 +21,8 @@ import {
   SB, SU, SU_CODE, SU_SEC, SU_TRIES, SuAuth, SuBlock, sameMac, suAuth, suBlacklist, suBlocks, suChannels, suClients, suCmd, suCountryChannels,
   suDevice, suIsPage, suPatch, suRate, suRsa, suSessionId, suSplit, suUplink, suVals,
 } from './parse';
+import { SL, SL_DUMP, suCarriers, suCells, suHasSim, suLteTraffic, suNet, suSignal } from './lte';
+import { buildSnapshot } from '../../utils/snapshot';
 
 interface SuEnc { keys: TpKeys; nn: string; ee: string; seq: number }
 interface SuSession { id: string; enc: SuEnc | null; fp: string; at: number }
@@ -46,6 +49,43 @@ export class TplinkSuDriver implements RouterDriver {
   private reloginAt = 0;
 
   private base() { return 'http://' + this.host.replace(/^https?:\/\//, '').replace(/\/+$/, ''); }
+  /** فيه شريحة ← نركّب قراءات الشريحة على النسخة (صفحة الراوتر تعرض عداد الإشارة لو getSignal موجود) */
+  private sim = false;
+  private nr = false;
+  getSignal?: () => Promise<Signal>;
+  getNetworkInfo?: () => Promise<NetworkInfo>;
+  getCarriers?: () => Promise<Carrier[]>;
+  getCells?: () => Promise<CellTower[]>;
+  getSnapshot?: () => Promise<SignalSnapshot>;
+  private noteDevice(b?: SuBlock) {
+    if (!b || this.sim || !suHasSim(b)) return;
+    this.sim = true;
+    this.nr = /\bNX\d/i.test(b.f.modelName ?? '') || /(^|\s)5G(\s|$)/i.test(b.f.fullName ?? '');
+    this.getSignal = async () => {
+      const x = await this.lte();
+      if (!x[SL.cells] && !x[SL.link]) throw new Error('الراوتر ما رد على قراءة الإشارة');
+      return suSignal(x);
+    };
+    this.getNetworkInfo = async () => suNet(await this.lte(), this.nr);
+    this.getCarriers = async () => suCarriers((await this.lte())[SL.cells]);
+    this.getCells = async () => suCells((await this.lte())[SL.cells]);
+    this.getSnapshot = async () => {
+      const x = await this.lte();
+      return buildSnapshot(suSignal(x), suCarriers(x[SL.cells]), suCells(x[SL.cells]), { driverId: this.id, driverName: this.name });
+    };
+  }
+  /** الصفحة تطلب الإشارة والشبكة والدمج مع بعض ← قراءة وحدة تكفيهم */
+  private lteAt = 0;
+  private lteRun: Promise<Record<string, SuBlock>> | null = null;
+  private lte(): Promise<Record<string, SuBlock>> {
+    if (this.lteRun && Date.now() - this.lteAt < 800) return this.lteRun;
+    this.lteAt = Date.now();
+    const run = this.readMany([SL.link, SL.isp, SL.cells, SL.wan]).then(suBlocks);
+    this.lteRun = run;
+    run.catch(() => { if (this.lteRun === run) this.lteRun = null; });
+    return run;
+  }
+
   private setModel(m: string) { this.model = m; this.name = /tp-?link/i.test(m) ? m : `TP-Link ${m}`; }
 
   private async post(q: string, body: string, timeout = 10000): Promise<{ status: number; text: string }> {
@@ -59,7 +99,9 @@ export class TplinkSuDriver implements RouterDriver {
   /** معلومات الجهاز تنقرأ بدون دخول ولا تشفير (الصفحة نفسها تعرض الموديل قبل الدخول) */
   private async deviceNoLogin() {
     const a = suSplit((await this.post('code=2&asyn=1', SU.device, 5000)).text);
-    return a?.code === 0 ? suDevice(suBlocks(a.data)[SU.device]) : null;
+    const b = a?.code === 0 ? suBlocks(a.data)[SU.device] : undefined;
+    this.noteDevice(b);
+    return suDevice(b);
   }
 
   async detect(host: string): Promise<boolean> {
@@ -77,6 +119,10 @@ export class TplinkSuDriver implements RouterDriver {
 
   async identify(): Promise<ModelProfile | null> {
     const key = this.model.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    if (this.sim) return {
+      id: 'tplink-su-lte' + (key ? '-' + key : ''), label: this.name, brand: 'tplink', tech: this.nr ? '5G' : '4G', writeUnverified: true,
+      note: 'راوتر شريحة. المتاح للحين: الإشارة والدمج، الأجهزة والحظر، الواي فاي، وإعادة التشغيل. اختيار الترددات لسا ما انفتح.',
+    };
     return {
       id: 'tplink-su' + (key ? '-' + key : ''), label: this.name, brand: 'tplink', tech: '4G', writeUnverified: true,
       note: 'راوتر واي فاي بدون شريحة — ما فيه إشارة ولا ترددات نقرأها. المتاح: الأجهزة والحظر، الواي فاي، شبكة الضيوف، DNS، وإعادة التشغيل.',
@@ -96,7 +142,9 @@ export class TplinkSuDriver implements RouterDriver {
     const sh = SHARED.get(host);
     if (sh && !opts?.fresh && sh.fp === fp && Date.now() - sh.at < SHARED_AGE) {
       this.s = sh; this.creds = { user: username, password };
-      if ((await this.readOnce([SU.device]).catch(() => null))?.b[SU.device]) { diag('[tpsu] جلسة قائمة ← كمّلنا عليها ✓'); return; }
+      const b = (await this.readOnce([SU.device]).catch(() => null))?.b[SU.device];
+      this.noteDevice(b);
+      if (b) { diag('[tpsu] جلسة قائمة ← كمّلنا عليها ✓'); return; }
     }
     SHARED.delete(host);
     this.s = null;
@@ -143,7 +191,9 @@ export class TplinkSuDriver implements RouterDriver {
     this.s = { id, enc, fp, at: Date.now() };
     this.creds = { user: username, password };
     await markBadPassword(key, null);
-    const ok = !!(await this.readOnce([SU.device]).catch(() => null))?.b[SU.device];
+    const dev = (await this.readOnce([SU.device]).catch(() => null))?.b[SU.device];
+    this.noteDevice(dev);
+    const ok = !!dev;
     diag(`[tpsu] login ✓ · ${enc ? 'مشفّر' : 'بدون تشفير'} · القراءة ${ok ? '✓' : '✗'}`);
     if (!ok) { this.s = null; throw new Error('دخلنا الراوتر بس ما قدرنا نقرأ منه — اضغط «أرسل الخطأ للمطوّر»'); }
     SHARED.set(host, this.s);
@@ -290,6 +340,10 @@ export class TplinkSuDriver implements RouterDriver {
   }
   /** سرعة البيت الحين = مجموع الأجهزة */
   async getTraffic(): Promise<Traffic> {
+    if (this.sim) {
+      const t = suLteTraffic((await this.read([SL.usage]))?.b[SL.usage]);
+      if (t) return t;
+    }
     if ((await this.switches()).speedLimit !== '1') throw new Error('راوترك ما يعرض السرعة اللحظية');
     const b = (await this.read([SU.clients]))?.b[SU.clients];
     if (!b) throw new Error(NO_REPLY);
@@ -467,18 +521,20 @@ export class TplinkSuDriver implements RouterDriver {
 
   /** النت جاي من وين (WAN) — قراءة بس */
   async getUplink(): Promise<Uplink | null> {
+    if (this.sim) return null; // النت من الشريحة — بلوك WAN كله أصفار
     return suUplink((await this.read([SU.wan]))?.b[SU.wan]);
   }
 
-  afterLoginPages(): string[] { return DUMP.map(x => `/_bandly/tpsu/${x.replace('|', '_').replace(/,/g, '-')}.txt`); }
+  private dump(): string[] { return this.sim ? [...DUMP, ...SL_DUMP] : DUMP; }
+  afterLoginPages(): string[] { return this.dump().map(x => `/_bandly/tpsu/${x.replace('|', '_').replace(/,/g, '-')}.txt`); }
   async fetchAuthPage(path: string): Promise<{ ok: boolean; status: number; text: string; type: string }> {
     const m = path.match(/^\/_bandly\/tpsu\/(\d+)_(\d+)-(\d+)-(\d+)\.txt$/);
     const id = m ? `${m[1]}|${m[2]},${m[3]},${m[4]}` : '';
-    if (!DUMP.includes(id)) return { ok: false, status: 0, text: '', type: '' };
+    if (!this.dump().includes(id)) return { ok: false, status: 0, text: '', type: '' };
     const r = await this.read([id]).catch(() => null);
     const text = (r?.text ?? '')
       .replace(/([0-9A-F]{2}[-:][0-9A-F]{2}[-:][0-9A-F]{2})([-:][0-9A-F]{2}){3}/gi, '$1-••-••-••')
-      .replace(/^((?:\w*(?:key|secret|pwd|pass|ssid)\w*|(?:reserved_)?name)(?: \d+)?) .*$/gim, '$1 •');
+      .replace(/^((?:\w*(?:key|secret|pwd|pass|ssid)\w*|(?:reserved_)?name|username|serialNumber|deviceId|warnSimNumber)(?: \d+)?) .*$/gim, '$1 •');
     return { ok: true, status: 200, text: text ? scrubLive(text) : '(فاضي)', type: 'text/plain' };
   }
 }

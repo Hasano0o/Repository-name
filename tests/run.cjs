@@ -221,7 +221,7 @@ const files = [
   'src/drivers/aurora/index.ts',
   'src/drivers/tpmr/parse.ts',
   'src/drivers/tpmr/index.ts',
-  'src/drivers/tpsu/parse.ts',
+  'src/drivers/tpsu/parse.ts', 'src/drivers/tpsu/lte.ts',
   'src/drivers/tpsu/index.ts',
   'src/drivers/deco/parse.ts',
   'src/drivers/deco/index.ts',

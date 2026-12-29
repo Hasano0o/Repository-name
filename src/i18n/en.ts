@@ -6515,4 +6515,6 @@ export const EN_PATTERNS: Record<string, string> = {
   "كلّم المبرمج في تيليجرام يشرح لك.": "Message the developer on Telegram for help.",
   "صفحة إضافة الراوتر بشكل جديد": "New “Add router” page",
   "خطوات أوضح واختيار نوع الراوتر بضغطة، نهاري وليلي": "Clearer steps and one-tap router type, light and dark",
+  "دعم جديد: TP-Link MR505 — الإشارة والدمج (تجريبي)": "New support: TP-Link MR505 — signal and aggregation (experimental)",
+  "راوتر شريحة. المتاح للحين: الإشارة والدمج، الأجهزة والحظر، الواي فاي، وإعادة التشغيل. اختيار الترددات لسا ما انفتح.": "A SIM router. Available for now: signal and aggregation, devices and blocking, Wi-Fi, and reboot. Band selection isn't open yet.",
 };

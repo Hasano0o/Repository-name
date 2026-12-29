@@ -125,7 +125,7 @@ function router(o: { cfg?: Record<string, string>; refuse?: string; password?: s
       return say('00000\r\n');
     }
     if (code === '2') {
-      if (!id) return body === '0|1,0,0' ? res(200, '00000\r\n' + BLOCKS[body]) : chal(st.state);
+      if (!id) return body === '0|1,0,0' ? res(200, '00000\r\n' + get(body)) : chal(st.state);
       if (id !== st.id || (o.expireAfter !== undefined && st.logins === 1 && st.reads >= o.expireAfter)) return chal(4);
       st.reads++;
       let q = body;
@@ -341,4 +341,77 @@ test('tpsu: DNS + رفض الراوتر يوصل العضو + إعادة الت�
   assert.equal(st.reboots, 1);
   const r = await inside({ refuse: '00003' });
   await assert.rejects(r.d.setUpnp(false), /رفض التغيير \(رمز 3\)/);
+});
+
+/* ═══ Archer MR505 (شريحة) — أسماء الخانات من DataBlock في frame2.js حق الراوتر؛ القيم افتراضية بنفس وحدات صفحته ═══ */
+const MR = (over: Record<string, string> = {}): Record<string, string> => {
+  const cell = (i: number, f: Record<string, string>) => Object.entries(f).map(([k, v]) => `${k} ${i} ${v}\r\n`).join('');
+  return {
+    '0|1,0,0': 'id 0|1,0,0\r\nfullName 4G+%20Cat6%20AC1200%20Wireless%20Dual%20Band%20Gigabit%20Router\r\nmodelName Archer%20MR505\r\nsoftVer 1.14.2%20Build%20260114\r\nhardVer Archer%20MR505%201.0\r\nserialNumber 22522W0001\r\n',
+    '139|1,0,0': 'id 139|1,0,0\r\nenableDataLimit 0\r\ntotalStatistics 5000000000\r\ncurTxSpeed 2048\r\ncurRxSpeed 1048576\r\n',
+    '140|1,0,0': 'id 140|1,0,0\r\nsimStatus 3\r\nnetworkType 7\r\nroamingStatus 0\r\nsignalStrength 3\r\n',
+    '144|1,0,0': 'id 144|1,0,0\r\nispName STC\r\nspn \r\nispMcc 420\r\nispMnc 1\r\n',
+    '151|1,0,0': 'id 151|1,0,0\r\n'
+      + cell(0, { networkType: '7', cellConnectionStatus: '1', band: '3', cid: '25856257', PCI: '0', TAC: '1201', upBandWidth: '20000', downBandWidth: '20000', signalStrength: '3', RSRP: '-95', RSRQ: '-11', SNR: '125', ARFCN: '1650', CQI: '11', RI: '2', downMCS: '17', upMCS: '9' })
+      + cell(1, { networkType: '7', cellConnectionStatus: '2', band: '1', cid: '', PCI: '88', TAC: '', upBandWidth: '0', downBandWidth: '15000', signalStrength: '2', RSRP: '-101', RSRQ: '-13', SNR: '-20', ARFCN: '300', CQI: '0', RI: '0', downMCS: '', upMCS: '' })
+      + cell(2, { networkType: '0', cellConnectionStatus: '0', band: '0', cid: '0', PCI: '0', TAC: '0', upBandWidth: '0', downBandWidth: '0', signalStrength: '0', RSRP: '0', RSRQ: '0', SNR: '0', ARFCN: '0', CQI: '0', RI: '0', downMCS: '0', upMCS: '0' }),
+    '153|1,0,0': 'id 153|1,0,0\r\nip 10.1.2.3\r\nstatus 2\r\ninternetDnsDetect 1\r\n',
+    '143|1,0,0': 'id 143|1,0,0\r\napn jawalnet\r\nusername hasan\r\npassword secret99\r\nantennaType 1\r\n',
+    ...over,
+  };
+};
+
+test('tpsu: MR505 — نفس الواجهة بس فيه شريحة ← إشارة ودمج وشبكة', async () => {
+  router({ cfg: MR() });
+  const d = new TplinkSuDriver();
+  assert.equal(await d.detect('192.168.0.1'), true);
+  assert.equal(typeof d.getSignal, 'function');
+  assert.equal((await d.identify()).id, 'tplink-su-lte-archer-mr505');
+  // راوتر محفوظ: نسخة جديدة تدخل بدون detect
+  const s2 = new TplinkSuDriver();
+  assert.equal(s2.getSignal, undefined);
+  await s2.login('192.168.0.1', 'admin', 'pass1234', { fresh: true });
+  const s = await s2.getSignal();
+  assert.deepEqual([s.network, s.band, s.pci, s.rsrp, s.rsrq, s.sinr, s.dlBandwidth, s.enodebId, s.tac, s.earfcn, s.nrRsrp], ['4G+', 'B3', '0', -95, -11, 12.5, '20MHz', '101001', '1201', '1650', undefined]);
+  const c = await s2.getCarriers();
+  assert.deepEqual(c.map((x: any) => [x.role, x.band, x.bandwidth, x.sinr]), [['PCC', 3, 20, 12.5], ['SCC', 1, 15, -2]]);
+  assert.deepEqual((await s2.getCells()).map((x: any) => x.kind), ['serving', 'secondary']);
+  assert.deepEqual(await s2.getNetworkInfo(), { operator: 'STC', mode: '4G+', supports5g: false, connected: true });
+  assert.deepEqual(await s2.getTraffic(), { downBytesPerSec: 1048576, upBytesPerSec: 2048, connectedSecs: 0 });
+  assert.equal(await s2.getUplink(), null);
+  assert.equal(s2.getBandConfig, undefined);
+});
+
+test('tpsu: MR505 — الصفحة تطلب كل شي مع بعض ← قراءة وحدة للشريحة', async () => {
+  const st = router({ cfg: MR() });
+  const d = new TplinkSuDriver();
+  await d.login('192.168.0.1', 'admin', 'pass1234', { fresh: true });
+  const n = st.reads;
+  await Promise.all([d.getSignal(), d.getNetworkInfo(), d.getCarriers(), d.getCells()]);
+  assert.equal(st.reads - n, 1);
+});
+
+test('tpsu: MR505 — بدون شريحة / PIN، وكل القيم فاضية ما تطلع أرقام وهمية', async () => {
+  router({ cfg: MR({ '140|1,0,0': 'id 140|1,0,0\r\nsimStatus 4\r\nnetworkType 0\r\n', '151|1,0,0': 'id 151|1,0,0\r\nnetworkType 0 0\r\ncellConnectionStatus 0 0\r\nRSRP 0 0\r\n', '153|1,0,0': 'id 153|1,0,0\r\nstatus 0\r\n' }) });
+  const d = new TplinkSuDriver();
+  await d.login('192.168.0.1', 'admin', 'pass1234', { fresh: true });
+  const s = await d.getSignal();
+  assert.ok(Object.values(s).every(v => v === undefined), JSON.stringify(s));
+  const n = await d.getNetworkInfo();
+  assert.equal(n.sim, 'pin'); assert.equal(n.connected, false);
+});
+
+test('tpsu: MR505 — FULL فيه بلوكات الشريحة بدون IMSI/IMEI، والكلمات مخفية وينحسب حقيقي', async () => {
+  router({ cfg: MR() });
+  const d = new TplinkSuDriver();
+  await d.login('192.168.0.1', 'admin', 'pass1234', { fresh: true });
+  const pages = d.afterLoginPages();
+  assert.ok(pages.some((p: string) => /151_1/.test(p)));
+  assert.ok(!pages.some((p: string) => /tpsu\/(137|142|164)_/.test(p)));
+  const t = (await d.fetchAuthPage('/_bandly/tpsu/143_1-0-0.txt')).text;
+  assert.ok(/antennaType 1/.test(t) && !/hasan|secret99/.test(t), t);
+  assert.ok(!/22522W0001/.test((await d.fetchAuthPage('/_bandly/tpsu/0_1-0-0.txt')).text));
+  const Q = require('../src/utils/dumpQuality');
+  assert.equal(Q.isRealFile({ p: '/_bandly/tpsu/143_1-0-0.txt', t }), true);
+  assert.equal(Q.isRealFile({ p: '/_bandly/diag.txt', t: 'x'.repeat(200) }), false);
 });
