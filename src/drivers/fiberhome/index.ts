@@ -16,7 +16,7 @@
  */
 import { saveName } from '../hostName';
 import { RouterDriver, Capability, Signal, NetworkInfo, SignalSnapshot, CellTower, BandConfig, ActiveLock, CellLockTarget, CellLockState, DeviceDetails, RouterExtras, WifiRadio, Carrier, ConnectedDevice, Usage, SmsMessage, ApnProfile, DnsConfig, AntennaInfo } from '../types';
-import { carriersFromCA, idleFromCA, devicesFrom, blockedFrom, smsFrom, smsRef, smsSchema, apnsFrom, dnsFrom, DNS_OPERATORS, antennaFrom, antennaValues, FhCellRaw, FhHost } from './v2extra';
+import { carriersFromCA, idleFromCA, devicesFrom, blockedFrom, smsFrom, smsRef, smsSchema, apnsFrom, dnsFrom, DNS_OPERATORS, antennaFrom, antennaValues, FhCellRaw, FhHost, fhAtGuard } from './v2extra';
 import { LockSnapshot, restoreMismatch } from '../lockSnapshot';
 import { diag } from '../../services/diag';
 
@@ -103,7 +103,7 @@ export class FiberhomeDriver implements RouterDriver {
   }
 
   /** مثل $post: رمز جديد لكل طلب (get_refresh_sessionid)، والمفتاح أول ١٦ حرف منه */
-  private async post(method: string, dataObj: unknown, opts: { nocheck?: boolean; sign?: boolean; timeout?: number; v2?: boolean } = {}): Promise<any> {
+  private async post(method: string, dataObj: unknown, opts: { nocheck?: boolean; sign?: boolean; timeout?: number; v2?: boolean; at?: boolean } = {}): Promise<any> {
     if ((await this.whichApi()) === 'v2') return this.post2(method, dataObj, opts);
     const tok = await this.getQ('get_refresh_sessionid', true);
     const sid = String(tok?.sessionid ?? '');
@@ -189,8 +189,8 @@ export class FiberhomeDriver implements RouterDriver {
     return secret;
   }
   /** v2 POST مثل $post: رمز جديد لكل طلب، الجسم مشفّر دايماً؛ الرد مشفّر إلا الدخول/الخروج */
-  private async post2(method: string, dataObj: unknown, opts: { nocheck?: boolean; sign?: boolean; timeout?: number; v2?: boolean } = {}): Promise<any> {
-    if (!V2_ALLOWED(method) && !(opts.v2 && V2_WRITE.test(method))) {
+  private async post2(method: string, dataObj: unknown, opts: { nocheck?: boolean; sign?: boolean; timeout?: number; v2?: boolean; at?: boolean } = {}): Promise<any> {
+    if (!V2_ALLOWED(method) && !(opts.v2 && V2_WRITE.test(method)) && !(opts.at && method === 'set_at_command')) {
       throw noChange('هالإعداد في فيرموير FiberHome الجديد مختلف عن القديم (الواي فاي / DMZ) — لسا ما فتحناه. الترددات ووضع الشبكة والبرج ومركز التحكم شغّالة — ما غيّرنا شي.');
     }
     // ١٢ ديسمبر (تقارير LG6851F): الراوتر يعطي رمز لطلب واحد بالمرة — الطلبات المتوازية ترجع 204 فاضي
@@ -202,7 +202,7 @@ export class FiberhomeDriver implements RouterDriver {
     try { return await this.post2Now(method, dataObj, opts); } finally { release(); }
   }
   private v2Lock: Promise<void> = Promise.resolve();
-  private async post2Now(method: string, dataObj: unknown, opts: { nocheck?: boolean; sign?: boolean; timeout?: number; v2?: boolean }): Promise<any> {
+  private async post2Now(method: string, dataObj: unknown, opts: { nocheck?: boolean; sign?: boolean; timeout?: number; v2?: boolean; at?: boolean }): Promise<any> {
     const secret = await this.secretV2();
     let tok = await this.sessionV2();
     for (let i = 0; !tok.sid && tok.ok && i < 3; i++) { await sleep(120 * (i + 1)); tok = await this.sessionV2(); }
@@ -224,6 +224,33 @@ export class FiberhomeDriver implements RouterDriver {
       this.secret = '';   // يمكن الراوتر غيّر السر (إعادة تشغيل) — الطلب الجاي يجيبه من جديد
       throw new Error(`${method}: ما قدرنا نفك رد الراوتر (${t.length} حرف: ${t.slice(0, 40).replace(/\s+/g, ' ')})`);
     }
+  }
+
+  // ═══ ممر AT (صفحة المطوّر في LG6851F — set_at_command) ═══
+  /**
+   * أمر AT واحد عبر $post set_at_command. قراءة فقط الحين (تعريف المودم).
+   * الحارس fhAtGuard يمنع أي أمر يمس هوية الجهاز (IMEI/السيريال/NV/ضبط المصنع).
+   * أوامر تثبيت التردد والخلية تنضاف بعد ما نعرف المودم. ما ينكتب أي أمر تخميني لجهاز العضو.
+   */
+  private async atCmd(cmd: string): Promise<string> {
+    const command = fhAtGuard(cmd);
+    if ((await this.whichApi()) !== 'v2') throw noChange('ممر AT بس في فيرموير FiberHome الجديد (LG6851F).');
+    const r = await this.post('set_at_command', { command }, { v2: true, at: true });
+    return String((r && typeof r === 'object' && 'result' in r ? (r as any).result : r) ?? '').trim();
+  }
+  /**
+   * الخطوة ١: تعريف المودم بأوامر قراءة غير مؤذية (الصانع/الموديل/الإصدار) — عشان نركّب
+   * أمر تثبيت التردد الصح لهذا المودم بعدها. يحتاج «وضع المطوّر» (ينفعّل تلقائياً عند الدخول).
+   */
+  async fhModemInfo(): Promise<string> {
+    const out: string[] = [];
+    for (const q of ['ATI', 'AT+CGMI', 'AT+CGMM', 'AT+CGMR']) {
+      try { out.push(`${q}: ${await this.atCmd(q)}`); }
+      catch (e: any) { out.push(`${q}: ✗ ${String(e?.message ?? e).slice(0, 60)}`); }
+    }
+    const s = out.join('\n');
+    diag(`[fiberhome] تعريف المودم (AT):\n${s}`);
+    return s;
   }
 
   async detect(host: string): Promise<boolean> {

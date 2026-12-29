@@ -185,3 +185,20 @@ export function antennaValues(mode: number, withType: boolean): { sw: string; ty
   if (withType && (mode === 11 || mode === 12)) return { sw: '1', type: String(mode - 10) };
   return null;
 }
+
+/**
+ * حارس أوامر AT لصفحة المطوّر في LG6851F ($post set_at_command).
+ * المرحلة ١: قراءة تعريف المودم فقط. الكتابة (الترددات/الخلية) تنضاف بعد ما نعرف المودم.
+ * حظر صارم: أي أمر يكتب/يغيّر IMEI أو السيريال أو ذاكرة NV أو ضبط المصنع ممنوع نهائياً (نظامياً).
+ * يرجّع الأمر منظّفاً، أو يرمي خطأ بالعربي لو مرفوض.
+ */
+export function fhAtGuard(cmd: string): string {
+  const c = String(cmd ?? '').trim();
+  if (!/^AT/i.test(c)) throw new Error('أمر AT لازم يبدأ بـ AT.');
+  if (c.length > 128) throw new Error('أمر AT أطول من ١٢٨ حرف.');
+  // كتابة/تغيير هوية الجهاز أو ذاكرته — ممنوعة في Bandly
+  if (/EGMR|\bIMEI\b|\+CGSN\s*=|\^NV|\^?SN\s*=|FACTORY|ERASE|FORMAT/i.test(c)) {
+    throw new Error('هذا الأمر ممنوع في Bandly (يمس هوية الجهاز).');
+  }
+  return c;
+}
