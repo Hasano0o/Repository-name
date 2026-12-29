@@ -4964,6 +4964,7 @@ export const EN: Record<string, string> = {
 };
 
 export const EN_PATTERNS: Record<string, string> = {
+  "لوّن النقطة حسب {0}": "Color the dot by {0}",
   "السيرفر: {0}": "Server: {0}",
   "البنق الحين: {0}": "Ping now: {0}",
   "دوّر (حد أقصى {0} محاولات)": "Search (up to {0} attempts)",
