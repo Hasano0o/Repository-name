@@ -71,7 +71,7 @@ export function adviseAntenna(sig: Signal, carriers: Carrier[], cells: CellTower
   // ─── نوع الأنتنا ───
   const used = carriers.length
     ? carriers.map(c => ({ tech: c.tech, band: c.band }))
-    : [{ tech: 'LTE' as const, band: parseInt((sig.band ?? '').match(/B(\d+)/)?.[1] ?? '0', 10) }].filter(x => x.band);
+    : [{ tech: 'LTE' as const, band: parseInt((sig.band ?? '').match(/B(\d+)/)?.[1] ?? (sig.band ?? '').match(/^\s*(\d{1,3})\s*$/)?.[1] ?? '0', 10) }].filter(x => x.band);
   const freqs = used.map(u => freqNum(u.tech, u.band)).filter((f): f is number => f !== undefined);
   // ترددات 5G اللي شافها الراوتر فعلاً — وإلا نفترض 3500 الشائع
   const nrSeen = cells.filter(c => c.tech === 'NR' && c.band).map(c => freqNum('NR', c.band!)).filter((f): f is number => f !== undefined);

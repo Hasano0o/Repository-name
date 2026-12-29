@@ -13,6 +13,8 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'towers' | 'labs' | 'settings' | 'pro';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-29', drivers: ['hgont'], text: 'إصلاح قراءة تشغيل وإطفاء 2.4 و 5 في راوترات الألياف' },
+  { at: '2026-12-29', drivers: ['huawei-lte'], text: 'H138: أرقام الأبراج المجاورة وبرج 5G، وإصلاح عرض التردد وقوة الإرسال' },
   { at: '2026-12-29', drivers: '*', go: 'device', icon: '📶', title: 'نوع شبكة كل جهاز', text: 'الأجهزة المتصلة: 2.4 أو 5 أو كيبل، لو راوترك يعطيها' },
   { at: '2026-12-29', drivers: ['huawei-lte', 'zte', 'zte-ng', 'zte-ufi', 'zyxel', 'oppo', 'greenpacket', 'fiberhome', 'aurora', 'tplink-su', 'hgont'], text: 'اسم الجهاز اللي تكتبه ينتقل للراوتر نفسه (تجريبي)' },
   { at: '2026-12-28', drivers: ['hgont'], text: 'HG8245Q: الواي فاي، القناة، حظر الأجهزة، والأنوار (تجريبي)' },

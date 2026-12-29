@@ -4,6 +4,10 @@
  * نص ما له ترجمة يطلع عربي — فزيد هنا بأي وقت.
  */
 export const EN: Record<string, string> = {
+  'H138: أرقام الأبراج المجاورة وبرج 5G، وإصلاح عرض التردد وقوة الإرسال': 'H138: neighbouring cell and 5G cell numbers, plus fixes for channel width and transmit power',
+  'إصلاح قراءة تشغيل وإطفاء 2.4 و 5 في راوترات الألياف': 'Fixed reading of the 2.4 and 5 GHz on/off state on fiber routers',
+  'ما قدرنا نقرأ حالة النطاق من راوترك — ما أرسلنا شي': "Couldn't read the band state from your router. Nothing was sent.",
+  'النطاق شغّال بس الشبكة نفسها مطفية من صفحة الراوتر — شغّلها من هناك (Enable SSID)': 'The band is on, but the network itself is off in the router page. Turn it on there (Enable SSID).',
   "أقرب سيرفر": "Nearest server",
   "أمريكا": "USA",
   "السويد": "Sweden",

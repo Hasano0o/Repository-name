@@ -29,6 +29,7 @@ import { hwDevKeys, hwDevLine } from './devStat';
 import { pageForcesAdmin, h168LoginUser } from './h168';
 import { isBadPassword, markBadPassword } from '../zte/formulaStore';
 import { parseTxPower, parseDlMcs, parseUlMcs } from '../../utils/linkHealth';
+import { endcPci, lteWidth, neighborPcis, nrWidth } from './oldWeb';
 import { buildSnapshot } from '../../utils/snapshot';
 import { noChange } from '../noChange';
 import { NetStandard, standardOf, standardBody, standardFullBody } from './netStandard';
@@ -1381,8 +1382,10 @@ export class HuaweiDriver implements RouterDriver {
     let network: string | undefined;
     let nrAvailable: number | undefined;
     let nrActiveFromStatus: boolean | undefined;
+    let endc: string | undefined;
     try {
       const st = await this.get('monitoring/status');
+      endc = tag(st, 'EndcStatus');
       const ntEx = tag(st, 'CurrentNetworkTypeEx') ?? '';
       const nt = tag(st, 'CurrentNetworkType') ?? '';
       network = NET_TYPES[ntEx] ?? NET_TYPES[nt];
@@ -1408,17 +1411,17 @@ export class HuaweiDriver implements RouterDriver {
       tac: tag(xml, 'tac') || undefined,
       pci: tag(xml, 'pci'),
       earfcn: tag(xml, 'earfcn'),
-      dlBandwidth: tag(xml, 'dlbandwidth'),
-      ulBandwidth: tag(xml, 'ulbandwidth'),
+      dlBandwidth: lteWidth(tag(xml, 'dlbandwidth')),
+      ulBandwidth: lteWidth(tag(xml, 'ulbandwidth')),
       rsrp: num(tag(xml, 'rsrp')),
       rsrq: num(tag(xml, 'rsrq')),
       sinr: num(tag(xml, 'sinr')),
       rssi: num(tag(xml, 'rssi')),
       nrBand: nrBandRaw || (nrFromBand ? 'n' + nrFromBand[1] : undefined),
-      nrPci: tag(xml, 'nrpci') || undefined,
+      nrPci: tag(xml, 'nrpci') || endcPci(tag(xml, 'scc_pci'), endc),
       // H138: nrearfcn = «DL:0 UL:0» (ما يعطي القناة) ← فاضي بدل ما تطلع «قناة DL:0 UL:0» في بطاقة 5G
       nrArfcn: nrChan(tag(xml, 'nrarfcn') || tag(xml, 'nrearfcn')),
-      nrDlBandwidth: tag(xml, 'nrdlbandwidth') || undefined,
+      nrDlBandwidth: nrWidth(tag(xml, 'nrdlbandwidth')),
       nrRsrp: num(tag(xml, 'nrrsrp')),
       nrRsrq: num(tag(xml, 'nrrsrq')),
       nrSinr: num(tag(xml, 'nrsinr')),
@@ -2660,7 +2663,7 @@ export class HuaweiDriver implements RouterDriver {
           sinr: sig.nrSinr,
         });
       }
-      const bm = (sig.band ?? '').match(/B(\d+)/i);
+      const bm = (sig.band ?? '').match(/B(\d+)/i) ?? (sig.band ?? '').match(/^\s*(\d{1,3})\s*$/); // H138: «20» رقم بس
       out.push({
         kind: 'serving',
         tech: 'LTE',
@@ -2688,6 +2691,13 @@ export class HuaweiDriver implements RouterDriver {
       } catch (e) {
         this.log(path, 'failed:', (e as any)?.message ?? String(e));
       }
+    }
+    // nbrcellinfo مرفوضة (H138) ← أرقام المجاورة من device/signal: PCI بس، بدون قوة ولا قناة
+    if (!out.some(c => c.kind === 'neighbor')) {
+      try {
+        const xml = await this.get('device/signal');
+        for (const pci of neighborPcis(tag(xml, 'nei_cellid'), tag(xml, 'pci'))) out.push({ kind: 'neighbor', tech: 'LTE', pci });
+      } catch {}
     }
     return out;
   }

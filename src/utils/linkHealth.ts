@@ -102,7 +102,11 @@ export function linkHealth(sig: Signal | null | undefined, tech: Tech = 'LTE', d
 /** "PPusch:10dBm PPucch:1dBm" → 10 */
 export function parseTxPower(raw?: string): number | undefined {
   const m = (raw ?? '').match(/PPusch:\s*(-?\d+(?:\.\d+)?)/i) ?? (raw ?? '').match(/^\s*(-?\d+(?:\.\d+)?)\s*dBm?\s*$/i);
-  return m ? parseFloat(m[1]) : undefined;
+  if (!m) return undefined;
+  const v = parseFloat(m[1]);
+  // H138: «PPusch:110dBm PSrs:190dBm» = أعشار (١١ dBm) — ما فيه راوتر يرسل فوق ٣٠ dBm
+  const tenths = [...raw!.matchAll(/(?:PPusch|PPucch|PSrs):\s*(-?\d+)/gi)].some(x => Math.abs(+x[1]) > 45);
+  return tenths ? v / 10 : v;
 }
 
 /** "mcsDownCarrier1Code0:15 mcsDownCarrier1Code1:20" → { mcs: 18, streams: 2 } (الناقل الأساسي) */
