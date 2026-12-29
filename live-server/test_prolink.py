@@ -53,6 +53,19 @@ n = len(calls); go("check", token=t2["token"]); assert len(calls) == n
 P._cache.clear(); up[0] = False; assert go("check", token=t2["token"]).status_code == 503; up[0] = True
 assert go("remove", token=t2["token"]).json()["ok"] and not go("check", token=t2["token"]).json()["linked"]
 
+# كود تفعيل من حسن: جهاز واحد · مرة وحدة · ما يسأل RevenueCat · ينتهي ويلتغي · وما ينطلع من الـ API
+up[0] = False; g = P.make_gift(30, "عضو"); r = go("use", code=g["code"], name="A55", ip="2.2.2.2"); assert r.status_code == 200
+gt = r.json()["token"]; assert abs(r.json()["until"] - now - 30 * 86400_000) < 60_000
+assert go("use", code=g["code"], name="B", ip="2.2.2.2").status_code == 404
+assert go("check", token=gt).json() == {"linked": True, "until": g["until"]} and P.list_gifts()[0][3] == "A55"
+assert go("code", uid="GIFT:" + g["id"]).status_code == 400 and go("list", uid="GIFT:" + g["id"]).status_code == 400
+db = P._db(); db.execute("update gift set until=1"); db.commit(); db.close()
+assert go("check", token=gt).json() == {"linked": True, "until": 0}
+g2 = P.make_gift(5, "x"); t = go("use", code=g2["code"], name="C", token=gt, ip="2.2.2.2").json()["token"]   # تجديد
+assert not go("check", token=gt).json()["linked"] and go("check", token=t).json()["until"] == g2["until"]
+assert P.drop_gift(g2["id"]) and not go("check", token=t).json()["linked"] and not P.drop_gift(g2["id"])
+assert P.cli(["gift", "0", "x"]) == 1 and P.cli(["gift", "٣٠", "عضو"]) == 0 and P.cli(["gifts"]) == 0; up[0] = True
+
 # انتهاء الكود · التخمين ينقفل
 k = go("code", uid=A).json()["code"]; db = P._db(); db.execute("update code set exp=1"); db.commit(); db.close()
 assert go("use", code=k, name="z").status_code == 404

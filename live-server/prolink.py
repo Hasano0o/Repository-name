@@ -10,6 +10,8 @@
 - uid = معرّف RevenueCat المجهول للجهاز المشترك (عشوائي وطويل، ما ينخمن) — ما نطلب إيميل ولا جوال.
 - نتأكد من RevenueCat نفسه: GET /v1/subscribers — يكفيه المفتاح العام (اللي في bandly-pro.json).
   لو يوم صار يحتاج مفتاح سري: ينحط في data/rc_api_key وينقرأ بداله.
+- «كود تفعيل» من حسن (٢٩ ديسمبر — عضو ما عنده بطاقة تنفع في المتجر): prolink.sh --gift <أيام> "<اسم>" ← كود لجهاز واحد،
+  صالح ٢٤ ساعة، ينكتب في نفس خانة «مشترك من جهاز ثاني؟». ينطلع من الرسيفر بس (ما له مسار API).
 - الرمز محفوظ كبصمة بس. الحد MAX_DEVICES أجهزة لكل اشتراك.
 - التركيب: bash live-server/prolink.sh · التراجع: prolink.sh --off · الاختبار: python3 live-server/test_prolink.py
 """
@@ -19,6 +21,7 @@ import json
 import re
 import secrets
 import sqlite3
+import sys
 import time
 import urllib.error
 import urllib.parse
@@ -32,6 +35,8 @@ DATA = Path(__file__).resolve().parent / "data"
 CFG = Path("/var/www/has-host.com/dl/bandly-pro.json")
 MAX_DEVICES = 2
 CODE_TTL = 600
+GIFT_TTL = 86_400                                     # كود التفعيل ينتظر العضو يوم
+GIFT_MAX_DAYS = 366
 CACHE_S = 900
 FAILS_IP, FAILS_ALL, FAIL_WINDOW = 10, 300, 600      # أكواد غلط: لكل IP / للكل، كل ١٠ دقايق
 CALLS_IP = 120                                        # لكل IP بالساعة
@@ -51,6 +56,7 @@ def _db() -> sqlite3.Connection:
     c = sqlite3.connect(DATA / "prolink.sqlite", timeout=10)
     c.execute("create table if not exists code(code text primary key, uid text, exp real)")
     c.execute("create table if not exists link(id text primary key, tok text unique, uid text, name text, at integer, seen integer)")
+    c.execute("create table if not exists gift(id text primary key, note text, until integer, at integer)")
     return c
 
 
@@ -100,7 +106,58 @@ def rc_get(uid: str, key: str) -> dict:
         raise Upstream(type(e).__name__)
 
 
+def gift_until(uid: str) -> int:
+    c = _db()
+    try:
+        row = c.execute("select until from gift where id=?", (uid[5:],)).fetchone()
+        return row[0] if row and row[0] > time.time() * 1000 else 0
+    finally:
+        c.close()
+
+
+def make_gift(days: int, note: str) -> dict:
+    """كود تفعيل لجهاز واحد (من الرسيفر بس). المدة تبدأ من الحين."""
+    if not 1 <= days <= GIFT_MAX_DAYS:
+        raise ValueError(f"الأيام من ١ إلى {GIFT_MAX_DAYS}")
+    now, gid = time.time(), secrets.token_hex(3)
+    until = int((now + days * 86_400) * 1000)
+    c = _db()
+    try:
+        c.execute("delete from code where exp<?", (now,))
+        c.execute("insert into gift values(?,?,?,?)", (gid, note[:60], until, int(now)))
+        for _ in range(20):
+            code = f"{secrets.randbelow(1_000_000):06d}"
+            if c.execute("insert or ignore into code values(?,?,?)", (code, "GIFT:" + gid, now + GIFT_TTL)).rowcount:
+                c.commit()
+                return {"id": gid, "code": code, "until": until}
+        raise RuntimeError("ما لقينا كود فاضي")
+    finally:
+        c.close()
+
+
+def drop_gift(gid: str) -> bool:
+    c = _db()
+    try:
+        n = c.execute("delete from gift where id=?", (gid,)).rowcount
+        c.execute("delete from code where uid=?", ("GIFT:" + gid,))
+        c.execute("delete from link where uid=?", ("GIFT:" + gid,))
+        c.commit()
+        return bool(n)
+    finally:
+        c.close()
+
+
+def list_gifts() -> list[tuple]:
+    c = _db()
+    try:
+        return c.execute("select g.id,g.note,g.until,(select name from link where uid='GIFT:'||g.id) from gift g order by g.at desc").fetchall()
+    finally:
+        c.close()
+
+
 def sub_until(uid: str, fresh: bool = False) -> int:
+    if uid.startswith("GIFT:"):
+        return gift_until(uid)
     now = time.time()
     hit = _cache.get(uid)
     if hit and not fresh and now - hit[0] < CACHE_S and (hit[1] == 0 or hit[1] > now * 1000):
@@ -164,7 +221,7 @@ def use_code(code: str, name: str, old: str, ip: str) -> dict:
         c.execute("begin immediate")
         if old:                                                            # نفس الجهاز يربط من جديد ← ما ينحسب مرتين
             c.execute("delete from link where tok=?", (_sha(old),))
-        if c.execute("select count(*) from link where uid=?", (uid,)).fetchone()[0] >= MAX_DEVICES:
+        if c.execute("select count(*) from link where uid=?", (uid,)).fetchone()[0] >= (1 if uid.startswith("GIFT:") else MAX_DEVICES):
             raise HTTPException(409, "limit")                              # الكود يبقى: يفك جهاز ويعيد
         if not c.execute("delete from code where code=? and uid=?", (code, uid)).rowcount:
             raise HTTPException(404, "bad code")                           # سبقه جهاز ثاني بنفس اللحظة
@@ -278,7 +335,31 @@ async def r_remove(req: Request):
     return await _run(remove, b)
 
 
+def cli(a: list[str]) -> int:
+    day = lambda ms: datetime.fromtimestamp(ms / 1000).strftime("%Y-%m-%d")
+    if a[0] == "gift" and len(a) >= 3 and a[1].isdecimal():
+        try:
+            g = make_gift(int(a[1]), " ".join(a[2:]).strip())
+        except (ValueError, RuntimeError) as e:
+            print(f"✗ {e}")
+            return 1
+        print(f"✓ الكود: {g['code']}  (جهاز واحد · يدخله خلال ٢٤ ساعة · Pro لين {day(g['until'])})\n  للإلغاء: --gift-off {g['id']}")
+    elif a[0] == "gifts":
+        for i, n, u, d in list_gifts():
+            print(f"{i} · {n} · لين {day(u)}{' (انتهى)' if u < time.time() * 1000 else ''} · {d or 'ما انفتح'}")
+    elif a[0] == "gift-off" and len(a) == 2:
+        ok = drop_gift(a[1])
+        print("✓ انلغى (يقفل على جواله خلال ٦ ساعات وهو متصل)" if ok else "✗ ما لقيت هالرقم")
+        return 0 if ok else 1
+    else:
+        print('✗ الاستخدام: --gift <أيام> "<اسم العضو>" · --gifts · --gift-off <الرقم>')
+        return 1
+    return 0
+
+
 if __name__ == "__main__":
+    if len(sys.argv) > 1:
+        sys.exit(cli(sys.argv[1:]))
     # فحص المفتاح من prolink.sh: معرّف ثابت للاختبار (RevenueCat ينشئه عميل فاضي مرة وحدة)
     try:
         r = rc_get("$RCAnonymousID:" + "0" * 32, _key(_cfg()))
