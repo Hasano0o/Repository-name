@@ -16,7 +16,7 @@
  */
 import { saveName } from '../hostName';
 import { RouterDriver, Capability, Signal, NetworkInfo, SignalSnapshot, CellTower, BandConfig, ActiveLock, CellLockTarget, CellLockState, DeviceDetails, RouterExtras, WifiRadio, Carrier, ConnectedDevice, Usage, SmsMessage, ApnProfile, DnsConfig, AntennaInfo } from '../types';
-import { carriersFromCA, idleFromCA, devicesFrom, blockedFrom, smsFrom, smsRef, smsSchema, apnsFrom, dnsFrom, DNS_OPERATORS, antennaFrom, antennaValues, FhCellRaw, FhHost, fhAtGuard } from './v2extra';
+import { carriersFromCA, idleFromCA, devicesFrom, blockedFrom, smsFrom, smsRef, smsSchema, apnsFrom, dnsFrom, DNS_OPERATORS, antennaFrom, antennaValues, FhCellRaw, FhHost, fhAtGuard, fhPccValues } from './v2extra';
 import { LockSnapshot, restoreMismatch } from '../lockSnapshot';
 import { diag } from '../../services/diag';
 
@@ -405,6 +405,34 @@ export class FiberhomeDriver implements RouterDriver {
       // الراوتر يقطع الاتصال وهو يطفي — هذا نجاح غالباً
       if (!/تعذر الاتصال|ما رد/.test(String((e as any)?.message ?? e))) throw e;
     }
+  }
+
+  // ═══ قفل القناة الأساسية PCC (صفحة المطوّر pccLock.js — LG6851F) ═══
+  /**
+   * من pccLock.js نفسه: get/set_value_by_xmlnode على x_NetworkSettings_obj + الخانات الحرفية
+   * LockPCCEnable/LockPCCAct/LockPCCArfcn/LockPCCPci. يحتاج «وضع المطوّر» (user level 3).
+   * قفل الحامل الأساسي على ARFCN (+PCI اختياري) لتقنية 4G أو 5G — وقابل للإلغاء (enable=0).
+   */
+  async fhGetPccLock(): Promise<{ enabled: boolean; tech: '1' | '2'; arfcn: string; pci: string }> {
+    const n = await this.need(['x_NetworkSettings_obj'], 'قفل القناة الأساسية');
+    const o = n.x_NetworkSettings_obj;
+    const r = await this.post('get_value_by_xmlnode', {
+      en: o + 'LockPCCEnable', act: o + 'LockPCCAct', arfcn: o + 'LockPCCArfcn', pci: o + 'LockPCCPci',
+    });
+    const g = (k: string) => String((r as any)?.[k] ?? '');
+    return { enabled: g('en') === '1', tech: g('act') === '1' ? '1' : '2', arfcn: g('arfcn'), pci: g('pci') };
+  }
+  async fhSetPccLock(opts: { enable: boolean; tech?: '1' | '2'; arfcn?: string | number; pci?: string | number }): Promise<void> {
+    const n = await this.need(['x_NetworkSettings_obj'], 'قفل القناة الأساسية');
+    const o = n.x_NetworkSettings_obj;
+    const url = { en: o + 'LockPCCEnable', act: o + 'LockPCCAct', arfcn: o + 'LockPCCArfcn', pci: o + 'LockPCCPci' };
+    if (!opts.enable) { await this.setValues(url, { en: '0', act: '2', arfcn: '', pci: '' }, true); return; }
+    const v = fhPccValues(opts.tech, opts.arfcn, opts.pci);
+    await this.setValues(url, { en: '1', act: v.tech, arfcn: v.arfcn, pci: v.pci }, true);
+    // الصفحة تعيد القراءة بعد ٣ ثواني — نتأكد إن القفل انحفظ (وإلا نعتبره فشل)
+    await sleep(1500);
+    const after = await this.fhGetPccLock().catch(() => null);
+    if (!after || !after.enabled || after.arfcn !== v.arfcn) throw restoreMismatch(['قفل القناة الأساسية']);
   }
 
   // ═══ الترددات ووضع الشبكة ═══

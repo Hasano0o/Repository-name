@@ -202,3 +202,26 @@ export function fhAtGuard(cmd: string): string {
   }
   return c;
 }
+
+/**
+ * قفل القناة الأساسية PCC (صفحة المطوّر pccLock.js في LG6851F): يتحقق من القيم مثل الصفحة نفسها.
+ * التقنية "1"=4G LTE · "2"=5G NR · ARFCN رقم 0..875000 (مطلوب) · PCI رقم 0..2000 (اختياري).
+ * يرجّع القيم جاهزة للإرسال، أو يرمي خطأ بالعربي.
+ */
+export function fhPccValues(
+  tech: string | undefined,
+  arfcn: string | number | undefined,
+  pci: string | number | undefined,
+): { tech: '1' | '2'; arfcn: string; pci: string } {
+  const t = String(tech ?? '2');
+  if (t !== '1' && t !== '2') throw new Error('التقنية لازم 4G أو 5G.');
+  const a = Math.trunc(Number(arfcn));
+  if (!Number.isFinite(a) || a < 0 || a > 875000) throw new Error('ARFCN لازم رقم بين ٠ و ٨٧٥٠٠٠.');
+  let p = '';
+  if (pci !== undefined && String(pci).trim() !== '') {
+    const pn = Math.trunc(Number(pci));
+    if (!Number.isFinite(pn) || pn < 0 || pn > 2000) throw new Error('PCI لازم رقم بين ٠ و ٢٠٠٠.');
+    p = String(pn);
+  }
+  return { tech: t as '1' | '2', arfcn: String(a), pci: p };
+}
