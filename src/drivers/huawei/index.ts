@@ -1,3 +1,4 @@
+import { hwHosts, hwMerge, hwRename, type HwHost } from '../hostName';
 import { hwExBlocked, hwStillOn, StillOn } from './macBlock';
 import * as Crypto from 'expo-crypto';
 import { hwLabs, hwRunLab, type HwLabIo } from './labs';
@@ -1549,7 +1550,42 @@ export class HuaweiDriver implements RouterDriver {
       sessionUpBytes: num(tag(xml, 'CurrentUpload')),
     };
   }
+  /** system/HostInfo (JSON): النطاق والاسم المكتوب في الراوتر. راوتر ما يعرفه ← ما نعيد المحاولة */
+  private noHosts = false;
+  private hostsAt: { at: number; v: HwHost[] | null } | null = null;
+  private async hostInfo(): Promise<HwHost[] | null> {
+    if (this.noHosts) return null;
+    if (this.hostsAt && Date.now() - this.hostsAt.at < 10_000) return this.hostsAt.v;
+    try {
+      const v = hwHosts(await this.get('system/HostInfo'));
+      if (!v) this.noHosts = true;
+      this.hostsAt = { at: Date.now(), v };
+      return v;
+    } catch (e) {
+      if (e instanceof HuaweiError && !/^(100003|12500[23])/.test(String(e.code))) this.noHosts = true;
+      return null;
+    }
+  }
+  private renameOk: boolean | null = null;
+  async canRenameDevice(): Promise<boolean> {
+    if (this.renameOk === null) {
+      const m = await this.get('global/module-switch').catch(() => null);
+      if (m === null) return false;
+      this.renameOk = tag(m, 'hostnamechange_enabled')?.trim() === '1';
+    }
+    return this.renameOk && !!(await this.hostInfo());
+  }
+  async renameDevice(mac: string, name: string): Promise<void> {
+    if (!(await this.canRenameDevice())) throw noChange('راوترك ما يسمح بتغيير أسماء الأجهزة.');
+    this.hostsAt = null;
+    await hwRename({ hosts: () => this.get('system/HostInfo'), post: b => this.post('lan/changedevicename', b) }, mac, name, ms => new Promise(r => setTimeout(r, ms)));
+    this.hostsAt = null;
+  }
   async getDevices(): Promise<ConnectedDevice[]> {
+    const list = await this.wlanDevices();
+    return hwMerge(list, list.length ? await this.hostInfo() : null);
+  }
+  private async wlanDevices(): Promise<ConnectedDevice[]> {
     try {
       const xml = await this.get('wlan/host-list');
       return tagsAll(xml, 'Host').map(h => ({

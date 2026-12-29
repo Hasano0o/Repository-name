@@ -70,6 +70,7 @@ export default function DeviceScreen() {
   const [busy, setBusy] = useState(false);
   const [canPlan, setCanPlan] = useState(false);
   const [canBlock, setCanBlock] = useState(false);
+  const [canName, setCanName] = useState(false);
   const alive = useRef(true);
   const [error, setError] = useState('');
   const [readAt, setReadAt] = useState(0);
@@ -94,9 +95,10 @@ export default function DeviceScreen() {
     const caps = await withSession(r, async drv => ({
       plan: typeof drv.setDataPlan === 'function',
       block: typeof drv.blockDevice === 'function',
+      name: drv.renameDevice && drv.canRenameDevice ? await drv.canRenameDevice().catch(() => false) : false,
     }));
     if (!alive.current) return;
-    setCanPlan(caps.plan); setCanBlock(caps.block);
+    setCanPlan(caps.plan); setCanBlock(caps.block); setCanName(caps.name);
   }, []);
 
   useFocusEffect(useCallback(() => {
@@ -132,6 +134,18 @@ export default function DeviceScreen() {
       await load(info);
     } catch (e: any) { setError(e?.message ?? String(e)); }
     finally { setBusy(false); }
+  };
+
+  /** الاسم انحفظ في الجوال خلاص — هنا نكتبه في الراوتر، ولو رفض نقول له وين انحفظ */
+  const nameOnRouter = async (d: ConnectedDevice, name: string) => {
+    if (!info) return;
+    try {
+      await routerWrite(info, drv => drv.renameDevice!(d.mac, name), { label: 'اسم الجهاز' });
+      if (alive.current) setDevices(l => l.map(x => (x.mac === d.mac ? { ...x, name, hostName: x.hostName ?? x.name } : x)));
+    } catch (e: any) {
+      reportError('rename-device', e, info);
+      Alert.alert('الاسم ما انتقل للراوتر', `${e?.message ?? String(e)}\n\nالاسم اللي كتبته باقي في جوالك.`);
+    }
   };
 
   const toggleBlock = (d: ConnectedDevice, block: boolean) => {
@@ -280,7 +294,7 @@ export default function DeviceScreen() {
             <DeviceRow key={d.mac} device={d} onBlock={() => toggleBlock(d, true)} onLimit={() => speedPick(d)} onEdit={() => setEditDev(d)} blockable={canBlock} />
           ))}
           {devices.length > 0 && <Hint center>{canBlock ? 'اضغط أي جهاز: سمّه، أعطه أولوية السرعة، أو احظره' : 'اضغط أي جهاز: سمّه أو أعطه أولوية السرعة'}</Hint>}
-          <DeviceNameSheet device={editDev} onClose={() => setEditDev(null)} />
+          <DeviceNameSheet device={editDev} onClose={() => setEditDev(null)} onRouter={canName ? nameOnRouter : undefined} />
           {limitDev && <SpeedLimitSheet name={shownName(nicks, limitDev.d) || limitDev.d.mac} cur={limitDev.cur} busy={busy} onSave={applyLimit} onClose={() => setLimitDev(null)} />}
         </Glow>
       )}

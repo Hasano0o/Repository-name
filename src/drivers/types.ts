@@ -143,7 +143,14 @@ export interface RouterExtras {
 
 export interface TimeRule { id: string; mac: string; on: boolean; days: string; start: string; end: string; raw?: string }
 
-export interface ConnectedDevice { mac: string; ip?: string; name?: string; blocked?: boolean; }
+/** كيف الجهاز داخل على الراوتر — من الراوتر نفسه، مو تخمين */
+export type WifiKind = '2.4' | '5' | '6' | 'wired';
+export interface ConnectedDevice {
+  mac: string; ip?: string; name?: string; blocked?: boolean;
+  wifi?: WifiKind;
+  /** الاسم اللي الجهاز يعرّف فيه نفسه — لما name يكون اسم مكتوب في الراوتر */
+  hostName?: string;
+}
 /** حد سرعة جهاز بالكيلوبت — 0 = بدون حد */
 export interface SpeedLimit { downKbps: number; upKbps: number }
 export interface Usage {
@@ -432,6 +439,10 @@ export interface RouterDriver {
   /** تشغيل/إطفاء مودم إضافي (key من getModems) — يتأكد بالقراءة بعده */
   setModemPower?(key: string, on: boolean): Promise<void>;
   getDevices?(): Promise<ConnectedDevice[]>;
+  /** الراوتر هذا يقبل تغيير اسم الجهاز فيه؟ (قراءة بس) */
+  canRenameDevice?(): Promise<boolean>;
+  /** يكتب اسم الجهاز في الراوتر نفسه ويتأكد إنه انحفظ */
+  renameDevice?(mac: string, name: string): Promise<void>;
   /** الإشارة الضوئية للفايبر (Rx/Tx dBm) — null لو الجهاز على كابل إيثرنت أو الصفحة ما ردت */
   getOptic?(): Promise<OpticReading | null>;
   /** راوتر واي فاي بدون شريحة (هواوي BE3): النت جاي بكيبل من جهاز ثاني (أنتينا/راوتر شريحة) — عنوانه المحلي لو انعرف */

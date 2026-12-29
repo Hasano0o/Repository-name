@@ -47,11 +47,11 @@ const MODES = [
 ];
 
 const DEVICES: ConnectedDevice[] = [
-  { mac: 'A4:C3:F0:12:9B:01', ip: '192.168.8.100', name: 'جوال أبو محمد' },
-  { mac: '3C:22:FB:7E:10:42', ip: '192.168.8.101', name: 'آيباد العيال' },
-  { mac: 'F0:9F:C2:44:AA:13', ip: '192.168.8.102', name: 'بلايستيشن 5' },
-  { mac: '58:D5:6E:01:C9:77', ip: '192.168.8.103', name: 'تلفزيون المجلس' },
-  { mac: '9C:B6:D0:5A:2E:08', ip: '192.168.8.104', name: 'لابتوب' },
+  { mac: 'A4:C3:F0:12:9B:01', ip: '192.168.8.100', name: 'جوال أبو محمد', wifi: '5' },
+  { mac: '3C:22:FB:7E:10:42', ip: '192.168.8.101', name: 'آيباد العيال', wifi: '5' },
+  { mac: 'F0:9F:C2:44:AA:13', ip: '192.168.8.102', name: 'بلايستيشن 5', wifi: 'wired' },
+  { mac: '58:D5:6E:01:C9:77', ip: '192.168.8.103', name: 'تلفزيون المجلس', wifi: '2.4' },
+  { mac: '9C:B6:D0:5A:2E:08', ip: '192.168.8.104', name: 'لابتوب', wifi: '5' },
 ];
 
 export class DemoDriver implements RouterDriver {
@@ -203,8 +203,11 @@ export class DemoDriver implements RouterDriver {
 
   async getDevices(): Promise<ConnectedDevice[]> {
     await this.alive();
-    return DEVICES.filter(d => !this.blocked.has(d.mac));
+    return DEVICES.filter(d => !this.blocked.has(d.mac)).map(d => (this.names[d.mac] ? { ...d, name: this.names[d.mac], hostName: d.name } : d));
   }
+  private names: Record<string, string> = {};
+  async canRenameDevice() { return true; }
+  async renameDevice(mac: string, name: string) { await this.alive(); this.names[mac] = name; }
 
   async getBlockedDevices(): Promise<ConnectedDevice[]> {
     await this.alive();

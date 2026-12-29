@@ -46,10 +46,12 @@ function router(extra: Record<string, string> = {}) {
       if (!ok || id === 'DISCONNECT_NETWORK') return res(200, '{"result":"failure"}');
       if (id === 'SET_BEARER_PREFERENCE') st.net_select = p.get('BearerPreference') ?? st.net_select;
       if (id === 'USER_FLOW_STATISTIC_SET') st.userflowEnable = p.get('user_flow_enable') ?? '';
+      if (id === 'EDIT_HOSTNAME') st.names = JSON.stringify([{ mac: p.get('mac'), hostname: p.get('hostname') }]);
       return res(200, '{"result":"success"}');
     }
     const keys = (u.searchParams.get('cmd') ?? '').split(',');
     const o: Record<string, unknown> = {};
+    if (keys[0] === 'hostNameList') return res(200, JSON.stringify({ devices: JSON.parse(st.names ?? '[]') }));
     for (const k of keys) o[k] = k === 'RD' ? rd : k === 'station_list' && st[k] ? JSON.parse(st[k]) : st[k] ?? '';
     return res(200, JSON.stringify(o));
   };
@@ -90,4 +92,14 @@ test('راوتر بدون عدّاد (الحقول فاضية) ← null · ال�
   await d.enableDeviceUsage();
   assert.equal(r.st.userflowEnable, '1');
   assert.ok(r.log.some(x => x.id === 'USER_FLOW_STATISTIC_SET' && x.ok));
+});
+
+test('الاسم ينتقل للراوتر: بالتوقيع الصحيح، ويطلع بعدها في الأجهزة ومعه النطاق', async () => {
+  const { log } = router({ station_list: '[{"mac_addr":"aa:bb:cc:00:00:07","hostname":"HONOR","ip_addr":"192.168.0.7","interfacetype":"3"}]' });
+  const d = await driver();
+  assert.equal(await d.canRenameDevice(), true);
+  await d.renameDevice('AA:BB:CC:00:00:07', 'جوال أبوي');
+  assert.ok(log.some(x => x.id === 'EDIT_HOSTNAME' && x.ok));
+  const [x] = await d.getDevices();
+  assert.deepEqual([x.name, x.hostName, x.wifi], ['جوال أبوي', 'HONOR', '5']);
 });

@@ -18,6 +18,7 @@ const files = [
   'src/utils/pdfImage.ts',
   'src/utils/carrierQuality.ts',
   'src/utils/devNames.ts',
+  'src/drivers/hostName.ts',
   'src/utils/shareReading.ts',
   'src/utils/rateAsk.ts',
   'src/utils/widgetProps.ts',

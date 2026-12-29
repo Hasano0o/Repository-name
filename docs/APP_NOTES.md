@@ -316,3 +316,8 @@ Bandly: تطبيق Expo (SDK 57، expo-router، TypeScript strict) يدير را
 - الحد جهازين (`MAX_DEVICES`) · الكود ١٠ دقايق ومرة وحدة · الجهاز المربوط يسأل كل ٦ ساعات، وبدون نت يكمّل ٧ أيام بالكثير.
 - التأكد من RevenueCat بالمفتاح العام؛ لو احتاج سري: `data/rc_api_key`. ويندوز ما انربط للحين (كل شي فيه مفتوح).
 - التركيب `bash live-server/prolink.sh` · التراجع `--off` · الاختبار `python3 live-server/test_prolink.py`.
+
+## نوع شبكة الجهاز + الاسم ينتقل للراوتر (اقتراح عضو ٢٩ ديسمبر)
+- `src/drivers/hostName.ts` (صافي، `tests/hostName.test.ts`): هواوي `system/HostInfo` (Frequency/InterfaceType/ID/ActualName) + `lan/changedevicename` (بس لو `hostnamechange_enabled=1`) · ZTE goform `hostNameList` + `EDIT_HOSTNAME` (٢٠ حرف).
+- `canRenameDevice/renameDevice` في الدرايفر ← `DeviceNameSheet` يحفظ في الجوال أول، ثم الراوتر، ثم يقرأه ويتأكد. فشل ← `rename-device` في الأخطاء.
+- صفحة MU5001 ما تعرض النطاق (`interfacetype` من صفحة MC801A Pro) ← لو الراوتر ما أرسله ما نعرض شي. لسا ما انجرّبت الكتابة على راوتر حقيقي.

@@ -29,6 +29,7 @@ import { runUnlockTest } from './cellUnlockTest';
 import { CellTrace, type CellStage } from './cellLog';
 import { classifyZteWrite, WRITE_ALLOWED_WHEN_UNVERIFIED } from './writeResult';
 import { zteSimState } from './simState';
+import { zteNames, zteRename, zteWifi } from '../hostName';
 
 import { LockSnapshot, restoreMismatch } from '../lockSnapshot';
 import { ZteNgDriver } from '../zteng';
@@ -1174,9 +1175,27 @@ export class ZteDriver implements RouterDriver {
         ip: typeof ipRaw === 'string' ? ipRaw : undefined,
         name: typeof nameRaw === 'string' ? nameRaw : undefined,
         blocked: false,
+        ...(zteWifi(d.interfacetype) ? { wifi: zteWifi(d.interfacetype) } : {}),
       });
     }
-    return out;
+    // الاسم المكتوب في الراوتر يغلب اسم الجهاز — مثل صفحته (hostNameList)
+    const names = out.length ? zteNames(await this.getRaw('hostNameList').catch(() => null)) : null;
+    if (!names?.size) return out;
+    return out.map(d => (names.has(d.mac.replace(/-/g, ':')) ? { ...d, name: names.get(d.mac.replace(/-/g, ':')), hostName: d.name } : d));
+  }
+  /** الأمر في صفحات goform كلها اللي وصلتنا؛ راوتر الكتابة فيه موقوفة أو بـ ubus ← لا */
+  async canRenameDevice(): Promise<boolean> {
+    const p = await this.identify().catch(() => null);
+    return !!p && p.write !== 'ubus' && (!p.writeUnverified || !!p.writeAllow?.includes('EDIT_HOSTNAME'));
+  }
+  async renameDevice(mac: string, name: string): Promise<void> {
+    await this.ensure();
+    await zteRename({
+      getRaw: f => this.getRaw(f),
+      // صيغة التوقيع معروفة ← الرفض من الأمر نفسه، ما ندوّر صيغ ثانية
+      act: b => this.act(b, { noAdCycle: !!this.adFormula || AD_LEARNED.has(this.host) }),
+      refused: o => this.rejected('تغيير اسم الجهاز', o),
+    }, mac, name, ms => new Promise(r => setTimeout(r, ms)));
   }
 
   /**

@@ -1,6 +1,6 @@
 /**
  * «عدّل الجهاز» — العضو يسمّي أي جهاز متصل ويختار له أيقونة (اقتراح عضو ٥ ديسمبر).
- * يشتغل لكل الراوترات: ينحفظ على الجوال بالـ MAC (store/devNames.ts) — ما نكتب شي في الراوتر.
+ * ينحفظ على الجوال بالـ MAC (store/devNames.ts) لكل الراوترات. ولو الراوتر يقبل (onRouter) ينكتب الاسم فيه كمان (اقتراح عضو ٢٩ ديسمبر).
  */
 import { useEffect, useState } from 'react';
 import { Modal, KeyboardAvoidingView, Platform } from 'react-native';
@@ -14,7 +14,11 @@ import { Icon } from './Icon';
 import { C } from './theme';
 import { sheet } from '../i18n';
 
-export function DeviceNameSheet({ device, onClose }: { device: ConnectedDevice | null; onClose: () => void }) {
+export function DeviceNameSheet({ device, onClose, onRouter }: {
+  device: ConnectedDevice | null; onClose: () => void;
+  /** الراوتر يقبل تغيير الاسم ← نكتبه فيه بعد الحفظ في الجوال */
+  onRouter?: (d: ConnectedDevice, name: string) => void;
+}) {
   const insets = useSafeAreaInsets();
   const nicks = useDevNicks();
   const cur = nickOf(nicks, device?.mac);
@@ -30,8 +34,18 @@ export function DeviceNameSheet({ device, onClose }: { device: ConnectedDevice |
 
   if (!device) return null;
   const autoIcon = deviceIcon(device.name);
-  const save = async () => { await saveNick(device.mac, { name: nameToSave(name, device.name), icon }); onClose(); };
-  const reset = async () => { await saveNick(device.mac, null); onClose(); };
+  const save = async () => {
+    const send = nameToSave(name, device.name);
+    await saveNick(device.mac, { name: send, icon });
+    onClose();
+    if (send && onRouter) onRouter(device, send);
+  };
+  const orig = device.hostName && device.hostName !== device.name ? device.hostName : undefined;
+  const reset = async () => {
+    await saveNick(device.mac, null);
+    onClose();
+    if (orig && onRouter) onRouter(device, orig);
+  };
 
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
@@ -80,12 +94,12 @@ export function DeviceNameSheet({ device, onClose }: { device: ConnectedDevice |
           <Pressable style={s.btn} onPress={save}>
             <Text style={s.btnTxt}>حفظ</Text>
           </Pressable>
-          {!!cur && (
+          {(!!cur || (!!orig && !!onRouter)) && (
             <Pressable style={s.btn2} onPress={reset}>
               <Text style={s.btn2Txt}>رجّع الاسم الأصلي</Text>
             </Pressable>
           )}
-          <Text style={s.note}>الاسم محفوظ في جوالك بس — ما يتغيّر شي في الراوتر.</Text>
+          <Text style={s.note}>{onRouter ? 'الاسم ينحفظ في جوالك وينتقل للراوتر نفسه. الأيقونة في جوالك بس.' : 'الاسم محفوظ في جوالك بس — ما يتغيّر شي في الراوتر.'}</Text>
         </View>
       </KeyboardAvoidingView>
     </Modal>

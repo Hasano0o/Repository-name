@@ -8,6 +8,8 @@
  *    الحساب نفسه حق CryptoJS.SCRAM (keySize 8 ← PBKDF2-SHA256 بطول ٣٢) — نفس هواوي الشريحة (challenge_login).
  *  • قراءات بدون تعديل: system/deviceinfo (custinfo.CustDeviceName · SoftwareVersion · UpTime) · system/HostInfo.
  */
+import type { ConnectedDevice } from '../types';
+import { freqKind } from '../hostName';
 import { pbkdf2 } from '@noble/hashes/pbkdf2';
 import { sha256 } from '@noble/hashes/sha2';
 import { hmac } from '@noble/hashes/hmac';
@@ -96,14 +98,14 @@ export function deviceInfoOf(j: any): HwWifiInfo | null {
  * system/HostInfo — قائمة (main.js: ActualName || HostName || MACAddress). اسم خانة الآي بي ما شفناه في الكود ←
  * نقبل IPAddress/IpAddr/IP، وخانة الاتصال Active (false = جهاز قديم مسجّل) لو موجودة.
  */
-export function hostsOf(j: any): { mac: string; ip?: string; name?: string }[] {
+export function hostsOf(j: any): ConnectedDevice[] {
   const list: any[] = Array.isArray(j) ? j : Array.isArray(j?.HostInfo) ? j.HostInfo : [];
-  const out: { mac: string; ip?: string; name?: string }[] = [];
+  const out: ConnectedDevice[] = [];
   for (const h of list) {
     const mac = str(h?.MACAddress);
     if (!mac) continue;
     if (h.Active === false || h.Active === 0 || h.Active === '0' || h.Active === 'false') continue;
-    out.push({ mac: mac.toUpperCase(), ip: str(h.IPAddress) || str(h.IpAddr) || str(h.IP), name: str(h.ActualName) || str(h.HostName) });
+    out.push({ mac: mac.toUpperCase(), ip: str(h.IPAddress) || str(h.IpAddr) || str(h.IP), name: str(h.ActualName) || str(h.HostName), ...(freqKind(h.Frequency, h.InterfaceType) ? { wifi: freqKind(h.Frequency, h.InterfaceType) } : {}) });
   }
   return out;
 }
