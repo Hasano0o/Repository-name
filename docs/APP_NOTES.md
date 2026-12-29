@@ -329,3 +329,9 @@ Bandly: تطبيق Expo (SDK 57، expo-router، TypeScript strict) يدير را
 - **«خله للكل» (٢٩ ديسمبر):** `saveName` (فحص ← كتابة ← قراءة وتأكد) والأمر من صفحة راوتر عضو: زيكسل PUT `lanhosts` (١٦) · ZTE الجديد `router_modify_lan_hostname` (٣٢) · ZTE جيب `EDIT_HOSTNAME` · OPPO `SetTerminalName` (٣٢ بايت) · Green Packet `setting/host/hostname` · فايبرهوم v2 `DevName` (٣٢، إنجليزي بدون مسافات) · Aurora `set_alias` (٢٠) · TP-Link الجديدة `staMgt -add mac: name:` (٣٢) · هواوي فايبر `UserDevAlias` (بس لو `IsDevTypeFlag='1'`؛ HG8145X6-10 حق حسن `'0'` ← مقفول).
 - **الاسم يبقى في الجوال:** SRT858M · M2A · نتقير · FG360 (صفحتهم ما فيها تعديل اسم) · نوكيا (`device_name_web_app.cgi?add` موجود وحقوله ما انلقت) · D-Link · شاومي · Deco · ألكاتل · atel · ZLT Vue · OpenWrt · MikroTik · هواوي BE3 (ما عندنا صفحة تثبت الأمر).
 - النطاق بس: SRT858M (`ap_index`). «كيبل» بس: atel · نتقير · M2A · نوكيا.
+
+## ZLT P11H / AWT M30T (Tozed، `zlt-tozed`) — ٢٩ ديسمبر
+- `src/drivers/zteufi/tozed.ts` · `tests/zltTozed.test.ts`. من فيديو عضو (السودان، جواله nubia NX729J، فيرموير P11H_1.02.5، 192.168.0.1) + كود صفحة `archive/router-Model-AWT-M30T-1212-1506.zip` (نفس العائلة: يذكر p11g/p11me/p21k، وTozed بالاسم). ملفات P11H نفسه **ما وصلت**.
+- الراوتر كان يقطع طلب درايفر Cool4G (`cr_version` بدون `isTest`) في P11H وM30T الاثنين ← نرسل طلبات الصفحة بالحرف. هالسبب مرجّح، ما تأكد على راوتر.
+- قراءة بس. صيغة كلمة الدخول تنقرا من `js/service.js` حقه، وتنكتب في التشخيص `[zlt-tozed] صيغة الدخول`.
+- المرحلة ٢ بعد ملفاته: `LOCK_FREQUENCY` (صفحة Cell Locking موجودة عنده؛ بعدها إعادة تشغيل) · `TZ_SET_LOCK_BAND` (صفحة الترددات ما ظهرت في قائمته).

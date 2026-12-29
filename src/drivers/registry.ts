@@ -10,6 +10,7 @@ import { NokiaDriver } from './nokia';
 import { NokiaFwaDriver } from './nokia/fwa';
 import { ZteUfiDriver } from './zteufi';
 import { ZteReqprocDriver } from './zteufi/reqproc';
+import { ZltTozedDriver } from './zteufi/tozed';
 import { LuciDriver } from './luci';
 import { StcAxDriver } from './stcax';
 import { DlinkDriver } from './dlink';
@@ -69,6 +70,8 @@ const factories: (() => RouterDriver)[] = [
   () => new ZteUfiDriver(),
   // نفس واجهة ZTE القديمة بس على /reqproc/proc_get · proc_post (Cool4G E815A، 192.168.100.1) — من ملفات «مو مدعوم؟» لعضوين (٤ و١٠ ديسمبر). دخول + إشارة + FULL
   () => new ZteReqprocDriver(),
+  // ZLT القديم من Tozed (P11H · M30T، 192.168.0.1) — نفس /reqproc بس يرد على طلبات الصفحة بالحرف. بعد Cool4G عشان ما يلمسه
+  () => new ZltTozedDriver(),
   // زيكسل (صفحة Web-Based Configurator الجديدة) — قراءة بس للحين
   () => new ZyxelDriver(),
   // FiberHome 5G CPE (واجهة Vue، /api/tmp/FHAPIS) — من ملفات صفحة حقيقية (٢٦ أكتوبر)، لسا ما انجرّب ميداني

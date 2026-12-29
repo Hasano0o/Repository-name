@@ -641,6 +641,11 @@ export async function liveChecks(base: string, allText: string): Promise<string>
   // Cool4G / S8ID (ZTE على reqproc) — نفس حقول ZTE العامة
   if (/reqproc\/proc_get/.test(allText)) {
     await add('reqproc إصدارات', `${base}/reqproc/proc_get?multi_data=1&cmd=${encodeURIComponent('cr_version,hw_version,loginfo,modem_main_state,network_type,network_provider,psw_fail_num_str,login_lock_time')}`);
+    // Tozed (ZLT P11H · M30T) يقطع الطلب اللي فوق — نفس طلبات صفحته قبل الدخول
+    if (/tz_account_power/.test(allText)) {
+      await add('Tozed الدخول', `${base}/reqproc/proc_get?isTest=false&cmd=${encodeURIComponent('loginfo,tz_account_power,tz_build_time')}&multi_data=1`);
+      await add('Tozed الحالة', `${base}/reqproc/proc_get?isTest=false&cmd=system_status`);
+    }
   }
   // ASR (Aurora / SAM 4G) — أوامر قراءة عامة تستخدمها صفحة الدخول قبل الدخول
   if (/api\.cgi\?path=|ajax_calls\.js/.test(allText)) {
