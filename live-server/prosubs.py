@@ -218,16 +218,16 @@ async def hook(req: Request):
     return {"ok": True}
 
 
-def summary(day: str | None = None, now_ms: int | None = None) -> str:
-    """سطور الملخص اليومي — فاضي لو ما فيه أي عملية حقيقية للحين"""
+def facts(day: str | None = None, now_ms: int | None = None) -> dict | None:
+    """أرقام الاشتراكات للتقرير اليومي (stats._fmt) — None لو ما فيه أي عملية حقيقية للحين"""
     if not (DATA / "prosubs.sqlite").exists():
-        return ""
+        return None
     day = day or datetime.now(RIYADH).strftime("%Y-%m-%d")
     now = now_ms or int(time.time() * 1000)
     c = _db()
     try:
         if not c.execute("select 1 from ev where sandbox=0 and kind!='test' limit 1").fetchone():
-            return ""
+            return None
         act = c.execute("select store,plan,trial,renew,exp from sub where sandbox=0 and exp>?", (now,)).fetchall()
         n = dict(c.execute("select kind,count(*) from ev where sandbox=0 and day=? group by kind", (day,)).fetchall())
         usd = lambda w, a: c.execute(f"select coalesce(sum(usd),0) from ev where sandbox=0 and {w}", a).fetchone()[0] * USD_SAR
@@ -239,18 +239,11 @@ def summary(day: str | None = None, now_ms: int | None = None) -> str:
     going = [a for a in trial if a[3]]                       # ما ألغوا التجديد ← ينخصم منهم آخر التجربة
     soon = sum(1 for a in going if a[4] <= now + 86_400_000)
     ios = sum(1 for a in act if a[0] != "PLAY_STORE")
-    out = [f"⭐ <b>Bandly Pro</b>",
-           f"  • مشتركين: <b>{len(paid)} مدفوع</b> (شهري {sum(a[1] == 'شهري' for a in paid)} · سنوي {sum(a[1] == 'سنوي' for a in paid)})",
-           f"  • {len(trial)} بالتجربة" + (f": {len(going)} مكمّل · {len(trial) - len(going)} ألغى" if trial else "")]
-    if soon:
-        out.append(f"  • ⏰ <b>{soon}</b> تجربتهم تنتهي خلال 24 ساعة وينخصم منهم")
-    out.append(f"  • 🍎 {ios} · 🤖 {len(act) - ios}")
-    ev = [(n.get("trial", 0), "تجربة"), (n.get("new", 0) + n.get("converted", 0), "دفع"), (n.get("renewal", 0), "تجديد"),
-          (n.get("cancel", 0), "إلغاء"), (n.get("billing", 0), "فشل دفع"), (n.get("refund", 0), "استرجاع")]
-    out.append("  • اليوم: " + (" · ".join(f"{v} {t}" for v, t in ev if v) or "ما فيه عمليات"))
-    out.append(f"  • المبيعات تقريباً: اليوم {today:.0f} ريال · الشهر {month:.0f} ريال")
-    return "\n".join(out)
+    return {"paid": len(paid), "monthly": sum(a[1] == "شهري" for a in paid), "yearly": sum(a[1] == "سنوي" for a in paid),
+            "trial": len(trial), "going": len(going), "soon": soon, "ios": ios, "android": len(act) - ios, "today": today, "month": month,
+            "ev": {"trial": n.get("trial", 0), "paid": n.get("new", 0) + n.get("converted", 0),
+                   **{k: n.get(k, 0) for k in ("renewal", "cancel", "billing", "refund")}}}
 
 
 if __name__ == "__main__" and "--stats" in sys.argv:
-    print(summary() or "ما فيه عمليات حقيقية للحين")
+    print(facts() or "ما فيه عمليات حقيقية للحين")

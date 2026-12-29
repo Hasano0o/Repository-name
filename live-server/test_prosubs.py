@@ -29,7 +29,7 @@ for h in ("s3cret", "bearer  s3cret ", "Bearer s3 cret"):                # نس�
     assert post(ev("TEST"), {"Authorization": h}) == 200, h
 for h in ("", "Bearer", "Bearer s3cre", "Bearer S3cret"):
     r = c.post("/live-api/pro/hook", json={"event": ev("TEST")}, headers={"Authorization": h}); assert r.status_code == 403 and "s3cret" not in r.text
-assert P.summary() == ""
+assert P.facts() is None
 
 # آبل + قوقل
 t = ev("INITIAL_PURCHASE", period_type="TRIAL", price=0, price_in_purchased_currency=0, expiration_at_ms=T0 + 7 * D)
@@ -40,27 +40,27 @@ assert post(ev("INITIAL_PURCHASE", "B", store="APP_STORE", product_id="bandly_pr
                price_in_purchased_currency=79.99)) == 200
 assert "آيفون" in sent[-1] and "سنوي" in sent[-1] and "79.99 ريال" in sent[-1] and "مشترك جديد" in sent[-1]
 day = P._day(T0)
-s = P.summary(day, T0 + D); assert "1 مدفوع" in s and "1 بالتجربة" in s and "80 ريال" in s and "🍎 1 · 🤖 1" in s, s
+s = P.facts(day, T0 + D); assert (s["paid"], s["yearly"], s["trial"], round(s["today"]), s["ios"], s["android"]) == (1, 1, 1, 80, 1, 1), s
 
 # تليجرام طايح ← 503 ويعيد، وبعدها يوصل مرة وحدة
 up[0] = False; r = ev("RENEWAL", at=T0 + 7 * D, is_trial_conversion=True, price=2.66, price_in_purchased_currency=9.99)
 assert post(r) == 503; up[0] = True; k = len(sent)
 assert post(r) == 200 and post(r) == 200 and len(sent) == k + 1 and "مدفوع" in sent[-1]
-assert "2 مدفوع" in P.summary(day, T0 + 8 * D)
+assert P.facts(day, T0 + 8 * D)["paid"] == 2
 
 # إلغاء ← يبقى شغال · حدث أقدم متأخر ما يخرّب · انتهاء/استرجاع ← ينشال
 assert post(ev("CANCELLATION", at=T0 + 9 * D, cancel_reason="UNSUBSCRIBE", expiration_at_ms=T0 + 37 * D)) == 200 and "ألغاه بنفسه" in sent[-1]
-assert "2 مدفوع" in P.summary(day, T0 + 10 * D)
+assert P.facts(day, T0 + 10 * D)["paid"] == 2
 assert post(ev("EXPIRATION", at=T0 + 37 * D, expiration_reason="UNSUBSCRIBE", expiration_at_ms=T0 + 37 * D)) == 200
 assert post(ev("RENEWAL", at=T0 + 8 * D, expiration_at_ms=T0 + 99 * D)) == 200
-assert "<b>0 مدفوع" in P.summary(day, T0 + 38 * D)   # الاثنين منتهين، والتجديد المتأخر ما رجّع A
+assert P.facts(day, T0 + 38 * D)["paid"] == 0   # الاثنين منتهين، والتجديد المتأخر ما رجّع A
 assert post(ev("CANCELLATION", "B", at=T0 + 10 * D, store="APP_STORE", cancel_reason="CUSTOMER_SUPPORT", price=-21.33, price_in_purchased_currency=-79.99)) == 200
-assert "استرجاع" in sent[-1] and "0 مدفوع" in P.summary(day, T0 + 38 * D)
+assert "استرجاع" in sent[-1] and P.facts(day, T0 + 38 * D)["paid"] == 0
 
 # فشل الدفع مرة وحدة · تجربة المطوّر ما تنحسب · نوع غير معروف ينقبل بصمت
 k = len(sent); post(ev("CANCELLATION", "C", cancel_reason="BILLING_ERROR")); post(ev("BILLING_ISSUE", "C")); assert len(sent) == k + 1
-b = P.summary(day, T0 + D); assert post(ev("INITIAL_PURCHASE", "Z", environment="SANDBOX", price=2.66)) == 200
-assert "🧪" in sent[-1] and P.summary(day, T0 + D) == b
+b = P.facts(day, T0 + D); assert post(ev("INITIAL_PURCHASE", "Z", environment="SANDBOX", price=2.66)) == 200
+assert "🧪" in sent[-1] and P.facts(day, T0 + D) == b
 sb = len(sent)  # تجديد عملية تجربة ما يزعج المالك (قوقل يجدّد الساندبوكس كل ٥ دقايق)
 assert post(ev("RENEWAL", "Z", environment="SANDBOX", at=T0 + 300000, expiration_at_ms=T0 + 300000, price=2.66, price_in_purchased_currency=9.99)) == 200 and len(sent) == sb
 k = len(sent); assert post(ev("TRANSFER")) == 200 and post(ev("NEW_THING")) == 200 and len(sent) == k
@@ -70,7 +70,7 @@ assert "&lt;b&gt;" in sent[-1]
 for o in ("T1", "T2", "T3"):
     assert post(ev("INITIAL_PURCHASE", o, at=T0 + 50 * D, period_type="TRIAL", price=0, expiration_at_ms=T0 + 57 * D)) == 200
 assert post(ev("CANCELLATION", "T3", at=T0 + 51 * D, period_type="TRIAL", cancel_reason="UNSUBSCRIBE", expiration_at_ms=T0 + 57 * D)) == 200
-x = P.summary(P._day(T0 + 51 * D), T0 + 52 * D); assert "3 بالتجربة: 2 مكمّل · 1 ألغى" in x and "⏰" not in x and "اليوم: 1 إلغاء" in x, x
-x = P.summary(P._day(T0 + 56 * D), T0 + 56.5 * D); assert "⏰ <b>2</b>" in x and "ما فيه عمليات" in x, x
-P.summary_ok = S._with_pro("تقرير", day); assert P.summary_ok.startswith("تقرير\n\n⭐")
-print("ok prosubs"); print(next(x for x in sent if "تجربة مجانية" in x)); print(); print(P.summary(day, T0 + D))
+x = P.facts(P._day(T0 + 51 * D), T0 + 52 * D); assert (x["trial"], x["going"], x["soon"], x["ev"]["cancel"]) == (3, 2, 0, 1), x
+x = P.facts(P._day(T0 + 56 * D), T0 + 56.5 * D); assert x["soon"] == 2 and not any(x["ev"].values()), x
+assert S._pro(day)["trial"] >= 0
+print("ok prosubs"); print(next(x for x in sent if "تجربة مجانية" in x)); print(); print(P.facts(day, T0 + D))

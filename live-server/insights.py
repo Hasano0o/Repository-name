@@ -713,7 +713,7 @@ def p_smart(d):
 
 
 def _daily(day):
-    return S._with_pro(S._fmt(S.build_summary(day)), day), [["daily", "yesterday"], ["smart", "alerts"]]
+    return S.daily_text(day), [["daily", "yesterday"], ["smart", "alerts"]]
 
 
 PAGES = {"home": p_home, "users": p_users, "stuck": p_stuck, "growth": p_growth, "retention": p_retention, "pro": p_pro, "revenue": p_revenue,

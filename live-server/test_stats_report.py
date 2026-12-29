@@ -1,4 +1,4 @@
-"""ترتيب التقرير اليومي (٢٧ ديسمبر) — بأرقام تقرير ٢٦ ديسمبر الحقيقي."""
+"""ترتيب التقرير اليومي (شكل ٢٩ ديسمبر) — بأرقام تقرير ٢٦ ديسمبر الحقيقي."""
 import html
 import re
 import sys
@@ -37,10 +37,13 @@ s = {"day": "2026-12-26", "active_today": 1027, "new_today": 154, "active_7d": 3
      "blockers": [("howto", 36), ("none", 36), ("browsing", 26), ("unsupported", 12)], "blockers_solved": [("howto", 83), ("browsing", 43), ("none", 41), ("unsupported", 24)],
      "blocker_notes": [("WF2409E", 1), ("A&B", 1), ("stc", 1)], "screens": T,
      "history": [{"day": d, "wd": w, "active": a, "new": n} for d, w, a, n in H]}
-PRO = "⭐ <b>Bandly Pro</b>\n  • مشتركين: <b>0 مدفوع</b>"
-sys.modules["prosubs"] = types.SimpleNamespace(summary=lambda day=None: PRO)
-t = S._with_pro(S._fmt(s), "2026-12-26")
-plain = html.unescape(re.sub(r"<[^>]+>", "", t))
+PRO = {"paid": 6, "monthly": 4, "yearly": 2, "trial": 280, "going": 198, "soon": 15, "ios": 223, "android": 63, "today": 99.6, "month": 1195.2,
+       "ev": {"trial": 40, "paid": 3, "renewal": 1, "cancel": 15, "billing": 5, "refund": 0}}
+sys.modules["prosubs"] = types.SimpleNamespace(facts=lambda day=None: PRO)
+assert S._pro(None) == PRO
+strip = lambda x: html.unescape(re.sub(r"<[^>]+>", "", x)).replace("\u200f", "")
+t = S._fmt(s, S._pro(None))
+plain = strip(t)
 
 
 class B(HTMLParser):
@@ -48,23 +51,31 @@ class B(HTMLParser):
     def handle_starttag(self, tag, a): self.st.append(tag)
     def handle_endtag(self, tag): assert self.st.pop() == tag
 b = B(); b.feed(t); assert not b.st, b.st
-assert len(plain) + 400 < 4096, len(plain)
-assert t.startswith("📊 <b>Bandly — السبت 26 ديسمبر</b>\n\n⭐ "), t[:80]
-assert "1027</b> (↑41)" in t and "154</b> (↑28)" in t
-assert "481</b> من 1027 (47%)" in t and "ما دخلوا أبداً: <b>147</b>" in t
-assert "1. الراوتر — 2475" in t and "2. إضافة راوتر — 1448" in t
-assert t.count("<blockquote expandable>") == 6 and "A&amp;B" in t
+assert S._tg_len(t) <= 4000, S._tg_len(t)
+assert t.count("<blockquote expandable>") == 5 and "▸ آخر 7 أيام: نشط / جديد" in plain and "A&amp;B" in t
+for w in ["📊 Bandly: السبت 26 ديسمبر\n\nالخلاصة\n👥 نشط 1,027 · جديد 154 · آخر 7 أيام 3,127", "⭐ Pro مدفوع 6 · بالتجربة 280", "💰 مبيعات اليوم ∼100 ر.س · الشهر 1,195 ر.س",
+          "🔐 دخلوا الراوتر 481 من 1,027 (47%)", "• مدفوع: 6، شهري 4 · سنوي 2", "• بالتجربة: 280، مكمّل 198 (71%) · ألغى 82 (29%)", "• ⚠️ تنتهي تجربتهم خلال 24 ساعة: 15",
+          "• اليوم: +40 تجربة · 3 دفع · 1 تجديد\n• اليوم: 15 إلغاء · 5 فشل دفع\n• المنصة: 🍎 223 · 🤖 63", "• نشط اليوم: 1,027 (↑41)، 🍎 782 (76%) · 🤖 245 (24%)", "• جديد اليوم: 154 (↑28)",
+          "• متوسط النشط آخر 7 أيام: 1,017 في اليوم", "• ما دخلوا أبداً: 147 (14%)", "🪜 ليش الـ147 ما دخلوا؟\n• ما فتح «إضافة راوتر»: 97", "• 📥 طلبوا دعم راوتر: WF2409E · A&B · stc",
+          "1. الراوتر: 2,475 ▰▰▰▰▰▰▰▰▰▰\n2. إضافة راوتر: 1,448 ▰▰▰▰▰▰▱▱▱▱", "• 1 إلى 5: الراوتر 2,475/52,844 · ", "• 21 إلى 25: ", "• دخلوا اليوم: Huawei 333 · ZTE 110",
+          "ZTE الجيل الجديد: 25", "• Apple 782 · Samsung 112", "• 🍎 27.2.1: 202", "• السعودية 876 · ليبيا 49", "19/12: 1,096/156 · 20/12: 1,073/166"]:
+    assert w in plain, (w, plain)
+# بدون اشتراكات (ملفها خربان) ← التقرير يطلع بدونها
+x = strip(S._fmt(s)); assert "Pro مدفوع" not in x and "المنصة" not in x and "نشط 1,027" in x
 assert S._SCREEN_FIX["الأساسي والثانوي"] == "غيّر التردد"
 # أول يوم بدون أي بيانات ما يطيح
 e = {"day": "2026-12-26", "active_today": 0, "new_today": 0, "active_7d": 0, "total_devices": 0, "countries": [], "cities": [], "routers": [], "brands": [],
      "os": {"ios": 0, "android": 0}, "ios_ver": [], "android": [], "funnel": {}, "blockers": [], "screens": [], "history": []}
-assert "نشط اليوم: <b>0</b>" in S._fmt(e)
+x = strip(S._fmt(e)); assert "نشط اليوم: 0" in x and "▸" not in x
+# الرسالة الطويلة تنقص من آخرها وما تتعدى الحد
+big = {**s, "cities": [("مدينة" * 60, i) for i in range(8)]}; assert S._tg_len(S._fmt(big, PRO)) <= 4000
 # اليوم ناقص ← بدون مقارنة، وآخر الليل ترجع
 class Clock(S.datetime):
     h = 0
     @classmethod
     def now(cls, tz=None): return cls(2026, 12, 26, cls.h, 31, tzinfo=tz)
 S.datetime = Clock
-x = S._fmt(s); assert "↑" not in x and "ديسمبر</b> · لين 00:31\n\n" in x, x[:90]
-Clock.h = 23; x = S._fmt(s); assert "(↑41)" in x and "لين" not in x.split("\n")[0]
-print("ok stats_report", len(plain)); print(plain if "-v" in sys.argv else "")
+x = strip(S._fmt(s)); assert "↑" not in x and "ديسمبر\n🕛 حتى 00:31\n\n" in x, x[:90]
+Clock.h = 18; assert "🕕 حتى 18:31" in S._fmt(s)
+Clock.h = 23; x = S._fmt(s); assert "(↑41)" in x and "حتى" not in x
+print("ok stats_report", S._tg_len(t)); print(plain if "-v" in sys.argv else "")

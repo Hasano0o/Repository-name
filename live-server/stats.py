@@ -300,16 +300,52 @@ def _pct(a: int, b: int) -> str:
     return f"{round(a / b * 100)}%" if b else "—"
 
 
+R = "\u200f"          # علامة يمين: السطر اللي أوله إنجليزي (Huawei…) يبقى مرتّب من اليمين
+SEP = f" ·{R} "
+_n = lambda v: f"{v:,}"
+_li = lambda x: f"{R}• {x}"
+_e = lambda x: html.escape(str(x), quote=False)
+
+
+def _name(k: str) -> str:
+    """samsung ← Samsung · ZTE (الجيل الجديد) ← ZTE الجيل الجديد"""
+    k = str(k).replace("(", "").replace(")", "")
+    return _e(k[:1].upper() + k[1:] if k.islower() else k)
+
+
+def _pairs(ps, colon: str = "") -> str:
+    return SEP.join(f"{_name(k)}{colon} {_n(v)}" for k, v in ps or [])
+
+
 def _fold(title: str, rows: list[str]) -> str:
-    """قسم مطوي في تيليجرام — تطلع أول ثلاث سطور والباقي بضغطة"""
-    return f"<blockquote expandable><b>{title}</b>\n" + "\n".join(rows) + "</blockquote>" if rows else ""
+    """قسم مطوي في تيليجرام — يطلع أوله والباقي بضغطة"""
+    rows = [r for r in rows if r]
+    return f"<blockquote expandable><b>▸ {title}</b>\n" + "\n".join(rows) + "</blockquote>" if rows else ""
 
 
-def _fmt(s: dict) -> str:
-    """التقرير اليومي (ترتيب ٢٧ ديسمبر، طلب حسن): الخلاصة فوق، والتفاصيل أقسام مطوية.
-    الاشتراكات تنحط بعد العنوان مباشرة (_with_pro). حد تيليجرام ٤٠٩٦ حرف."""
-    e = lambda x: html.escape(str(x), quote=False)
-    pairs = lambda ps: [f"{e(k)}: {v}" for k, v in ps or []]
+def _tg_len(t: str) -> int:
+    """طول الرسالة مثل ما يحسبه تيليجرام: بدون الوسوم، والإيموجي بخانتين"""
+    return len(html.unescape(re.sub(r"<[^>]+>", "", t)).encode("utf-16-le")) // 2
+
+
+def _pro_rows(p: dict) -> list[str]:
+    trial, ev = p["trial"], p["ev"]
+    day = lambda ks: SEP.join(f"{pre}{ev[k]} {t}" for k, pre, t in ks if ev.get(k))
+    plus = day([("trial", "+", "تجربة"), ("paid", "", "دفع"), ("renewal", "", "تجديد")])
+    minus = day([("cancel", "", "إلغاء"), ("billing", "", "فشل دفع"), ("refund", "", "استرجاع")])
+    return [
+        _li(f"مدفوع: <b>{_n(p['paid'])}</b>، شهري {p['monthly']} · سنوي {p['yearly']}"),
+        _li(f"بالتجربة: <b>{_n(trial)}</b>" + (f"، مكمّل {p['going']} ({_pct(p['going'], trial)}) · ألغى {trial - p['going']} ({_pct(trial - p['going'], trial)})" if trial else "")),
+        *([_li(f"⚠️ تنتهي تجربتهم خلال 24 ساعة: <b>{p['soon']}</b>")] if p["soon"] else []),
+        *([_li(f"اليوم: {plus}")] if plus else []), *([_li(f"اليوم: {minus}")] if minus else []),
+        *([] if plus or minus else [_li("اليوم: ما فيه عمليات")]),
+        _li(f"المنصة: 🍎 {p['ios']} · 🤖 {p['android']}"),
+    ]
+
+
+def _fmt(s: dict, pro: dict | None = None) -> str:
+    """التقرير اليومي (شكل ٢٩ ديسمبر، طلب حسن): الخلاصة، ثم الأقسام، ثم التفاصيل مطوية. حد تيليجرام ٤٠٩٦ حرف.
+    pro = أرقام الاشتراكات (prosubs.facts) — بدونها التقرير يطلع بدون سطورها."""
     dt = datetime.strptime(s["day"], "%Y-%m-%d")
     hist = s.get("history") or []
     y = hist[0] if hist and hist[0]["day"] == (dt - timedelta(days=1)).strftime("%Y-%m-%d") else None
@@ -322,77 +358,87 @@ def _fmt(s: dict) -> str:
         if not y or partial:
             return ""
         d = now - y[key]
-        return f" ({'↑' if d > 0 else '↓'}{abs(d)})" if d else " (=)"
+        return f" ({'↑' if d > 0 else '↓'}{_n(abs(d))})" if d else " (=)"
 
-    act = s["active_today"]
-    os_ = s["os"]
-    out = [f"📊 <b>Bandly — {WD_AR[dt.weekday()]} {dt.day} {MONTH_AR[dt.month - 1]}</b>" + (f" · لين {clock:%H:%M}" if partial else ""),
-           f"👥 <b>الأعضاء</b>\n"
-           f"  • نشط اليوم: <b>{act}</b>{diff(act, 'active')}\n"
-           f"  • جديد اليوم: <b>{s['new_today']}</b>{diff(s['new_today'], 'new')}\n"
-           f"  • آخر 7 أيام: {s['active_7d']} · الكل: {s['total_devices']}\n"
-           f"  • 🍎 {os_['ios']} ({_pct(os_['ios'], act)}) · 🤖 {os_['android']} ({_pct(os_['android'], act)})"]
-
+    act, new, os_ = s["active_today"], s["new_today"], s["os"]
     fu = s.get("funnel") or {}
-    steps = dict(fu.get("steps") or [])
     n = fu.get("tracked") or 0
+    head = f"📊 <b>Bandly: {WD_AR[dt.weekday()]} {dt.day} {MONTH_AR[dt.month - 1]}</b>"
+    if partial:
+        head += f"\n{chr(0x1F550 + (clock.hour - 1) % 12)} حتى {clock:%H:%M}"
+    top = ["<b>الخلاصة</b>", f"👥 نشط <b>{_n(act)}</b> · جديد <b>{_n(new)}</b> · آخر 7 أيام {_n(s['active_7d'])}"]
+    if pro:
+        top += [f"⭐ Pro مدفوع <b>{_n(pro['paid'])}</b> · بالتجربة <b>{_n(pro['trial'])}</b>",
+                f"💰 مبيعات اليوم ∼{pro['today']:,.0f} ر.س · الشهر {pro['month']:,.0f} ر.س"]
     if n:
-        out.append(f"🔐 <b>دخول الراوتر</b>\n"
-                   f"  • دخلوا اليوم: <b>{fu['logged_today']}</b> من {n} ({_pct(fu['logged_today'], n)})\n"
-                   f"  • دخلوا ولو مرة: {fu['logged_ever']} ({_pct(fu['logged_ever'], n)})\n"
-                   f"  • ما دخلوا أبداً: <b>{n - fu['logged_ever']}</b>")
+        top.append(f"🔐 دخلوا الراوتر <b>{_n(fu['logged_today'])}</b> من {_n(n)} ({_pct(fu['logged_today'], n)})")
+    out = [head, "\n".join(top) + "\n\n" + "━" * 12]
+    sec = lambda title, rows: out.append(f"<b>{title}</b>\n" + "\n".join(rows))
 
-    sc = s.get("screens") or []
+    if pro:
+        sec("⭐ Bandly Pro", _pro_rows(pro))
+    sec("👥 المستخدمين", [
+        _li(f"نشط اليوم: <b>{_n(act)}</b>{diff(act, 'active')}، 🍎 {_n(os_['ios'])} ({_pct(os_['ios'], act)}) · 🤖 {_n(os_['android'])} ({_pct(os_['android'], act)})"),
+        _li(f"جديد اليوم: <b>{_n(new)}</b>{diff(new, 'new')}"),
+        _li(f"آخر 7 أيام: {_n(s['active_7d'])} · الكل: {_n(s['total_devices'])}"),
+        *([_li(f"متوسط النشط آخر {len(hist)} أيام: {_n(round(sum(h['active'] for h in hist) / len(hist)))} في اليوم")] if hist else [])])
+    if n:
+        never = n - fu["logged_ever"]
+        sec("🔐 دخول الراوتر", [
+            _li(f"دخلوا اليوم: <b>{_n(fu['logged_today'])}</b> ({_pct(fu['logged_today'], n)})"),
+            _li(f"دخلوا ولو مرة: {_n(fu['logged_ever'])} ({_pct(fu['logged_ever'], n)})"),
+            _li(f"ما دخلوا أبداً: <b>{_n(never)}</b> ({_pct(never, n)})")])
+        steps = [f"{STEP_AR.get(k, _e(k))}: {_n(v)}" for k, v in fu.get("steps") or []]
+        if steps:
+            sec(f"🪜 ليش الـ{_n(never)} ما دخلوا؟", [_li(x) for x in steps[:4]] + ([_li(SEP.join(steps[4:]))] if steps[4:] else []))
+
+    said = [_li(f"{BLOCK_AR.get(k, _e(k))}: {_n(v)}") for k, v in s.get("blockers") or []]
+    solved = sum(v for _, v in s.get("blockers_solved") or [])
+    if solved:
+        said.append(_li(f"✅ جاوبوا وبعدين دخلوا: {_n(solved)}"))
+    if s.get("blocker_notes"):
+        said.append(_li("📥 طلبوا دعم راوتر: " + SEP.join(_e(t) + (f" ×{c}" if c > 1 else "") for t, c in s["blocker_notes"])))
+    if said:
+        sec("قالوا لنا، آخر 7 أيام", said)
+
+    sc = sorted(s.get("screens") or [], key=lambda x: -x[2])
     if sc:
-        out.append("🧭 <b>أكثر 5 أدوات</b> (آخر 7 أيام)\n" + "\n".join(
-            f"  {i}. {e(k)} — {u} جهاز" for i, (k, _v, u) in enumerate(sorted(sc, key=lambda x: -x[2])[:5], 1)))
+        bar = lambda u: "▰" * (k := max(1, round(u / max(sc[0][2], 1) * 10))) + "▱" * (10 - k)
+        sec("🧭 أكثر 5 أدوات، آخر 7 أيام", [f"{R}{i}. {_e(k)}: {_n(u)} {bar(u)}" for i, (k, _v, u) in enumerate(sc[:5], 1)])
 
-    # ═══ التفاصيل ═══
-    det = []
-    if steps:
-        rows = [f"{STEP_AR.get(k, e(k))}: {v}" for k, v in fu["steps"]]
-        bl = s.get("blockers") or []
-        if bl:
-            rows.append("السبب بكلامهم (آخر 7 أيام):")
-            rows += [f"  {BLOCK_AR.get(k, e(k))}: {v}" for k, v in bl]
-        solved = sum(v for _, v in s.get("blockers_solved") or [])
-        if solved:
-            rows.append(f"✅ جاوبوا وبعدين دخلوا: {solved}")
-        notes = s.get("blocker_notes") or []
-        if notes:
-            rows.append("طلبوا: " + "، ".join(f"{e(t)} ({c})" for t, c in notes))
-        det.append(_fold("🪜 ليش ما دخلوا؟", rows))
-    det.append(_fold("📶 الراوترات", pairs(s.get("routers")) + (
-        ["دخلوا فعلاً اليوم:"] + ["  " + x for x in pairs(fu.get("by_router"))] if fu.get("by_router") else [])))
-    det.append(_fold("🌍 الدول والمدن", pairs(s.get("countries")) + ["المدن:"] + ["  " + x for x in pairs(s.get("cities"))]
-                     if s.get("countries") or s.get("cities") else []))
-    det.append(_fold("🧭 كل الأدوات (أجهزة · فتحات)", [f"{i}. {e(k)}: {u} · {v}" for i, (k, v, u) in enumerate(sorted(sc, key=lambda x: -x[2]), 1)]))
-    j = lambda ps: " · ".join(f"{e(k)} ({v})" for k, v in ps or []) or "—"
-    det.append(_fold("📱 الجوالات والنسخ", [f"الشركات: {j(s.get('brands'))}", f"🍎 {j(s.get('ios_ver'))}", f"🤖 {j(s.get('android'))}"]))
-    if hist:
-        avg = round(sum(h["active"] for h in hist) / len(hist))
-        det.append(_fold(f"📈 آخر {len(hist)} أيام (متوسط {avg})",
-                         [f"{h['wd']} {int(h['day'][8:])}/{int(h['day'][5:7])}: {h['active']} نشط · {h['new']} جديد" for h in hist]))
+    # ═══ التفاصيل (مطوية) ═══
+    line = lambda label, ps, colon="": _li(f"{label}{_pairs(ps, colon)}") if ps else ""
+    short = [(str(k).replace(" LTE/5G", ""), v) for k, v in fu.get("by_router") or []]
+    det = [
+        _fold("كل الأدوات: أجهزة / فتحات", [
+            _li(f"{i + 1} إلى {i + len(g)}: " + SEP.join(f"{_e(k)} {_n(u)}/{_n(v)}" for k, v, u in g))
+            for i in range(0, len(sc), 5) for g in [sc[i:i + 5]]]),
+        _fold("الراوترات", [line("", s.get("routers"), ":"), line("دخلوا اليوم: ", short)]),
+        _fold("الدول والمدن", [line("", s.get("countries")), line("المدن: ", s.get("cities"))]),
+        _fold("الجوالات والنسخ", [line("", s.get("brands")), line("🍎 ", s.get("ios_ver"), ":"), line("🤖 ", s.get("android"), ":")]),
+        _fold(f"آخر {len(hist)} أيام: نشط / جديد", [R + SEP.join(
+            f"{h['day'][8:]}/{h['day'][5:7]}: {_n(h['active'])}/{_n(h['new'])}" for h in reversed(hist))] if hist else []),
+    ]
     det = [x for x in det if x]
     text = "\n\n".join(out)
-    # لو طال (نادر) ننقص من الأقسام الأخيرة بدل ما يرفض تيليجرام الرسالة كلها — نخلي مكان للاشتراكات
-    while det and len(re.sub(r"<[^>]+>", "", text + "\n".join(det))) > 3500:
+    # لو طال (نادر) ننقص من الأقسام الأخيرة بدل ما يرفض تيليجرام الرسالة كلها
+    while det and _tg_len(text + "\n\n" + "\n".join(det)) > 4000:
         det.pop()
     return text + ("\n\n" + "\n".join(det) if det else "")
 
 
-def _with_pro(text: str, day: str | None) -> str:
-    """يضيف سطور الاشتراكات (prosubs) — أي خطأ فيها ما يوقف التقرير"""
+def _pro(day: str | None) -> dict | None:
+    """أرقام الاشتراكات (prosubs) — أي خطأ فيها ما يوقف التقرير"""
     try:
-        from prosubs import summary
-        x = summary(day)
-        if not x:
-            return text
-        # بعد العنوان على طول (الاشتراكات أهم سطر) — ولو النص غير التقرير تنضاف في الآخر
-        head, sep, rest = text.partition("\n\n")
-        return f"{head}\n\n{x}\n\n{rest}" if sep and head.startswith("📊") else f"{text}\n\n{x}"
-    except Exception:
-        return text
+        from prosubs import facts
+        return facts(day)
+    except Exception as ex:
+        print(f"[stats] prosubs: {ex}", flush=True)
+        return None
+
+
+def daily_text(day: str | None = None) -> str:
+    return _fmt(build_summary(day), _pro(day))
 
 
 @router.get("/report")
@@ -404,7 +450,7 @@ async def report(req: Request, day: str | None = None):
         raise HTTPException(403)
     if day and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
         raise HTTPException(400)
-    return {"text": _with_pro(_fmt(build_summary(day)), day)}
+    return {"text": daily_text(day)}
 
 
 def _send_owner(text: str, kb: list | None = None) -> None:
@@ -452,7 +498,7 @@ async def daily_loop() -> None:
         if now.hour == 23 and now.minute >= 50 and sent != day:
             sent = day
             try:
-                text = _with_pro(_fmt(build_summary(day)), day)
+                text = daily_text(day)
                 await asyncio.to_thread(_send_owner, text, _intel.daily_kb() if _intel else None)
                 # الأسبوعي ليلة الأحد، والشهري آخر يوم في الشهر
                 for d in ([7] if now.weekday() == 5 else []) + ([30] if (now + timedelta(days=1)).day == 1 else []):
