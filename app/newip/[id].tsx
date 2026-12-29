@@ -3,13 +3,13 @@ import { useLeaveGuard } from '../../src/ui/useLeaveGuard';
 /**
  * آي بي جديد — تصعيد تلقائي: ١) قطع بيانات سريع  ٢) لو نفس الآي بي: فصل كامل عن البرج (reattach)
  * — هذا اللي يخلي الشركة تفك الآي بي مثل الطفي — ٣) إعادة تشغيل كخيار أخير.
+ * التصميم: صورة حسن ٢٩ ديسمبر ٢٠٢٦ (ليلي ونهاري) — PageKit + ControlArt.
  * نعرض الآي بي العام (اللي تشوفه المواقع والألعاب) وآي بي الراوتر الداخلي عند الشركة، قبل وبعد.
  */
-import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, } from 'react-native';
-import { ScrollView, View, Text, Pressable } from '../../src/i18n/rn';
+import { ReactNode, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, useWindowDimensions } from 'react-native';
+import { View, Text, Pressable } from '../../src/i18n/rn';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SavedRouter, getRouter } from '../../src/store/routers';
@@ -18,7 +18,12 @@ import { diag } from '../../src/services/diag';
 import { withSession, withSessionPatient } from '../../src/store/sessions';
 import { waitOnline, freeRelease, readSnapOrStop } from '../../src/utils/safeLock';
 import { savePending, clearPending } from '../../src/store/pendingRestore';
-import { C, R, S, tBg, tBd, tFg } from '../../src/ui/theme';
+import { isDark } from '../../src/ui/theme';
+import { FONT } from '../../src/ui/fonts';
+import { Icon } from '../../src/ui/Icon';
+import { NeonCard } from '../../src/ui/HomeArt';
+import { FootWaves, HeroCard, IpPin, IpShield, RiseBars, SecTitle, TargetArt } from '../../src/ui/ControlArt';
+import { Chip, Chips, Glow, Head, K, MainBtn, PG, SoftBtn, WarnBar, WavePage } from '../../src/ui/PageKit';
 import { measureUrl, regionUrls, selectedRegion, GameRegion } from '../../src/utils/latency';
 import { HuntTry, HuntGoal, huntTargets, huntStop, huntBest, huntHit, huntFastest, autoTarget } from '../../src/utils/ipHunt';
 import { IpGuard, getIpGuard, setIpGuard, clearIpGuard, IP_GUARD_HOURS } from '../../src/store/ipGuard';
@@ -26,13 +31,12 @@ import { quickDown } from '../../src/utils/speedLive';
 import { runSpeedTest } from '../../src/utils/speedtest';
 import { NetSnap, compareRows, compareVerdict, mixedHint, fmtCmp } from '../../src/utils/ipCompare';
 
-import { sheet, LOCALE } from '../../src/i18n';
+import { sheet, LOCALE, tr } from '../../src/i18n';
 
 /** وضع التجربة: ضغطة ٣ ثواني على العنوان — يفعّل الفصل عن البرج على ZTE لهالجهاز بس */
 const LAB_KEY = 'bandly.lab.detach';
 /** «قِس قبل وبعد» — اختبار سرعة كامل (بنق · بنق وقت التحميل · تحميل · رفع) قبل تغيير الآي بي وبعده */
 const MEASURE_KEY = 'bandly.newip.measure';
-const ACCENT = '#0e7d93';
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 interface Ips { pub?: string; wan?: string }
@@ -67,7 +71,7 @@ async function readIps(r: SavedRouter): Promise<Ips> {
 
 export default function NewIp() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const [info, setInfo] = useState<SavedRouter | null>(null);
   const [supported, setSupported] = useState(true);
   const [before, setBefore] = useState<Ips | null>(null);
@@ -463,97 +467,153 @@ export default function NewIp() {
   const pubChanged = !!before?.pub && !!after?.pub && before.pub !== after.pub;
   const wanChanged = !!before?.wan && !!after?.wan && before.wan !== after.wan;
 
-  const IpRow = ({ label, oldV, newV, changed }: { label: string; oldV?: string; newV?: string; changed: boolean }) => (
-    <View style={s.ipRow}>
-      <Text style={s.ipLbl}>{label}</Text>
-      <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-        <Text style={[s.ip, after && s.ipOld]}>{oldV ?? '—'}</Text>
-        {after && (
+  /** بطاقة آي بي: القيمة الحين، ولو تغيّر القديم مشطوب فوق والجديد تحته */
+  const ipCard = (label: string, icon: ReactNode, changed: boolean, oldV?: string, newV?: string) => {
+    const v = (after ? newV : oldV) ?? '—';
+    return (
+      <View style={[s.ipCard, changed && { borderColor: K.green }]}>
+        <View style={s.ipHead}>{icon}<Text style={s.ipLbl} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{label}</Text></View>
+        {loading ? <ActivityIndicator color={K.violet} style={{ height: 26 }} /> : (
           <>
-            <Text style={s.arrow}>←</Text>
-            <Text style={[s.ip, { color: changed ? tFg('#0f7a52') : C.text }]}>{newV ?? '—'}</Text>
+            {!!after && changed && <Text style={s.ipOld} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{oldV ?? '—'}</Text>}
+            <Text style={[s.ip, changed && { color: K.green }, v.length > 16 && { fontSize: 12, lineHeight: 18 }]} numberOfLines={2} selectable>{v}</Text>
           </>
         )}
       </View>
-    </View>
+    );
+  };
+  const pingTone = base === undefined ? K.sub : base <= 80 ? K.green : base <= 150 ? K.gold : K.red;
+  const check = (on: boolean, flip: () => void, title: string, sub: string, art?: ReactNode) => (
+    <Pressable disabled={busy} onPress={flip} accessibilityRole="checkbox" accessibilityState={{ checked: on, disabled: busy }} accessibilityLabel={title} style={({ pressed }) => [s.checkRow, busy && { opacity: 0.6 }, pressed && { opacity: 0.7 }]}>
+      <View style={[s.check, on && s.checkOn]}>{on && <Icon name="check" size={17} color="#fff" stroke={3} />}</View>
+      <View style={{ flex: 1, minWidth: 0 }}><Text style={s.checkT}>{title}</Text><Text style={s.checkS}>{sub}</Text></View>
+      {art}
+    </Pressable>
   );
 
   return (
-    <LinearGradient colors={[C.bgTop, C.bgBottom]} style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={[s.page, { paddingBottom: insets.bottom + 40 }]}>
-        <View style={s.card}>
-          <Pressable onLongPress={toggleLab} delayLongPress={3000}>
-            <Text style={s.title}>🔄 آي بي جديد{lab ? ' 🧪' : ''}</Text>
-          </Pressable>
-          <Text style={s.body}>
-            ضغطة وحدة: نقطع البيانات ثواني، ولو الشركة رجّعت نفس الآي بي نعيد تشغيل الراوتر من التطبيق ونعرض لك الآي بي الجديد — بدون ما تقوم للراوتر.
-            يفيد لو لعبة أو موقع حاط عليك حظر مؤقت، أو النت علق على مسار بطيء.
-          </Text>
+    <WavePage title="آي بي جديد" right={<IpShield />} foot={<FootWaves w={width} />}>
+      <HeroCard title={lab ? 'آي بي جديد 🧪' : 'آي بي جديد'} onLongPress={toggleLab} art={<IpPin />}
+        sub="نقطع البيانات ثواني، ولو الشركة رجّعت نفس الآي بي نعيد تشغيل الراوتر من التطبيق." />
 
-          {loading ? <ActivityIndicator color={ACCENT} /> : (
-            <View style={s.ipBox}>
-              <IpRow label="الآي بي العام" oldV={before?.pub} newV={after?.pub} changed={pubChanged} />
-              <IpRow label="آي بي الراوتر عند الشركة" oldV={before?.wan} newV={after?.wan} changed={wanChanged} />
-            </View>
-          )}
+      <SecTitle icon={<PG n="monitor" size={24} color={K.blue} w={2.1} />} title="معلومات الاتصال الحالية" />
+      <View style={s.ips}>
+        {ipCard('آي بي الراوتر', <Icon name="router" size={21} color={K.blue} />, wanChanged, before?.wan, after?.wan)}
+        {ipCard('الآي بي العام', <Icon name="globe" size={20} color={K.blue} />, pubChanged, before?.pub, after?.pub)}
+      </View>
 
-          {!loading && !supported && (
-            <Text style={s.warn}>راوترك ما يسمح بقطع البيانات من التطبيق — أعد تشغيله يدوي عشان تاخذ آي بي جديد.</Text>
-          )}
+      {!loading && !supported && (
+        <WarnBar icon={<Icon name="alert" size={21} color={K.gold} />}>راوترك ما يسمح بقطع البيانات من التطبيق — أعد تشغيله يدوي عشان تاخذ آي بي جديد.</WarnBar>
+      )}
+      {!loading && supported && (
+        <>
+          <SecTitle icon={<Icon name="settings" size={23} color={K.blue} />} title="خيارات متقدمة" />
+          {check(measure, () => {
+            const v = !measure;
+            setMeasure(v);
+            AsyncStorage.setItem(MEASURE_KEY, v ? '1' : '0').catch(() => {});
+          }, 'قياس السرعة قبل وبعد', 'البنق (عادي ووقت التحميل) · التحميل · الرفع', <RiseBars />)}
+          <MainBtn text={after ? 'جرّب مرة ثانية' : 'خذ آي بي جديد'} icon={<Icon name="refresh" size={22} color="#fff" stroke={2.4} />} onPress={() => run('auto')} off={busy} busy={busy && !hunting} />
+        </>
+      )}
+      {!!status && !hunting && <Text style={s.statusText} accessibilityLiveRegion="polite">{status}</Text>}
+      {!!error && <Text style={s.err}>{error}</Text>}
 
-          {!loading && supported && (
-            <Pressable disabled={busy} onPress={() => {
-              const v = !measure;
-              setMeasure(v);
-              AsyncStorage.setItem(MEASURE_KEY, v ? '1' : '0').catch(() => {});
-            }} style={s.speedRow}>
-              <View style={[s.check, measure && { backgroundColor: ACCENT, borderColor: ACCENT }]}>
-                {measure && <Text style={s.checkMark}>✓</Text>}
+      {after && !tries.length && (
+        <Glow edge={pubChanged || wanChanged ? [K.green, K.green] : [K.gold, K.gold]}>
+            {pubChanged ? (
+              <>
+                <Text style={[s.verdict, { color: K.green }]}>✓ صار عندك آي بي جديد</Text>
+                {step === 'detach' && <Text style={s.note}>القطع السريع ما كفى، فصلنا الراوتر عن البرج ورجّعناه — وأخذ آي بي جديد بدون إعادة تشغيل.</Text>}
+                {lab && detachSecs !== null && <Text style={s.note}>🧪 الفصل والرجوع أخذ {detachSecs} ثانية</Text>}
+              </>
+            ) : wanChanged ? (
+              <>
+                <Text style={[s.verdict, { color: K.green }]}>✓ الراوتر أخذ جلسة جديدة</Text>
+                <Text style={s.note}>
+                  الآي بي العام بقى نفسه لأن الشركة تشارك الآي بي العام بين مشتركين كثير. هذا طبيعي، وجرّب مرة ثانية بعد دقيقة لو تحتاج آي بي عام مختلف.
+                </Text>
+              </>
+            ) : (
+              <>
+                <Text style={[s.verdict, { color: K.gold }]}>الشركة رجّعت نفس الآي بي</Text>
+                <Text style={s.note}>
+                  {mode === 'reboot'
+                    ? 'حتى بعد إعادة التشغيل — الشركة مثبّتة نفس الآي بي لشريحتك حالياً. جرّب بعد ساعة.'
+                    : step === 'detach'
+                      ? 'فصلنا الراوتر عن البرج ورجع بنفس الآي بي — الشركة حاجزته لشريحتك فترة. جرّب إعادة التشغيل، أو انتظر ٥–١٠ دقايق وجرّب.'
+                      : 'الشركة تحفظ آي بي الشريحة فترة قصيرة بعد الانقطاع. جرّب إعادة تشغيل الراوتر.'}
+                </Text>
+                {mode !== 'reboot' && canReboot && (
+                  <SoftBtn text="أعد تشغيل الراوتر (أقوى طريقة)" icon={<Icon name="power" size={19} color={K.violet} stroke={2.3} />} flex={false} onPress={() => run('reboot')} off={busy} />
+                )}
+              </>
+            )}
+        </Glow>
+      )}
+        {!!snapB && !!snapA && (() => {
+          const rows = compareRows(snapB, snapA);
+          const v = compareVerdict(rows);
+          const hint = mixedHint(rows);
+          const col = (d: string) => d === 'better' ? K.green : d === 'worse' ? K.red : K.text;
+          const mb = (snapB.mb ?? 0) + (snapA.mb ?? 0);
+          return (
+            <Glow>
+              <Head icon={<Icon name="chart" size={20} color="#fff" />} title="مقارنة الاتصال" />
+              <View style={s.ipBox}>
+                <View style={s.cmpRow}>
+                  <Text style={[s.cmpLbl, s.cmpHead]}>المؤشر</Text>
+                  <Text style={[s.cmpVal, s.cmpHead]}>قبل</Text>
+                  <Text style={[s.cmpVal, s.cmpHead]}>بعد</Text>
+                </View>
+                {rows.map(r => (
+                  <View key={r.key} style={s.cmpRow}>
+                    <Text style={s.cmpLbl}>{r.label} <Text style={s.cmpUnit}>{r.unit}</Text></Text>
+                    <Text style={s.cmpVal}>{fmtCmp(r.before, r.unit)}</Text>
+                    <Text style={[s.cmpVal, { color: col(r.dir) }]}>
+                      {fmtCmp(r.after, r.unit)}{r.dir === 'better' ? ' ▲' : r.dir === 'worse' ? ' ▼' : ''}
+                    </Text>
+                  </View>
+                ))}
               </View>
-              <Text style={s.speedTxt}>📊 قِس السرعة قبل وبعد (البنق · وقت التحميل · التحميل · الرفع)</Text>
-            </Pressable>
-          )}
+              <Text style={[s.verdict, { color: v === 'better' ? K.green : v === 'worse' ? K.gold : K.text }]}>
+                {v === 'better' ? '✓ الاتصال الجديد أحسن — خلك عليه'
+                  : v === 'worse' ? 'الاتصال الجديد أضعف — جرّب مرة ثانية'
+                  : v === 'mixed' ? (hint === 'ping' ? 'البنق تحسّن والسرعة نزلت — زين للألعاب، وللتحميل جرّب مرة ثانية'
+                    : hint === 'speed' ? 'السرعة تحسّنت والبنق زاد — زين للتحميل، وللألعاب جرّب مرة ثانية'
+                    : 'فيه شي تحسّن وشي نزل')
+                  : v === 'same' ? 'ما تغيّر شي واضح'
+                  : 'ما قدرنا نقيس — تأكد إن جوالك على واي فاي الراوتر'}
+              </Text>
+              <Text style={s.note}>
+                النتيجة حظ: الآي بي نفسه ما يحدد السرعة، اللي يتغيّر المسار اللي تعطيك إياه الشركة. لو تبي بنق أقل للعبتك، «دوّر لي على آي بي ممتاز» يكرر لك المحاولات لحاله.{mb > 0 ? ` القياسين استهلكوا ${mb} ميقا تقريباً.` : ''}
+              </Text>
+            </Glow>
+          );
+        })()}
 
-          {!loading && supported && (
-            <Pressable style={[s.btn, busy && { opacity: 0.6 }]} onPress={() => run('auto')} disabled={busy}>
-              {busy ? <ActivityIndicator color="#fff" /> : <Text style={s.btnText}>{after ? '🔄 جرّب مرة ثانية' : '🔄 خذ آي بي جديد'}</Text>}
-            </Pressable>
-          )}
-          {!!status && <Text style={s.statusText}>{status}</Text>}
-          {!!error && <Text style={s.err}>{error}</Text>}
-        </View>
 
-        {!loading && supported && !!huntWay && !!region && (
-          <View style={s.card}>
-            <Text style={s.title}>🎯 دوّر لي على آي بي ممتاز</Text>
-            <Text style={s.body}>
-              نغيّر الآي بي ونقيس البنق لسيرفر لعبتك ({region.name}) لين يطلع الرقم اللي تبيه — بدل ما تجرّب بنفسك مرة ورا مرة.
-              {base !== undefined ? ` البنق الحين ${base}ms.` : ''}
-            </Text>
-            <Text style={s.ipLbl}>البنق اللي تبيه (أو أقل):</Text>
-            <View style={s.targets}>
-              <Pressable onPress={() => setTarget('auto')} disabled={busy}
-                style={[s.tgt, target === 'auto' && { backgroundColor: ACCENT, borderColor: ACCENT }]}>
-                <Text style={[s.tgtTxt, target === 'auto' && { color: '#fff' }]}>✨ تلقائي</Text>
-              </Pressable>
-              {huntTargets(base).map(t => (
-                <Pressable key={t} onPress={() => setTarget(t)} disabled={busy}
-                  style={[s.tgt, target === t && { backgroundColor: ACCENT, borderColor: ACCENT }]}>
-                  <Text style={[s.tgtTxt, target === t && { color: '#fff' }]}>{t}ms</Text>
-                </Pressable>
-              ))}
-            </View>
+      {!loading && supported && !!huntWay && !!region && (
+        <NeonCard glow="#8a4dff" style={s.hunt} edge={isDark ? ['#5a4cf0', '#8a4dff', '#c04dff'] : ['#d6c9ff', '#c9d8ff', '#d6c9ff']} panel={isDark ? ['#1c1060', '#0a0f3c', '#0a0f3c'] : ['#e4dbff', '#fbfaff', '#ffffff']}>
+          <View style={s.huntHead}><TargetArt /><Text style={s.huntT}>دوّر لي على آي بي ممتاز</Text></View>
+          <Text style={s.body}>{`نغيّر الآي بي ونقيس البنق لسيرفر لعبتك (${region.name}) لين يطلع الرقم اللي تبيه — بدل ما تجرّب بنفسك مرة ورا مرة.`}</Text>
+          <View style={s.pills}>
+            <View style={s.pill}><Icon name="pin" size={17} color={K.blue} stroke={2.2} /><Text style={s.pillT}>{`السيرفر: ${tr(region.name)}`}</Text></View>
+            <View style={[s.pill, { borderColor: pingTone + '88', backgroundColor: pingTone + '1c' }]}><Icon name="pulse" size={17} color={pingTone} stroke={2.4} /><Text style={[s.pillT, { color: pingTone }]}>{`البنق الحين: ${base !== undefined ? `${base}ms` : '—'}`}</Text></View>
+          </View>
+          <Text style={s.ask}>البنق اللي تبيه (أو أقل):</Text>
+          <Chips>
+            <Chip label="✨ تلقائي" on={target === 'auto'} onPress={() => setTarget('auto')} disabled={busy} tone="violet" basis="28%" />
+            {huntTargets(base).map(t => <Chip key={t} label={`${t}ms`} on={target === t} onPress={() => setTarget(t)} disabled={busy} tone="violet" basis="28%" />)}
+          </Chips>
             {huntWay === 'reboot' && (
               <>
-                <Text style={s.ipLbl}>شركتك ما تغيّر الآي بي إلا بإعادة تشغيل — كل محاولة دقيقتين تقريباً. كم محاولة؟</Text>
-                <View style={s.targets}>
+                <Text style={s.ask}>شركتك ما تغيّر الآي بي إلا بإعادة تشغيل — كل محاولة دقيقتين تقريباً. كم محاولة؟</Text>
+                <Chips>
                   {[3, 5, 8].map(n => (
-                    <Pressable key={n} onPress={() => setRebootMax(n)} disabled={busy}
-                      style={[s.tgt, rebootMax === n && { backgroundColor: ACCENT, borderColor: ACCENT }]}>
-                      <Text style={[s.tgtTxt, rebootMax === n && { color: '#fff' }]}>{n} (~{n * 2} د)</Text>
-                    </Pressable>
+                    <Chip key={n} label={`${n} (~${n * 2} د)`} on={rebootMax === n} onPress={() => setRebootMax(n)} disabled={busy} tone="violet" basis="28%" />
                   ))}
-                </View>
+                </Chips>
                 {canQuick && skipQuick && (
                   <Pressable hitSlop={6} disabled={busy} onPress={() => {
                     AsyncStorage.removeItem(`newip.reboot.${info!.id}`).catch(() => {});
@@ -564,39 +624,38 @@ export default function NewIp() {
                 )}
               </>
             )}
-            <Pressable disabled={busy} onPress={() => {
-              const v = !withSpeed;
-              setWithSpeed(v);
-              AsyncStorage.setItem('bandly.iphunt.speed', v ? '1' : '0').catch(() => {});
-            }} style={s.speedRow}>
-              <View style={[s.check, withSpeed && { backgroundColor: ACCENT, borderColor: ACCENT }]}>
-                {withSpeed && <Text style={s.checkMark}>✓</Text>}
-              </View>
-              <Text style={s.speedTxt}>📶 قِس سرعة التنزيل كمان (حتى ٢٥ ميقا لكل محاولة)</Text>
+          {check(withSpeed, () => {
+            const v = !withSpeed;
+            setWithSpeed(v);
+            AsyncStorage.setItem('bandly.iphunt.speed', v ? '1' : '0').catch(() => {});
+          }, 'قِس سرعة التنزيل كمان', 'حتى ٢٥ ميقا لكل محاولة')}
+          {hunting ? (
+            <>
+              <SoftBtn text="وقّف" icon={<ActivityIndicator color={K.violet} />} flex={false} onPress={() => { stopHunt.current = true; setStatus('نوقف بعد هالمحاولة...'); }} />
+              {!!status && <Text style={s.statusText} accessibilityLiveRegion="polite">{status}</Text>}
+            </>
+          ) : (
+            <Pressable onPress={hunt} disabled={busy} accessibilityRole="button" style={({ pressed }) => [busy && { opacity: 0.55 }, pressed && { opacity: 0.85 }]}>
+              <LinearGradient colors={isDark ? ['#a04cff', '#5a2cf0'] : ['#a04cff', '#6a2ce0']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0.3 }} style={s.huntBtn}>
+                <Icon name="target" size={22} color="#fff" stroke={2.2} />
+                <Text style={s.huntBtnT} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{`دوّر (حد أقصى ${huntMax} محاولات)`}</Text>
+              </LinearGradient>
             </Pressable>
-            {hunting ? (
-              <Pressable style={s.btn2} onPress={() => { stopHunt.current = true; setStatus('نوقف بعد هالمحاولة...'); }}>
-                <Text style={s.btn2Text}>⏹ وقّف</Text>
-              </Pressable>
-            ) : (
-              <Pressable style={[s.btn, busy && { opacity: 0.6 }]} onPress={hunt} disabled={busy}>
-                <Text style={s.btnText}>🎯 دوّر (حد أقصى {huntMax} محاولات)</Text>
-              </Pressable>
-            )}
+          )}
             {tries.length > 0 && (
               <View style={s.ipBox}>
                 {tries.map(t => (
                   <View key={t.n} style={s.tryRow}>
-                    <Text style={[s.tryMs, { color: goalUsed !== null && huntHit(t, goalUsed) ? tFg('#0f7a52') : t.median !== undefined && base !== undefined && t.median < base ? ACCENT : C.text }]}>
+                    <Text style={[s.tryMs, { color: goalUsed !== null && huntHit(t, goalUsed) ? K.green : t.median !== undefined && base !== undefined && t.median < base ? K.blue : K.text }]}>
                       {t.median !== undefined ? `${t.median}ms` : '—'}{t.loss >= 20 ? ` · فقد ${t.loss}%` : ''}
-                      {t.down !== undefined ? <Text style={[s.tryDown, fastest?.n === t.n && { color: tFg('#0f7a52') }]}>{`  ·  ${t.down} Mbps`}</Text> : null}
+                      {t.down !== undefined ? <Text style={[s.tryDown, fastest?.n === t.n && { color: K.green }]}>{`  ·  ${t.down} Mbps`}</Text> : null}
                     </Text>
                     <Text style={s.tryIp} numberOfLines={1}>{t.n}. {t.ip ?? 'ما قرينا الآي بي'}{t.changed === false ? ' (نفسه)' : ''}</Text>
                   </View>
                 ))}
               </View>
             )}
-            {huntEnd === 'hit' && <Text style={[s.verdict, { color: tFg('#0f7a52') }]}>✓ لقينا آي بي ممتاز: {tries[tries.length - 1]?.median}ms — العب عليه</Text>}
+            {huntEnd === 'hit' && <Text style={[s.verdict, { color: K.green }]}>✓ لقينا آي بي ممتاز: {tries[tries.length - 1]?.median}ms — العب عليه</Text>}
             {huntEnd === 'max' && (
               <Text style={s.note}>
                 ما وصلنا {goalUsed && typeof goalUsed !== 'number' ? `آي بي أحسن من اللي كان (${autoTarget(goalUsed)}ms)` : `${goalUsed}ms`} بعد {tries.length} محاولات{best ? ` — أفضل رقم طلع ${best.median}ms (محاولة ${best.n})` : ''}. البنق يعتمد على البرج والشركة أكثر من الآي بي — جرّب بعد شوي، أو ارفع الهدف.
@@ -622,131 +681,60 @@ export default function NewIp() {
             {!!fastest && !hunting && (
               <Text style={s.note}>📶 أسرع تنزيل: {fastest.down} Mbps (محاولة {fastest.n}{fastest.median !== undefined ? ` · بنق ${fastest.median}ms` : ''}){fastest.n === tries[tries.length - 1]?.n ? ' — وهو اللي أنت عليه الحين' : ''}</Text>
             )}
-          </View>
-        )}
+        </NeonCard>
+      )}
 
-        {after && !tries.length && (
-          <View style={[s.card, { borderColor: pubChanged || wanChanged ? tBd('#7fd4b8') : tBd('#f5cf8a') }]}>
-            {pubChanged ? (
-              <>
-                <Text style={[s.verdict, { color: tFg('#0f7a52') }]}>✓ صار عندك آي بي جديد</Text>
-                {step === 'detach' && <Text style={s.note}>القطع السريع ما كفى، فصلنا الراوتر عن البرج ورجّعناه — وأخذ آي بي جديد بدون إعادة تشغيل.</Text>}
-                {lab && detachSecs !== null && <Text style={s.note}>🧪 الفصل والرجوع أخذ {detachSecs} ثانية</Text>}
-              </>
-            ) : wanChanged ? (
-              <>
-                <Text style={[s.verdict, { color: tFg('#0f7a52') }]}>✓ الراوتر أخذ جلسة جديدة</Text>
-                <Text style={s.note}>
-                  الآي بي العام بقى نفسه لأن الشركة تشارك الآي بي العام بين مشتركين كثير. هذا طبيعي، وجرّب مرة ثانية بعد دقيقة لو تحتاج آي بي عام مختلف.
-                </Text>
-              </>
-            ) : (
-              <>
-                <Text style={[s.verdict, { color: tFg('#a15c00') }]}>الشركة رجّعت نفس الآي بي</Text>
-                <Text style={s.note}>
-                  {mode === 'reboot'
-                    ? 'حتى بعد إعادة التشغيل — الشركة مثبّتة نفس الآي بي لشريحتك حالياً. جرّب بعد ساعة.'
-                    : step === 'detach'
-                      ? 'فصلنا الراوتر عن البرج ورجع بنفس الآي بي — الشركة حاجزته لشريحتك فترة. جرّب إعادة التشغيل، أو انتظر ٥–١٠ دقايق وجرّب.'
-                      : 'الشركة تحفظ آي بي الشريحة فترة قصيرة بعد الانقطاع. جرّب إعادة تشغيل الراوتر.'}
-                </Text>
-                {mode !== 'reboot' && canReboot && (
-                  <Pressable style={[s.btn2, busy && { opacity: 0.6 }, { marginTop: 4 }]} onPress={() => run('reboot')} disabled={busy}>
-                    <Text style={s.btn2Text}>⏻ أعد تشغيل الراوتر (أقوى طريقة)</Text>
-                  </Pressable>
-                )}
-              </>
-            )}
-          </View>
-        )}
-
-        {!!snapB && !!snapA && (() => {
-          const rows = compareRows(snapB, snapA);
-          const v = compareVerdict(rows);
-          const hint = mixedHint(rows);
-          const col = (d: string) => d === 'better' ? tFg('#0f7a52') : d === 'worse' ? C.red : C.text;
-          const mb = (snapB.mb ?? 0) + (snapA.mb ?? 0);
-          return (
-            <View style={s.card}>
-              <Text style={s.title}>📊 مقارنة الاتصال</Text>
-              <View style={s.ipBox}>
-                <View style={s.cmpRow}>
-                  <Text style={[s.cmpLbl, s.cmpHead]}>المؤشر</Text>
-                  <Text style={[s.cmpVal, s.cmpHead]}>قبل</Text>
-                  <Text style={[s.cmpVal, s.cmpHead]}>بعد</Text>
-                </View>
-                {rows.map(r => (
-                  <View key={r.key} style={s.cmpRow}>
-                    <Text style={s.cmpLbl}>{r.label} <Text style={s.cmpUnit}>{r.unit}</Text></Text>
-                    <Text style={s.cmpVal}>{fmtCmp(r.before, r.unit)}</Text>
-                    <Text style={[s.cmpVal, { color: col(r.dir) }]}>
-                      {fmtCmp(r.after, r.unit)}{r.dir === 'better' ? ' ▲' : r.dir === 'worse' ? ' ▼' : ''}
-                    </Text>
-                  </View>
-                ))}
-              </View>
-              <Text style={[s.verdict, { color: v === 'better' ? tFg('#0f7a52') : v === 'worse' ? tFg('#a15c00') : C.text }]}>
-                {v === 'better' ? '✓ الاتصال الجديد أحسن — خلك عليه'
-                  : v === 'worse' ? 'الاتصال الجديد أضعف — جرّب مرة ثانية'
-                  : v === 'mixed' ? (hint === 'ping' ? 'البنق تحسّن والسرعة نزلت — زين للألعاب، وللتحميل جرّب مرة ثانية'
-                    : hint === 'speed' ? 'السرعة تحسّنت والبنق زاد — زين للتحميل، وللألعاب جرّب مرة ثانية'
-                    : 'فيه شي تحسّن وشي نزل')
-                  : v === 'same' ? 'ما تغيّر شي واضح'
-                  : 'ما قدرنا نقيس — تأكد إن جوالك على واي فاي الراوتر'}
-              </Text>
-              <Text style={s.note}>
-                النتيجة حظ: الآي بي نفسه ما يحدد السرعة، اللي يتغيّر المسار اللي تعطيك إياه الشركة. لو تبي بنق أقل للعبتك، «دوّر لي على آي بي ممتاز» يكرر لك المحاولات لحاله.{mb > 0 ? ` القياسين استهلكوا ${mb} ميقا تقريباً.` : ''}
-              </Text>
-            </View>
-          );
-        })()}
-
-        <Text style={s.foot}>
-          الآي بي العام نقرأه من جوالك — لو جوالك مو متصل بواي فاي الراوتر، بيطلع آي بي شريحة الجوال بداله.
-        </Text>
-      </ScrollView>
-    </LinearGradient>
+      <View style={s.info}>
+        <PG n="info" size={22} color={K.blue} w={2.1} />
+        <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+          <Text style={s.infoT}>الآي بي العام نقرأه من جوالك — لو جوالك مو متصل بواي فاي الراوتر، بيطلع آي بي شريحة الجوال بداله.</Text>
+          <Text style={s.infoT}>يفيد لو لعبة أو موقع حاط عليك حظر مؤقت، أو النت علق على مسار بطيء.</Text>
+        </View>
+      </View>
+    </WavePage>
   );
 }
 
+const PANEL = { backgroundColor: isDark ? '#07143c' : '#ffffff', borderRadius: 19, borderWidth: 1.2, borderColor: isDark ? '#2b4488' : '#cfdcf5' };
 const s = sheet({
-  page: { padding: S.lg, gap: S.md },
-  card: { backgroundColor: C.card, borderColor: C.cardBorder, borderWidth: 1.5, borderRadius: R.lg, padding: S.lg, gap: S.sm },
-  title: { color: C.text, fontWeight: '800', fontSize: 17, textAlign: 'right' },
-  body: { color: C.sub, fontSize: 13, lineHeight: 21, textAlign: 'right' },
-  ipBox: { backgroundColor: tBg('#f1f6fb'), borderColor: tBd('#d4e2f0'), borderWidth: 1.5, borderRadius: 14, padding: 12, gap: 10 },
-  ipRow: { gap: 3 },
-  ipLbl: { color: C.muted, fontSize: 11.5, fontWeight: '700', textAlign: 'right' },
-  ip: { color: C.text, fontSize: 15, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  ipOld: { color: C.muted, textDecorationLine: 'line-through', fontWeight: '600', fontSize: 13 },
-  arrow: { color: C.muted, fontSize: 14, fontWeight: '800' },
-  warn: { color: tFg('#b45309'), fontSize: 12.5, textAlign: 'right', fontWeight: '700', lineHeight: 19 },
-  btn: { backgroundColor: ACCENT, borderRadius: R.md, paddingVertical: 13, alignItems: 'center', marginTop: 4 },
-  btnText: { color: C.onAccent, fontWeight: '800', fontSize: 14 },
-  btn2: { borderColor: ACCENT, borderWidth: 1.5, borderRadius: R.md, paddingVertical: 11, alignItems: 'center' },
-  btn2Text: { color: tFg(ACCENT), fontWeight: '800', fontSize: 13.5 },
-  statusText: { color: ACCENT, fontSize: 12.5, fontWeight: '700', textAlign: 'right' },
-  err: { color: C.red, fontSize: 12.5, textAlign: 'right', lineHeight: 19 },
-  verdict: { fontWeight: '800', fontSize: 15, textAlign: 'right', lineHeight: 23 },
-  note: { color: C.muted, fontSize: 12, textAlign: 'right', lineHeight: 19 },
-  foot: { color: C.muted, fontSize: 11.5, textAlign: 'center', lineHeight: 18, paddingHorizontal: 8 },
-  targets: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8 },
-  tgt: { borderWidth: 1.5, borderColor: tBd('#cfe3ea'), borderRadius: 10, paddingHorizontal: 14, paddingVertical: 7 },
-  tgtTxt: { color: C.text, fontWeight: '800', fontSize: 13.5 },
+  ips: { flexDirection: 'row-reverse', gap: 10 },
+  ipCard: { ...PANEL, flex: 1, minWidth: 0, minHeight: 82, paddingHorizontal: 8, paddingVertical: 10, gap: 4, alignItems: 'center', justifyContent: 'center' },
+  ipHead: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 7, alignSelf: 'stretch' },
+  ipLbl: { color: K.sub, fontSize: 13, lineHeight: 21, fontWeight: '700', textAlign: 'right' },
+  ip: { color: K.text, fontSize: 17, lineHeight: 25, fontFamily: FONT.numSemi, textAlign: 'center', alignSelf: 'stretch' },
+  ipOld: { color: K.muted, fontSize: 12.5, lineHeight: 18, fontFamily: FONT.numSemi, textDecorationLine: 'line-through', textAlign: 'center', alignSelf: 'stretch' },
+  checkRow: { ...PANEL, flexDirection: 'row-reverse', alignItems: 'center', gap: 11, paddingHorizontal: 13, paddingVertical: 10 },
+  check: { width: 27, height: 27, borderRadius: 8, borderWidth: 1.8, borderColor: isDark ? '#7f90cc' : '#7a86b8', alignItems: 'center', justifyContent: 'center' },
+  checkOn: { backgroundColor: isDark ? '#4a5cff' : '#1565f0', borderColor: isDark ? '#8fa0ff' : '#1565f0' },
+  checkT: { color: K.text, fontSize: 14.5, lineHeight: 23, fontWeight: '800', textAlign: 'right' },
+  checkS: { color: K.sub, fontSize: 12.5, lineHeight: 20, fontWeight: '500', textAlign: 'right' },
+  hunt: { paddingHorizontal: 13, paddingTop: 12, paddingBottom: 14, gap: 11 },
+  huntHead: { flexDirection: 'row-reverse', alignItems: 'center', gap: 9 },
+  huntT: { flex: 1, minWidth: 0, color: K.text, fontSize: 18, lineHeight: 28, fontWeight: '800', textAlign: 'right' },
+  body: { color: K.sub, fontSize: 13, lineHeight: 21, fontWeight: '500', textAlign: 'right' },
+  pills: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8 },
+  pill: { flexGrow: 1, flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 13, borderWidth: 1.2, borderColor: K.innerLine, backgroundColor: K.inner, paddingHorizontal: 10, paddingVertical: 7 },
+  pillT: { color: K.text, fontSize: 13, lineHeight: 21, fontWeight: '800', textAlign: 'center', flexShrink: 1 },
+  ask: { color: K.text, fontSize: 13, lineHeight: 21, fontWeight: '700', textAlign: 'right' },
+  huntBtn: { minHeight: 49, borderRadius: 25, borderWidth: isDark ? 1 : 0, borderColor: '#d9b8ff', flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 9, paddingHorizontal: 16 },
+  huntBtnT: { flexShrink: 1, color: '#ffffff', fontSize: 16, lineHeight: 25, fontWeight: '800', textAlign: 'center' },
+  ipBox: { backgroundColor: K.inner, borderColor: K.innerLine, borderWidth: 1.2, borderRadius: 14, padding: 11, gap: 9 },
+  statusText: { color: K.blue, fontSize: 13, lineHeight: 21, fontWeight: '700', textAlign: 'center' },
+  err: { color: K.red, fontSize: 13, textAlign: 'right', lineHeight: 21 },
+  verdict: { fontWeight: '800', fontSize: 15, textAlign: 'right', lineHeight: 24 },
+  note: { color: K.sub, fontSize: 12.5, textAlign: 'right', lineHeight: 20 },
   tryRow: { flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  tryIp: { color: C.sub, fontSize: 12.5, fontWeight: '700', flexShrink: 1, fontVariant: ['tabular-nums'] },
-  tryMs: { fontSize: 14, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  tryDown: { color: C.sub, fontSize: 12.5, fontWeight: '700' },
-  guardBox: { backgroundColor: tBg('#ecf8f3'), borderColor: tBd('#9bd8bf'), borderWidth: 1.5, borderRadius: 12, padding: 10, gap: 6 },
-  guardTxt: { color: tFg('#0f7a52'), fontSize: 12.5, fontWeight: '700', textAlign: 'right', lineHeight: 19 },
-  guardOff: { color: C.muted, fontSize: 12, fontWeight: '800', textAlign: 'left' },
-  speedRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8 },
-  check: { width: 20, height: 20, borderRadius: 6, borderWidth: 1.5, borderColor: tBd('#9fc6d1'), alignItems: 'center', justifyContent: 'center' },
-  checkMark: { color: '#fff', fontSize: 12, fontWeight: '900', lineHeight: 14 },
+  tryIp: { color: K.sub, fontSize: 12.5, lineHeight: 20, fontWeight: '700', flexShrink: 1, fontVariant: ['tabular-nums'] },
+  tryMs: { fontSize: 14, lineHeight: 22, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  tryDown: { color: K.sub, fontSize: 12.5, fontWeight: '700' },
+  guardBox: { backgroundColor: isDark ? '#07382c' : '#ecf9f2', borderColor: isDark ? '#1c8f57' : '#a6dfc2', borderWidth: 1.2, borderRadius: 13, padding: 10, gap: 6 },
+  guardTxt: { color: K.green, fontSize: 12.5, fontWeight: '700', textAlign: 'right', lineHeight: 20 },
+  guardOff: { color: K.sub, fontSize: 12.5, lineHeight: 20, fontWeight: '800', textAlign: 'left', textDecorationLine: 'underline' },
   cmpRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6 },
-  cmpLbl: { flex: 1.6, color: C.sub, fontSize: 12.5, fontWeight: '700', textAlign: 'right' },
-  cmpUnit: { color: C.muted, fontSize: 10.5, fontWeight: '600' },
-  cmpVal: { flex: 1, color: C.text, fontSize: 14, fontWeight: '800', textAlign: 'center', fontVariant: ['tabular-nums'] },
-  cmpHead: { color: C.muted, fontSize: 11.5, fontWeight: '700' },
-  speedTxt: { color: C.text, fontSize: 12.5, fontWeight: '700', flexShrink: 1, textAlign: 'right' },
+  cmpLbl: { flex: 1.6, color: K.sub, fontSize: 12.5, lineHeight: 20, fontWeight: '700', textAlign: 'right' },
+  cmpUnit: { color: K.muted, fontSize: 11, fontWeight: '600' },
+  cmpVal: { flex: 1, color: K.text, fontSize: 14, lineHeight: 22, fontWeight: '800', textAlign: 'center', fontVariant: ['tabular-nums'] },
+  cmpHead: { color: K.muted, fontSize: 11.5, fontWeight: '700' },
+  info: { ...PANEL, flexDirection: 'row-reverse', alignItems: 'flex-start', gap: 9, padding: 12 },
+  infoT: { color: K.sub, fontSize: 12.5, lineHeight: 20, fontWeight: '500', textAlign: 'right' },
 });

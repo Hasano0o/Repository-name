@@ -67,6 +67,9 @@ const G = {
   shieldOk: 'M12 2.500l8 3v6c0 5-3.400 8.300-8 10-4.600-1.700-8-5-8-10v-6zM8.500 12l2.500 2.500 4.500-4.800',
   ticket: 'M3.500 7h17v3.300a2 2 0 0 0 0 3.900V17.500h-17v-3.300a2 2 0 0 0 0-3.900zM14.500 7v2M14.500 11.200v2M14.500 15.500v2',
   restore: 'M4.500 12a8 8 0 1 1 2.600 5.900M4 6.500V12h5.500M12 8v4.500l3 2',
+  net: 'M9.500 3h5v5h-5zM2.500 16h5v5h-5zM16.500 16h5v5h-5zM9.500 16h5v5h-5zM12 8v8M5 16v-4h14v4',
+  monitor: 'M3 4h18v12.500H3zM8.500 20.500h7M12 16.500v4',
+  tools: 'M14.700 6.300a1 1 0 0 0 0 1.400l1.600 1.600a1 1 0 0 0 1.400 0l3.770-3.770a6 6 0 0 1-7.940 7.940l-6.910 6.910a2.120 2.120 0 0 1-3-3l6.910-6.910a6 6 0 0 1 7.940-7.940l-3.760 3.760z',
   help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.300 9.500c0-3.500 5.400-3.400 5.400 0 0 2-2.700 2.200-2.700 4.200M12 16.800v.1',
 };
 export type PGlyph = keyof typeof G;
@@ -126,7 +129,8 @@ export function Waves({ w, h, navy }: { w: number; h: number; navy: boolean }) {
 /** ارتفاع الترويسة = وين تبدأ البطاقات (للنزول لبطاقة معيّنة) */
 export const pageHead = (top: number, sub: boolean) => top + (sub ? 82 : 66);
 
-export function WavePage({ title, sub, art = 'none', navy = false, children, scene, icon, scrollRef, refreshControl }: {
+export function WavePage({ title, sub, art = 'none', navy = false, children, scene, icon, right, foot, scrollRef, refreshControl }: {
+  /** زاوية الترويسة المقابلة لزر الرجوع (بدل art) */ right?: ReactNode; /** رسمة آخر الصفحة بعرضها كامل */ foot?: ReactNode;
   /** رسمة عريضة يمين الترويسة بدل art */ scene?: ReactNode; /** جنب العنوان */ icon?: ReactNode; scrollRef?: RefObject<RNScroll | null>; refreshControl?: ReactElement<RefreshControlProps>;
   title: string; sub?: string; art?: TopArt; /** ترويسة كحلية حتى بالنهاري */ navy?: boolean; children: ReactNode }) {
   const insets = useSafeAreaInsets();
@@ -160,9 +164,10 @@ export function WavePage({ title, sub, art = 'none', navy = false, children, sce
             </View>
             {!!sub && <Text style={[s.titleSub, { color: deep ? '#d6e0ff' : K.sub }]} numberOfLines={2} maxFontSizeMultiplier={1}>{sub}</Text>}
           </RNView>
-          <RNView style={{ width: 70, alignItems: 'flex-end', marginTop: -7 }}>{art !== 'none' && <Motif art={art} />}</RNView>
+          <RNView style={{ width: 70, alignItems: 'flex-end', marginTop: right ? 0 : -7 }}>{right ?? (art !== 'none' && <Motif art={art} />)}</RNView>
         </RNView>
         <View style={s.body}><DeckCtx.Provider value={true}>{children}</DeckCtx.Provider></View>
+        {!!foot && <RNView pointerEvents="none" style={{ marginTop: 14, marginBottom: -(insets.bottom + 36) }}>{foot}</RNView>}
       </RNScroll>
     </LinearGradient>
   );

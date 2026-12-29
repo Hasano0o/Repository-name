@@ -1,10 +1,10 @@
 /**
  * مركز التحكم — إعدادات الراوتر المتقدمة في مكان واحد ومرتب:
- *   🎮 الألعاب (NAT / UPnP / DMZ)   📶 الواي فاي (الشبكات + القناة)   👥 الضيوف   🔒 العائلة (أوقات النت + حجب المواقع)   🌙 الليل   🛠 الصيانة
- * كل قسم يظهر بس لو الراوتر يدعمه. وكل تغيير نقرأه بعد الحفظ ونتأكد إنه انحفظ فعلاً.
+ * التصميم: صورة حسن ٢٩ ديسمبر ٢٠٢٦ (ليلي ونهاري) — كل إعداد صف لحاله: مفتاح مباشر، أو سهم يفتح تفاصيله بمكانها.
+ * كل صف يظهر بس لو الراوتر يدعمه. وكل تغيير نقرأه بعد الحفظ ونتأكد إنه انحفظ فعلاً.
  */
 import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, Switch, Modal, KeyboardAvoidingView, Platform } from 'react-native';
+import { ActivityIndicator, Alert, Switch, Modal, KeyboardAvoidingView, Platform, useWindowDimensions } from 'react-native';
 import { ScrollView, View, Text, Pressable, TextInput } from '../../src/i18n/rn';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,11 +13,13 @@ import { SavedRouter, getRouter, getLabel, setPassword } from '../../src/store/r
 import { reportError } from '../../src/services/errors';
 import { withSession } from '../../src/store/sessions';
 import { ConnectedDevice, RouterExtras, TimeRule } from '../../src/drivers/types';
-import { Icon, IconName } from '../../src/ui/Icon';
-import { P, shadow } from '../../src/ui/Pro';
-import { C, tBg, tBd, tFg } from '../../src/ui/theme';
+import { Icon } from '../../src/ui/Icon';
+import { FootWaves, HeroCard, RouterHero, SetRow } from '../../src/ui/ControlArt';
+import { FONT, fitW } from '../../src/ui/fonts';
+import { Glow, Hint, K, PG, WavePage } from '../../src/ui/PageKit';
+import { isDark } from '../../src/ui/theme';
 
-import { sheet, tr } from '../../src/i18n';
+import { EN_MODE, sheet, tr } from '../../src/i18n';
 /** تغييرها يعيد تشغيل الواي فاي — الجوال ينفصل وسطها */
 const RADIO: string[] = ['guest', 'b2.4', 'b5'];
 const NET_DROP = /تعذر الاتصال|ما رد|ما قدرنا نوصل|timeout|network|fetch|abort/i;
@@ -76,30 +78,11 @@ const LED_PRESETS = [
 
 /* ═══ قطع التصميم ═══ */
 
-function Section({ icon, title, caption, colors, children }: {
-  icon: IconName; title: string; caption: string; colors: [string, string]; children: ReactNode;
+function Row({ title, sub, right, children }: {
+  title: string; sub?: string; right?: ReactNode; children?: ReactNode;
 }) {
   return (
-    <View style={[s.section, shadow]}>
-      <View style={s.secHead}>
-        <LinearGradient colors={colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.secIcon}>
-          <Icon name={icon} size={20} color="#fff" stroke={2.2} />
-        </LinearGradient>
-        <View style={{ flex: 1 }}>
-          <Text style={s.secTitle}>{title}</Text>
-          <Text style={s.secCap}>{caption}</Text>
-        </View>
-      </View>
-      <View style={s.secBody}>{children}</View>
-    </View>
-  );
-}
-
-function Row({ title, sub, right, last, children }: {
-  title: string; sub?: string; right?: ReactNode; last?: boolean; children?: ReactNode;
-}) {
-  return (
-    <View style={[s.row, !last && s.rowLine]}>
+    <View style={[s.row, s.rowLine]}>
       <View style={s.rowTop}>
         <View style={{ flex: 1, gap: 3 }}>
           <Text style={s.rowTitle}>{title}</Text>
@@ -112,17 +95,30 @@ function Row({ title, sub, right, last, children }: {
   );
 }
 
-function Toggle({ value, busy, onChange, color }: { value: boolean; busy: boolean; onChange: (v: boolean) => void; color: string }) {
-  if (busy) return <ActivityIndicator color={color} style={{ width: 51 }} />;
+/** سطر يفتح نافذة أو صفحة — داخل صف مفتوح */
+function NavRow({ title, sub, onPress, disabled }: { title: string; sub: string; onPress: () => void; disabled?: boolean }) {
   return (
-    <Switch value={value} onValueChange={onChange}
-      trackColor={{ true: color, false: '#cbd5e1' }} thumbColor="#ffffff" ios_backgroundColor="#cbd5e1" {...({ activeThumbColor: '#ffffff' } as object)} />
+    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" style={({ pressed }) => [s.row, s.rowLine, pressed && { opacity: 0.7 }]}>
+      <View style={s.rowTop}>
+        <View style={{ flex: 1, gap: 3 }}><Text style={s.rowTitle}>{title}</Text><Text style={s.rowSub}>{sub}</Text></View>
+        <View style={{ transform: [{ rotate: EN_MODE ? '0deg' : '180deg' }] }}><Icon name="chevron" size={17} color={K.blue} stroke={2.6} /></View>
+      </View>
+    </Pressable>
   );
 }
 
+const ON = isDark ? '#8a3cf5' : '#1565f0', OFF = isDark ? '#4a5a8f' : '#b9c4dc';
+const TRACK = { trackColor: { true: ON, false: OFF }, thumbColor: '#ffffff', ios_backgroundColor: OFF, ...({ activeThumbColor: '#ffffff' } as object) };
+function Toggle({ value, busy, onChange }: { value: boolean; busy: boolean; onChange: (v: boolean) => void }) {
+  if (busy) return <ActivityIndicator color={ON} style={{ width: 51 }} />;
+  return <Switch value={value} onValueChange={onChange} {...TRACK} />;
+}
+
 function Badge({ text, tone }: { text: string; tone: 'good' | 'warn' | 'info' }) {
-  const c = tone === 'good' ? ['#e7f8ef', '#0f7a52'] : tone === 'warn' ? ['#fff5e3', '#b45309'] : ['#e8efff', '#1d3f9e'];
-  return <View style={[s.badge, { backgroundColor: tBg(c[0]) }]}><Text style={[s.badgeTxt, { color: tFg(c[1]) }]}>{text}</Text></View>;
+  const c = isDark
+    ? { good: ['#0b4a2b', '#7dffb8'], warn: ['#5a3a08', '#ffd79a'], info: ['#1a2f72', '#cfe0ff'] }[tone]
+    : { good: ['#dcf7e8', '#07683b'], warn: ['#fff0d0', '#8a4a00'], info: ['#e1ebff', '#1d3f9e'] }[tone];
+  return <View style={[s.badge, { backgroundColor: c[0] }]}><Text style={[s.badgeTxt, { color: c[1] }]}>{text}</Text></View>;
 }
 
 /* ═══ الشاشة ═══ */
@@ -137,6 +133,9 @@ export default function ControlCenter() {
   const [canRename, setCanRename] = useState(false);
   const [wifiSheet, setWifiSheet] = useState<{ names: Record<string, string>; pass: string } | null>(null);
   const [loading, setLoading] = useState(true);
+  /** الصف المفتوح الحين */
+  const [open, setOpen] = useState('');
+  const { width } = useWindowDimensions();
   const [busy, setBusy] = useState<Key | null>(null);
   const [error, setError] = useState('');
   const [picker, setPicker] = useState<ConnectedDevice[] | null>(null);
@@ -332,122 +331,114 @@ export default function ControlCenter() {
   };
 
   const empty = ex && !ex.nat && ex.upnp === undefined && !ex.dmz && !ex.ledNight && ex.led === undefined && !ex.autoReboot && !ex.guest && !ex.bands && !ex.timeRules && !ex.urlBlocks && ex.autoRecover === undefined && ex.wifiSleep === undefined && !ex.health && ex.directPower === undefined && !ex.netWatch;
-  const games = ex && (ex.nat || ex.upnp !== undefined || ex.dmz);
+  const toggleOpen = (k: string) => setOpen(o => (o === k ? '' : k));
+  /** صف يفتح تحته */
+  const fold = (k: string) => ({ open: open === k, onPress: () => toggleOpen(k) });
+  const wifiAny = wifiCh || !!ex?.bands?.length || (canRename && !!ex?.wifiNets?.length);
+  const hot = !!ex?.health && (!!ex.health.throttle || (ex.health.tempC ?? 0) >= 60);
+  const w = '#ffffff';
 
   return (
-    <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <ScrollView contentContainerStyle={[s.page, { paddingBottom: insets.bottom + 40 }]}>
-        <LinearGradient colors={['#1d2b64', '#3b2f8f']} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={s.hero}>
-          <View style={s.heroRing} />
-          <View style={[s.heroRing, s.heroRing2]} />
-          <Text style={s.heroKicker}>{info?.name ?? 'الراوتر'}</Text>
-          <Text style={s.heroTitle}>مركز التحكم</Text>
-          <Text style={s.heroSub}>إعدادات الراوتر المتقدمة في مكان واحد. كل تغيير نتأكد إنه انحفظ.</Text>
-        </LinearGradient>
+    <View style={{ flex: 1 }}>
+      <WavePage title="مركز التحكم" foot={<FootWaves w={width} />}
+        right={info ? <Pressable onPress={() => router.push(`/add-router?id=${info.id}` as Href)} hitSlop={10} accessibilityRole="button" accessibilityLabel="تعديل الراوتر" style={({ pressed }) => [s.gear, pressed && { opacity: 0.6 }]}><Icon name="settings" size={23} color={K.text} stroke={2.1} /></Pressable> : <View />}>
+        <HeroCard kicker={info?.name ?? 'الراوتر'} title="مركز التحكم" sub="إعدادات الراوتر المتقدمة في مكان واحد. كل تغيير نتأكد إنه انحفظ." art={<RouterHero driverId={info?.driverId} />} />
 
         {loading ? (
-          <View style={s.loading}><ActivityIndicator color={P.violet} /><Text style={s.loadingTxt}>نقرأ إعدادات الراوتر...</Text></View>
+          <View style={s.loading}><ActivityIndicator color={K.violet} /><Text style={s.loadingTxt}>نقرأ إعدادات الراوتر...</Text></View>
         ) : (
           <>
             {!!error && <View style={s.err}><Text style={s.errTxt}>{error}</Text></View>}
 
-            {games && (
-              <Section icon="game" title="الألعاب" caption="بنق أثبت واتصال مفتوح للبلايستيشن والإكس بوكس" colors={['#8b5cf6', '#5b34c9']}>
-                {ex!.nat && (
-                  <Row title="نوع الـ NAT" sub="«مفتوح» يحل مشكلة NAT مقيّد في الألعاب والمكالمات الجماعية."
-                    right={busy === 'nat' ? <ActivityIndicator color="#7050f0" /> : <Badge text={ex!.nat === 'cone' ? 'مناسب للألعاب ✓' : 'مقيّد'} tone={ex!.nat === 'cone' ? 'good' : 'warn'} />}>
+            {!!ex && !empty && !!info && (
+              <SetRow icon={<Icon name="game" size={23} color={w} />} hue="violet" title="الألعاب" sub="مُحسّن الألعاب: أقل بنق وأثبت اتصال للعبتك." onPress={() => router.push(`/ping/${info.id}` as Href)} />
+            )}
+            {!!ex?.nat && (
+              <SetRow icon={<Text style={s.natT} maxFontSizeMultiplier={1}>NAT</Text>} hue="orange" title="نوع الـ NAT" {...fold('nat')}
+                sub={ex.nat === 'cone' ? 'مفتوح — مناسب للألعاب والمكالمات الجماعية.' : 'مقيّد — افتحه لو عندك مشكلة في الألعاب أو المكالمات.'}
+                right={busy === 'nat' ? <ActivityIndicator color={K.violet} /> : undefined}>
+                {open === 'nat' && (
                     <View style={s.seg}>
                       {([['cone', 'مفتوح', 'للألعاب'], ['symmetric', 'مقيّد', 'أمان أعلى']] as const).map(([v, t, sub]) => {
-                        const on = ex!.nat === v;
+                        const on = ex.nat === v;
                         return (
                           <Pressable key={v} disabled={!!busy || on} style={[s.segBtn, on && s.segOn]}
                             onPress={() => apply('nat', d => d.setNat(v), x => x.nat === v)}>
                             <Text style={[s.segTxt, on && s.segTxtOn]}>{t}</Text>
-                            <Text style={[s.segSub, on && { color: tFg('#5b34c9') }]}>{sub}</Text>
+                            <Text style={[s.segSub, on && { color: K.violet }]}>{sub}</Text>
                           </Pressable>
                         );
                       })}
                     </View>
-                  </Row>
                 )}
-                {ex!.upnp !== undefined && (
-                  <Row title="فتح المنافذ تلقائياً (UPnP)" sub="الجهاز يفتح المنافذ اللي تحتاجها اللعبة لحاله."
-                    last={!ex!.dmz}
-                    right={<Toggle value={ex!.upnp} busy={busy === 'upnp'} color="#7050f0"
-                      onChange={v => apply('upnp', d => d.setUpnp(v), x => x.upnp === v)} />}>
-                    {!!ex!.upnpMaps?.length && (
+              </SetRow>
+            )}
+            {ex?.upnp !== undefined && (
+              <SetRow icon={<PG n="net" size={23} color={w} />} hue="indigo" title="فتح المنافذ تلقائياً (UPnP)" sub="الجهاز يفتح المنافذ اللي تحتاجها اللعبة لحاله."
+                right={<Toggle value={ex.upnp} busy={busy === 'upnp'} onChange={v => apply('upnp', d => d.setUpnp(v), x => x.upnp === v)} />}>
+                    {!!ex.upnpMaps?.length && (
                       <View style={s.maps}>
                         <Text style={s.mapsTitle}>منافذ مفتوحة الحين</Text>
-                        {ex!.upnpMaps.slice(0, 6).map((m, i) => (
+                        {ex.upnpMaps.slice(0, 6).map((m, i) => (
                           <Text key={i} style={s.mapsRow}>
                             {(devNames[m.ip] || m.ip)}{m.app ? ` · ${m.app}` : ''} · {m.port} {m.proto}
                           </Text>
                         ))}
                       </View>
                     )}
-                  </Row>
+              </SetRow>
+            )}
+            {!!ex?.dmz && (
+              <SetRow icon={<PG n="shieldOk" size={23} color={w} />} hue="teal" title="جهاز الألعاب المفتوح (DMZ)"
+                sub={ex.dmz.on
+                  ? `مفتوح بالكامل لـ: ${devNames[ex.dmz.ip] || ex.dmz.ip}`
+                  : 'تفتح كل المنافذ لجهاز واحد. للبلايستيشن أو الإكس بوكس بس، مو للجوال أو اللابتوب.'}
+                right={<Toggle value={ex.dmz.on} busy={busy === 'dmz'} onChange={v => (v ? pickDmz() : apply('dmz', d => d.setDmz(false, ex.dmz!.ip), x => !x.dmz?.on))} />}>
+                {ex.dmz.on && (
+                  <Pressable onPress={pickDmz} disabled={!!busy} style={s.linkBtn}>
+                    <Text style={s.linkTxt}>غيّر الجهاز</Text>
+                  </Pressable>
                 )}
-                {ex!.dmz && (
-                  <Row title="جهاز الألعاب المفتوح (DMZ)" last
-                    sub={ex!.dmz.on
-                      ? `مفتوح بالكامل لـ: ${devNames[ex!.dmz.ip] || ex!.dmz.ip}`
-                      : 'تفتح كل المنافذ لجهاز واحد. للبلايستيشن أو الإكس بوكس بس، مو للجوال أو اللابتوب.'}
-                    right={<Toggle value={ex!.dmz.on} busy={busy === 'dmz'} color="#7050f0"
-                      onChange={v => (v ? pickDmz() : apply('dmz', d => d.setDmz(false, ex!.dmz!.ip), x => !x.dmz?.on))} />}>
-                    {ex!.dmz.on && (
-                      <Pressable onPress={pickDmz} disabled={!!busy} style={s.linkBtn}>
-                        <Text style={s.linkTxt}>غيّر الجهاز</Text>
-                      </Pressable>
-                    )}
-                  </Row>
-                )}
-              </Section>
+              </SetRow>
             )}
 
-            {(wifiCh || !!ex?.bands?.length || (canRename && !!ex?.wifiNets?.length)) && (
-              <Section icon="wifi" title="الواي فاي" caption="شبكاتك واتصال أنظف بين أجهزتك والراوتر" colors={['#38bdf8', '#2563eb']}>
+            {wifiAny && (
+              <SetRow icon={<Icon name="wifi" size={23} color={w} stroke={2.4} />} hue="blue" title="الواي فاي" {...fold('wifi')}
+                sub={busy === 'wifi' ? 'نرسل التغيير...' : 'شبكاتك، الاسم وكلمة المرور، والقناة الأنظف.'}
+                right={busy === 'wifi' ? <ActivityIndicator color={K.blue} /> : undefined}>
+                {open === 'wifi' && (
+                  <View>
                 {ex?.bands?.map(b => (
                   <Row key={b.band} title={b.band === '5' ? 'شبكة ٥ جيجا' : 'شبكة ٢.٤ جيجا'}
                     sub={b.band === '5' ? 'أسرع وأقرب — للجوالات والتلفزيون' : 'أبعد مدى — للأجهزة الذكية والغرف البعيدة'}
-                    right={<Toggle value={b.on} busy={busy === `b${b.band}`} color="#2563eb"
+                    right={<Toggle value={b.on} busy={busy === `b${b.band}`}
                       onChange={v => (v ? apply(`b${b.band}` as Key, d => d.setBandOn(b.band, true), x => !!x.bands?.find(y => y.band === b.band && y.on)) : bandOff(b.band))} />} />
                 ))}
-                {canRename && !!ex?.wifiNets?.length && (
-                  <Pressable onPress={openWifiSheet} disabled={!!busy} style={({ pressed }) => [s.navRow, pressed && { opacity: 0.7 }]}>
-                    <View style={{ flex: 1, gap: 3 }}>
-                      <Text style={s.rowTitle}>اسم الشبكة وكلمة المرور</Text>
-                      <Text style={s.rowSub}>{busy === 'wifi' ? 'نرسل التغيير...' : ex.wifiNets.map(n => n.name).join(' · ')}</Text>
-                    </View>
-                    {busy === 'wifi' ? <ActivityIndicator color={tFg('#2563eb')} /> : <View style={s.chev}><Icon name="chevron" size={16} color={tFg('#2563eb')} stroke={2.4} /></View>}
-                  </Pressable>
+                    {canRename && !!ex?.wifiNets?.length && (
+                      <NavRow title="اسم الشبكة وكلمة المرور" sub={ex.wifiNets.map(n => n.name).join(' · ')} onPress={openWifiSheet} disabled={!!busy} />
+                    )}
+                    {wifiCh && !!info && (
+                      <NavRow title="قناة الواي فاي" sub="نجرّب القنوات ونثبّت الأنظف — يقل التذبذب والتقطيع." onPress={() => router.push(`/wifich/${info.id}` as Href)} />
+                    )}
+                  </View>
                 )}
-                {wifiCh && (
-                  <Pressable onPress={() => info && router.push(`/wifich/${info.id}` as Href)} style={({ pressed }) => [s.navRow, pressed && { opacity: 0.7 }]}>
-                    <View style={{ flex: 1, gap: 3 }}>
-                      <Text style={s.rowTitle}>قناة الواي فاي</Text>
-                      <Text style={s.rowSub}>نجرّب القنوات ونثبّت الأنظف — يقل التذبذب والتقطيع.</Text>
-                    </View>
-                    <View style={s.chev}><Icon name="chevron" size={16} color={tFg('#2563eb')} stroke={2.4} /></View>
-                  </Pressable>
-                )}
-              </Section>
+              </SetRow>
             )}
 
-            {ex?.guest && (
-              <Section icon="user" title="شبكة الضيوف" caption="نت للضيوف بدون ما يشوفون أجهزتك" colors={['#fbbf24', '#d97706']}>
-                <Row title={ex.guest.name || 'شبكة الضيوف'} last
-                  sub={ex.guest.on
-                    ? (ex.guest.remainSecs ? `شغّالة — تنطفي بعد ${remainText(ex.guest.remainSecs)}` : 'شغّالة بدون وقت إطفاء')
-                    : 'طافية'}
-                  right={<Toggle value={ex.guest.on} busy={busy === 'guest'} color="#d97706"
-                    onChange={v => (v ? guestOn(ex.guest!.noTimer ? 0 : ex.guest!.offHours || 4) : apply('guest', d => d.setGuest(false, ex.guest!.offHours), x => !x.guest?.on))} />}>
+            {!!ex?.guest && (
+              <SetRow icon={<Icon name="users" size={24} color={w} />} hue="amber" title={ex.guest.name && ex.guest.name !== 'شبكة الضيوف' ? `شبكة الضيوف · ${ex.guest.name}` : 'شبكة الضيوف'}
+                sub={ex.guest.on
+                  ? (ex.guest.remainSecs ? `شغّالة — تنطفي بعد ${remainText(ex.guest.remainSecs)}` : 'شغّالة بدون وقت إطفاء')
+                  : 'طافية — نت للضيوف بدون ما يشوفون أجهزتك.'}
+                right={<Toggle value={ex.guest.on} busy={busy === 'guest'}
+                  onChange={v => (v ? guestOn(ex.guest!.noTimer ? 0 : ex.guest!.offHours || 4) : apply('guest', d => d.setGuest(false, ex.guest!.offHours), x => !x.guest?.on))} />}>
                   {ex.guest.open && <Badge text="⚠️ بدون كلمة سر — أي أحد قريب يقدر يتصل" tone="warn" />}
                   {ex.guest.on && !ex.guest.noTimer && (
                     <View style={s.chips}>
                       {GUEST_TIMES.map(t => {
                         const on = ex.guest!.offHours === t.h;
                         return (
-                          <Pressable key={t.h} disabled={!!busy || on} style={[s.chip, on && s.chipGuest]}
+                          <Pressable key={t.h} disabled={!!busy || on} style={[s.chip, on && s.chipOn]}
                             onPress={() => apply('guest', d => d.setGuest(true, t.h), x => x.guest?.offHours === t.h)}>
                             <Text style={[s.chipTxt, on && s.chipTxtOn]}>{t.label}</Text>
                           </Pressable>
@@ -455,16 +446,55 @@ export default function ControlCenter() {
                       })}
                     </View>
                   )}
-                </Row>
-              </Section>
+              </SetRow>
             )}
 
-            {(ex?.timeRules || ex?.urlBlocks) && (
-              <Section icon="lock" title="العائلة" caption="أوقات النت للعيال وحجب المواقع" colors={['#fb7185', '#be123c']}>
-                {ex.timeRules && (
-                  <Row title="أوقات النت" last={!ex.urlBlocks}
-                    sub="الجهاز يشتغل عليه النت بس في الوقت اللي تحدده، وباقي اليوم ينقطع عنه."
-                    right={busy === 'rule' ? <ActivityIndicator color="#be123c" /> : undefined}>
+            {(ex?.wifiSleep !== undefined || ex?.directPower !== undefined || !!ex?.autoReboot) && (
+              <SetRow icon={<Icon name="power" size={23} color={w} stroke={2.4} />} hue="violet" title="الطاقة" sub={ex?.autoReboot ? 'النوم والكهرباء وإعادة التشغيل التلقائية.' : 'نوم الواي فاي والتشغيل من الكهرباء.'} {...fold('power')}>
+                {open === 'power' && (
+                  <View>
+                {ex?.directPower !== undefined && (
+                  <Row title="تشغيل مباشر من الكهرباء"
+                    sub={ex.directPower
+                      ? 'شغّال — الراوتر ياخذ الكهرباء من الشاحن مباشرة وما يشحن البطارية. يحميها لو الراوتر دايم على الشاحن.'
+                      : 'طافي — الراوتر يشحن البطارية وهو شغّال. لو الراوتر دايم على الشاحن، شغّله عشان تطوّل عمر البطارية.'}
+                    right={<Toggle value={ex.directPower} busy={busy === 'power'}
+                      onChange={v => apply('power', d => d.setDirectPower(v), x => x.directPower === v)} />} />
+                )}
+                {ex?.wifiSleep !== undefined && (
+                  <Row title="نوم الواي فاي"
+                    sub={ex.wifiSleep < 0 ? 'الواي فاي شغّال دايماً.' : `الواي فاي ينطفي لحاله بعد ${ex.wifiSleep} دقيقة لو ما فيه أجهزة متصلة — يوفّر البطارية بس ممكن يفصل أجهزة البيت.`}>
+                    <View style={s.chips}>
+                      {SLEEP_OPTS.map(o => {
+                        const on = ex.wifiSleep === o.m;
+                        return (
+                          <Pressable key={o.m} disabled={!!busy || on} style={[s.chip, on && s.chipOn]}
+                            onPress={() => apply('sleep', d => d.setWifiSleep(o.m), x => x.wifiSleep === o.m)}>
+                            <Text style={[s.chipTxt, on && s.chipTxtOn]}>{o.label}</Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </Row>
+                )}
+                {ex?.autoReboot && <Row title="إعادة تشغيل تلقائية"
+                  sub={ex.autoReboot.on
+                    ? (ex.autoReboot.from === ex.autoReboot.to
+                      ? `${ex.autoReboot.everyDays === 1 ? 'كل يوم' : `كل ${ex.autoReboot.everyDays} أيام تقريباً`} الساعة ${hhmm(ex.autoReboot.from)}.`
+                      : `كل ${ex.autoReboot.everyDays} أيام، وقت ما أحد يستخدم النت (بين ${hhmm(ex.autoReboot.from)} و ${hhmm(ex.autoReboot.to)} الفجر).`)
+                    : 'طافية. ننصح تشغّلها — تنظّف ذاكرة الراوتر وتمنع البطء مع الأيام.'}
+                  right={<Toggle value={ex.autoReboot.on} busy={busy === 'reboot'}
+                    onChange={v => apply('reboot', d => d.setAutoReboot(v), x => x.autoReboot?.on === v)} />} />}
+                  </View>
+                )}
+              </SetRow>
+            )}
+
+            {!!ex?.timeRules && (
+              <SetRow icon={<Icon name="clock" size={23} color={w} />} hue="green" title="أوقات النت" sub="الجهاز يشتغل عليه النت بس في الوقت اللي تحدده، وباقي اليوم ينقطع عنه." {...fold('rules')}
+                right={busy === 'rule' ? <ActivityIndicator color={K.violet} /> : ex.timeRules.length ? <Badge text={String(ex.timeRules.length)} tone="info" /> : undefined}>
+                {open === 'rules' && (
+                  <View style={{ gap: 9 }}>
                     {ex.timeRules.map(r => (
                       <View key={r.id} style={s.rule}>
                         <View style={{ flex: 1, gap: 2 }}>
@@ -473,30 +503,30 @@ export default function ControlCenter() {
                         </View>
                         <Switch value={r.on} disabled={!!busy}
                           onValueChange={v => apply('rule', d => d.updateTimeRule(r, 'update', v), x => !!x.timeRules?.some(y => y.id === r.id && y.on === v))}
-                          trackColor={{ true: '#be123c', false: '#cbd5e1' }} thumbColor="#ffffff" ios_backgroundColor="#cbd5e1" {...({ activeThumbColor: '#ffffff' } as object)} />
+                          {...TRACK} />
                         <Pressable onPress={() => removeRule(r)} disabled={!!busy} hitSlop={8} style={s.ruleDel}>
-                          <Icon name="trash" size={16} color={tFg('#be123c')} />
+                          <Icon name="trash" size={16} color={K.red} />
                         </Pressable>
                       </View>
                     ))}
                     {ex.timeRules.length < (ex.timeRuleMax ?? 16) && (
                       <Pressable onPress={openRuleSheet} disabled={!!busy} style={s.addBtn}>
-                        <Icon name="plus" size={16} color={tFg('#be123c')} stroke={2.4} />
+                        <Icon name="plus" size={16} color={K.blue} stroke={2.4} />
                         <Text style={s.addTxt}>أضف وقت لجهاز</Text>
                       </Pressable>
                     )}
-                  </Row>
+                  </View>
                 )}
-                {ex.urlBlocks && (
-                  <>
-                  <Row title="حجب التطبيقات" sub="واتساب، سناب، تيك توك، يوتيوب وغيرها — لجهاز أو للبيت كله.">
-                    <Pressable onPress={() => router.push(`/family/${id}` as Href)} disabled={!!busy} accessibilityRole="button" style={s.addBtn}>
-                      <Icon name="lock" size={16} color={tFg('#be123c')} stroke={2.4} />
-                      <Text style={s.addTxt}>افتح حجب التطبيقات</Text>
-                    </Pressable>
-                  </Row>
-                  <Row title="حجب المواقع" last sub={ex.urlBlockPerDevice ? 'اختر الأجهزة اللي ينحجب عليها الموقع، أو خلّها فاضية لكل الأجهزة.' : 'المواقع اللي تضيفها ما تفتح على أي جهاز في البيت.'}
-                    right={busy === 'url' ? <ActivityIndicator color="#be123c" /> : undefined}>
+              </SetRow>
+            )}
+            {!!ex?.urlBlocks && (
+              <>
+                <SetRow icon={<Icon name="grid" size={22} color={w} />} hue="purple" title="حجب التطبيقات" sub="واتساب، سناب، تيك توك، يوتيوب وغيرها — لجهاز أو للبيت كله." onPress={() => router.push(`/family/${id}` as Href)} disabled={!!busy} />
+                <SetRow icon={<PG n="block" size={23} color={w} w={2.2} />} hue="red" title="حجب المواقع" {...fold('urls')}
+                  sub={ex.urlBlockPerDevice ? 'اختر الأجهزة اللي ينحجب عليها الموقع، أو خلّها فاضية لكل الأجهزة.' : 'المواقع اللي تضيفها ما تفتح على أي جهاز في البيت.'}
+                  right={busy === 'url' ? <ActivityIndicator color={K.violet} /> : ex.urlBlocks.length ? <Badge text={String(ex.urlBlocks.length)} tone="info" /> : undefined}>
+                  {open === 'urls' && (
+                    <View style={{ gap: 10 }}>
                     {ex.urlBlocks.length > 0 && (
                       <View style={s.chips}>
                         {ex.urlBlocks.map(u => (
@@ -509,13 +539,13 @@ export default function ControlCenter() {
                     )}
                     {ex.urlBlockPerDevice && (
                       <View style={s.chips}>
-                        <Pressable onPress={() => setUrlMacs([])} style={[s.chip, !urlMacs.length && s.chipRose]}>
+                        <Pressable onPress={() => setUrlMacs([])} style={[s.chip, !urlMacs.length && s.chipOn]}>
                           <Text style={[s.chipTxt, !urlMacs.length && s.chipTxtOn]}>كل الأجهزة</Text>
                         </Pressable>
                         {devList.map(d => {
                           const m = d.mac.toUpperCase(); const on = urlMacs.includes(m);
                           return (
-                            <Pressable key={m} onPress={() => setUrlMacs(p => (p.includes(m) ? p.filter(x => x !== m) : [...p, m]))} style={[s.chip, on && s.chipRose]}>
+                            <Pressable key={m} onPress={() => setUrlMacs(p => (p.includes(m) ? p.filter(x => x !== m) : [...p, m]))} style={[s.chip, on && s.chipOn]}>
                               <Text style={[s.chipTxt, on && s.chipTxtOn]} numberOfLines={1}>{d.name || d.ip || d.mac}</Text>
                             </Pressable>
                           );
@@ -523,33 +553,26 @@ export default function ControlCenter() {
                       </View>
                     )}
                     <View style={s.urlRow}>
-                      <TextInput value={urlInput} onChangeText={setUrlInput} placeholder="مثال: tiktok.com" placeholderTextColor={P.faint}
+                      <TextInput value={urlInput} onChangeText={setUrlInput} placeholder="مثال: tiktok.com" placeholderTextColor={K.muted}
                         autoCapitalize="none" autoCorrect={false} keyboardType="url" onSubmitEditing={addUrl} style={s.urlInput} />
                       <Pressable onPress={addUrl} disabled={!!busy || !urlInput.trim()} style={[s.urlAdd, (!urlInput.trim() || !!busy) && { opacity: 0.5 }]}>
                         <Text style={s.urlAddTxt}>احجب</Text>
                       </Pressable>
                     </View>
-                  </Row>
-                  </>
-                )}
-              </Section>
+                    </View>
+                  )}
+                </SetRow>
+              </>
             )}
 
-            {ex?.led !== undefined && !ex?.ledNight && (
-              <Section icon="moon" title="الأنوار" caption="أنوار الراوتر — النت يشتغل عادي لو طفّيتها" colors={['#6366f1', '#312e81']}>
-                <Row title="أنوار الراوتر" last
-                  sub={ex.led ? 'شغّالة' : 'طافية — النت شغّال عادي'}
-                  right={<Toggle value={ex.led} busy={busy === 'led'} color="#4f46e5"
-                    onChange={v => apply('led', d => d.setLed(v), x => x.led === v)} />} />
-              </Section>
+            {ex?.led !== undefined && !ex.ledNight && (
+              <SetRow icon={<Icon name="bulb" size={23} color={w} />} hue="night" title="أنوار الراوتر" sub={ex.led ? 'شغّالة' : 'طافية — النت شغّال عادي'}
+                right={<Toggle value={ex.led} busy={busy === 'led'} onChange={v => apply('led', d => d.setLed(v), x => x.led === v)} />} />
             )}
-
-            {ex?.ledNight && (
-              <Section icon="moon" title="وضع الليل" caption="أنوار الراوتر تنطفي وقت النوم" colors={['#6366f1', '#312e81']}>
-                <Row title="إطفاء الأنوار بالليل" last
-                  sub={ex.ledNight.on ? `من ${time12(ex.ledNight.start)} إلى ${time12(ex.ledNight.end)} — النت شغّال عادي` : 'الأنوار تشتغل طول اليوم'}
-                  right={<Toggle value={ex.ledNight.on} busy={busy === 'led'} color="#4f46e5"
-                    onChange={v => apply('led', d => d.setLedNight(v, ex.ledNight!.start, ex.ledNight!.end), x => x.ledNight?.on === v)} />}>
+            {!!ex?.ledNight && (
+              <SetRow icon={<Icon name="moon" size={23} color={w} />} hue="night" title="إطفاء الأنوار بالليل"
+                sub={ex.ledNight.on ? `من ${time12(ex.ledNight.start)} إلى ${time12(ex.ledNight.end)} — النت شغّال عادي` : 'الأنوار تشتغل طول اليوم'}
+                right={<Toggle value={ex.ledNight.on} busy={busy === 'led'} onChange={v => apply('led', d => d.setLedNight(v, ex.ledNight!.start, ex.ledNight!.end), x => x.ledNight?.on === v)} />}>
                   {ex.ledNight.on && (
                     <View style={s.chips}>
                       {LED_PRESETS.map(p => {
@@ -580,15 +603,15 @@ export default function ControlCenter() {
                           <View key={k} style={s.timeBox}>
                             <Text style={s.timeLbl}>{k === 'start' ? 'تنطفي من' : 'تشتغل الساعة'}</Text>
                             <View style={s.stepper}>
-                              <Pressable hitSlop={6} style={s.stepBtn} onPress={() => setLedCustom({ ...ledCustom, [k]: shiftTime(ledCustom[k], 30) })}><Text style={[s.stepTxt, { color: tFg('#4f46e5') }]}>+</Text></Pressable>
+                              <Pressable hitSlop={6} style={s.stepBtn} onPress={() => setLedCustom({ ...ledCustom, [k]: shiftTime(ledCustom[k], 30) })}><Text style={[s.stepTxt, { color: K.violet }]}>+</Text></Pressable>
                               <Text style={s.timeVal}>{time12(ledCustom[k])}</Text>
-                              <Pressable hitSlop={6} style={s.stepBtn} onPress={() => setLedCustom({ ...ledCustom, [k]: shiftTime(ledCustom[k], -30) })}><Text style={[s.stepTxt, { color: tFg('#4f46e5') }]}>−</Text></Pressable>
+                              <Pressable hitSlop={6} style={s.stepBtn} onPress={() => setLedCustom({ ...ledCustom, [k]: shiftTime(ledCustom[k], -30) })}><Text style={[s.stepTxt, { color: K.violet }]}>−</Text></Pressable>
                             </View>
                           </View>
                         ))}
                       </View>
                       <Pressable disabled={!!busy || ledCustom.start === ledCustom.end}
-                        style={({ pressed }) => [s.saveBtn, { marginTop: 0, backgroundColor: tBg('#4f46e5') }, (pressed || ledCustom.start === ledCustom.end) && { opacity: 0.6 }]}
+                        style={({ pressed }) => [s.saveBtn, { marginTop: 0 }, (pressed || ledCustom.start === ledCustom.end) && { opacity: 0.6 }]}
                         onPress={() => {
                           const t = ledCustom;
                           apply('led', d => d.setLedNight(true, t.start, t.end), x => x.ledNight?.start === t.start && x.ledNight?.end === t.end);
@@ -598,14 +621,16 @@ export default function ControlCenter() {
                       </Pressable>
                     </View>
                   )}
-                </Row>
-              </Section>
+              </SetRow>
             )}
 
-            {(ex?.autoReboot || ex?.uptime || ex?.autoRecover !== undefined || ex?.wifiSleep !== undefined || ex?.health || ex?.directPower !== undefined || ex?.netWatch) && (
-              <Section icon="refresh" title="الصيانة" caption="راوتر مرتاح = سرعة ثابتة" colors={['#2dd4bf', '#0f766e']}>
+            {(ex?.uptime || ex?.autoRecover !== undefined || ex?.health || ex?.netWatch) && (
+              <SetRow icon={<PG n="tools" size={23} color={w} />} hue="teal" title="الصيانة" warn={hot} {...fold('care')}
+                sub={ex?.health?.throttle ? 'الراوتر حار وقاعد يخفّف قوته — افتح وشف الحل.' : hot ? 'حرارة الراوتر عالية — افتح وشف الحل.' : 'صحة الراوتر، ورجوع النت لحاله لو طاح.'}>
+                {open === 'care' && (
+                  <View>
                 {!!ex?.health && (
-                  <Row title="صحة الجهاز" last={!ex.uptime && !ex.autoReboot && ex.autoRecover === undefined && ex.wifiSleep === undefined}
+                  <Row title="صحة الجهاز"
                     sub={ex.health.throttle
                       ? '🔥 الراوتر حار وقاعد يخفّف قوته — السرعة تنزل. حطه في مكان مهوّى بعيد عن الشمس.'
                       : (ex.health.tempC ?? 0) >= 60 ? 'حرارته عالية — لو زادت ينزّل السرعة. هوّه شوي.' : 'الحرارة طبيعية.'}
@@ -615,81 +640,50 @@ export default function ControlCenter() {
                     </View>} />
                 )}
                 {ex?.autoRecover !== undefined && (
-                  <Row title="رجّع النت لحاله لو طاح" last={!ex.uptime && !ex.autoReboot && ex.wifiSleep === undefined}
+                  <Row title="رجّع النت لحاله لو طاح"
                     sub={ex.autoRecover ? 'شغّال — لو انقطعت الخدمة (No Service) الراوتر يعيد الاتصال بنفسه.' : 'طافي. ننصح تشغّله — يرجّع الشبكة لحالها بدل ما تطفي وتشغّل.'}
-                    right={<Toggle value={ex.autoRecover} busy={busy === 'recover'} color="#0f766e"
+                    right={<Toggle value={ex.autoRecover} busy={busy === 'recover'}
                       onChange={v => apply('recover', d => d.setAutoRecover(v), x => x.autoRecover === v)} />} />
-                )}
-                {ex?.directPower !== undefined && (
-                  <Row title="تشغيل مباشر من الكهرباء"
-                    sub={ex.directPower
-                      ? 'شغّال — الراوتر ياخذ الكهرباء من الشاحن مباشرة وما يشحن البطارية. يحميها لو الراوتر دايم على الشاحن.'
-                      : 'طافي — الراوتر يشحن البطارية وهو شغّال. لو الراوتر دايم على الشاحن، شغّله عشان تطوّل عمر البطارية.'}
-                    right={<Toggle value={ex.directPower} busy={busy === 'power'} color="#0f766e"
-                      onChange={v => apply('power', d => d.setDirectPower(v), x => x.directPower === v)} />} />
                 )}
                 {!!ex?.netWatch && (
                   <Row title="مراقبة الاتصال"
                     sub={ex.netWatch.on
                       ? `شغّالة — لو ما رد النت ${ex.netWatch.times} مرات ورا بعض، الراوتر يعيد تشغيل نفسه.`
                       : 'طافية — لو النت علّق، الراوتر يبقى معلّق لين تطفيه وتشغّله بنفسك.'}
-                    right={<Toggle value={ex.netWatch.on} busy={busy === 'watch'} color="#0f766e"
+                    right={<Toggle value={ex.netWatch.on} busy={busy === 'watch'}
                       onChange={v => apply('watch', d => d.setNetWatch(v), x => x.netWatch?.on === v)} />} />
                 )}
-                {ex?.wifiSleep !== undefined && (
-                  <Row title="نوم الواي فاي" last={!ex.uptime && !ex.autoReboot}
-                    sub={ex.wifiSleep < 0 ? 'الواي فاي شغّال دايماً.' : `الواي فاي ينطفي لحاله بعد ${ex.wifiSleep} دقيقة لو ما فيه أجهزة متصلة — يوفّر البطارية بس ممكن يفصل أجهزة البيت.`}>
-                    <View style={s.chips}>
-                      {SLEEP_OPTS.map(o => {
-                        const on = ex.wifiSleep === o.m;
-                        return (
-                          <Pressable key={o.m} disabled={!!busy || on} style={[s.chip, on && s.chipOn]}
-                            onPress={() => apply('sleep', d => d.setWifiSleep(o.m), x => x.wifiSleep === o.m)}>
-                            <Text style={[s.chipTxt, on && s.chipTxtOn]}>{o.label}</Text>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-                  </Row>
-                )}
                 {!!ex?.uptime && (
-                  <Row title="الراوتر شغّال من" last={!ex.autoReboot}
+                  <Row title="الراوتر شغّال من"
                     right={<Badge text={uptimeText(ex.uptime)} tone="info" />} />
                 )}
-                {ex?.autoReboot && <Row title="إعادة تشغيل تلقائية" last
-                  sub={ex.autoReboot.on
-                    ? (ex.autoReboot.from === ex.autoReboot.to
-                      ? `${ex.autoReboot.everyDays === 1 ? 'كل يوم' : `كل ${ex.autoReboot.everyDays} أيام تقريباً`} الساعة ${hhmm(ex.autoReboot.from)}.`
-                      : `كل ${ex.autoReboot.everyDays} أيام، وقت ما أحد يستخدم النت (بين ${hhmm(ex.autoReboot.from)} و ${hhmm(ex.autoReboot.to)} الفجر).`)
-                    : 'طافية. ننصح تشغّلها — تنظّف ذاكرة الراوتر وتمنع البطء مع الأيام.'}
-                  right={<Toggle value={ex.autoReboot.on} busy={busy === 'reboot'} color="#0f766e"
-                    onChange={v => apply('reboot', d => d.setAutoReboot(v), x => x.autoReboot?.on === v)} />} />}
-              </Section>
+                  </View>
+                )}
+              </SetRow>
             )}
 
             {canReset && (
-              <View style={[s.section, shadow, s.resetBox]}>
-                <Pressable onPress={askReset} disabled={!!busy} style={({ pressed }) => [s.navRow, { paddingHorizontal: 16 }, pressed && { opacity: 0.7 }]}>
-                  <View style={{ flex: 1, gap: 3 }}>
-                    <Text style={[s.rowTitle, { color: tFg('#be123c') }]}>ضبط المصنع</Text>
-                    <Text style={s.rowSub}>آخر حل لو الراوتر علق وما رجع بأي طريقة. يمسح كل الإعدادات.</Text>
-                  </View>
-                  {busy === 'reset' ? <ActivityIndicator color={tFg('#be123c')} /> : <Icon name="refresh" size={20} color={tFg('#be123c')} />}
-                </Pressable>
-              </View>
+              <Pressable onPress={askReset} disabled={!!busy} accessibilityRole="button" accessibilityLabel="ضبط المصنع" style={({ pressed }) => [{ marginTop: 5 }, pressed && { opacity: 0.8 }]}>
+                <LinearGradient colors={isDark ? ['#c43a5c', '#7a1c3c'] : ['#f0445c', '#cf1736']} style={s.reset}>
+                  {busy === 'reset' ? <ActivityIndicator color="#fff" /> : (
+                    <View style={s.resetTop}><PG n="restore" size={21} color={w} w={2.2} /><Text style={[s.resetT, { minWidth: fitW('ضبط المصنع', 17) }]} maxFontSizeMultiplier={1.15}>ضبط المصنع</Text></View>
+                  )}
+                  <Text style={s.resetS}>آخر حل لو الراوتر علق وما رجع بأي طريقة. يمسح كل الإعدادات.</Text>
+                </LinearGradient>
+              </Pressable>
             )}
 
             {empty && !wifiCh && !canReset && (
-              <View style={[s.section, shadow, { alignItems: 'center', padding: 22 }]}>
+              <Glow style={{ alignItems: 'center', padding: 20 }}>
                 <Text style={s.rowTitle}>راوترك ما يسمح بهالإعدادات من التطبيق</Text>
-                <Text style={[s.rowSub, { textAlign: 'center', marginTop: 6 }]}>نضيف دعم موديلات أكثر مع التحديثات.</Text>
-              </View>
+                <Text style={[s.rowSub, { textAlign: 'center' }]}>نضيف دعم موديلات أكثر مع التحديثات.</Text>
+              </Glow>
             )}
 
-            <Text style={s.foot}>🔒 نقرأ كل إعداد بعد ما ينحفظ ونتأكد منه. ما نغيّر شي بدون ما تضغط.</Text>
+            <Hint center>🔒 نقرأ كل إعداد بعد ما ينحفظ ونتأكد منه. ما نغيّر شي بدون ما تضغط.</Hint>
           </>
         )}
-      </ScrollView>
+      </WavePage>
 
       <Modal visible={!!wifiSheet} transparent animationType="slide" onRequestClose={() => setWifiSheet(null)} statusBarTranslucent>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, justifyContent: 'flex-end' }}>
@@ -704,17 +698,17 @@ export default function ControlCenter() {
                 <Text style={s.rowTitle}>{n.band === '5' ? 'شبكة ٥ جيجا' : 'شبكة ٢.٤ جيجا'}</Text>
                 <TextInput value={wifiSheet.names[n.index] ?? ''} maxLength={32} autoCapitalize="none" autoCorrect={false}
                   onChangeText={t => setWifiSheet(w => w && ({ ...w, names: { ...w.names, [n.index]: t } }))}
-                  style={s.urlInput} placeholder="اسم الشبكة" placeholderTextColor={P.faint} />
+                  style={s.urlInput} placeholder="اسم الشبكة" placeholderTextColor={K.muted} />
               </View>
             ))}
             <View style={{ gap: 6, marginTop: 10 }}>
               <Text style={s.rowTitle}>كلمة مرور جديدة</Text>
               <TextInput value={wifiSheet.pass} maxLength={63} autoCapitalize="none" autoCorrect={false}
                 onChangeText={t => setWifiSheet(w => w && ({ ...w, pass: t }))}
-                style={s.urlInput} placeholder="اتركها فاضية لو ما تبي تغيّرها" placeholderTextColor={P.faint} />
+                style={s.urlInput} placeholder="اتركها فاضية لو ما تبي تغيّرها" placeholderTextColor={K.muted} />
               <Text style={s.rowSub}>٨ أحرف أو أكثر. اكتبها في مكان قبل ما تحفظ.</Text>
             </View>
-            <Pressable onPress={saveWifi} style={({ pressed }) => [s.saveBtn, { backgroundColor: tBg('#2563eb') }, pressed && { opacity: 0.85 }]}>
+            <Pressable onPress={saveWifi} style={({ pressed }) => [s.saveBtn, pressed && { opacity: 0.85 }]}>
               <Text style={s.saveTxt}>احفظ</Text>
             </Pressable>
           </View>
@@ -730,9 +724,9 @@ export default function ControlCenter() {
           <Text style={s.sheetSub}>بنفتح له كل المنافذ. اختر البلايستيشن أو الإكس بوكس.</Text>
           <ScrollView style={{ maxHeight: 360 }}>
             {picker?.length ? picker.map(d => (
-              <Pressable key={d.mac} style={({ pressed }) => [s.devRow, pressed && { backgroundColor: C.rowBg }]}
+              <Pressable key={d.mac} style={({ pressed }) => [s.devRow, pressed && { backgroundColor: K.inner }]}
                 onPress={() => { setPicker(null); apply('dmz', x => x.setDmz(true, d.ip!, d.mac), v => !!v.dmz?.on && v.dmz.ip === d.ip); }}>
-                <View style={s.devIcon}><Icon name={/play|xbox|ps\d|بلاي|اكس/i.test(d.name || '') ? 'game' : 'phone'} size={18} color={tFg('#5b34c9')} /></View>
+                <View style={s.devIcon}><Icon name={/play|xbox|ps\d|بلاي|اكس/i.test(d.name || '') ? 'game' : 'phone'} size={18} color={K.violet} /></View>
                 <View style={{ flex: 1 }}>
                   <Text style={s.devName}>{d.name || 'جهاز بدون اسم'}</Text>
                   <Text style={s.devIp}>{d.ip}</Text>
@@ -756,7 +750,7 @@ export default function ControlCenter() {
               {ruleSheet.devs.length ? ruleSheet.devs.map(d => {
                 const on = ruleSheet.mac === d.mac;
                 return (
-                  <Pressable key={d.mac} onPress={() => setRuleSheet({ ...ruleSheet, mac: d.mac })} style={[s.chip, on && s.chipRose]}>
+                  <Pressable key={d.mac} onPress={() => setRuleSheet({ ...ruleSheet, mac: d.mac })} style={[s.chip, on && s.chipOn]}>
                     <Text style={[s.chipTxt, on && s.chipTxtOn]} numberOfLines={1}>{d.name || d.ip || d.mac}</Text>
                   </Pressable>
                 );
@@ -768,7 +762,7 @@ export default function ControlCenter() {
               {DAYS_AR.map(x => {
                 const on = ruleSheet.days[x.i] === '1';
                 return (
-                  <Pressable key={x.i} style={[s.dayChip, on && s.chipRose]}
+                  <Pressable key={x.i} style={[s.dayChip, on && s.chipOn]}
                     onPress={() => { const a = ruleSheet.days.split(''); a[x.i] = on ? '0' : '1'; setRuleSheet({ ...ruleSheet, days: a.join('') }); }}>
                     <Text style={[s.chipTxt, on && s.chipTxtOn]}>{x.short}</Text>
                   </Pressable>
@@ -801,83 +795,70 @@ export default function ControlCenter() {
 }
 
 const s = sheet({
-  page: { padding: 16, gap: 16 },
-  hero: { borderRadius: 26, padding: 20, paddingTop: 22, overflow: 'hidden', gap: 4 },
-  heroRing: { position: 'absolute', width: 220, height: 220, borderRadius: 110, borderWidth: 26, borderColor: 'rgba(255,255,255,0.06)', left: -70, top: -60 },
-  heroRing2: { width: 140, height: 140, borderRadius: 70, borderWidth: 16, left: 40, top: 70, borderColor: 'rgba(255,255,255,0.05)' },
-  heroKicker: { color: '#c7d2fe', fontSize: 12.5, fontWeight: '700', textAlign: 'right' },
-  heroTitle: { color: '#ffffff', fontSize: 26, fontWeight: '900', textAlign: 'right' },
-  heroSub: { color: '#e0e7ff', fontSize: 13.5, lineHeight: 21, textAlign: 'right', marginTop: 2 },
+  gear: { width: 42, height: 36, alignItems: 'center', justifyContent: 'center' },
+  natT: { color: '#ffffff', fontFamily: FONT.numHeavy, fontSize: 13.5, lineHeight: 18 },
+  reset: { borderRadius: 19, borderWidth: isDark ? 1.2 : 0, borderColor: '#ff7d98', paddingVertical: 11, paddingHorizontal: 14, alignItems: 'center', gap: 2 },
+  resetTop: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8 },
+  resetT: { color: '#ffffff', fontSize: 17, lineHeight: 27, fontWeight: '800', textAlign: 'center' },
+  resetS: { color: '#ffe9ed', fontSize: 12.5, lineHeight: 20, fontWeight: '600', textAlign: 'center', alignSelf: 'stretch' },
   loading: { alignItems: 'center', gap: 10, paddingVertical: 40 },
-  loadingTxt: { color: P.sub, fontSize: 13 },
-  section: { backgroundColor: C.card, borderRadius: 24, borderWidth: 1, borderColor: C.cardBorder, overflow: 'hidden' },
-  secHead: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12, padding: 16, paddingBottom: 6 },
-  secIcon: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  secTitle: { color: C.text, fontSize: 17, fontWeight: '900', textAlign: 'right' },
-  secCap: { color: P.sub, fontSize: 12.5, textAlign: 'right', marginTop: 2 },
-  secBody: { paddingHorizontal: 16, paddingBottom: 6 },
-  row: { paddingVertical: 14, gap: 10 },
-  rowLine: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.cardBorder },
-  rowTop: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12 },
-  rowTitle: { color: C.text, fontSize: 15, fontWeight: '800', textAlign: 'right' },
-  rowSub: { color: P.sub, fontSize: 12.5, lineHeight: 19, textAlign: 'right' },
-  badge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
-  badgeTxt: { fontSize: 11.5, fontWeight: '800' },
-  seg: { flexDirection: 'row-reverse', backgroundColor: C.rowBg, borderRadius: 16, padding: 4, gap: 4 },
-  segBtn: { flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: 12 },
-  segOn: { backgroundColor: tBg('#ffffff'), borderWidth: 1.5, borderColor: tBd('#c4b5fd') },
-  segTxt: { color: P.sub, fontSize: 14.5, fontWeight: '900' },
-  segTxtOn: { color: tFg('#5b34c9') },
-  segSub: { color: P.faint, fontSize: 11, fontWeight: '700', marginTop: 1 },
-  maps: { backgroundColor: tBg('#f5f3ff'), borderRadius: 14, padding: 10, gap: 4 },
-  mapsTitle: { color: tFg('#5b34c9'), fontSize: 12, fontWeight: '800', textAlign: 'right' },
-  mapsRow: { color: C.text, fontSize: 12.5, textAlign: 'right' },
-  linkBtn: { alignSelf: 'flex-end', paddingHorizontal: 14, paddingVertical: 7, borderRadius: 999, backgroundColor: tBg('#f5f3ff') },
-  linkTxt: { color: tFg('#5b34c9'), fontSize: 13, fontWeight: '800' },
-  navRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12, paddingVertical: 14 },
-  chev: { width: 30, height: 30, borderRadius: 10, backgroundColor: tBg('#e8efff'), alignItems: 'center', justifyContent: 'center', transform: [{ scaleX: -1 }] },
+  loadingTxt: { color: K.sub, fontSize: 13, lineHeight: 21 },
+  row: { paddingVertical: 11, gap: 10 },
+  rowLine: { borderTopWidth: 1, borderTopColor: K.div },
+  rowTop: { flexDirection: 'row-reverse', alignItems: 'center', gap: 11 },
+  rowTitle: { color: K.text, fontSize: 14.5, lineHeight: 23, fontWeight: '800', textAlign: 'right' },
+  rowSub: { color: K.sub, fontSize: 12.5, lineHeight: 20, textAlign: 'right' },
+  badge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
+  badgeTxt: { fontSize: 12, lineHeight: 19, fontWeight: '800' },
+  seg: { flexDirection: 'row-reverse', backgroundColor: K.inner, borderRadius: 16, padding: 4, gap: 4 },
+  segBtn: { flex: 1, alignItems: 'center', paddingVertical: 7, borderRadius: 12, borderWidth: 1.5, borderColor: 'transparent' },
+  segOn: { backgroundColor: isDark ? '#3a1690' : '#ffffff', borderColor: K.pickLine },
+  segTxt: { color: K.sub, fontSize: 14.5, lineHeight: 23, fontWeight: '800' },
+  segTxtOn: { color: K.text },
+  segSub: { color: K.muted, fontSize: 11.5, lineHeight: 18, fontWeight: '700' },
+  maps: { backgroundColor: K.inner, borderRadius: 14, padding: 10, gap: 4 },
+  mapsTitle: { color: K.violet, fontSize: 12, lineHeight: 19, fontWeight: '800', textAlign: 'right' },
+  mapsRow: { color: K.text, fontSize: 12.5, lineHeight: 20, textAlign: 'right' },
+  linkBtn: { alignSelf: 'flex-end', paddingHorizontal: 14, paddingVertical: 6, borderRadius: 999, backgroundColor: K.inner, borderWidth: 1, borderColor: K.innerLine },
+  linkTxt: { color: K.violet, fontSize: 13, lineHeight: 21, fontWeight: '800' },
   chips: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8 },
-  chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: C.rowBg, borderWidth: 1.5, borderColor: C.cardBorder },
-  chipOn: { backgroundColor: tBg('#4f46e5'), borderColor: tBd('#4f46e5') },
-  chipRose: { backgroundColor: tBg('#be123c'), borderColor: tBd('#be123c') },
-  rule: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10, backgroundColor: tBg('#fff1f2'), borderRadius: 16, padding: 12 },
-  ruleDev: { color: C.text, fontSize: 14.5, fontWeight: '800', textAlign: 'right' },
-  ruleTime: { color: tFg('#9f1239'), fontSize: 12.5, fontWeight: '700', textAlign: 'right' },
-  ruleDel: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: tBg('#ffe4e6') },
-  addBtn: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 11, borderRadius: 14, borderWidth: 1.5, borderStyle: 'dashed', borderColor: tBd('#fda4af') },
-  addTxt: { color: tFg('#be123c'), fontSize: 14, fontWeight: '800' },
-  urlChip: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: tBg('#fff1f2'), borderWidth: 1, borderColor: tBd('#fecdd3') },
-  urlTxt: { color: tFg('#9f1239'), fontSize: 13, fontWeight: '800' },
-  urlX: { color: tFg('#be123c'), fontSize: 12, fontWeight: '900' },
+  chip: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 999, backgroundColor: K.inner, borderWidth: 1.2, borderColor: K.innerLine },
+  chipOn: { backgroundColor: isDark ? '#7a2fe8' : '#1565f0', borderColor: isDark ? K.onLine : '#1565f0' },
+  chipTxt: { color: K.text, fontSize: 13, lineHeight: 21, fontWeight: '800' },
+  chipTxtOn: { color: '#ffffff' },
+  rule: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10, backgroundColor: K.inner, borderRadius: 16, padding: 11 },
+  ruleDev: { color: K.text, fontSize: 14.5, lineHeight: 23, fontWeight: '800', textAlign: 'right' },
+  ruleTime: { color: K.sub, fontSize: 12.5, lineHeight: 20, fontWeight: '700', textAlign: 'right' },
+  ruleDel: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: isDark ? '#4a1428' : '#ffe4e8' },
+  addBtn: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, borderRadius: 14, borderWidth: 1.5, borderStyle: 'dashed', borderColor: K.innerLine },
+  addTxt: { color: K.blue, fontSize: 14, lineHeight: 22, fontWeight: '800' },
+  urlChip: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: isDark ? '#3a1024' : '#fff0f2', borderWidth: 1, borderColor: isDark ? '#a83a58' : '#ffc4ce' },
+  urlTxt: { color: isDark ? '#ffc4ce' : '#9f1239', fontSize: 13, lineHeight: 21, fontWeight: '800', flexShrink: 1 },
+  urlX: { color: K.red, fontSize: 12, fontWeight: '900' },
   urlRow: { flexDirection: 'row-reverse', gap: 8 },
-  urlInput: { flex: 1, backgroundColor: C.rowBg, borderRadius: 14, paddingHorizontal: 12, minHeight: 44, color: C.text, fontSize: 14.5, textAlign: 'left', writingDirection: 'ltr' },
-  urlAdd: { paddingHorizontal: 18, borderRadius: 14, backgroundColor: tBg('#be123c'), alignItems: 'center', justifyContent: 'center' },
-  urlAddTxt: { color: tFg('#ffffff'), fontSize: 14, fontWeight: '900' },
-  label: { color: C.text, fontSize: 13.5, fontWeight: '900', textAlign: 'right', marginTop: 10, marginBottom: 6 },
-  dayChip: { minWidth: 58, alignItems: 'center', paddingVertical: 8, paddingHorizontal: 8, borderRadius: 12, backgroundColor: C.rowBg, borderWidth: 1.5, borderColor: C.cardBorder },
+  urlInput: { flex: 1, minWidth: 0, backgroundColor: K.inner, borderRadius: 14, borderWidth: 1.2, borderColor: K.innerLine, paddingHorizontal: 12, minHeight: 46, color: K.text, fontSize: 14.5, textAlign: 'left', writingDirection: 'ltr' },
+  urlAdd: { paddingHorizontal: 18, borderRadius: 14, backgroundColor: isDark ? '#b82a4c' : '#d3283a', alignItems: 'center', justifyContent: 'center' },
+  urlAddTxt: { color: '#ffffff', fontSize: 14, lineHeight: 22, fontWeight: '800' },
+  label: { color: K.text, fontSize: 13.5, lineHeight: 21, fontWeight: '800', textAlign: 'right', marginTop: 10, marginBottom: 6 },
+  dayChip: { minWidth: 58, alignItems: 'center', paddingVertical: 7, paddingHorizontal: 8, borderRadius: 12, backgroundColor: K.inner, borderWidth: 1.2, borderColor: K.innerLine },
   timeRow: { flexDirection: 'row-reverse', gap: 10 },
-  timeBox: { flex: 1, backgroundColor: C.rowBg, borderRadius: 16, padding: 10, gap: 6, alignItems: 'center' },
-  timeLbl: { color: P.sub, fontSize: 12, fontWeight: '800' },
-  stepper: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10 },
-  stepBtn: { width: 34, height: 34, borderRadius: 11, backgroundColor: tBg('#ffffff'), borderWidth: 1, borderColor: C.cardBorder, alignItems: 'center', justifyContent: 'center' },
-  stepTxt: { color: tFg('#be123c'), fontSize: 20, fontWeight: '900', lineHeight: 22 },
-  timeVal: { color: C.text, fontSize: 17, fontWeight: '900', minWidth: 64, textAlign: 'center' },
-  saveBtn: { marginTop: 16, backgroundColor: tBg('#be123c'), borderRadius: 16, paddingVertical: 14, alignItems: 'center' },
-  saveTxt: { color: tFg('#ffffff'), fontSize: 16, fontWeight: '900' },
-  chipGuest: { backgroundColor: tBg('#d97706'), borderColor: tBd('#d97706') },
-  chipTxt: { color: C.text, fontSize: 13, fontWeight: '800' },
-  chipTxtOn: { color: tFg('#ffffff') },
-  err: { backgroundColor: tBg('#fff1f2'), borderRadius: 14, padding: 12, borderWidth: 1, borderColor: tBd('#fecdd3') },
-  errTxt: { color: tFg('#be123c'), fontSize: 13.5, lineHeight: 21, textAlign: 'right' },
-  resetBox: { borderColor: tBd('#fecdd3') },
-  foot: { color: P.faint, fontSize: 12, textAlign: 'center', lineHeight: 19, paddingHorizontal: 10 },
-  backdrop: { flex: 1, backgroundColor: 'rgba(8,12,30,0.45)' },
-  sheet: { backgroundColor: C.card, borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 18, gap: 6 },
-  grip: { alignSelf: 'center', width: 44, height: 5, borderRadius: 3, backgroundColor: C.cardBorder, marginBottom: 6 },
-  sheetTitle: { color: C.text, fontSize: 18, fontWeight: '900', textAlign: 'right' },
-  sheetSub: { color: P.sub, fontSize: 13, textAlign: 'right', marginBottom: 8 },
-  devRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 6, borderRadius: 14 },
-  devIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: tBg('#f5f3ff'), alignItems: 'center', justifyContent: 'center' },
-  devName: { color: C.text, fontSize: 15, fontWeight: '800', textAlign: 'right' },
-  devIp: { color: P.sub, fontSize: 12.5, textAlign: 'right' },
+  timeBox: { flex: 1, backgroundColor: K.inner, borderRadius: 16, padding: 10, gap: 6, alignItems: 'center' },
+  timeLbl: { color: K.sub, fontSize: 12, lineHeight: 19, fontWeight: '800' },
+  stepper: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8 },
+  stepBtn: { width: 34, height: 34, borderRadius: 11, backgroundColor: isDark ? '#17296a' : '#ffffff', borderWidth: 1, borderColor: K.innerLine, alignItems: 'center', justifyContent: 'center' },
+  stepTxt: { color: K.violet, fontSize: 20, fontWeight: '900', lineHeight: 24 },
+  timeVal: { color: K.text, fontSize: 16.5, lineHeight: 26, fontWeight: '800', minWidth: 60, textAlign: 'center' },
+  saveBtn: { marginTop: 16, backgroundColor: isDark ? '#7a2fe8' : '#1565f0', borderRadius: 16, paddingVertical: 12, alignItems: 'center' },
+  saveTxt: { color: '#ffffff', fontSize: 16, lineHeight: 25, fontWeight: '800' },
+  err: { backgroundColor: isDark ? '#3a1024' : '#fff1f3', borderRadius: 14, padding: 12, borderWidth: 1, borderColor: isDark ? '#a83a58' : '#ffc4ce' },
+  errTxt: { color: K.red, fontSize: 13.5, lineHeight: 21, textAlign: 'right' },
+  backdrop: { flex: 1, backgroundColor: 'rgba(4,8,28,0.6)' },
+  sheet: { backgroundColor: isDark ? '#07143c' : '#ffffff', borderTopLeftRadius: 26, borderTopRightRadius: 26, borderTopWidth: isDark ? 1.2 : 0, borderColor: '#4a5cc8', padding: 18, gap: 6 },
+  grip: { alignSelf: 'center', width: 44, height: 5, borderRadius: 3, backgroundColor: K.innerLine, marginBottom: 6 },
+  sheetTitle: { color: K.text, fontSize: 18, lineHeight: 28, fontWeight: '800', textAlign: 'right' },
+  sheetSub: { color: K.sub, fontSize: 13, lineHeight: 21, textAlign: 'right', marginBottom: 8 },
+  devRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12, paddingVertical: 11, paddingHorizontal: 6, borderRadius: 14 },
+  devIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: K.inner, alignItems: 'center', justifyContent: 'center' },
+  devName: { color: K.text, fontSize: 15, lineHeight: 24, fontWeight: '800', textAlign: 'right' },
+  devIp: { color: K.sub, fontSize: 12.5, lineHeight: 19, textAlign: 'right' },
 });
