@@ -10,7 +10,8 @@
 - uid = معرّف RevenueCat المجهول للجهاز المشترك (عشوائي وطويل، ما ينخمن) — ما نطلب إيميل ولا جوال.
 - نتأكد من RevenueCat نفسه: GET /v1/subscribers — يكفيه المفتاح العام (اللي في bandly-pro.json).
   لو يوم صار يحتاج مفتاح سري: ينحط في data/rc_api_key وينقرأ بداله.
-- «كود تفعيل» من حسن (٢٩ ديسمبر — عضو ما عنده بطاقة تنفع في المتجر): prolink.sh --gift <أيام> "<اسم>" ← كود لجهاز واحد،
+- «كود تفعيل» من حسن (٢٩ ديسمبر — عضو ما عنده بطاقة تنفع في المتجر): prolink.sh --gift <أيام> "<اسم>" ← كود لجهاز واحد
+  (--gift 30x5 ← نفس الكود لـ ٥ أجهزة، صالح ٣ أيام)،
   صالح ٢٤ ساعة، ينكتب في نفس خانة «مشترك من جهاز ثاني؟». ينطلع من الرسيفر بس (ما له مسار API).
 - الرمز محفوظ كبصمة بس. الحد MAX_DEVICES أجهزة لكل اشتراك.
 - التركيب: bash live-server/prolink.sh · التراجع: prolink.sh --off · الاختبار: python3 live-server/test_prolink.py
@@ -36,7 +37,9 @@ CFG = Path("/var/www/has-host.com/dl/bandly-pro.json")
 MAX_DEVICES = 2
 CODE_TTL = 600
 GIFT_TTL = 86_400                                     # كود التفعيل ينتظر العضو يوم
+GIFT_TTL_MULTI = 3 * 86_400                           # كود لكذا جهاز
 GIFT_MAX_DAYS = 366
+GIFT_MAX_DEVICES = 20
 CACHE_S = 900
 FAILS_IP, FAILS_ALL, FAIL_WINDOW = 10, 300, 600      # أكواد غلط: لكل IP / للكل، كل ١٠ دقايق
 CALLS_IP = 120                                        # لكل IP بالساعة
@@ -56,7 +59,9 @@ def _db() -> sqlite3.Connection:
     c = sqlite3.connect(DATA / "prolink.sqlite", timeout=10)
     c.execute("create table if not exists code(code text primary key, uid text, exp real)")
     c.execute("create table if not exists link(id text primary key, tok text unique, uid text, name text, at integer, seen integer)")
-    c.execute("create table if not exists gift(id text primary key, note text, until integer, at integer)")
+    c.execute("create table if not exists gift(id text primary key, note text, until integer, at integer, max integer default 1)")
+    if "max" not in [r[1] for r in c.execute("pragma table_info(gift)")]:
+        c.execute("alter table gift add column max integer default 1")
     return c
 
 
@@ -115,8 +120,17 @@ def gift_until(uid: str) -> int:
         c.close()
 
 
-def make_gift(days: int, note: str) -> dict:
-    """كود تفعيل لجهاز واحد (من الرسيفر بس). المدة تبدأ من الحين."""
+def _limit(c: sqlite3.Connection, uid: str) -> int:
+    if not uid.startswith("GIFT:"):
+        return MAX_DEVICES
+    row = c.execute("select max from gift where id=?", (uid[5:],)).fetchone()
+    return row[0] if row else 0
+
+
+def make_gift(days: int, note: str, devices: int = 1) -> dict:
+    """كود تفعيل لجهاز أو أكثر (من الرسيفر بس). المدة تبدأ من الحين."""
+    if not 1 <= devices <= GIFT_MAX_DEVICES:
+        raise ValueError(f"الأجهزة من ١ إلى {GIFT_MAX_DEVICES}")
     if not 1 <= days <= GIFT_MAX_DAYS:
         raise ValueError(f"الأيام من ١ إلى {GIFT_MAX_DAYS}")
     now, gid = time.time(), secrets.token_hex(3)
@@ -124,10 +138,10 @@ def make_gift(days: int, note: str) -> dict:
     c = _db()
     try:
         c.execute("delete from code where exp<?", (now,))
-        c.execute("insert into gift values(?,?,?,?)", (gid, note[:60], until, int(now)))
+        c.execute("insert into gift(id,note,until,at,max) values(?,?,?,?,?)", (gid, note[:60], until, int(now), devices))
         for _ in range(20):
             code = f"{secrets.randbelow(1_000_000):06d}"
-            if c.execute("insert or ignore into code values(?,?,?)", (code, "GIFT:" + gid, now + GIFT_TTL)).rowcount:
+            if c.execute("insert or ignore into code values(?,?,?)", (code, "GIFT:" + gid, now + (GIFT_TTL_MULTI if devices > 1 else GIFT_TTL))).rowcount:
                 c.commit()
                 return {"id": gid, "code": code, "until": until}
         raise RuntimeError("ما لقينا كود فاضي")
@@ -150,7 +164,8 @@ def drop_gift(gid: str) -> bool:
 def list_gifts() -> list[tuple]:
     c = _db()
     try:
-        return c.execute("select g.id,g.note,g.until,(select name from link where uid='GIFT:'||g.id) from gift g order by g.at desc").fetchall()
+        return c.execute("select g.id,g.note,g.until,(select group_concat(name,'، ') from link where uid='GIFT:'||g.id),"
+                         "(select count(*) from link where uid='GIFT:'||g.id),g.max from gift g order by g.at desc, g.rowid desc").fetchall()
     finally:
         c.close()
 
@@ -221,9 +236,14 @@ def use_code(code: str, name: str, old: str, ip: str) -> dict:
         c.execute("begin immediate")
         if old:                                                            # نفس الجهاز يربط من جديد ← ما ينحسب مرتين
             c.execute("delete from link where tok=?", (_sha(old),))
-        if c.execute("select count(*) from link where uid=?", (uid,)).fetchone()[0] >= (1 if uid.startswith("GIFT:") else MAX_DEVICES):
+        n, top = c.execute("select count(*) from link where uid=?", (uid,)).fetchone()[0], _limit(c, uid)
+        if n >= top:
             raise HTTPException(409, "limit")                              # الكود يبقى: يفك جهاز ويعيد
-        if not c.execute("delete from code where code=? and uid=?", (code, uid)).rowcount:
+        if uid.startswith("GIFT:") and n + 1 < top:                        # كود لكذا جهاز ← يبقى لين يكتمل العدد
+            left = c.execute("select 1 from code where code=? and uid=?", (code, uid)).fetchone()
+        else:
+            left = c.execute("delete from code where code=? and uid=?", (code, uid)).rowcount
+        if not left:
             raise HTTPException(404, "bad code")                           # سبقه جهاز ثاني بنفس اللحظة
         tok = secrets.token_urlsafe(32)
         c.execute("insert into link values(?,?,?,?,?,?)", (secrets.token_hex(6), _sha(tok), uid, name, int(now), int(now)))
@@ -337,22 +357,24 @@ async def r_remove(req: Request):
 
 def cli(a: list[str]) -> int:
     day = lambda ms: datetime.fromtimestamp(ms / 1000).strftime("%Y-%m-%d")
-    if a[0] == "gift" and len(a) >= 3 and a[1].isdecimal():
+    m = re.fullmatch(r"(\d{1,3})(?:[xX×*](\d{1,2}))?", a[1]) if a[0] == "gift" and len(a) >= 3 else None
+    if m:
+        num = int(m[2] or 1)
         try:
-            g = make_gift(int(a[1]), " ".join(a[2:]).strip())
+            g = make_gift(int(m[1]), " ".join(a[2:]).strip(), num)
         except (ValueError, RuntimeError) as e:
             print(f"✗ {e}")
             return 1
-        print(f"✓ الكود: {g['code']}  (جهاز واحد · يدخله خلال ٢٤ ساعة · Pro لين {day(g['until'])})\n  للإلغاء: --gift-off {g['id']}")
+        print(f"✓ الكود: {g['code']}  ({f'{num} أجهزة · يدخلونه خلال ٣ أيام' if num > 1 else 'جهاز واحد · يدخله خلال ٢٤ ساعة'} · Pro لين {day(g['until'])})\n  للإلغاء: --gift-off {g['id']}")
     elif a[0] == "gifts":
-        for i, n, u, d in list_gifts():
-            print(f"{i} · {n} · لين {day(u)}{' (انتهى)' if u < time.time() * 1000 else ''} · {d or 'ما انفتح'}")
+        for i, n, u, d, k, top in list_gifts():
+            print(f"{i} · {n} · لين {day(u)}{' (انتهى)' if u < time.time() * 1000 else ''} · {k}/{top} · {d or 'ما انفتح'}")
     elif a[0] == "gift-off" and len(a) == 2:
         ok = drop_gift(a[1])
         print("✓ انلغى (يقفل على جواله خلال ٦ ساعات وهو متصل)" if ok else "✗ ما لقيت هالرقم")
         return 0 if ok else 1
     else:
-        print('✗ الاستخدام: --gift <أيام> "<اسم العضو>" · --gifts · --gift-off <الرقم>')
+        print('✗ الاستخدام: --gift <أيام> "<اسم العضو>" · --gift 30x5 "<اسم>" (٥ أجهزة) · --gifts · --gift-off <الرقم>')
         return 1
     return 0
 

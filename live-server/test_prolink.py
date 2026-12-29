@@ -64,7 +64,16 @@ assert go("check", token=gt).json() == {"linked": True, "until": 0}
 g2 = P.make_gift(5, "x"); t = go("use", code=g2["code"], name="C", token=gt, ip="2.2.2.2").json()["token"]   # تجديد
 assert not go("check", token=gt).json()["linked"] and go("check", token=t).json()["until"] == g2["until"]
 assert P.drop_gift(g2["id"]) and not go("check", token=t).json()["linked"] and not P.drop_gift(g2["id"])
-assert P.cli(["gift", "0", "x"]) == 1 and P.cli(["gift", "٣٠", "عضو"]) == 0 and P.cli(["gifts"]) == 0; up[0] = True
+assert P.cli(["gift", "0", "x"]) == 1 and P.cli(["gift", "٣٠", "عضو"]) == 0 and P.cli(["gifts"]) == 0
+g5 = P.make_gift(30, "ليبيا", 5); ts = [go("use", code=g5["code"], name=f"d{i}", ip="3.3.3.3").json()["token"] for i in range(5)]   # ٥ أجهزة بنفس الكود
+assert go("use", code=g5["code"], name="d6", ip="3.3.3.3").status_code == 404 and P.list_gifts()[0][4:] == (5, 5)
+assert all(go("check", token=t).json()["until"] == g5["until"] for t in ts)
+g3 = P.make_gift(30, "y", 3); t = go("use", code=g3["code"], name="q", ip="3.3.3.3").json()["token"]
+go("use", code=g3["code"], name="q", token=t, ip="3.3.3.3"); assert P.list_gifts()[0][4] == 1      # نفس الجهاز ما ينحسب مرتين
+assert P.cli(["gift", "30x5", "ليبيا"]) == 0 and P.cli(["gift", "30x99", "x"]) == 1
+db = P._db(); db.execute("drop table gift"); db.execute("create table gift(id text primary key, note text, until integer, at integer)")
+db.execute("insert into gift values('old','n',9999999999999,1)"); db.commit(); db.close(); assert P.list_gifts()[0][5] == 1   # جدول قديم
+up[0] = True
 
 # انتهاء الكود · التخمين ينقفل
 k = go("code", uid=A).json()["code"]; db = P._db(); db.execute("update code set exp=1"); db.commit(); db.close()

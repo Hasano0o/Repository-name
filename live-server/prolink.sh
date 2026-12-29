@@ -2,7 +2,7 @@
 # «اربط جهاز ثاني» (Bandly Pro) — على الرسيفر:
 #   bash prolink.sh        ← تركيب/تحديث + فحص
 #   bash prolink.sh --off  ← يوقفه (التراجع) — الروابط تبقى محفوظة
-#   bash prolink.sh --gift 30 "اسم العضو"  ← كود تفعيل لجهاز واحد (أول مرة يحدّث prolink.py ويعيد تشغيل bandly-live)
+#   bash prolink.sh --gift 30 "اسم العضو"  ← كود تفعيل لجهاز واحد · --gift 30x5 "ليبيا" ← نفس الكود لـ ٥ أجهزة (لو فيه جديد يحدّث prolink.py ويعيد تشغيل bandly-live)
 #   bash prolink.sh --gifts · --gift-off <الرقم>
 set -e
 D=/root/bandly-live; SRC=$(cd "$(dirname "$0")" && pwd); URL=https://has-host.com/live-api/pro/link/check
@@ -13,7 +13,7 @@ PY=$(systemctl show -p ExecStart --value bandly-live | grep -oE '/[^ ;]*/bin/' |
 [ -x "$PY" ] || PY=python3
 case "$1" in --gift|--gifts|--gift-off)
   [ -f $D/prolink.py ] || { echo "✗ ربط الأجهزة مو مركّب — شغّل أول: bash $SRC/prolink.sh"; exit 1; }
-  if ! grep -q "def make_gift" $D/prolink.py; then
+  if ! cmp -s "$SRC/prolink.py" $D/prolink.py; then
     B=/root/bandly-backups/prolink-$(date +%y%m%d-%H%M%S); mkdir -p "$B"; cp -p $D/prolink.py "$B/"
     cp "$SRC/prolink.py" $D/; systemctl restart bandly-live; wait_up || true
     A=$(code)
