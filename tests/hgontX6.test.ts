@@ -38,7 +38,7 @@ function router(over: Partial<{ model: string; whitelist: boolean }> = {}) {
       1: { name: 'TestNet24', psk: 'TestPass1234', en: true, beacon: 'WPAand11i', ch: '6', auto: false, width: '0', power: 100 } as Net,
       5: { name: 'TestNet5', psk: 'TestPass1234', en: true, beacon: 'WPAand11i', ch: '44', auto: true, width: '4', power: 100 } as Net,
     } as Record<number, Net>,
-    rebooted: 0, posts: [] as { path: string; body: URLSearchParams }[], dropRebootReply: false, ignoreWrites: false, alias: '', nameFlag: '1',
+    radio: { 1: true, 2: true } as Record<number, boolean>, rebooted: 0, posts: [] as { path: string; body: URLSearchParams }[], dropRebootReply: false, ignoreWrites: false, alias: '', nameFlag: '1',
   };
   const TOKEN = 'a'.repeat(64);
   const basic = () => {
@@ -67,7 +67,7 @@ var MacFilterSrc = new Array(${st.rules.map(r => `new stMacFilter("InternetGatew
       if (/ResetBoard/.test(x)) { st.rebooted++; if (st.dropRebootReply) throw new Error('Network request failed'); return res(''); }
       if (/X_HW_SSMPPDT\.Deviceinfo$/.test(x)) { st.led = body.get('x.X_HW_LedSwitch')!; return res(''); }
       if (x === 'InternetGatewayDevice.LANDevice.1.X_HW_UserDev.4') { assert.equal(body.get('x.UserSpecifiedDeviceType'), '7'); st.alias = body.get('x.UserDevAlias')!; return res(''); }
-      if (/SetWifiCoverEnable/.test(x)) { const i = body.get('x.RadioInst') === '2' ? 5 : 1; st.nets[i].en = body.get('y.Enable') === '1'; return res(''); }
+      if (/SetWifiCoverEnable/.test(x)) { st.radio[+body.get('x.RadioInst')!] = body.get('y.Enable') === '1'; return res(''); }
       if (u.searchParams.get('w')?.includes('WifiCoverSetWlanBasic')) {
         const i = parseInt(u.searchParams.get('y')!.match(/\.(\d+)$/)![1], 10);
         if (body.get('y.SSID') !== null) st.nets[i].name = body.get('y.SSID')!;
@@ -87,6 +87,7 @@ var MacFilterSrc = new Array(${st.rules.map(r => `new stMacFilter("InternetGatew
       return res('', 500);
     }
     if (p === '/html/amp/wlanbasic/WlanBasic.asp') return res(basic());
+    if (p === '/html/amp/common/wlan_list.asp') return res([1, 2].map(n => `new stRadio("InternetGatewayDevice.LANDevice.1.WiFi.Radio.${n}","${n === 1 ? '2.4GHz' : '5GHz'}","${st.radio[n] ? 1 : 0}")`).join(','));
     if (p === '/html/amp/wlanadv/wlanadvance_api.asp') return res(adv());
     if (p === '/html/amp/wlanadv/WlanAdvance.asp') return res(`<input id="hwonttoken" value="${TOKEN}">`);
     if (p === '/html/bbsp/wlanmacfilter/wlanmacfilter.asp') return res(mac());
@@ -207,13 +208,14 @@ test('القناة والعرض والقوة: الحقول من WlanAdvance + ت
 test('تشغيل النطاقات: الأمر، والتحقق، وما نطفي آخر نطاق', async () => {
   const { d, st } = router();
   await d.setBandOn('5', false);
-  assert.equal(st.nets[5].en, false);
+  assert.equal(st.radio[2], false); assert.equal(st.nets[5].en, true); // الشبكة تبقى 1 والنطاق طافي
+  assert.deepEqual((await d.getExtras()).bands.map((x: any) => x.on), [true, false]);
   const b = st.posts[0].body;
   assert.match(st.posts[0].path, /SetWifiCoverEnable&y=InternetGatewayDevice\.LANDevice\.1\.WiFi\.Radio\.2&/);
   assert.equal(b.get('x.Enable'), '0'); assert.equal(b.get('x.RadioInst'), '2'); assert.equal(b.get('y.Enable'), '0');
   await assert.rejects(d.setBandOn('2.4', false), /آخر نطاق/);
-  assert.equal(st.nets[1].en, true);
-  await d.setBandOn('5', true); assert.equal(st.nets[5].en, true);
+  assert.equal(st.radio[1], true);
+  await d.setBandOn('5', true); assert.equal(st.radio[2], true);
   assert.equal((await d.getExtras()).bands.every((x: any) => x.on), true);
 });
 

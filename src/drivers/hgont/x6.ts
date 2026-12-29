@@ -30,6 +30,7 @@ export const PAGES = {
   reset: '/html/ssmp/reset/reset.asp',
   led: '/html/ssmp/ledcfg/ledcfg.asp',
   basic: '/html/amp/wlanbasic/WlanBasic.asp',
+  radio: '/html/amp/common/wlan_list.asp',
   adv: '/html/amp/wlanadv/wlanadvance_api.asp',
   advForm: '/html/amp/wlanadv/WlanAdvance.asp',
   mac: '/html/bbsp/wlanmacfilter/wlanmacfilter.asp',
@@ -94,6 +95,17 @@ export function parseWlanBasic(html: string): WlanRow[] {
   const seen = new Set<number>();
   return rows.filter(r => (seen.has(r.inst) ? false : (seen.add(r.inst), true)));
 }
+
+/**
+ * حالة النطاق نفسه: stRadio(domain, band, Enable) من wlan_list.asp — هذي اللي يغيّرها زر Enable WLAN ويقراها.
+ * stWlan.enable = الشبكة، وتبقى 1 حتى والنطاق طافي (عضو HG8245Q ٢٩ ديسمبر: انطفى وقلنا له «ما تغيّر شي»).
+ */
+export function parseRadios(html: string): Map<string, boolean> {
+  const out = new Map<string, boolean>();
+  for (const a of ctorArgs(html, 'stRadio')) if (/WiFi\.Radio\.\d+$/.test(a[0] ?? '') && /^[01]$/.test(a[2] ?? '')) out.set(a[0], a[2] === '1');
+  return out;
+}
+export const radioOf = (r: WlanRow) => r.radio || `InternetGatewayDevice.LANDevice.1.WiFi.Radio.${r.band === '5' ? 2 : 1}`;
 
 /** الشبكات الأساسية فقط (١ و٥) — بدون الضيوف */
 export const mainNets = (rows: WlanRow[]) => rows.filter(r => r.inst === 1 || r.inst === 5);
@@ -177,7 +189,7 @@ export function wlanReq(row: WlanRow, opts: { ssid?: string; password?: string }
 
 /** تشغيل/إطفاء نطاق: x.Enable · x.RadioInst (١ = 2.4 · ٢ = 5) · y.Enable على Radio.N */
 export function bandReq(row: WlanRow, on: boolean): X6Req {
-  const radio = row.radio || `InternetGatewayDevice.LANDevice.1.WiFi.Radio.${row.band === '5' ? 2 : 1}`;
+  const radio = radioOf(row);
   const n = parseInt(radio.match(/Radio\.(\d+)/)?.[1] ?? (row.band === '5' ? '2' : '1'), 10);
   return {
     path: `/set.cgi?x=${COVER_ENABLE}&y=${radio}&RequestFile=html/amp/wlanbasic/WlanBasic.asp`,

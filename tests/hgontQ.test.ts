@@ -22,7 +22,7 @@ const tok = `<input type="hidden" name="onttoken" id="hwonttoken" value="${T}">`
 function router(o: { cfg?: string; roll?: string } = {}) {
   const st = {
     nets: { 1: { name: 'Home', psk: 'OldPass12', en: 1, ch: '0', auto: 1, w: '1', p: 100, mode: '11bgn' }, 5: { name: 'Home_5G', psk: 'OldPass12', en: 1, ch: '0', auto: 1, w: '3', p: 100, mode: '11ac' } } as any,
-    filter: '0', rules: [] as any[], id: 1, led: '1', posts: [] as { path: string; q: URLSearchParams; b: URLSearchParams }[],
+    radio: { 1: 1, 2: 1 } as any, filter: '0', rules: [] as any[], id: 1, led: '1', posts: [] as { path: string; q: URLSearchParams; b: URLSearchParams }[],
   };
   const basic = () => `var HiLinkRoll = '${o.roll ?? '1'}'; var HilinkStart = '1'; var OIFlag = '0'; var t2Flag = '0'; var DslTalkTalkFlag = '0'; var WPS20AuthSupported = '0'; var staIsolationFlag = '0'; var ForbidAssocFlag = 0; var wifiPasswordMask='0';
 function AddParaForCover(Form) {}
@@ -43,13 +43,14 @@ ${[1, 5].map(i => { const n = st.nets[i]; return `new stWlanAdv("${dom(i)}.X_HW_
       assert.equal(b.get('x.X_HW_Token'), T);
       const x = u.searchParams.get('x') ?? '', y = u.searchParams.get('y') ?? '', i = +(y.match(/\.(\d+)$/)?.[1] ?? 0);
       if (u.searchParams.get('w')) { st.nets[i].name = b.get('y.SSID'); st.nets[i].psk = b.get('k.PreSharedKey'); return res(''); }
-      if (/SetWifiCoverEnable/.test(x)) { st.nets[b.get('x.RadioInst') === '2' ? 5 : 1].en = +b.get('y.Enable')!; return res(''); }
+      if (/SetWifiCoverEnable/.test(x)) { st.radio[b.get('x.RadioInst')!] = +b.get('y.Enable')!; return res(''); }
       if (/AdvanceConf$/.test(x)) { Object.assign(st.nets[i], { ch: b.get('y.Channel'), auto: +b.get('y.AutoChannelEnable')!, w: b.get('y.X_HW_HT20'), p: +b.get('y.TransmitPower')! }); return res(''); }
       if (/X_HW_Security$/.test(x)) { st.filter = b.get('x.WlanMacFilterRight')!; return res(''); }
       if (p === '/add.cgi') { st.rules.push({ id: st.id++, ssid: b.get('x.SSIDName'), mac: b.get('x.SourceMACAddress') }); return res(''); }
       if (p === '/del.cgi') { for (const [k] of b) { const id = k.match(/Filter\.(\d+)$/)?.[1]; if (id) st.rules = st.rules.filter(r => r.id !== +id); } return res(''); }
       return res('', 500);
     }
+    if (p.endsWith('/wlan_list.asp')) return res([1, 2].map(n => `new stRadio("InternetGatewayDevice.LANDevice.1.WiFi.Radio.${n}","x","${st.radio[n]}")`).join(','));
     if (p.endsWith('/WlanBasic.asp')) return res(basic());
     if (p.endsWith('/WlanAdvance.asp')) return res(adv());
     if (p.endsWith('/wlanmacfilter.asp')) return res(mac());
@@ -100,7 +101,8 @@ test('HG8245Q: القناة والعرض — باقي الإعدادات ترج�
 });
 test('HG8245Q: النطاق والحظر (بدون اسم جهاز، وحد ٨)', async () => {
   const { d, st } = router();
-  await d.setBandOn('2.4', false); assert.equal(st.nets[1].en, 0);
+  await d.setBandOn('2.4', false); assert.equal(st.radio[1], 0);
+  await assert.rejects(d.setBandOn('5', false), /آخر نطاق/); await d.setBandOn('2.4', true); assert.equal(st.radio[1], 1);
   const m = 'AA:BB:CC:DD:EE:01';
   await d.blockDevice(m, true, 'x');
   assert.deepEqual(st.rules.map(r => r.ssid), ['SSID-1', 'SSID-5']); assert.ok(!st.posts.some(p => p.b.has('x.DeviceName')));

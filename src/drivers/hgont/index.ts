@@ -470,22 +470,32 @@ export class HuaweiOntDriver implements RouterDriver {
     try {
       const rows = X.mainNets(await this.x6Basic());
       ex.wifiNets = rows.map(r => ({ index: String(r.inst), band: r.band, name: r.ssid, secured: r.beacon !== 'Basic' }));
-      ex.bands = rows.map(r => ({ band: r.band, on: r.enabled }));
+      // ما عرفنا حالة النطاق ← ما نعرض المفاتيح (أحسن من حالة غلط)
+      const rad = await this.x6Radio().catch(() => null);
+      if (rad && rows.every(r => rad.has(X.radioOf(r)))) ex.bands = rows.map(r => ({ band: r.band, on: !!rad.get(X.radioOf(r)) && r.enabled }));
     } catch {}
     if (this.setLed) try { const s = X.ledState(await this.x6Page(X.PAGES.led)); if (s) ex.led = s !== 'off'; } catch {}
     return ex;
   }
 
+  private async x6Radio() { return X.parseRadios(await this.x6Page(X.PAGES.radio)); }
+
   private async x6Band(band: '2.4' | '5', on: boolean): Promise<void> {
     const html = await this.x6Page(X.PAGES.basic);
     const rows = X.mainNets(X.parseWlanBasic(html));
     const row = this.x6Main(rows, band);
-    if (row.enabled === on) return;
+    const rad = await this.x6Radio();
+    const key = X.radioOf(row);
+    if (!rows.every(r => rad.has(X.radioOf(r)))) throw new Error('ما قدرنا نقرأ حالة النطاق من راوترك — ما أرسلنا شي');
+    if (rad.get(key) === on) {
+      if (on && !row.enabled) throw new Error('النطاق شغّال بس الشبكة نفسها مطفية من صفحة الراوتر — شغّلها من هناك (Enable SSID)');
+      return;
+    }
     if (X.wifiCoverOff(html)) throw new Error('إعداد الواي فاي في راوترك مختلف عن اللي نعرفه — ما أرسلنا شي');
     // ما نطفي آخر نطاق شغّال — وقتها ما نقدر نوصل الراوتر من الواي فاي نرجّعه
-    if (!on && !rows.some(r => r.band !== band && r.enabled)) throw new Error('ما نقدر نطفي آخر نطاق واي فاي شغّال — بتقطع على نفسك التحكم من الجوال');
+    if (!on && !rows.some(r => r.band !== band && r.enabled && rad.get(X.radioOf(r)))) throw new Error('ما نقدر نطفي آخر نطاق واي فاي شغّال — بتقطع على نفسك التحكم من الجوال');
     await this.x6Send(X.bandReq(row, on), X.PAGES.basic, html);
-    await this.x6Until(async () => X.mainNets(await this.x6Basic()), rs => rs.find(r => r.inst === row.inst)?.enabled === on, on ? 'التشغيل' : 'الإطفاء', 8);
+    await this.x6Until(() => this.x6Radio(), rs => rs.get(key) === on, on ? 'التشغيل' : 'الإطفاء', 8);
   }
 
   private async x6Names(names: { index: string; name: string }[], password?: string): Promise<void> {
