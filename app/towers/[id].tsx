@@ -30,6 +30,7 @@ import { trafficBurst, collectNr, mb } from '../../src/utils/nrprobe';
 import { safeApply, lastTrial, trialNote, trialMessage, loadTrials, Trial } from '../../src/utils/safeLock';
 import { driverById } from '../../src/drivers/registry';
 import { SeenCell, rememberSeen, seenKey, listSeen } from '../../src/store/seenCells';
+import { cellTargets } from '../../src/utils/cellTargets';
 import { ManualLock, ManualTarget } from '../../src/ui/ManualLock';
 import { bandLabel } from '../../src/utils/bands';
 import { TowerPing, loadTowerPings, saveTowerPing, towerPingKey, pingAgo } from '../../src/store/towerPing';
@@ -644,6 +645,30 @@ export default function TowersScreen() {
       });
     }
 
+    // الراوتر عطانا رقم الخلية بدون قناة (E6888 · H138) ← قناة شفناها عليها قبل، أو قناة خليتك الحالية
+    if (canLock && tower.pci && !tower.arfcn) {
+      for (const t of cellTargets(tower, seen, cells)) {
+        const on = `${bandLabel(t.tech, t.band)} · قناة ${t.arfcn}`;
+        opts.push({
+          key: `cell-${t.arfcn}`,
+          title: `ثبّت على الخلية ${t.pci} (${on})`,
+          tag: t.from === 'seen' ? 'شفناها قبل' : 'نفس قناتك',
+          desc: t.from === 'seen'
+            ? 'راوترك شبك على هالخلية بهالقناة من قبل. لو ما اتصل الحين نرجّع إعدادك لحاله.'
+            : 'راوترك عطانا رقم الخلية بدون قناتها، والمجاورة غالباً على نفس قناتك. نجرّبها، ولو ما اتصل نرجّع إعدادك لحاله.',
+          run: () => runSafe({
+            key: `cell:${t.tech}:${t.pci}:${t.arfcn}`,
+            label: `التثبيت على ${on} · خلية ${t.pci}`,
+            withNr: isNr,
+            apply: d => d.lockCell!({ tech: t.tech, band: t.band, arfcn: t.arfcn, pci: t.pci }),
+            revert: d => (prevSame
+              ? d.lockCell!({ tech: t.tech, band: prevSame.band, arfcn: prevSame.arfcn, pci: prevSame.pci! })
+              : d.unlockCell!(t.tech)),
+          }),
+        });
+      }
+    }
+
     if (canBand && cfg) {
       const prevLte = cfg.locked;
       const prevNr = cfg.nrLocked;
@@ -698,6 +723,8 @@ export default function TowersScreen() {
         'ما نقدر نثبّت هنا',
         !tower.pci
           ? 'الراوتر ما أعطانا رقم هذا البرج، وما يدعم تثبيت التردد.'
+          : canLock && !tower.arfcn
+          ? 'الراوتر عطانا رقم هالخلية بدون رقم قناتها، والتثبيت يحتاجه. لو تعرف القناة اكتبها في «القفل اليدوي» تحت.'
           : 'راوترك ما يدعم التثبيت على برج أو تردد من التطبيق.',
       );
       return;

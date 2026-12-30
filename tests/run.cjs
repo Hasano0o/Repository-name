@@ -92,7 +92,7 @@ const files = [
   'src/assistant/guideRun.ts',
   'src/drivers/models.ts',
   'src/drivers/zyxel/crypto.ts',
-  'src/utils/arfcn.ts',
+  'src/utils/arfcn.ts', 'src/utils/cellTargets.ts',
   'src/drivers/zyxel/ca.ts',
   'src/drivers/tplink/crypto.ts',
   'src/drivers/tplink/parse.ts',

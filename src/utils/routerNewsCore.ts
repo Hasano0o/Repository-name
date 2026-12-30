@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'towers' | 'labs' | 'settings' | 'pro';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-30', drivers: ['huawei-lte'], text: 'الخلايا المجاورة: زر «اختيار» يثبّتها حتى لو راوترك ما يعطي قناتها' },
   { at: '2026-12-30', drivers: '*', title: 'تثبيت الخلية يصبر أكثر', icon: '📌', go: 'towers', text: 'تثبيت الخلية اللي تختارها: نعطيها دقيقة تتصل بدل ٢٠ ثانية' },
   { at: '2026-12-30', drivers: '*', title: 'تغيير الخلية أسرع', icon: '📡', go: 'router', text: 'خليتك وزر «غيّر الخلية» رجعوا أول صفحة الراوتر' },
   { at: '2026-12-30', drivers: ['tplink-ax'], text: 'دعم جديد: TP-Link Archer AX و BE و C6 — الأجهزة المتصلة (تجريبي)' },

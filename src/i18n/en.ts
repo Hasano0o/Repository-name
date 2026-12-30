@@ -4813,6 +4813,13 @@ export const EN: Record<string, string> = {
   "حرارة الراوتر والمودم": "Router and modem temperature",
   "الأبراج وتثبيت الخلية": "Towers and cell lock",
   "الأبراج حولك وتثبيت خلية محددة": "Nearby towers and locking a specific cell",
+  // خلية بدون قناة (٣٠ ديسمبر)
+  "الخلايا المجاورة: زر «اختيار» يثبّتها حتى لو راوترك ما يعطي قناتها": "Nearby cells: “Select” can lock them even when your router hides their channel",
+  "شفناها قبل": "Seen before",
+  "نفس قناتك": "Your channel",
+  "راوترك شبك على هالخلية بهالقناة من قبل. لو ما اتصل الحين نرجّع إعدادك لحاله.": "Your router has seen this cell on this channel before. If it doesn't connect now, your settings are restored automatically.",
+  "راوترك عطانا رقم الخلية بدون قناتها، والمجاورة غالباً على نفس قناتك. نجرّبها، ولو ما اتصل نرجّع إعدادك لحاله.": "Your router gave us the cell number without its channel. Nearby cells are usually on your current channel. We'll try it, and restore your settings if it doesn't connect.",
+  "الراوتر عطانا رقم هالخلية بدون رقم قناتها، والتثبيت يحتاجه. لو تعرف القناة اكتبها في «القفل اليدوي» تحت.": "The router gave us this cell's number without its channel, which locking needs. If you know the channel, enter it in “Manual lock” below.",
   // مهلة تثبيت الخلية (٣٠ ديسمبر)
   "تثبيت الخلية اللي تختارها: نعطيها دقيقة تتصل بدل ٢٠ ثانية": "Locking a cell you pick: it now gets a minute to connect instead of 20 seconds",
   "تثبيت الخلية يصبر أكثر": "Cell lock waits longer",
@@ -5031,6 +5038,8 @@ export const EN: Record<string, string> = {
 };
 
 export const EN_PATTERNS: Record<string, string> = {
+  "ثبّت على الخلية {0} ({1} · قناة {2})": "Lock to cell {0} ({1} · channel {2})",
+  "التثبيت على {0} · قناة {1} · خلية {2}": "Lock to {0} · channel {1} · cell {2}",
   "الخلية · البرج {0}": "Cell · Tower {0}",
   "الخلية المثبّتة · البرج {0}": "Locked cell · Tower {0}",
   'بنقفل المنفذ {0} عن {1}.': 'Port {0} will be closed for {1}.',
