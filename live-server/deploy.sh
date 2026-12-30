@@ -18,7 +18,7 @@ print(" ".join(map(str,v)) if isinstance(v,list) else str(v).replace("\n"," ")[:
 report() {  # العنوان ← تليجرام، والتفاصيل ← ملف التقرير
   mkdir -p "$(dirname "$REP")"
   { echo "$1"; echo "الوقت: $(date '+%Y-%m-%d %H:%M')"; echo "الكود: $(git -C "$APP" log -1 --format='%h %s' 2>/dev/null)"; echo '— السجل —'; tail -c 6000 "$LOG"; } >"$REP.tmp" && mv "$REP.tmp" "$REP"
-  [ -n "${BANDLY_DEPLOY_NOTG:-}" ] || ( cd "$APP/live-server" && python3 -c 'import sys, dump_digest as d; sys.exit(0 if d.send(sys.argv[1]) else 1)' "$1" ) >>"$LOG" 2>&1 || echo "⚠ تليجرام ما وصل" >>"$LOG"
+  [ -n "${BANDLY_DEPLOY_NOTG:-}" ] || ( cd "$APP/live-server" && python3 -c 'import sys, pathlib, dump_digest as d; d.DATA = pathlib.Path(sys.argv[2]); sys.exit(0 if d.send(sys.argv[1]) else 1)' "$1" "$D/data" ) >>"$LOG" 2>&1 || echo "⚠ تليجرام ما وصل" >>"$LOG"
 }
 
 do_step() {
