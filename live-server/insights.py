@@ -144,7 +144,7 @@ def _agg(days: list[str]) -> dict:
                 k = S._SCREEN_FIX.get(k, k)
                 opens[k] += int(v)
                 users.setdefault(k, set()).add(i)
-            keep = {f: r.get(f) for f in ("country", "city", "brand", "android", "update", "routers", "blocker", "blocker_note", "add_step", "new_app")}
+            keep = {f: r.get(f) for f in ("country", "city", "brand", "android", "update", "build", "routers", "blocker", "blocker_note", "add_step", "new_app")}
             keep["os"] = S._os(r)
             old = last.get(i)
             if old:  # المدينة والسبب ممكن يوصلون مرة وحدة بس
@@ -162,6 +162,7 @@ def _agg(days: list[str]) -> dict:
         "brands": Counter("Apple" if r["os"] == "ios" and not r["brand"] else r["brand"] or "غير محدد" for r in recs),
         "ver": {o: Counter(r["android"] or "غير محدد" for r in recs if r["os"] == o) for o in ("ios", "android")},
         "update": c("update"),
+        "build": {o: Counter(r["build"] or "" for r in recs if r["os"] == o) for o in ("ios", "android")},
         "routers": Counter(x for r in recs for x in set(r["routers"] or []) if x not in S.DEMO_NAMES),
         "demo": sum(1 for r in recs if set(r["routers"] or []) & S.DEMO_NAMES),
         "logins": Counter({k: len(v) for k, v in logged.items()}),
@@ -664,12 +665,27 @@ def p_places(d):
     return t + f"\n\nبدون مدينة: {num(unk)} ({pct(unk, a['uniq'])})" + _nocmp(d, a), [["users", "devices"]]
 
 
+BUILDS = {"ios": {"16": "1.1.7", "15": "1.1.6", "14": "1.1.5", "13": "1.1.3"}, "android": {"19": "1.1.6", "18": "1.1.5", "14": "1.1.3", "8": "1.1.2"}}
+
+
+def _builds(a: dict) -> str:
+    """النسخة المثبّتة من المتجر فعلاً. الأجهزة اللي ما وصلها التحديث للحين ما ترسل البناء ← نعدّها لحالها وما تدخل في النسب."""
+    t = ""
+    for o, ar in (("ios", "🍎 آيفون"), ("android", "🤖 أندرويد")):
+        c = Counter({k: v for k, v in a["build"][o].items() if k})
+        n = sum(c.values())
+        t += f"{ar} (عرفنا {num(n)} من {num(n + a['build'][o][''])})\n"
+        t += "\n".join(f"  • {e(BUILDS[o].get(k, 'بناء'))} ({e(k)}): {num(v)} ({pct(v, n)})" for k, v in c.most_common(5)) or "  —"
+        t += "\n"
+    return t + "ℹ️ آيفون 1.1.6 (15) هم اللي باقين على Expo"
+
+
 def p_devices(d):
     a, _, days = period(d)
     j = lambda c, n=6: "\n".join(f"  • {e(k)}: {num(v)} ({pct(v, sum(c.values()))})" for k, v in c.most_common(n)) or "  —"
     t = head("devices", d, days)
     t += f"🍎 آيفون: <b>{num(a['os']['ios'])}</b> ({pct(a['os']['ios'], a['uniq'])}) · 🤖 أندرويد: <b>{num(a['os']['android'])}</b> ({pct(a['os']['android'], a['uniq'])})\n\n"
-    t += f"<b>الشركات</b>\n{j(a['brands'])}\n\n<b>نسخ iOS</b>\n{j(a['ver']['ios'])}\n\n<b>نسخ أندرويد</b>\n{j(a['ver']['android'])}\n\n<b>تحديث Bandly عندهم</b>\n{j(a['update'], 5)}"
+    t += f"<b>الشركات</b>\n{j(a['brands'])}\n\n<b>نسخ iOS</b>\n{j(a['ver']['ios'])}\n\n<b>نسخ أندرويد</b>\n{j(a['ver']['android'])}\n\n<b>تحديث Bandly عندهم</b>\n{j(a['update'], 5)}\n\n<b>النسخة المثبّتة من المتجر</b>\n{_builds(a)}"
     return t, [["users", "places"]]
 
 

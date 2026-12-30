@@ -43,6 +43,12 @@ assert a["users"]["غيّر التردد"] == 2 and a["opens"]["غيّر الت�
 assert a["ok"] == 1 and a["steps"] == Counter(failed=1, never=1) and I.news(days) == 1
 r = I.retention(30); assert r["k"][1] == (3, 3) and r["k"][7] == (2, 2) and (r["w"], r["n7"]) == (2, 2), r
 assert I.period(30)[1] is None and "ما فيه بيانات كافية" in I.page("growth", 30)["text"]
+# النسخة المثبّتة: اللي ما أرسل البناء ما يدخل في النسبة
+_keep = S._load(S.DAYS / f"{E}.json", {})
+put(E, {"i1": rec(build="16"), "i2": rec(build="16"), "i3": rec(build="16"), "i4": rec(build="15"), "i5": rec(), "d1": rec(os="android", brand="x", build="19")}); fresh()
+_t = I.page("devices", 7)["text"]
+assert "1.1.7 (16): 3 (75%)" in _t and "1.1.6 (15): 1 (25%)" in _t and "1.1.6 (19): 1 (100%)" in _t, _t
+put(E, _keep); fresh()
 NOW = NOW.replace(hour=23, minute=50); fresh(); assert I._end() == "2026-12-28"; NOW = NOW.replace(hour=0, minute=40); fresh()
 
 # ═══ اشتراكات ═══

@@ -140,6 +140,7 @@ async def ping(req: Request):
         "os": _clean(b.get("os"), 8).lower(),
         "app": _clean(b.get("app"), 16),
         "update": _clean(b.get("update"), 24),
+        "build": _clean(b.get("build"), 8),  # رقم البناء المثبّت من المتجر (app = نسخة آخر تحديث)
         "routers": routers,
         "logins": logins,
         "login_ever": bool(b.get("loginEver")),

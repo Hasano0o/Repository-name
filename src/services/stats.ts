@@ -4,6 +4,7 @@ import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
 import { LIVE_BASE } from './live';
 import { deviceId } from './community';
+import { nativeBuild } from './storeUpdate';
 import { listRouters } from '../store/routers';
 
 /* ═══ إحصائيات الاستخدام ═══
@@ -116,6 +117,8 @@ export async function pingDaily(force = false): Promise<void> {
         model: String(pc.Model ?? ''),
         android: String(pc.Release ?? Platform.Version ?? ''),
         app: Constants.expoConfig?.version ?? '',
+        // app = نسخة آخر تحديث وصله، build = البناء المثبّت من المتجر فعلاً (٣٠ ديسمبر)
+        build: nativeBuild() ?? '',
         update: Updates.isEmbeddedLaunch ? 'apk' : (Updates.createdAt?.toISOString().slice(0, 16) ?? ''),
         routers: [...new Set(routers)],
         logins,
