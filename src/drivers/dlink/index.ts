@@ -219,6 +219,7 @@ export class DlinkDriver implements RouterDriver {
     const { info, mob, extra } = await this.sig();
     return {
       operator: mob.operators ? String(mob.operators) : undefined,
+      plmn: String((Array.isArray(info?.rf) ? info.rf[0]?.plmn : info?.rf?.plmn) ?? '') || undefined,
       connected: connectedFrom(mob, info, extra),
       mode: signalFrom(info, mob, extra).network,
       supports5g: this.is5g() || /NR|5G/i.test(String(mob.netType ?? '')) ? true : /_4G$/i.test(this.boardID) ? false : undefined,

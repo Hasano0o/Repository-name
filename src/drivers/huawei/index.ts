@@ -1514,9 +1514,10 @@ export class HuaweiDriver implements RouterDriver {
     return r;
   }
   async getNetworkInfo(): Promise<NetworkInfo> {
-    let operator: string | undefined;
+    let operator: string | undefined, num: string | undefined;
     try {
       const plmn = await this.get('net/current-plmn');
+      num = tag(plmn, 'Numeric') || undefined;
       operator = unesc(tag(plmn, 'FullName') || tag(plmn, 'ShortName') || '') || undefined;
     } catch {}
     let connected: boolean | undefined;
@@ -1524,7 +1525,7 @@ export class HuaweiDriver implements RouterDriver {
     let mode: string | undefined;
     try { mode = tag(await this.get('net/net-mode'), 'NetworkMode'); } catch {}
     const supports5g = await this.nrCapable().catch(() => undefined);
-    return { operator, connected, mode, supports5g };
+    return { operator, plmn: num, connected, mode, supports5g };
   }
   /** التجوال: RoamingStatus (monitoring/status) + Numeric (net/current-plmn) + Imsi (device/information) — قراءة بس */
   async getRoaming(): Promise<{ flag?: boolean; home?: string; serving?: string }> {

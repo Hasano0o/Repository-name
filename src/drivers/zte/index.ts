@@ -1020,7 +1020,7 @@ export class ZteDriver implements RouterDriver {
 
   async getNetworkInfo(): Promise<NetworkInfo> {
     await this.ensure();
-    const r = await this.get(['network_provider', 'network_type', 'ppp_status', 'modem_main_state']);
+    const r = await this.get(['network_provider', 'network_type', 'ppp_status', 'modem_main_state', 'rmcc', 'rmnc']);
     const state = (r.modem_main_state || '') + ' ' + (r.ppp_status || '');
     const type = (pick(r, 'network_type') ?? '').trim();
     // تجربة حقيقية (٦ أكتوبر ٢٠٢٦): ppp_status في ZTE ما يعكس حالة الأبراج — الراوتر ماسك
@@ -1031,6 +1031,7 @@ export class ZteDriver implements RouterDriver {
       : /connect|working/i.test(state);
     return {
       operator: pick(r, 'network_provider'),
+      plmn: plmnOf(pick(r, 'rmcc'), pick(r, 'rmnc')),
       mode: type || undefined,
       connected,
       sim: zteSimState(r.modem_main_state),

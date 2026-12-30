@@ -1,32 +1,18 @@
 import { useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { foreignPlmn, OP_DEFAULT, OP_NAME, OpBands, OpKey, opKey } from '../utils/operatorCore';
 
-/* ═══ ترددات كل شبكة سعودية ═══
+/* ═══ ترددات كل شبكة (السعودية والكويت) ═══
  * نعرض للمستخدم ترددات شبكته أول (زين/موبايلي/stc) بدل كل اللي يدعمها الراوتر.
  * القوائم «سخية» عمداً — الشركات تضيف ترددات وتختلف بين المناطق، فإخفاء تردد شغال أسوأ
  * من عرض تردد زيادة. وأي تردد نشوفه شغال فعلاً على أبراج الشبكة نتعلّمه ونضيفه لها.
  * ولا نخفي أبداً تردد فيه برج أو مختار أو شغال الحين — ودايم فيه «اعرض كل الترددات». */
 
-export type OpKey = 'zain' | 'mobily' | 'stc';
-export interface OpBands { lte: number[]; nr: number[] }
+export type { OpBands, OpKey };
 
-const OP_NAME: Record<OpKey, string> = { zain: 'زين', mobily: 'موبايلي', stc: 'stc' };
-
-const OP_DEFAULT: Record<OpKey, OpBands> = {
-  zain: { lte: [1, 3, 8, 20, 28, 38], nr: [28, 78] },
-  mobily: { lte: [1, 3, 8, 20, 28, 38, 41], nr: [28, 41, 78] },
-  stc: { lte: [1, 3, 7, 8, 28, 40], nr: [28, 41, 78] },
-};
-
-/** يعرف الشبكة من الاسم اللي يرجعه الراوتر (Zain KSA / STC / Mobily / رمز PLMN) */
-export function opKeyOf(name?: string): OpKey | null {
-  const n = (name ?? '').toLowerCase();
-  if (!n) return null;
-  if (/zain|زين|42004/.test(n)) return 'zain';
-  if (/mobily|موبايلي|etihad|اتحاد|42003/.test(n)) return 'mobily';
-  if (/\bstc\b|al ?jawal|aljawal|الجوال|saudi telecom|الاتصالات السعودية|42001|ksa-?stc/.test(n)) return 'stc';
-  return null;
-}
+const phoneTz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return undefined; } };
+/** يعرف الشبكة من الاسم اللي يرجعه الراوتر (Zain KSA / STC / Mobily) أو رمزها (42004 السعودية · 41902 الكويت) */
+export const opKeyOf = (name?: string, plmn?: string): OpKey | null => opKey(name, plmn, phoneTz());
 
 export const opName = (k: OpKey | null) => (k ? OP_NAME[k] : '');
 
@@ -34,9 +20,12 @@ const routerKey = (id: string) => `bandly.op.${id}`;
 const learnKey = (k: OpKey) => `bandly.opBands.${k}`;
 
 /** نحفظ شبكة كل راوتر لما نعرفها (من الشاشة الرئيسية للراوتر) */
-export async function rememberOperator(routerId: string, name?: string): Promise<void> {
-  const k = opKeyOf(name);
-  if (!k) return;
+export async function rememberOperator(routerId: string, name?: string, plmn?: string): Promise<void> {
+  const k = opKeyOf(name, plmn);
+  if (!k) {
+    if (foreignPlmn(plmn)) { try { await AsyncStorage.removeItem(routerKey(routerId)); } catch {} }
+    return;
+  }
   try { await AsyncStorage.setItem(routerKey(routerId), k); } catch {}
 }
 

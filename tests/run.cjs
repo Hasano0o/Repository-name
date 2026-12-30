@@ -249,6 +249,7 @@ const files = [
   'tests/zteLockTrap.test.ts',
   'src/utils/gameLockCore.ts',
   'src/utils/operatorBrand.ts',
+  'src/utils/operatorCore.ts', 'tests/operatorCore.test.ts',
   'src/utils/comboPlan.ts',
   'src/utils/dualCombo.ts', 'tests/dualCombo.test.ts',
   'src/utils/tplinkWifi.ts',

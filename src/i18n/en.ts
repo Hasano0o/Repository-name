@@ -612,6 +612,8 @@ export const EN: Record<string, string> = {
   'راوترك تحدّث لصفحة دخول جديدة (من الشركة) — صار مدعوم: احذفه من Bandly وأضفه من جديد بنفس الكلمة.': 'Your router was updated to a new login page by the carrier — it\'s supported now: remove it from Bandly and add it again with the same password.',
   'دعم جديد: جيب 4G بإطار ASR (SAM 4G) — الدخول والشبكة (تجريبي)': 'New: ASR 4G pocket routers (SAM 4G) — login and network (beta)',
   'إصلاح «كلمة المرور غلط» في بعض راوترات الجيب 4G (XFNJ وغيره)': 'Fixed "wrong password" on some 4G pocket routers (XFNJ and others)',
+  'ترددات شركات الكويت': 'Kuwait operator bands',
+  'زين و stc و Ooredoo الكويت: ترددات شركتك تطلع لك أول': 'Zain, stc and Ooredoo Kuwait: your operator’s bands show first',
   'دعم جديد: ZLT P11H — الدخول والإشارة والأجهزة (تجريبي)': 'New: ZLT P11H — login, signal and devices (beta)',
   'راوتر ZLT 4G بالواجهة القديمة. الدعم للحين: الدخول والإشارة والأجهزة. أرسل ملفات راوترك (الكرت تحت) عشان نضيف الباقي.': 'ZLT 4G router with the old interface. Supported so far: login, signal and devices. Send your router files (card below) so we can add the rest.',
   'طريقة دخول راوترك جديدة علينا، ما أرسلنا الكلمة. اضغط «أرسل الخطأ للمطوّر» عشان نضيفها.': 'Your router uses a login method we don’t know yet, so we didn’t send the password. Tap “Send error to developer” so we can add it.',

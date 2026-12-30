@@ -492,7 +492,7 @@ export default function RouterDashboard() {
         setPlan(dp);
         setLock(lk);
         setDetails(det ? { ...det, operator: det.operator || net?.operator } : net ? { operator: net.operator } : null);
-        rememberOperator(r.id, det?.operator || net?.operator).catch(() => {});
+        rememberOperator(r.id, det?.operator || net?.operator, net?.plmn).catch(() => {});
       });
     } catch (e: any) {
       setError(e?.message ?? String(e));

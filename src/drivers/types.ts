@@ -56,6 +56,8 @@ export interface Signal {
 
 export interface NetworkInfo {
   operator?: string; connected?: boolean; mode?: string;
+  /** رمز الشبكة الحالية MCC+MNC (42004 زين السعودية · 41902 زين الكويت) لو الراوتر يعطيه */
+  plmn?: string;
   /** true = الراوتر يدعم 5G، false = 4G فقط (مؤكد)، undefined = ما نعرف */
   supports5g?: boolean;
   /**

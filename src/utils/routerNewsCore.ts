@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'towers' | 'labs' | 'settings' | 'pro';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-30', drivers: '*', title: 'ترددات شركات الكويت', icon: '🇰🇼', go: 'router', text: 'زين و stc و Ooredoo الكويت: ترددات شركتك تطلع لك أول' },
   { at: '2026-12-29', drivers: ['tplink-su'], text: 'دعم جديد: TP-Link MR505 — الإشارة والدمج والرسائل (تجريبي)' },
   { at: '2026-12-29', drivers: ['zlt-tozed'], text: 'دعم جديد: ZLT P11H — الدخول والإشارة والأجهزة (تجريبي)' },
   { at: '2026-12-29', drivers: ['huawei-lte'], text: 'H138: فتح منفذ، آي بي ثابت لجهاز، وإيقاف التحديث التلقائي (تجريبي)' },
