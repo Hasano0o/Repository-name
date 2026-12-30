@@ -812,9 +812,9 @@ async function safeApplyInner(o: SafeApplyOpts, track: Tracker = progress.none):
   }
   /** تثبيت برج/قناة: ٢٠ث يتصل وإلا نرجّع/نفك (quickDecide) — الترددات ووضع الشبكة على مهلتها */
   const quick = /^(pilot:)?(cell|chan):/.test(o.key) && quickDecide(o.r.driverId);
-  /** العضو اختار الخلية بنفسه (مو فحص تلقائي) ← نصبر لين CHOSEN_MS، والإرجاع كمان */
-  const chosen = quick && !o.key.startsWith('pilot:');
-  const settleMs = chosen ? CHOSEN_MS : quick ? DECIDE_MS : settleMsFor(o.r.driverId);
+  /** العضو اختار الخلية بنفسه (مو فحص تلقائي) ← نصبر لين CHOSEN_MS مع زر «رجّعني الحين» — كل الراوترات (حسن ٣٠ ديسمبر) */
+  const chosen = /^(cell|chan):/.test(o.key);
+  const settleMs = quick && chosen ? CHOSEN_MS : quick ? DECIDE_MS : settleMsFor(o.r.driverId);
   const fastOut = quick ? { fast: true, graceMs: 25_000 } : undefined;
 
   /**
@@ -981,7 +981,7 @@ async function safeApplyInner(o: SafeApplyOpts, track: Tracker = progress.none):
   // العضو طلب هالبرج بنفسه: لو واي فاي الراوتر نفسه غاب (5GHz) نصبر عليه مثل قبل — الـ٢٠ث للراوتر اللي يرد وهو بدون خدمة
   const seen: { foreign?: boolean; sig?: string | null; fast?: boolean } = { sig, fast: quick };
   if (quick) track.countdown?.(DECIDE_MS);
-  let online = await orFinish(waitOnline(o.r, quick ? DECIDE_MS : o.onlineMs ?? 45000, () => finished || cancelled() || net.giveUp(),
+  let online = await orFinish(waitOnline(o.r, quick || chosen ? DECIDE_MS : o.onlineMs ?? 45000, () => finished || cancelled() || net.giveUp(),
     other => { track.countdown?.(null); track.extend(Math.round((other ? FOREIGN_GRACE_MS : LAN_GRACE_MS) / 1000)); say(other ? 'جوالك انتقل لواي فاي ثاني — افتح إعدادات الواي فاي وارجع لشبكة راوترك، ونكمّل على طول...' : 'صفحة الراوتر ما ترد على جوالك للحين — غالباً واي فاي الراوتر يعيد التشغيل. نكمّل أول ما ترد...'); }, net.see, seen));
   track.countdown?.(null);
   if (!online && chosen && !finished && !cancelled() && !net.giveUp() && !seen.foreign) {
@@ -989,8 +989,14 @@ async function safeApplyInner(o: SafeApplyOpts, track: Tracker = progress.none):
     diag(`[${o.key}] ما اتصل خلال ${DECIDE_MS / 1000}ث — نكمّل لين ${CHOSEN_MS / 1000}ث`);
     say('الراوتر قبل التثبيت ولسا يدوّر الخلية — نعطيه ٤٠ ثانية زيادة...');
     track.extend(Math.round((CHOSEN_MS - DECIDE_MS) / 1000));
-    track.action({ label: 'ما أبي أنتظر — رجّعني الحين', onPress: () => { back = true; }, now: true });
-    online = await orFinish(waitOnline(o.r, CHOSEN_MS - DECIDE_MS, () => back || finished || cancelled() || net.giveUp(), undefined, net.see, seen));
+    // الزر يطلع أول ما الراوتر يرد بس: وهو غايب (ZTE يقلع) ما نقدر نرجّع شي، وقطعه في النص يعلّقه
+    let shown = false;
+    track.action(null);
+    const see = (n?: string) => {
+      net.see(n);
+      if (!shown) { shown = true; track.action({ label: 'ما أبي أنتظر — رجّعني الحين', onPress: () => { back = true; }, now: true }); }
+    };
+    online = await orFinish(waitOnline(o.r, CHOSEN_MS - DECIDE_MS, () => back || finished || cancelled() || net.giveUp(), undefined, see, seen));
     if (online && o.finishable) track.action({ label: 'النت اشتغل عندي — خلّص', onPress: () => finish() });
   }
   if (finished) return doneByUser();

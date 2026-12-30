@@ -156,3 +156,35 @@ test('زر «رجّعني الحين» يوقف الانتظار الزايد', 
     assert.ok(secs < 50, `أخذت ${secs}ث`);
   } finally { T.action = old; }
 });
+test('ZTE كمان: خلية العضو لها دقيقة وزر «رجّعني الحين»، والإرجاع سليم', async () => {
+  driver = Object.assign(slow(50), { id: 'zte' });
+  const zte = { r: { ...R('zte'), host: 'demo' } };
+  const a = await timed(() => pick('cell:LTE:84:124', zte));
+  assert.equal(a.v.kept, true);
+  driver = Object.assign(slow(9999), { id: 'zte' });
+  let shown = 0;
+  const old = T.action;
+  T.action = (x: any) => { if (x?.label === 'ما أبي أنتظر — رجّعني الحين') { shown++; x.onPress(); } };
+  try {
+    const { v } = await timed(() => pick('cell:LTE:84:124', zte));
+    assert.equal(shown, 1);
+    assert.equal(v.kept, false);
+    assert.equal(v.exact, true);
+    assert.equal(driver.cell, '');
+  } finally { T.action = old; }
+});
+test('الراوتر ما يرد أبد ← الزر ما يطلع', async () => {
+  driver = slow(9999);
+  const sig = driver.getSignal;
+  let gone = true;
+  driver.getSignal = async function () { if (this.cell && gone) throw new Error('الراوتر ما رد'); return sig.call(this); };
+  let shown = 0;
+  const old = T.action;
+  T.action = (x: any) => { if (x?.label === 'ما أبي أنتظر — رجّعني الحين') shown++; };
+  try {
+    const { v } = await timed(() => pick('cell:LTE:84:124'));
+    assert.equal(shown, 0);
+    assert.equal(v.kept, false);
+    assert.equal(driver.cell, '');
+  } finally { T.action = old; gone = false; }
+});
