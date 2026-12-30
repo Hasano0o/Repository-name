@@ -108,3 +108,51 @@ test('ZTE على مهلته القديمة (فكه يحتاج إعادة تشغ�
   assert.ok(secs > 100);
   assert.equal(steps.some(s => s.until), false);
 });
+
+// ٣٠ ديسمبر: E6888-982 — العضو يختار الخلية، والراوتر يحتاج ٢٥–٣٠ث لين يشبك عليها
+const { safeApply } = require('../src/utils/safeLock');
+const slow = (afterSecs: number) => mk({
+  at: 0,
+  async lockCell(t: any) { this.cell = t.pci; this.at = clock; },
+  async getSignal() {
+    const ok = !this.cell || clock - this.at >= afterSecs * 1000;
+    return ok ? { network: 'LTE', rsrp: -80, sinr: 10, pci: this.cell || HOME } : { network: 'No Service' };
+  },
+});
+const pick = (key: string, extra: any = {}) => safeApply({
+  r: { ...R('huawei-lte'), host: 'demo' }, key, label: 'خلية 84', ...extra,
+  apply: (d: any) => d.lockCell(cell('84')), revert: (d: any) => d.unlockCell('LTE'),
+});
+
+test('خلية اختارها العضو تشبك بعد ٢٨ث ← تثبت (كنا نرجّعها عند ٢٠ث)', async () => {
+  driver = slow(28);
+  const { v } = await timed(() => pick('cell:LTE:84:124'));
+  assert.equal(v.kept, true);
+  assert.equal(driver.cell, '84');
+});
+test('خلية اختارها العضو وما شبكت ← نرجّع إعداده بعد دقيقة تقريباً', async () => {
+  driver = slow(9999);
+  const { v, secs } = await timed(() => pick('cell:LTE:84:124'));
+  assert.equal(v.verdict, 'noconn');
+  assert.equal(v.exact, true);
+  assert.equal(driver.cell, '');
+  assert.ok(secs > 60 && secs < 95, `أخذت ${secs}ث`);
+});
+test('الفحص التلقائي (pilot) باقي على ٢٠ث', async () => {
+  driver = slow(28);
+  const { v, secs } = await timed(() => pick('pilot:cell:LTE:84'));
+  assert.equal(v.kept, false);
+  assert.equal(driver.cell, '');
+  assert.ok(secs < 50, `أخذت ${secs}ث`);
+});
+test('زر «رجّعني الحين» يوقف الانتظار الزايد', async () => {
+  driver = slow(9999);
+  const old = T.action;
+  T.action = (a: any) => { if (a?.label === 'ما أبي أنتظر — رجّعني الحين') a.onPress(); };
+  try {
+    const { v, secs } = await timed(() => pick('cell:LTE:84:124'));
+    assert.equal(v.kept, false);
+    assert.equal(driver.cell, '');
+    assert.ok(secs < 50, `أخذت ${secs}ث`);
+  } finally { T.action = old; }
+});

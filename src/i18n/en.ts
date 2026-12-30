@@ -4813,6 +4813,11 @@ export const EN: Record<string, string> = {
   "حرارة الراوتر والمودم": "Router and modem temperature",
   "الأبراج وتثبيت الخلية": "Towers and cell lock",
   "الأبراج حولك وتثبيت خلية محددة": "Nearby towers and locking a specific cell",
+  // مهلة تثبيت الخلية (٣٠ ديسمبر)
+  "تثبيت الخلية اللي تختارها: نعطيها دقيقة تتصل بدل ٢٠ ثانية": "Locking a cell you pick: it now gets a minute to connect instead of 20 seconds",
+  "تثبيت الخلية يصبر أكثر": "Cell lock waits longer",
+  "الراوتر قبل التثبيت ولسا يدوّر الخلية — نعطيه ٤٠ ثانية زيادة...": "The router accepted the lock and is still looking for the cell — giving it 40 more seconds...",
+  "ما أبي أنتظر — رجّعني الحين": "Don't wait — take me back now",
   // خلية صفحة الراوتر (٣٠ ديسمبر)
   "خليتك وزر «غيّر الخلية» رجعوا أول صفحة الراوتر": "Your cell and the “Change cell” button are back at the top of the router page",
   "تغيير الخلية أسرع": "Change cells faster",

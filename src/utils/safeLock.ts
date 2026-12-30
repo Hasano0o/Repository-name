@@ -14,7 +14,7 @@ import { progress, Tracker } from '../ui/Progress';
 import { runApply, trackWrites } from './applyGuard';
 import { pageSig } from '../drivers/pageSig';
 import { gapWatch, GAP_MS } from './gapWatch';
-import { LockSnapshot, mismatchOf, settleMsFor, quickDecide, DECIDE_MS } from '../drivers/lockSnapshot';
+import { LockSnapshot, mismatchOf, settleMsFor, quickDecide, DECIDE_MS, CHOSEN_MS } from '../drivers/lockSnapshot';
 import { saveReleaseSnap, getReleaseSnap, clearReleaseSnap, releaseNeedsReboot, setReleaseNeedsReboot } from '../store/lockSnap';
 import type { BandConfig } from '../drivers/types';
 import { savePending, getPending, clearPending, PENDING_MAX_AGE } from '../store/pendingRestore';
@@ -812,7 +812,9 @@ async function safeApplyInner(o: SafeApplyOpts, track: Tracker = progress.none):
   }
   /** تثبيت برج/قناة: ٢٠ث يتصل وإلا نرجّع/نفك (quickDecide) — الترددات ووضع الشبكة على مهلتها */
   const quick = /^(pilot:)?(cell|chan):/.test(o.key) && quickDecide(o.r.driverId);
-  const settleMs = quick ? DECIDE_MS : settleMsFor(o.r.driverId);
+  /** العضو اختار الخلية بنفسه (مو فحص تلقائي) ← نصبر لين CHOSEN_MS، والإرجاع كمان */
+  const chosen = quick && !o.key.startsWith('pilot:');
+  const settleMs = chosen ? CHOSEN_MS : quick ? DECIDE_MS : settleMsFor(o.r.driverId);
   const fastOut = quick ? { fast: true, graceMs: 25_000 } : undefined;
 
   /**
@@ -866,7 +868,7 @@ async function safeApplyInner(o: SafeApplyOpts, track: Tracker = progress.none):
     }
     const good = exact || (sent && !snap);
     say(good ? 'ننتظر الراوتر يتصل على إعدادك...' : 'ننتظر الراوتر يتصل...');
-    if (quick) track.countdown?.(DECIDE_MS);
+    if (quick && !chosen) track.countdown?.(DECIDE_MS);
     let online = await waitOnline(o.r, good ? settleMs : quick ? DECIDE_MS : 45_000, () => false, () => track.countdown?.(null), undefined, fastOut);
     let freed = false;
     let released = false;
@@ -979,9 +981,18 @@ async function safeApplyInner(o: SafeApplyOpts, track: Tracker = progress.none):
   // العضو طلب هالبرج بنفسه: لو واي فاي الراوتر نفسه غاب (5GHz) نصبر عليه مثل قبل — الـ٢٠ث للراوتر اللي يرد وهو بدون خدمة
   const seen: { foreign?: boolean; sig?: string | null; fast?: boolean } = { sig, fast: quick };
   if (quick) track.countdown?.(DECIDE_MS);
-  const online = await orFinish(waitOnline(o.r, quick ? DECIDE_MS : o.onlineMs ?? 45000, () => finished || cancelled() || net.giveUp(),
+  let online = await orFinish(waitOnline(o.r, quick ? DECIDE_MS : o.onlineMs ?? 45000, () => finished || cancelled() || net.giveUp(),
     other => { track.countdown?.(null); track.extend(Math.round((other ? FOREIGN_GRACE_MS : LAN_GRACE_MS) / 1000)); say(other ? 'جوالك انتقل لواي فاي ثاني — افتح إعدادات الواي فاي وارجع لشبكة راوترك، ونكمّل على طول...' : 'صفحة الراوتر ما ترد على جوالك للحين — غالباً واي فاي الراوتر يعيد التشغيل. نكمّل أول ما ترد...'); }, net.see, seen));
   track.countdown?.(null);
+  if (!online && chosen && !finished && !cancelled() && !net.giveUp() && !seen.foreign) {
+    let back = false;
+    diag(`[${o.key}] ما اتصل خلال ${DECIDE_MS / 1000}ث — نكمّل لين ${CHOSEN_MS / 1000}ث`);
+    say('الراوتر قبل التثبيت ولسا يدوّر الخلية — نعطيه ٤٠ ثانية زيادة...');
+    track.extend(Math.round((CHOSEN_MS - DECIDE_MS) / 1000));
+    track.action({ label: 'ما أبي أنتظر — رجّعني الحين', onPress: () => { back = true; }, now: true });
+    online = await orFinish(waitOnline(o.r, CHOSEN_MS - DECIDE_MS, () => back || finished || cancelled() || net.giveUp(), undefined, net.see, seen));
+    if (online && o.finishable) track.action({ label: 'النت اشتغل عندي — خلّص', onPress: () => finish() });
+  }
   if (finished) return doneByUser();
   if (!online && seen.foreign && snap) {
     // الجوال لسا على شبكة ثانية: الإرجاع والفك ما يوصلون الراوتر أصلاً (كنا نحاول فوق ٥ دقايق على جهاز غلط).
