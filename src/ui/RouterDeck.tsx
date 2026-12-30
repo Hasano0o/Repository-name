@@ -210,31 +210,65 @@ export function DeckSignal({ signal, lteMhz, onDetails }: { signal: Signal | nul
  * خليتك الحين + زر تغييرها — كانت في مربع «الخلية · الدمج · الترددات» وانشالت مع تصميم ٢٧ ديسمبر (رجعت ٣٠ ديسمبر).
  * canLock = الدرايفر يثبّت الخلية بأمان؛ غيره نفتح له الأبراج بدون ما نوعده بالتغيير.
  */
-export function DeckCell({ pci, nrPci, site, locked, canLock, onPress }: { pci?: string; nrPci?: string; site?: string; locked?: boolean; canLock?: boolean; onPress: () => void }) {
-  const one = (tech: 'LTE' | 'NR', v: string) => (
-    <View key={tech} style={s.clOne}>
-      <LinearGradient colors={TECH_G[tech]} style={s.clTech}><Text style={s.clTechT} maxFontSizeMultiplier={1.1}>{tech === 'NR' ? '5G' : '4G'}</Text></LinearGradient>
-      <Text style={s.clNum} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={1.15}>{v}</Text>
-    </View>
-  );
+export function DeckCell({ pci, nrPci, rsrp, nrRsrp, site, locked, canLock, onPress }: {
+  pci?: string; nrPci?: string; rsrp?: number; nrRsrp?: number; site?: string; locked?: boolean; canLock?: boolean; onPress: () => void;
+}) {
+  const w = useWindowDimensions().width, tight = w < (EN_MODE ? 425 : 385), one1 = !(pci && nrPci);
+  /** الأعمدة = قوة الخلية الفعلية؛ على الجوال الضيّق (وخليتين) نشيلها عشان الرقم يبان */
+  const one = (tech: 'LTE' | 'NR', v: string, p?: number) => {
+    const nr = tech === 'NR', lv = rsrpLevel(p), on = lv === 'excellent' ? 4 : lv === 'good' ? 3 : lv === 'fair' ? 2 : lv === 'poor' ? 1 : 0;
+    return (
+      <View style={[s.clOne, { backgroundColor: isDark ? (nr ? '#2a1c5c' : '#14295c') : nr ? '#e2daf9' : '#d3e2fa' }]}>
+        <View style={s.clTech}>
+          <LinearGradient colors={TECH_G[tech]} style={s.fill} />
+          {(!tight || one1) && <View style={s.clBars}><Bars4 color="#fff" size={11} on={on} /></View>}
+          <Text style={s.clTechT} maxFontSizeMultiplier={1.05}>{nr ? '5G' : '4G'}</Text>
+        </View>
+        <Text style={[s.clNum, tight && { fontSize: 17 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} maxFontSizeMultiplier={1.05}>{v}</Text>
+      </View>
+    );
+  };
   const btn = canLock ? 'غيّر الخلية' : 'شوف الأبراج';
   return (
-    <DeckCard>
-      <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={btn} style={({ pressed }) => [s.clRow, pressed && s.press]}>
-        <View><TowerIcon color={D.blue} size={26} /></View>
-        <View style={s.clMid}>
-          <Text style={s.clLbl} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{`${locked ? 'الخلية المثبّتة' : 'الخلية'}${site ? ` · البرج ${site}` : ''}`}</Text>
-          <View style={s.clNums}>
-            {!!pci && one('LTE', pci)}
-            {!!nrPci && one('NR', nrPci)}
-            {!pci && !nrPci && <Text style={s.clNum}>—</Text>}
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={btn} style={({ pressed }) => [s.clShadow, pressed && s.press]}>
+      <LinearGradient colors={isDark ? ['#2fb4ff', '#8a4bff', '#4a86ff', '#8f5bff'] : ['#5cc8ff', '#b07bff', '#6ba4ff', '#9a78ff']} start={{ x: 0, y: 1 }} end={{ x: 1, y: 0.6 }} style={s.clEdge}>
+        <LinearGradient colors={isDark ? ['#12305e', '#101840', '#0c1333'] : ['#d6f1ff', '#f3f1ff', '#ffffff']} start={{ x: 0, y: 0 }} end={{ x: 0.75, y: 0.5 }} style={[s.clRow, tight && { gap: 5, paddingHorizontal: 8 }]}>
+          <LinearGradient colors={isDark ? ['#2f7bff', '#9a3bff'] : ['#1f78f0', '#a435f5']} start={{ x: 0, y: 1 }} end={{ x: 1, y: 0 }} style={[s.clTile, tight && { width: 38, height: 44 }]}>
+            <Mast size={tight ? 25 : 28} />
+          </LinearGradient>
+          <View style={s.clMid}>
+            <View style={s.clTop}>
+              <Text style={s.clLbl} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={1.1}>{`${locked ? 'الخلية المثبّتة' : 'الخلية'}${site ? ' · البرج' : ''}`}</Text>
+              {!!site && <View style={s.clSite}><Text style={s.clSiteT} numberOfLines={1} maxFontSizeMultiplier={1.05}>{site}</Text></View>}
+            </View>
+            <View style={s.clNums}>
+              {!!pci && one('LTE', pci, rsrp)}
+              {!!pci && !!nrPci && !tight && <View style={s.clBar} />}
+              {!!nrPci && one('NR', nrPci, nrRsrp)}
+              {!pci && !nrPci && <Text style={s.clNum}>—</Text>}
+            </View>
           </View>
-        </View>
-        <LinearGradient colors={TECH_G.LTE} style={s.clBtn}>
-          <Text style={s.clBtnT} numberOfLines={1} maxFontSizeMultiplier={1.1}>{btn}</Text>
+          <View style={s.clRing}>
+            <LinearGradient colors={isDark ? ['#1f9bff', '#1d3fc4'] : ['#0a94ff', '#17279f']} start={{ x: 0, y: 0 }} end={{ x: 0.8, y: 1 }} style={[s.clBtn, tight && { paddingHorizontal: 8, gap: 3 }]}>
+              <Text style={[s.clBtnT, tight && { fontSize: 12 }]} numberOfLines={1} maxFontSizeMultiplier={1.05}>{btn}</Text>
+              {!(tight && EN_MODE) && <Mast size={tight ? 15 : 17} off={canLock} />}
+            </LinearGradient>
+          </View>
         </LinearGradient>
-      </Pressable>
-    </DeckCard>
+      </LinearGradient>
+    </Pressable>
+  );
+}
+/** البرج بموجاته — off: خط مايل عليه مثل زر التصميم */
+function Mast({ size, off }: { size: number; off?: boolean }) {
+  const p = { stroke: '#fff', strokeWidth: 2.3, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, fill: 'none' };
+  return (
+    <Svg width={size} height={size} viewBox="0 0 28 28">
+      <Path d="M14 9.5L8.5 25M14 9.5L19.5 25M10.8 18.5h6.4" {...p} />
+      <Path d="M14 6a2.4 2.4 0 1 0 0 4.8 2.4 2.4 0 0 0 0-4.8z" fill="#fff" />
+      <Path d="M9.6 12.2a6 6 0 0 1 0-7.6M6 14.6a10.4 10.4 0 0 1 0-12.4" {...p} />
+      {off ? <Path d="M4 25L24 4" {...p} /> : <Path d="M18.4 12.2a6 6 0 0 0 0-7.6M22 14.6a10.4 10.4 0 0 0 0-12.4" {...p} />}
+    </Svg>
   );
 }
 
@@ -457,16 +491,25 @@ export function DeckRate() {
 }
 
 const s = sheet({
-  clRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10 },
-  clMid: { flex: 1, gap: 3, alignItems: 'flex-end' },
-  clLbl: { color: D.sub, fontSize: 12, fontWeight: '700', textAlign: 'right' },
-  clNums: { flexDirection: 'row-reverse', gap: 12, alignItems: 'center' },
-  clOne: { flexDirection: 'row-reverse', gap: 5, alignItems: 'center', flexShrink: 1 },
-  clTech: { borderRadius: 7, paddingHorizontal: 6, paddingVertical: 2 },
-  clTechT: { color: '#fff', fontSize: 10.5, fontWeight: '900' },
-  clNum: { color: D.text, fontSize: 19, fontWeight: '900', flexShrink: 1 },
-  clBtn: { borderRadius: 13, paddingHorizontal: 13, paddingVertical: 11 },
-  clBtnT: { color: '#fff', fontSize: 13.5, fontWeight: '900' },
+  clShadow: { borderRadius: 36, shadowColor: isDark ? '#6a5cff' : '#5b6bff', shadowOpacity: isDark ? 0.45 : 0.32, shadowRadius: 12, shadowOffset: { width: 0, height: isDark ? 0 : 6 }, elevation: isDark ? 0 : 5, backgroundColor: isDark ? '#0c1333' : '#f3f1ff' },
+  clEdge: { borderRadius: 36, padding: 2 },
+  clRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6, borderRadius: 34, paddingVertical: 10, paddingHorizontal: 9 },
+  clTile: { width: 41, height: 48, borderRadius: 15, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: isDark ? '#ffffff33' : '#ffffff' },
+  clMid: { flex: 1, minWidth: 0, gap: 6 },
+  clTop: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 5 },
+  clLbl: { color: D.sub, fontSize: 12.5, fontWeight: '800', flexShrink: 1 },
+  clSite: { borderRadius: 10, paddingHorizontal: 7, paddingVertical: 1, backgroundColor: isDark ? '#26356e' : '#dfe4f8' },
+  clSiteT: { color: D.text, fontSize: 12.5, fontWeight: '900' },
+  clNums: { flexDirection: 'row-reverse', gap: 3, alignItems: 'center', justifyContent: 'center' },
+  clOne: { flexDirection: 'row-reverse', gap: 3, alignItems: 'center', justifyContent: 'center', flexShrink: 1, borderRadius: 12, paddingHorizontal: 4, paddingVertical: 5 },
+  clTech: { flexDirection: 'row-reverse', alignItems: 'center', borderRadius: 8, overflow: 'hidden' },
+  clBars: { backgroundColor: '#00000038', paddingHorizontal: 3, alignSelf: 'stretch', justifyContent: 'center' },
+  clTechT: { color: '#fff', fontSize: 11, fontWeight: '900', paddingHorizontal: 4, paddingVertical: 3 },
+  clNum: { color: D.text, fontSize: 17, fontWeight: '900', flexShrink: 1 },
+  clBar: { width: 1.5, height: 20, borderRadius: 1, backgroundColor: isDark ? '#3a4a86' : '#cdd2ee' },
+  clRing: { borderRadius: 26, padding: 2, backgroundColor: isDark ? '#ffffff22' : '#ffffffcc' },
+  clBtn: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 4, borderRadius: 24, paddingHorizontal: 9, minHeight: 50 },
+  clBtnT: { color: '#fff', fontSize: 12.5, fontWeight: '900' },
   press: { opacity: 0.8 },
   fill: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 },
 

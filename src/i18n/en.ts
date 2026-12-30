@@ -4826,6 +4826,8 @@ export const EN: Record<string, string> = {
   "الراوتر قبل التثبيت ولسا يدوّر الخلية — نعطيه ٤٠ ثانية زيادة...": "The router accepted the lock and is still looking for the cell — giving it 40 more seconds...",
   "ما أبي أنتظر — رجّعني الحين": "Don't wait — take me back now",
   // خلية صفحة الراوتر (٣٠ ديسمبر)
+  "الخلية · البرج": "Cell · Tower",
+  "الخلية المثبّتة · البرج": "Locked cell · Tower",
   "خليتك وزر «غيّر الخلية» رجعوا أول صفحة الراوتر": "Your cell and the “Change cell” button are back at the top of the router page",
   "تغيير الخلية أسرع": "Change cells faster",
   "غيّر الخلية": "Change cell",

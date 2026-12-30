@@ -1223,7 +1223,7 @@ export default function RouterDashboard() {
           <>
             <DeckSignal signal={signal} lteMhz={lteMhz} onDetails={() => router.push(`/details/${info.id}` as Href)} />
             <DeckCell
-              pci={signal?.pci ? String(signal.pci) : undefined} nrPci={signal?.nrPci ? String(signal.nrPci) : undefined}
+              pci={signal?.pci ? String(signal.pci) : undefined} nrPci={signal?.nrPci ? String(signal.nrPci) : undefined} rsrp={signal?.rsrp} nrRsrp={signal?.nrRsrp}
               site={signal?.pci && enbOf(signal) ? String(enbOf(signal)) : undefined}
               locked={!!lock?.pci} canLock={feat.cellLock} onPress={to('towers')}
             />
