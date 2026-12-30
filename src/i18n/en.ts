@@ -4813,6 +4813,14 @@ export const EN: Record<string, string> = {
   "حرارة الراوتر والمودم": "Router and modem temperature",
   "الأبراج وتثبيت الخلية": "Towers and cell lock",
   "الأبراج حولك وتثبيت خلية محددة": "Nearby towers and locking a specific cell",
+  // TP-Link Archer AX (٣٠ ديسمبر)
+  "دعم جديد: TP-Link Archer AX و BE و C6 — الأجهزة المتصلة (تجريبي)": "New support: TP-Link Archer AX, BE and C6 — connected devices (experimental)",
+  "راوتر واي فاي بدون شريحة — ما فيه إشارة ولا ترددات نقرأها. المتاح للحين: الأجهزة المتصلة ونوع شبكة كل جهاز.": "Wi-Fi router without a SIM — no signal or bands to read. Available for now: connected devices and each device's network type.",
+  "اكتب كلمة مرور صفحة الراوتر (نفس اللي تدخل فيها تطبيق Tether) — مو كلمة الواي فاي.": "Enter the router page password (the one you use in the Tether app) — not the Wi-Fi password.",
+  "فيه أحد داخل صفحة الراوتر من جهاز ثاني — سكّرها وجرّب بعد دقيقة": "Someone is signed in to the router page from another device — close it and try again in a minute",
+  "الراوتر قفل الدخول مؤقتاً بسبب محاولات غلط — انتظر شوي (ممكن ساعتين) أو أعد تشغيله، وتأكد من الكلمة": "The router locked sign-in temporarily after wrong attempts — wait a while (possibly two hours) or restart it, and check the password",
+  "كلمة المرور غلط — اكتب كلمة صفحة الراوتر (نفس تطبيق Tether)، مو كلمة الواي فاي": "Wrong password — enter the router page password (same as the Tether app), not the Wi-Fi password",
+  "طريقة دخول راوترك جديدة علينا — اضغط «أرسل الخطأ للمطوّر» عشان نضيفها": "Your router's sign-in method is new to us — tap “Send error to developer” so we can add it",
   // TP-Link Deco (٢٦ ديسمبر)
   "Deco بشريحة — قراءة بس للحين: الإشارة والأجهزة ووحدات الديكو.": "Deco with a SIM. Read-only for now: signal, devices and Deco units.",
   "راوتر واي فاي بدون شريحة — ما فيه إشارة ولا ترددات نقرأها. المتاح للحين: الأجهزة المتصلة والسرعة ووحدات الديكو.": "A Wi-Fi router with no SIM, so there's no signal or bands to read. Available for now: connected devices, speed and Deco units.",
@@ -5099,6 +5107,7 @@ export const EN_PATTERNS: Record<string, string> = {
   "الأرقام نزلت ({0}) فرجّعت إعدادك بنفسي.": "The numbers got worse ({0}), so I restored your settings myself.",
   "الأرقام نزلت وما قدرت أرجّع إعدادك: {0}": "The numbers got worse and I couldn't restore your settings: {0}",
   "كلمة المرور غلط — اكتب كلمة حساب TP-Link (نفس اللي تدخل فيها تطبيق Deco)، مو كلمة الواي فاي{0}": "Wrong password. Enter your TP-Link account password (the one you use in the Deco app), not the Wi-Fi password{0}",
+  "كلمة المرور غلط — اكتب كلمة صفحة الراوتر (نفس تطبيق Tether)، مو كلمة الواي فاي{0}": "Wrong password — enter the router page password (same as the Tether app), not the Wi-Fi password{0}",
   "· باقي {0} محاولات": "· {0} attempts left",
   "الراوتر رفض الدخول (رمز {0}) — سكّر صفحة الراوتر وتطبيق Deco وجرّب، ولو تكرر اضغط «أرسل الخطأ للمطوّر»": "The router refused the sign-in (code {0}). Close the router's page and the Deco app, then try again. If it keeps happening, tap “Send error to developer”.",
   "وحدات الديكو ({0})": "Deco units ({0})",

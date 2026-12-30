@@ -14,7 +14,7 @@ import { diag } from './diag';
 const WEEK = 7 * 86_400_000;
 const key = (id: string) => `bandly.mods.${id}`;
 /** هواوي: صفحة المطوّر لها فحصها (hw-dev)، والجلسة حساسة لأي طلب زايد · الباقي مو راوتر حقيقي أو OpenWrt أصلاً */
-const NO_PROBE = ['huawei-lte', 'luci', 'demo', 'device', 'unknown', 'tplink-deco', 'zlt', 'zlt-vue', 'hgont', 'ztont', 'ztlua', 'mikrotik', 'miwifi'];
+const NO_PROBE = ['huawei-lte', 'luci', 'demo', 'device', 'unknown', 'tplink-deco', 'tplink-ax', 'zlt', 'zlt-vue', 'hgont', 'ztont', 'ztlua', 'mikrotik', 'miwifi'];
 
 export async function savedMods(id: string): Promise<ModInfo | null> {
   try { return (JSON.parse((await AsyncStorage.getItem(key(id))) || 'null'))?.info ?? null; } catch { return null; }

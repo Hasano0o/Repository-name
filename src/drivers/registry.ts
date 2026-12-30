@@ -26,6 +26,7 @@ import { TplinkDriver } from './tplink';
 import { TplinkMrDriver } from './tpmr';
 import { TplinkSuDriver } from './tpsu';
 import { TplinkDecoDriver } from './deco';
+import { TplinkAxDriver } from './tpax';
 import { JrdDriver } from './jrd';
 import { HuaweiGwDriver } from './hwgw';
 import { SrtDriver } from './srt';
@@ -115,6 +116,8 @@ const factories: (() => RouterDriver)[] = [
   () => new TplinkSuDriver(),
   // TP-Link Deco (BE65 · X50-5G — ملفات ٣ أعضاء، ٢٦ ديسمبر): /webpages/ + luci مشفّر. دخول + قراءة، لسا ما انجرّب ميداني
   () => new TplinkDecoDriver(),
+  // TP-Link Archer AX / BE / C6 الجديد (٣٠ ديسمبر): نفس الواجهة برد {success,data}. دخول + قراءة، لسا ما انجرّب ميداني
+  () => new TplinkAxDriver(),
   // عائلة فيرموير JRD/webapi (HH10E وغيره — واجهة Vue، /jrd/webapi JSON-RPC، دخول scramble authType2) — من ملفات صفحة عضو (١٦ نوفمبر). دخول + قراءة، لسا ما انجرّب ميداني
   () => new JrdDriver(),
   // هواوي البوابة القديمة E5172 (V200R001 — /index/login.cgi بكلمة RSA ثابتة) — من ملفات «مو مدعوم؟» (١٧ نوفمبر). دخول + الحالة + FULL

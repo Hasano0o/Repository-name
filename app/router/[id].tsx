@@ -1211,7 +1211,7 @@ export default function RouterDashboard() {
             onSpeed={() => router.push(`/speed/${info.id}` as Href)}
             onDevices={feat.devices ? () => router.push(`/device/${info.id}` as Href) : undefined}
             onWifiCh={feat.wifiCh ? () => router.push(`/wifich/${info.id}` as Href) : undefined}
-            wifiOnly={info.driverId === 'hwwifi' || info.driverId === 'tplink-mr' || info.driverId === 'tplink-su' || info.driverId === 'tplink-deco' || info.driverId === 'ztlua' || info.driverId === 'zyxel' || info.driverId === 'luci' || info.driverId === 'mikrotik' || info.driverId === 'miwifi'}
+            wifiOnly={info.driverId === 'hwwifi' || info.driverId === 'tplink-mr' || info.driverId === 'tplink-su' || info.driverId === 'tplink-deco' || info.driverId === 'tplink-ax' || info.driverId === 'ztlua' || info.driverId === 'zyxel' || info.driverId === 'luci' || info.driverId === 'mikrotik' || info.driverId === 'miwifi'}
             uplink={dsl ? <DslCard dsl={dsl} /> : uplink?.line ? <LineCard selfId={info.id} uplink={uplink} line={uplink.line} /> : uplink ? <UplinkCard selfId={info.id} uplink={uplink} /> : undefined}
           />
         )}
