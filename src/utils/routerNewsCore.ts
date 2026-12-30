@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'towers' | 'labs' | 'settings' | 'pro';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2026-12-30', drivers: '*', title: 'تغيير الخلية أسرع', icon: '📡', go: 'router', text: 'خليتك وزر «غيّر الخلية» رجعوا أول صفحة الراوتر' },
   { at: '2026-12-30', drivers: ['tplink-ax'], text: 'دعم جديد: TP-Link Archer AX و BE و C6 — الأجهزة المتصلة (تجريبي)' },
   { at: '2026-12-30', drivers: '*', title: 'ترددات شركات الكويت', icon: '🇰🇼', go: 'router', text: 'زين و stc و Ooredoo الكويت: ترددات شركتك تطلع لك أول' },
   { at: '2026-12-29', drivers: ['tplink-su'], text: 'دعم جديد: TP-Link MR505 — الإشارة والدمج والرسائل (تجريبي)' },

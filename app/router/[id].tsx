@@ -60,7 +60,7 @@ import { ManageBar } from '../../src/ui/ManageBar';
 import { StoreAd } from '../../src/ui/StoreAd';
 import { TechStrip } from '../../src/ui/TechStrip';
 import { ComboCard } from '../../src/ui/ComboCard';
-import { D, DeckAd, DeckCa, DeckGames, DeckGuide, DeckHead, DeckNet, DeckRate, DeckSignal, DeckTool, DeckTools, shortDur, useDeckPing } from '../../src/ui/RouterDeck';
+import { D, DeckAd, DeckCa, DeckCell, DeckGames, DeckGuide, DeckHead, DeckNet, DeckRate, DeckSignal, DeckTool, DeckTools, shortDur, useDeckPing } from '../../src/ui/RouterDeck';
 import { BestLocksEntry } from '../../src/ui/BestLocksCard';
 import { CodePairCard } from '../../src/ui/CodePairCard';
 import { SimCard } from '../../src/ui/SimCard';
@@ -103,6 +103,8 @@ interface Features {
   control?: boolean;
   /** العائلة: إيقاف النت عن جهاز أو حجب التطبيقات */
   family?: boolean;
+  /** يثبّت الخلية بأمان — زر «غيّر الخلية» */
+  cellLock?: boolean;
 }
 /** بلاطات «الضبط التلقائي» — الباقي تحت «حسّن اتصالك» */
 const NO_FEATURES: Features = {
@@ -116,6 +118,7 @@ const featuresOf = (d: RouterDriver): Features => ({
   reboot: !!d.reboot,
   devices: !!d.getDevices,
   cells: !!d.getCells,
+  cellLock: typeof d.lockCell === 'function' && typeof d.unlockCell === 'function' && !d.cellLockRisk,
   details: !!d.getDeviceDetails,
   plan: !!d.getDataPlan,
   network: !!d.getApnProfiles || !!d.getDns,
@@ -1219,6 +1222,11 @@ export default function RouterDashboard() {
         {deck && info && (
           <>
             <DeckSignal signal={signal} lteMhz={lteMhz} onDetails={() => router.push(`/details/${info.id}` as Href)} />
+            <DeckCell
+              pci={signal?.pci ? String(signal.pci) : undefined} nrPci={signal?.nrPci ? String(signal.nrPci) : undefined}
+              site={signal?.pci && enbOf(signal) ? String(enbOf(signal)) : undefined}
+              locked={!!lock?.pci} canLock={feat.cellLock} onPress={to('towers')}
+            />
             {/* 5G مثبّت (أو الراوتر يقول متاح) بس ما فيه قراءات 5G ← نبيّنه بدل ما يختفي ونخلي البانر فوق يناقضه */}
             {!hasNr && ((lock?.nrBands?.length ?? 0) > 0 || nrIdle) && (
               <View style={s.nrPending}>

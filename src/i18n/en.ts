@@ -4813,6 +4813,12 @@ export const EN: Record<string, string> = {
   "حرارة الراوتر والمودم": "Router and modem temperature",
   "الأبراج وتثبيت الخلية": "Towers and cell lock",
   "الأبراج حولك وتثبيت خلية محددة": "Nearby towers and locking a specific cell",
+  // خلية صفحة الراوتر (٣٠ ديسمبر)
+  "خليتك وزر «غيّر الخلية» رجعوا أول صفحة الراوتر": "Your cell and the “Change cell” button are back at the top of the router page",
+  "تغيير الخلية أسرع": "Change cells faster",
+  "غيّر الخلية": "Change cell",
+  "شوف الأبراج": "View towers",
+  "الخلية المثبّتة": "Locked cell",
   // TP-Link Archer AX (٣٠ ديسمبر)
   "دعم جديد: TP-Link Archer AX و BE و C6 — الأجهزة المتصلة (تجريبي)": "New support: TP-Link Archer AX, BE and C6 — connected devices (experimental)",
   "راوتر واي فاي بدون شريحة — ما فيه إشارة ولا ترددات نقرأها. المتاح للحين: الأجهزة المتصلة ونوع شبكة كل جهاز.": "Wi-Fi router without a SIM — no signal or bands to read. Available for now: connected devices and each device's network type.",
@@ -5020,6 +5026,8 @@ export const EN: Record<string, string> = {
 };
 
 export const EN_PATTERNS: Record<string, string> = {
+  "الخلية · البرج {0}": "Cell · Tower {0}",
+  "الخلية المثبّتة · البرج {0}": "Locked cell · Tower {0}",
   'بنقفل المنفذ {0} عن {1}.': 'Port {0} will be closed for {1}.',
   "لوّن النقطة حسب {0}": "Color the dot by {0}",
   "السيرفر: {0}": "Server: {0}",

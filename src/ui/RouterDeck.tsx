@@ -206,6 +206,38 @@ export function DeckSignal({ signal, lteMhz, onDetails }: { signal: Signal | nul
   );
 }
 
+/**
+ * خليتك الحين + زر تغييرها — كانت في مربع «الخلية · الدمج · الترددات» وانشالت مع تصميم ٢٧ ديسمبر (رجعت ٣٠ ديسمبر).
+ * canLock = الدرايفر يثبّت الخلية بأمان؛ غيره نفتح له الأبراج بدون ما نوعده بالتغيير.
+ */
+export function DeckCell({ pci, nrPci, site, locked, canLock, onPress }: { pci?: string; nrPci?: string; site?: string; locked?: boolean; canLock?: boolean; onPress: () => void }) {
+  const one = (tech: 'LTE' | 'NR', v: string) => (
+    <View key={tech} style={s.clOne}>
+      <LinearGradient colors={TECH_G[tech]} style={s.clTech}><Text style={s.clTechT} maxFontSizeMultiplier={1.1}>{tech === 'NR' ? '5G' : '4G'}</Text></LinearGradient>
+      <Text style={s.clNum} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={1.15}>{v}</Text>
+    </View>
+  );
+  const btn = canLock ? 'غيّر الخلية' : 'شوف الأبراج';
+  return (
+    <DeckCard>
+      <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={btn} style={({ pressed }) => [s.clRow, pressed && s.press]}>
+        <View><TowerIcon color={D.blue} size={26} /></View>
+        <View style={s.clMid}>
+          <Text style={s.clLbl} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{`${locked ? 'الخلية المثبّتة' : 'الخلية'}${site ? ` · البرج ${site}` : ''}`}</Text>
+          <View style={s.clNums}>
+            {!!pci && one('LTE', pci)}
+            {!!nrPci && one('NR', nrPci)}
+            {!pci && !nrPci && <Text style={s.clNum}>—</Text>}
+          </View>
+        </View>
+        <LinearGradient colors={TECH_G.LTE} style={s.clBtn}>
+          <Text style={s.clBtnT} numberOfLines={1} maxFontSizeMultiplier={1.1}>{btn}</Text>
+        </LinearGradient>
+      </Pressable>
+    </DeckCard>
+  );
+}
+
 // ═══ ٣) دمج الترددات ═══
 const noop = () => {};
 export function DeckCa({ r, hasCa }: { r: SavedRouter; hasCa: boolean }) {
@@ -425,6 +457,16 @@ export function DeckRate() {
 }
 
 const s = sheet({
+  clRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10 },
+  clMid: { flex: 1, gap: 3, alignItems: 'flex-end' },
+  clLbl: { color: D.sub, fontSize: 12, fontWeight: '700', textAlign: 'right' },
+  clNums: { flexDirection: 'row-reverse', gap: 12, alignItems: 'center' },
+  clOne: { flexDirection: 'row-reverse', gap: 5, alignItems: 'center', flexShrink: 1 },
+  clTech: { borderRadius: 7, paddingHorizontal: 6, paddingVertical: 2 },
+  clTechT: { color: '#fff', fontSize: 10.5, fontWeight: '900' },
+  clNum: { color: D.text, fontSize: 19, fontWeight: '900', flexShrink: 1 },
+  clBtn: { borderRadius: 13, paddingHorizontal: 13, paddingVertical: 11 },
+  clBtnT: { color: '#fff', fontSize: 13.5, fontWeight: '900' },
   press: { opacity: 0.8 },
   fill: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 },
 
