@@ -28,6 +28,8 @@ export const EN: Record<string, string> = {
   'اسم المنفذ': 'Port name',
   'الخانة الثانية اسم بالإنجليزي، اختياري.': 'The second box is an optional name in English.',
   'افتح المنفذ': 'Open port',
+  'CPE Ultra 6: فتح منفذ، آي بي ثابت، وإيقاف التحديث التلقائي (تجريبي)': 'CPE Ultra 6: port forwarding, fixed IP, and turning off automatic updates (experimental)',
+  'هالمنفذ فاتحه UPnP لجهاز الحين. اختر رقم ثاني، أو أطفئ UPnP وجرّب مرة ثانية.': 'UPnP is already using this port for a device. Choose another number, or turn off UPnP and try again.',
   'H138: فتح منفذ، آي بي ثابت لجهاز، وإيقاف التحديث التلقائي (تجريبي)': 'H138: port forwarding, fixed IP for a device, and turning off automatic updates (experimental)',
   'ما قدرنا نقرأ القائمة الحالية من راوترك — ما غيّرنا شي.': 'We couldn’t read the current list from your router — nothing was changed.',
   'راوترك ما يدعم هالإعداد من التطبيق — ما غيّرنا شي.': 'Your router doesn’t support this setting from the app — nothing was changed.',

@@ -5,13 +5,17 @@
  *   js/dhcp.js           POST dhcp/static-addr-info       <Hosts><Host>index·hostname·HostHw·HostIp</Host>…</Hosts>
  *   js/upgrade.js        POST online-update/autoupdate-config  auto_update · auto_download_trigger · ui_download
  *   js/systemsettings.js POST online-update/configuration      autoUpdateInterval · server_force_enable (التحديث الإجباري — مفتاح ثاني غير الليلي)
- * الواجهات الجديدة (Vue) ما قرأنا أوامرها ← ما نعرض شي إلا لو ملف صفحة الراوتر نفسه فيه نفس الحقول.
+ * الواجهة الجديدة (Vue — H168-383 وأخواته، كود صفحاتها ١ يناير ٢٠٢٧): نفس الروابط والحقول، والفروق:
+ *   virtualserver-virtualserver-vue.js  الإضافة قبلها <virtual_server_check_upnp>1 ومعها VirtualServerMacAddress (فاضي = عنوان مكتوب باليد) · 126001 = UPnP فاتح نفس المنفذ
+ *   dhcp-dhcp-vue.js                    نفس القديمة، وتطلع بس لو config/lan/config.xml ‏<ipmacdisplay>1
+ *   common.js (autoUpdateSwitch)        autoupdate-config: auto_update · ui_download بس · forceupdate-config: server_force_enable بس (لو force_update_feature_enabled=1)
+ * ما نعرض شي إلا لو ملف صفحة الراوتر نفسه فيه نفس الحقول.
  */
 import type { FixedIp, PortRule, RouterExtras } from '../types';
 import { noChange } from '../noChange';
 import type { Io } from './apn-dns';
 
-export interface OldPages { ports: boolean; fixed: boolean; update: boolean; force: boolean }
+export interface OldPages { ports: boolean; fixed: boolean; update: boolean; force: boolean; vue?: boolean }
 export type PortIo = Io & { memo?: { pages?: OldPages } };
 
 const tag = (x: string, t: string) => x.match(new RegExp(`<${t}>([^<]*)</${t}>`))?.[1];
@@ -34,9 +38,21 @@ export async function oldPages(io: PortIo): Promise<OldPages> {
       out.update = has(await io.page('js/upgrade.js'), "'online-update/autoupdate-config'", 'auto_download_trigger', 'ui_download');
       out.force = has(await io.page('js/systemsettings.js'), "'online-update/configuration'", 'autoUpdateInterval', "'server_force_enable'");
     }
+    else await vuePages(io, out, has);
     if (io.memo) io.memo.pages = out;
     return out;
   } catch { return none; }
+}
+
+async function vuePages(io: PortIo, out: OldPages, has: (s: string, ...w: string[]) => boolean) {
+  const page = (n: string) => io.page!(`js/${n}-${n}-vue.js`);
+  out.ports = out.vue = has(await page('virtualserver'), 'name:"virtualServer"', 'virtual_server_check_upnp', 'VirtualServerMacAddress', 'VirtualServerWanEndPort', 'VirtualServerLanEndPort', 'VirtualServerRemoteIP');
+  if (!out.vue) return;
+  out.fixed = has(await page('dhcp'), 'name:"staticAddrInfo"', 'HostHw', 'HostIp', 'hostname')
+    && /<ipmacdisplay>\s*1\s*</.test(await io.page!('config/lan/config.xml'));
+  // المفتاحين في common.js (٩٥٠ ألف حرف) — ما نسحبه: نفس الكود في H168 و H155 و H173، والقراءة تحسم وجودهم
+  out.update = true;
+  out.force = tag((await ok(io, 'global/module-switch')) ?? '', 'force_update_feature_enabled') === '1';
 }
 
 const PROTO: Record<string, PortRule['proto']> = { 0: 'both', 6: 'tcp', 17: 'udp' };
@@ -81,14 +97,14 @@ export async function readPorts(io: PortIo): Promise<Pick<RouterExtras, 'ports' 
   }
   if (pg.update) {
     const v = tag((await ok(io, 'online-update/autoupdate-config')) ?? '', 'auto_update');
-    if (v === '0' || v === '1') out.autoUpdate = v === '1' || (pg.force && (await forced(io))?.on === true);
+    if (v === '0' || v === '1') out.autoUpdate = v === '1' || (pg.force && (await forced(io, pg.vue))?.on === true);
   }
   return out;
 }
 /** المفتاح الثاني — null = الراوتر ما عنده */
-async function forced(io: Io) {
+async function forced(io: Io, vue?: boolean) {
   const x = (await ok(io, 'online-update/configuration')) ?? '', v = tag(x, 'server_force_enable'), every = tag(x, 'autoUpdateInterval');
-  return (v === '0' || v === '1') && every !== undefined ? { on: v === '1', every } : null;
+  return (v === '0' || v === '1') && (vue || every !== undefined) ? { on: v === '1', every: every ?? '' } : null;
 }
 const portMax = async (io: Io) => Number((io.page ? await io.page('config/webuicfg/config.xml').catch(() => '') : '').match(/<virtualserver>[\s\S]*?<number>(\d+)</)?.[1]) || 16;
 
@@ -108,7 +124,7 @@ async function checkLan(io: Io, ip: string) {
   if (n === null || n === gw || n <= base || n >= base + size - 1) throw noChange('الآي بي لازم يكون من نفس شبكة الراوتر، ومو عنوان الراوتر نفسه.');
 }
 
-const postPorts = (io: Io, list: string[]) => io.post('security/virtual-servers', `<Servers>${list.map(b => `<Server>${b}</Server>`).join('')}</Servers>`);
+const postPorts = (io: Io, list: string[], head = '') => io.post('security/virtual-servers', `${head}<Servers>${list.map(b => `<Server>${b}</Server>`).join('')}</Servers>`);
 
 export async function addPort(io: PortIo, r: PortRule): Promise<void> {
   await guard(io, 'ports');
@@ -119,13 +135,18 @@ export async function addPort(io: PortIo, r: PortRule): Promise<void> {
   if (reserved(x).some(([a, b]) => hit(a, b))) throw noChange('هالمنفذ محجوز لخدمات الراوتر نفسه. اختر رقم ثاني.');
   if (cur.map(parsePort).some(p => hit(p.from, p.to) && (p.proto === 'both' || r.proto === 'both' || p.proto === r.proto))) throw noChange('هالمنفذ مفتوح من قبل لجهاز. احذفه أول أو اختر رقم ثاني.');
   if (cur.length >= await portMax(io)) throw noChange('وصلت حد الراوتر من المنافذ. احذف واحد أول.');
-  const lan = r.lanFrom || r.from;
-  await postPorts(io, [...cur, xml([
+  const lan = r.lanFrom || r.from, vue = (await oldPages(io)).vue;
+  const mac: [string, string][] = vue ? [['VirtualServerMacAddress', '']] : [];
+  try { await postPorts(io, [...cur, xml([
     ['VirtualServerIPName', r.name.replace(/[^A-Za-z0-9 _-]/g, '').trim().slice(0, 32) || `Port ${r.from}`], ['VirtualServerStatus', '1'], ['VirtualServerRemoteIP', ''],
     ['VirtualServerWanPort', String(r.from)], ['VirtualServerWanEndPort', String(r.to)],
     ['VirtualServerLanPort', String(lan)], ['VirtualServerLanEndPort', String(lan + r.to - r.from)],
-    ['VirtualServerIPAddress', r.ip], ['VirtualServerProtocol', CODE[r.proto]],
-  ])]);
+    ['VirtualServerIPAddress', r.ip], ...mac, ['VirtualServerProtocol', CODE[r.proto]],
+  ])], vue ? '<virtual_server_check_upnp>1</virtual_server_check_upnp>' : ''); } catch (e: any) {
+    // صفحته تسأل «تكمّل؟» وتعيد بدون الفحص — إحنا ما نتخطى فتحة UPnP شغّالة لجهاز ثاني
+    if (String(e?.code) === '126001') throw noChange('هالمنفذ فاتحه UPnP لجهاز الحين. اختر رقم ثاني، أو أطفئ UPnP وجرّب مرة ثانية.');
+    throw e;
+  }
 }
 /** on = undefined ← حذف. باقي القواعد ترجع مثل ما قريناها */
 export async function editPort(io: PortIo, r: PortRule, on?: boolean): Promise<void> {
@@ -157,7 +178,10 @@ export async function setFixedIp(io: PortIo, h: { mac: string; ip: string | null
 
 export async function setAutoUpdate(io: PortIo, on: boolean): Promise<void> {
   await guard(io, 'update');
-  await io.post('online-update/autoupdate-config', xml([['auto_update', on ? '1' : '0'], ['auto_download_trigger', '0'], ['ui_download', '0']]));
-  const f = (await oldPages(io)).force ? await forced(io) : null;
-  if (f && f.on !== on) await io.post('online-update/configuration', xml([['autoUpdateInterval', f.every], ['server_force_enable', on ? '1' : '0']]));
+  const pg = await oldPages(io), v = on ? '1' : '0';
+  await io.post('online-update/autoupdate-config', xml([['auto_update', v], ...(pg.vue ? [] : [['auto_download_trigger', '0'] as [string, string]]), ['ui_download', '0']]));
+  const f = pg.force ? await forced(io, pg.vue) : null;
+  if (!f || f.on === on) return;
+  if (pg.vue) await io.post('online-update/forceupdate-config', xml([['server_force_enable', v]]));
+  else await io.post('online-update/configuration', xml([['autoUpdateInterval', f.every], ['server_force_enable', v]]));
 }
