@@ -5657,6 +5657,10 @@ export const EN_PATTERNS: Record<string, string> = {
   'مقفل على n{0} — ما مسك 5G عليه': 'Locked to n{0} — no 5G on it',
   '١/٣ — نقطع البيانات ونرجّعها...': '1/3 — Dropping and restoring data...',
   'نفصل الراوتر عن البرج ثواني ونرجّعه (الطريقة اللي تنفع مع شركتك)...': 'Detaching the router from the tower for a few seconds (the method that works with your carrier)...',
+  'CPE Ultra 6: إصلاح رسالة «ما يدعم تثبيت البرج» والدخول': 'CPE Ultra 6: fixed the false “no tower lock” message and sign-in',
+  'راوترك يدعم التثبيت، بس دخول «خيارات المطوّر» مقفول مؤقتاً. انتظر ٥ دقايق وجرّب مرة وحدة.': 'Your router supports locking, but Developer options sign-in is temporarily blocked. Wait 5 minutes and try once.',
+  'راوترك يدعم التثبيت، بس «خيارات المطوّر» فيه لها كلمة غير كلمة الدخول. افتح «كل المزايا» ثم «خيارات المطوّر» واكتبها.': 'Your router supports locking, but its Developer options use a different password. Open All features, then Developer options, and enter it.',
+  'راوترك يدعم التثبيت، بس رفض الأمر الحين. أعد تشغيل الراوتر وجرّب مرة ثانية.': 'Your router supports locking but refused the command just now. Restart the router and try again.',
   'راوترك ما يدعم تثبيت البرج (قفل الخلية) — هالخاصية مو موجودة في هالموديل': "Your router doesn't support tower (cell) locking — this model doesn't have it",
   // ═══ الدفعة ١ (١٠ نوفمبر): الرئيسية · عناوين الشاشات · البحث عن الراوتر · مكوّنات مشتركة ═══
   'جهاز على {0} — جاري التعرّف عليه…': 'Found a device at {0} — identifying it…',
