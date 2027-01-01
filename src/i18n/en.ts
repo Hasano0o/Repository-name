@@ -1860,6 +1860,7 @@ export const EN: Record<string, string> = {
   'طافي — يفحص وقت ما تفتح التطبيق بس': 'Off — checks only when you open the app',
   'خيار جديد: حارس التثبيت يفحص حتى والتطبيق مسكّر': 'New option: lock guard checks even when the app is closed',
   'حارس التثبيت يفحص السرعة': 'Lock guard checks speed',
+  'Green Packet D5H: إصلاح تعليق القراءة و«الراوتر ما رد» (تجريبي)': 'Green Packet D5H: fixed frozen readings and "router did not respond" (experimental)',
   'حارس التثبيت يفحص ضغط البرج والسرعة قبل ما يرجّع إعدادك': 'Lock guard checks tower load and speed before restoring your settings',
   'النت طاح وهو مثبّت': 'the internet went down while locked',
   'الإشارة ضعفت': 'signal weakened',
