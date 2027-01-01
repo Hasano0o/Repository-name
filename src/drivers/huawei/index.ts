@@ -203,6 +203,8 @@ const jarHosts = new Set<string>();
  * ويطرد الجلسة من جديد. تقرير ٨ نوفمبر ٧:٤٣ (apk): lock-freq 100003 ← logout ← 125003 لين النهاية.
  */
 const devDeadHosts = new Set<string>();
+/** متى انقفل دخول المطوّر (108007) — قفل مؤقت: بعد مدته نسمح بمحاولة جديدة بدل ما يبقى «ما يدعم» لين ينقفل التطبيق */
+const devLockAt = new Map<string, number>();
 const lockUntil = new Map<string, number>();
 const badPw = new Map<string, { key: string; at: number }>();
 const OK_REUSE_MS = 15_000;
@@ -215,7 +217,7 @@ function lockedError(host: string): HuaweiError {
     `الراوتر قافل الدخول مؤقتاً بسبب محاولات سابقة (108007). انتظر ${mins(left)} دقيقة وجرّب مرة وحدة بس — كل محاولة وهو قافل تمدّد القفل. لو صفحة الراوتر أو تطبيق هواوي مفتوح في جهاز ثاني، سكّره.`);
 }
 /** للاختبارات بس */
-export function _resetHuaweiGate() { gate.clear(); okAt.clear(); lockUntil.clear(); badPw.clear(); holdAt.clear(); manualHosts.clear(); jarHosts.clear(); devDeadHosts.clear(); }
+export function _resetHuaweiGate() { gate.clear(); okAt.clear(); lockUntil.clear(); badPw.clear(); holdAt.clear(); manualHosts.clear(); jarHosts.clear(); devDeadHosts.clear(); devLockAt.clear(); }
 /**
  * راوتر ثاني على 192.168.8.1 يرجّع صفحته (HTML) لأي رابط بـ 200 — كنا نحسب الدخول «نجح» والقراءات فاضية
  * (ملف FULL ٣١ أكتوبر ١٢:٣٧: كل /api/* ← 1027 بايت index.html، صفحة layui/jQuery مو هواوي)
@@ -369,7 +371,10 @@ export class HuaweiDriver implements RouterDriver {
   /** آخر رمز رفض لدخول المطوّر (للشاشة) */
   private devCode = '';
   private devWriteAt = 0;
-  private devLockedAt = 0;
+  /** آخر دخول مطوّر (نسمح بواحد ثاني بعد دقيقة لو ضاعت صلاحيته) */
+  private devAt = 0;
+  /** دخلنا المطوّر والراوتر لسا رفض lock-freq — هذا الرفض الحقيقي الوحيد (100003 لحاله ممكن يكون جلسة ناقصة) */
+  private devRefusedAt = 0;
   private creds: { u: string; p: string } | null = null;
   private async devLockbandOn(): Promise<boolean> {
     if (this.devLockband !== null) return this.devLockband;
@@ -444,6 +449,7 @@ export class HuaweiDriver implements RouterDriver {
     // كلمة جديدة ← نسمح بمحاولة وحدة من جديد
     this.devTried = false;
     devDeadHosts.delete(this.host);
+    devLockAt.delete(this.host);
     this.lockFreqDead = false;
     this.lockFreq = null;
   }
@@ -453,8 +459,11 @@ export class HuaweiDriver implements RouterDriver {
    */
   private devFp(u: string, p: string) { return sha256Hex(`hwdev:${Math.floor(Date.now() / 604_800_000)}:${u}:${p}`); }
   private async devReloginOnce(): Promise<boolean> {
-    if (this.devTried || devDeadHosts.has(this.host) || !this.creds || this.scram === false || !(await this.devLockbandOn())) return false;
+    this.devUnlock();
+    const again = Date.now() - this.devAt > 60_000 && !this.devRefused();
+    if ((this.devTried && !again) || devDeadHosts.has(this.host) || !this.creds || this.scram === false || !(await this.devLockbandOn())) return false;
     this.devTried = true;
+    this.devAt = Date.now();
     const { u, p } = this.creds;
     const dp = this.devPw || p;
     const fp = this.devFp(u, dp);
@@ -486,10 +495,11 @@ export class HuaweiDriver implements RouterDriver {
         const code = e instanceof HuaweiError ? e.code : '';
         this.devCode = code;
         if (code && !/^12500[23]$/.test(code)) { this.devLogin = `رفض ${code}`; this.devStat(); }
-        if (code === '108007') this.devLockedAt = Date.now();
+        if (code === '108007') devLockAt.set(this.host, Date.now());
         // انقطاع أو رمز/جلسة = مو رفض من الراوتر ← نرجع للجلسة العادية بدون ما نحكم «غير مدعوم» (نعيد مع الدخول الجاي)
         if (!code || /^12500[23]$/.test(code)) {
-          diag(`[huawei] دخول وضع المطوّر ما كمل (${code || 'انقطاع'}) — نعيده مع الدخول الجاي`);
+          diag(`[huawei] دخول وضع المطوّر ما كمل (${code || 'انقطاع'}) — نعيده بعد شوي`);
+          this.devAt = Date.now() - 50_000;
           this.queue = [];
           try { await this.loginScram(u, p); } catch {}
           return false;
@@ -509,11 +519,45 @@ export class HuaweiDriver implements RouterDriver {
       done();
     }
   }
+  private devRefused() { return Date.now() - this.devRefusedAt < 300_000; }
+  /** القفل المؤقت (108007) خلصت مدته ← نفتح المجال لمحاولة وحدة */
+  private devUnlock() {
+    const at = devLockAt.get(this.host);
+    if (at === undefined || Date.now() - at <= LOCK_DEFAULT_MS) return;
+    devLockAt.delete(this.host);
+    devDeadHosts.delete(this.host);
+    this.devCode = '';
+    this.devTried = false;
+    this.lockFreqDead = false;
+    this.lockFreq = null;
+  }
+  /** بعد دخول المطوّر: نفس الطلب انرفض 100003 ← رفض حقيقي */
+  private async afterDev<T>(run: Promise<T>): Promise<T> {
+    try { return await run; } catch (e) {
+      if (e instanceof HuaweiError && e.code === '100003') this.devRefusedAt = Date.now();
+      throw e;
+    }
+  }
+  /**
+   * ليش التثبيت مقفول؟ (H168-383، ١ يناير ٢٠٢٧: «هالخاصية مو موجودة في هالموديل» والراوتر نفسه يقول lockband_enable=1).
+   * base = ما يدعم فعلاً.
+   */
+  private lockWhy(base: string): string {
+    if (devLockAt.has(this.host)) return 'راوترك يدعم التثبيت، بس دخول «خيارات المطوّر» مقفول مؤقتاً. انتظر ٥ دقايق وجرّب مرة وحدة.';
+    if (devDeadHosts.has(this.host)) return 'راوترك يدعم التثبيت، بس «خيارات المطوّر» فيه لها كلمة غير كلمة الدخول. افتح «كل المزايا» ثم «خيارات المطوّر» واكتبها.';
+    if (this.devLockband === true) return 'راوترك يدعم التثبيت، بس رفض الأمر الحين. أعد تشغيل الراوتر وجرّب مرة ثانية.';
+    return base;
+  }
   private async lockFreqUnsupported(e: unknown): Promise<boolean> {
     if (!(e instanceof HuaweiError) || e.code !== '100003') return false;
     try { await this.get('net/net-mode'); } catch { return false; }
     // ما قدرنا نقرأ مفاتيح المطوّر ← ما نعرف، مو «غير مدعوم»
     if (this.devUnknown > 0 && this.devLockband === null) return false;
+    // الراوتر يقول التثبيت مفتوح، وما وصلنا لرفض حقيقي (دخول المطوّر انقطع أو ضاعت صلاحيته) ← مو «غير مدعوم»
+    if (this.devLockband === true && !devDeadHosts.has(this.host) && !this.devRefused()) {
+      diag('[huawei] lock-freq 100003 والتثبيت مفتوح في الراوتر — جلسة ناقصة، ما نحكم');
+      return false;
+    }
     this.lockFreqDead = true;
     this.lockFreq = false;
     return true;
@@ -535,9 +579,9 @@ export class HuaweiDriver implements RouterDriver {
    * off = الشركة مطفية «تحديد النطاق» أو الموديل ما فيه · blocked = دخلنا والراوتر لسا يمنع.
    */
   async developerMode(): Promise<{ state: DevModeState }> {
-    const bad = (): DevModeState => (this.devCode === '108007' ? 'locked' : 'password');
+    const bad = (): DevModeState => (devLockAt.has(this.host) ? 'locked' : 'password');
     // العضو طلب الفحص بنفسه: نسأل من جديد. القفل المؤقت ننتظره ٥ دقايق قبل ما نرسل الكلمة مرة ثانية
-    if (this.devCode === '108007' && Date.now() - this.devLockedAt > LOCK_DEFAULT_MS) { devDeadHosts.delete(this.host); this.devTried = false; this.devCode = ''; }
+    this.devUnlock();
     if (devDeadHosts.has(this.host)) return { state: bad() };
     if (this.devLockband === false) { this.devLockband = null; this.devUnknown = 0; }
     this.lockFreqDead = false;
@@ -831,7 +875,7 @@ export class HuaweiDriver implements RouterDriver {
       const code = tag(xml, 'code') ?? '0';
       this.log('GET', p, 'error', code);
       // صفحة «تحديد النطاق» في وضع المطوّر: الجلسة العادية ترد 100003 — ندخل بجلسة المطوّر ونعيد مرة
-      if (retry && code === '100003' && DEV_ONLY.test(p) && await this.devRelogin()) return this.get(p, false);
+      if (retry && code === '100003' && DEV_ONLY.test(p) && await this.devRelogin()) return this.afterDev(this.get(p, false));
       // القراءة انرسلت قبل/وقت إعادة دخول المطوّر وانرفضت بسببها (الجلسة تبدّلت تحتها) — مو طرد: نعيدها مرة بعدها
       if (again && /^(100003|125002|125003)$/.test(code) && (this.relog || this.relogEnd >= t0)) {
         if (this.relog) await this.relog;
@@ -905,7 +949,7 @@ export class HuaweiDriver implements RouterDriver {
       this.log('POST', p, 'error', code);
       if (retry && code === '100003' && DEV_ONLY.test(p) && await this.devWriteRelogin()) {
         this.queue = [];
-        return this.post(p, body, undefined, false, enc);
+        return this.afterDev(this.post(p, body, undefined, false, enc));
       }
       if (retry && !token && (code === '125002' || code === '125003')) {
         this.queue = [];
@@ -927,7 +971,7 @@ export class HuaweiDriver implements RouterDriver {
         return this.post(p, body, undefined, true, true);
       }
       if (retry && !enc && code === '100003' && DEV_ONLY.test(p) && await this.devRelogin()) {
-        return this.post(p, body, undefined, false, enc);
+        return this.afterDev(this.post(p, body, undefined, false, enc));
       }
       // POST: ما نعلّم الجلسة خربانة هنا — 100003 على أمر حفظ غالباً «غير مدعوم» (مثل net/lock-freq في H158)
       const err = new HuaweiError(code);
@@ -1043,6 +1087,7 @@ export class HuaweiDriver implements RouterDriver {
     this.creds = { u: username, p: password };
     this.devTried = false;
     // دخول جديد = نفحص صفحة المطوّر من جديد (حكم «غير مدعوم» ممكن طلع من جلسة تالفة). الكلمة المرفوضة تبقى مرفوضة
+    this.devUnlock();
     if (!devDeadHosts.has(host)) {
       this.devUnknown = 0;
       if (this.devLockband === false) this.devLockband = null;
@@ -1229,7 +1274,9 @@ export class HuaweiDriver implements RouterDriver {
             e = e2;
           }
         }
-        if (!tokenOnly) this.scram = false;
+        // انقطاع (مو رد من الراوتر) مو دليل إنه ما يدعم SCRAM — كان ينطفي لين ينقفل التطبيق ومعه دخول المطوّر ← «ما يدعم التثبيت»
+        const answered = e instanceof HuaweiError || /رد بصفحة بدل/.test(String((e as any)?.message));
+        if (!tokenOnly && answered) this.scram = false;
         this.queue = [];
         this.log('SCRAM not available, falling back:', code || (e as any)?.message);
       }
@@ -2111,7 +2158,7 @@ export class HuaweiDriver implements RouterDriver {
     // قبل كنا نتجاهل ترددات 5G بصمت ونطلّع النتيجة كأنها تطبّقت (مثل H158: «B28 + n40» يطبّق B28 بس).
     // الحين نوقف قبل أي أمر ونقول الحقيقة.
     if (nrBands && nrBands.length) {
-      throw noChange('راوترك ما يسمح نثبّت ترددات 5G (يقبل تثبيت ترددات 4G بس) — ما غيّرنا أي شي. خلّ 5G على «تلقائي» وجرّب.');
+      throw noChange(this.lockWhy('راوترك ما يسمح نثبّت ترددات 5G (يقبل تثبيت ترددات 4G بس) — ما غيّرنا أي شي. خلّ 5G على «تلقائي» وجرّب.'));
     }
     if (bands === 'keep') return; // 5G بس (وفاضي) وما فيه شي 4G نغيّره
     if (bands.length && netModeBandDead.has(this.host)) {
@@ -2276,7 +2323,8 @@ export class HuaweiDriver implements RouterDriver {
     const band = target.band;
     const tech: CellTech = target.tech === 'NR' ? 'NR' : 'LTE';
     const isNr = tech === 'NR';
-    if (this.lockFreqDead) throw noChange(UNSUPPORTED);
+    this.devUnlock();
+    if (this.lockFreqDead) throw noChange(this.lockWhy(UNSUPPORTED));
 
     // لا تحاول قفل خلية NR عندما يكون الراوتر مضبوطًا على 4G فقط.
     let currentMode = '';
@@ -2310,7 +2358,7 @@ export class HuaweiDriver implements RouterDriver {
     try {
       current = await this.readCellLockStrict();
     } catch (e) {
-      if (await this.lockFreqUnsupported(e)) throw noChange(UNSUPPORTED);
+      if (await this.lockFreqUnsupported(e)) throw noChange(this.lockWhy(UNSUPPORTED));
       throw noChange('ما قدرنا نقرأ تثبيت البرج الحالي من الراوتر، فما غيّرنا شي. جرّب مرة ثانية.');
     }
     const otherBefore = parseCellLocks(current).find(l => l.tech !== tech);
@@ -2339,7 +2387,7 @@ export class HuaweiDriver implements RouterDriver {
           throw err;
         }
         // الراوتر رد بخطأ صريح على هالصيغة — نجرّب الصيغة اللي بعدها
-        if (!accepted && await this.lockFreqUnsupported(e)) throw noChange(UNSUPPORTED);
+        if (!accepted && await this.lockFreqUnsupported(e)) throw noChange(this.lockWhy(UNSUPPORTED));
         lastErr = e;
         continue;
       }
@@ -2382,7 +2430,8 @@ export class HuaweiDriver implements RouterDriver {
     const arfcn = arfcnOf(target.arfcn);
     if (!arfcn) throw noChange('اكتب رقم القناة (EARFCN / NR-ARFCN)');
     const tech: CellTech = target.tech === 'NR' ? 'NR' : 'LTE';
-    if (this.lockFreqDead) throw noChange(UNSUPPORTED);
+    this.devUnlock();
+    if (this.lockFreqDead) throw noChange(this.lockWhy(UNSUPPORTED));
     let netMode = '';
     try {
       netMode = tag(await this.get('net/net-mode'), 'NetworkMode') ?? '';
@@ -2396,7 +2445,7 @@ export class HuaweiDriver implements RouterDriver {
     try {
       current = await this.readCellLockStrict();
     } catch (e) {
-      if (await this.lockFreqUnsupported(e)) throw noChange(UNSUPPORTED);
+      if (await this.lockFreqUnsupported(e)) throw noChange(this.lockWhy(UNSUPPORTED));
       throw noChange('ما قدرنا نقرأ القفل الحالي من الراوتر، فما غيّرنا شي. جرّب مرة ثانية.');
     }
     const body = buildChannelLockBody({ tech, band: target.band, arfcn, current, netMode });
@@ -2404,7 +2453,7 @@ export class HuaweiDriver implements RouterDriver {
     try {
       await this.post('net/lock-freq', body);
     } catch (e) {
-      if (await this.lockFreqUnsupported(e)) throw noChange(UNSUPPORTED);
+      if (await this.lockFreqUnsupported(e)) throw noChange(this.lockWhy(UNSUPPORTED));
       throw e;
     }
     await new Promise(r => setTimeout(r, 2500));
@@ -2489,8 +2538,9 @@ export class HuaweiDriver implements RouterDriver {
       const b = await (await this.http(this.url('device/basic_information'), { headers: this.headers() }, 4000)).text();
       if (!pageForcesAdmin(tag(b, 'devicename') ?? tag(b, 'DeviceName'))) return null;
       const m = await (await this.http(this.url('global/module-switch'), { headers: this.headers() }, 4000)).text();
-      if (m.includes('<error>')) return null;
-      return h168LoginUser(username, accounts, tag(m, 'loginusername_enable'));
+      if (m.includes('<error>') || !m.includes('<response>')) return null;
+      // الخانة غايبة من الرد = مطفية عند صفحة الراوتر ('1' === undefined)
+      return h168LoginUser(username, accounts, tag(m, 'loginusername_enable') ?? '');
     } catch { return null; }
   }
   /** الموديل من device/basic_information (بدون دخول في أغلب الموديلات) */

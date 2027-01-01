@@ -39,7 +39,7 @@ const PW = 'Pass1234';
 const rnd = () => Math.random().toString(36).slice(2, 12);
 
 /** devFail: الراوتر يرفض دخول المطوّر (loginflag=2) ← نرجع للجلسة العادية */
-function router(opts: { devFail?: boolean; emptySwitch?: number; expiredSwitch?: number; noSwitch?: boolean; rejectWrites?: number } = {}) {
+function router(opts: { devFail?: boolean; devCode?: string; cut?: number; emptySwitch?: number; expiredSwitch?: number; noSwitch?: boolean; rejectWrites?: number } = {}) {
   // logged: false = ما دخلت · 'out' = طلعت (logout) ← قراءاتها 125002 مثل التقارير · 'full' = عادية · 'dev' = مطوّر
   type Sess = { tok: string[]; logged: false | 'out' | 'full' | 'dev'; scram?: { first: string; server: string; dev: boolean } };
   const sessions = new Map<string, Sess>();
@@ -92,7 +92,8 @@ function router(opts: { devFail?: boolean; emptySwitch?: number; expiredSwitch?:
     const tg = (n: string) => (body.match(new RegExp(`<${n}>([^<]*)</${n}>`)) ?? [])[1] ?? '';
     if (p === 'user/challenge_login') {
       const dev = tg('loginflag') === '2';
-      if (dev && opts.devFail) return res(err('108006'));
+      if (opts.cut && dev) { opts.cut--; throw new Error('Network request failed'); }
+      if (dev && opts.devFail) return res(err(opts.devCode ?? '108006'));
       s.scram = { first: tg('firstnonce'), server: tg('firstnonce') + rnd(), dev };
       return res(xml(`<salt>${salt}</salt><iterations>100</iterations><servernonce>${s.scram.server}</servernonce><modeselected>1</modeselected>`));
     }
@@ -270,4 +271,51 @@ test('هواوي: كلمة المطوّر مرفوضة ← الشاشة تطلب
   const d = await driver();
   await d.login('192.168.8.1', 'admin', PW);
   assert.deepEqual(await d.developerMode(), { state: 'password' });
+});
+
+// ═══ H168-383 (١ يناير ٢٠٢٧): «هالخاصية مو موجودة في هالموديل» والراوتر يقول lockband_enable=1
+const CELL = { tech: 'NR' as const, pci: '878', arfcn: '636000', band: 78 };
+const lockErr = (d: any) => d.lockCell(CELL).then(() => null, (e: any) => e);
+
+test('هواوي: دخول المطوّر انقطع ← ما نقول «ما يدعم»، والمحاولة الجاية تفتح', async () => {
+  OS = 'ios';
+  const o: any = { cut: 2 };
+  router(o);
+  const d = await driver();
+  await d.login('192.168.8.1', 'admin', PW);
+  const e = await (d as any).get('net/lock-freq').then(() => null, (x: any) => x);
+  assert.equal(e?.code, '100003');
+  assert.equal(await (d as any).lockFreqUnsupported(e), false);
+  o.cut = 0;
+  (d as any).devAt = 0; // مر وقت كافي — بدون دخول جديد
+  await (d as any).get('net/lock-freq');
+});
+
+test('هواوي: كلمة المطوّر مرفوضة ← نقول للعضو وين يكتبها، مو «ما يدعم»', async () => {
+  OS = 'ios';
+  router({ devFail: true });
+  const d = await driver();
+  await d.login('192.168.8.1', 'admin', PW);
+  for (let i = 0; i < 2; i++) { const e = await lockErr(d); assert.match(e.message, /يدعم التثبيت، بس «خيارات المطوّر»/); assert.equal(/ما يدعم/.test(e.message), false); }
+});
+
+test('هواوي: دخول المطوّر مقفول مؤقتاً (108007) ← رسالة انتظار، وبعد المدة ينفتح لحاله', async () => {
+  OS = 'android';
+  const o: any = { devFail: true, devCode: '108007' };
+  router(o);
+  const d = await driver();
+  await d.login('192.168.8.1', 'admin', PW);
+  assert.match((await lockErr(d)).message, /مقفول مؤقتاً/);
+  o.devFail = false;
+  const now = Date.now;
+  Date.now = () => now() + 3_600_000;
+  try { assert.equal(/مقفول|ما يدعم|كلمة/.test((await lockErr(d))?.message ?? ''), false); } finally { Date.now = now; }
+});
+
+test('هواوي: التثبيت مطفي في الراوتر فعلاً ← «ما يدعم» تبقى', async () => {
+  OS = 'android';
+  router({ noSwitch: true });
+  const d = await driver();
+  await d.login('192.168.8.1', 'admin', PW);
+  assert.match((await lockErr(d)).message, /ما يدعم تثبيت البرج/);
 });

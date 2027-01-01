@@ -27,6 +27,8 @@ test('ما نغيّر: admin أصلاً · حسابين · خانة الاسم �
   assert.equal(h168LoginUser('user', '1', '1'), null);
   assert.equal(h168LoginUser('user', '1', undefined), null);
   assert.equal(h168LoginUser('', '1', '0'), null);
+  // module-switch انقرا والخانة غايبة منه (H168 فعلياً) = مطفية
+  assert.equal(h168LoginUser('Hassan', '1', ''), 'admin');
 });
 
 test('ملف الموديل: H168 لحاله وH158 ما تغيّر', () => {

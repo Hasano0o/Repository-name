@@ -12,6 +12,10 @@ export function isH168(deviceName?: string | null): boolean {
   return /H168/i.test(deviceName ?? '');
 }
 
+/*
+ * ١ يناير ٢٠٢٧ (add-login 0101-191102): module-switch في H168 ما فيه loginusername_enable أصلاً، فكنا نحسبها «ما نعرف»
+ * ونرسل الاسم الغلط. الصفحة: isSupportUserName = "1" === loginusername_enable ← الغايبة مطفية (index.ts يمرّرها '').
+ */
 /**
  * موديلات شفنا كود صفحتها: `hasTwoAccountFlag || isSupportUserName || (userName = "admin")`.
  * H155-383: main.js من ملف عضو ٢٨ ديسمبر (كتب اسم من عنده ← 108006 ثم قفل، ومثله ٣ أعضاء بنفس اليوم).
