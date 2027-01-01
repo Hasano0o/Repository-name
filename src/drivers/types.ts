@@ -248,6 +248,8 @@ export interface BandConfig {
    * undefined = يقبل (أو الراوتر 4G بس).
    */
   nrLockable?: boolean;
+  /** الراوتر بدون تثبيت ترددات أبداً بس عنده «ثبّت على الخلية الحالية» في المزايا التجريبية (SRT875) */
+  cellHold?: boolean;
   /** true = تثبيت ترددات 4G يحوّل الراوتر لـ «4G فقط» (هواوي H158 بدون lock-freq) — ما ينفع دمج 4G مثبّت + 5G */
   lteLockKills5g?: boolean;
   /**

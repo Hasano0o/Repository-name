@@ -17,7 +17,7 @@ import { diag } from '../../services/diag';
 import { isLanHost } from '../../utils/host';
 import { isBadPassword, markBadPassword } from '../zte/formulaStore';
 import type { ModelProfile } from '../models';
-import { srtVariant, srtLoginBody, srtEncryptOn, parseMgKey, mgEncode, mgDecode, srtNetwork, MgKey, srtSignal, SRT_RF_KEYS, SrtWifi, srtWifiTotal, srtWifiKeys, srtWifiRadios, srtWifiSetBody, srtWan, srtHosts, srtBands, srtNums, srtBandBody, srtModes, srtCarriers, SrtBands } from './parse';
+import { srtVariant, srtLoginBody, srtEncryptOn, parseMgKey, mgEncode, mgDecode, srtNetwork, MgKey, srtSignal, SRT_RF_KEYS, SrtWifi, srtWifiTotal, srtWifiKeys, srtWifiRadios, srtWifiSetBody, srtWan, srtHosts, srtBands, srtNums, srtBandBody, srtModes, srtCarriers, srtNoBandLock, srtModel, SrtBands } from './parse';
 import * as at from './at';
 import * as pg from './pages';
 import { bandOfArfcn } from '../../utils/arfcn';
@@ -365,7 +365,7 @@ export class SrtDriver implements RouterDriver {
     const ver = await this.mg(['device_software_version', 'device_hardware_version']).catch(() => ({} as Record<string, any>));
     const sim = String(d.mnet_sim_status ?? '');
     return {
-      model: this.variant === 'soyea' ? 'SOYEAlink' : 'SRT858M', software: ver.device_software_version || 'srt-pages-3', hardware: ver.device_hardware_version || undefined,
+      model: srtModel(ver.device_hardware_version, ver.device_software_version) ?? (this.variant === 'soyea' ? 'SOYEAlink' : 'SRT858M'), software: ver.device_software_version || 'srt-pages-3', hardware: ver.device_hardware_version || undefined,
       operator: d.mnet_operator_name || undefined, wanIp: wan.ip, dns: wan.dns.join(' · ') || undefined,
       simStatus: sim ? (sim === 'ready' ? 'جاهزة' : sim) : undefined,
     };
@@ -459,7 +459,7 @@ export class SrtDriver implements RouterDriver {
     const c = (k: string, n: number) => String(d[k] ?? '∅').slice(0, n);
     const msg = `${String((err as any)?.message ?? err).slice(0, 70)} | L=${c('mnet_band_lock_list', 110)} T=${c('mnet_band_lock_type', 20)} I=${c('mnet_band_lock_info', 40)} M=${c('mnet_acqorder', 12)} ML=${c('mnet_acqorder_list', 50)}`;
     diag(`[srt] band ${fn}: ${msg}`);
-    try { void require('../../services/errors').reportError('srt-band:' + fn, msg, { driverName: 'زين SRT858M' }); } catch {}
+    try { void require('../../services/errors').reportError('srt-band:' + fn, msg, { driverName: this.name }); } catch {}
   }
   private async guard<T>(fn: string, job: () => Promise<T>): Promise<T> {
     try { return await job(); } catch (e) { this.report(fn, e); throw e; }
@@ -470,7 +470,10 @@ export class SrtDriver implements RouterDriver {
     const { b, d } = await this.bands();
     const modes = srtModes(d.mnet_acqorder_list);
     const cur = String(d.mnet_acqorder ?? '').toLowerCase();
+    // SRT875: ما فيه قائمة ترددات أبداً، بس صفحته المخفية فيها «ثبّت على الخلية الحالية» ← الشاشة تدلّه عليها
+    const cellHold = srtNoBandLock(d) && ['on', 'off'].includes(String((await this.mg(['mnet_celllock_switch']).catch(() => ({} as Record<string, any>))).mnet_celllock_switch ?? ''));
     return {
+      ...(cellHold ? { cellHold } : {}),
       supported: srtNums(b.lte), locked: srtNums(b.lock4),
       nrSupported: srtNums(b.nr), nrLocked: srtNums(b.lock5), nrPreferred: srtNums(b.nr),
       nrLockable: b.show5 ? undefined : (b.show4 ? false : undefined),
@@ -480,9 +483,14 @@ export class SrtDriver implements RouterDriver {
 
   /** savebandData: POST /action/mnet_set_band_lock_switch ← نقرأ بعده ونقارن */
   async setBand(bands: number[] | 'keep', nrBands?: number[]): Promise<void> { return this.guard('setBand', () => this._setBand(bands, nrBands)); }
-  private async _setBand(bands: number[] | 'keep', nrBands?: number[]): Promise<void> {
+  private async _setBand(bands: number[] | 'keep', nrBands?: number[], release = true): Promise<void> {
     await this.ensure('setBand');
-    const { b } = await this.bands();
+    const { b, d } = await this.bands();
+    // SRT875 (عضو ٣١ ديسمبر): فيرمويره بدون تثبيت ترددات ← «رجوع للتلقائي» والإرجاع كانوا يطلعون خطأ وما فيه شي ينفك
+    if (srtNoBandLock(d) && (bands === 'keep' || !bands.length) && !nrBands?.length) {
+      if (release && bands !== 'keep' && (await this.mg(['mnet_celllock_switch'])).mnet_celllock_switch === 'on') await this.runLab('celllock', '0');
+      return;
+    }
     if (!b.show4 && !b.show5) throw noChange('راوترك ما يعرض قائمة ترددات بهالوضع — ما غيّرنا شي.');
     const all4 = srtNums(b.lte), all5 = srtNums(b.nr);
     let w4 = srtNums(b.lock4), w5 = srtNums(b.lock5);
@@ -557,7 +565,7 @@ export class SrtDriver implements RouterDriver {
     const { d } = await this.bands().catch(() => ({ d: {} as Record<string, any> }));
     const m = srtModes(d.mnet_acqorder_list).find(o => o.value === x.mode);
     if (m) { try { await this.setNetworkMode(m.code); } catch { miss.push('وضع الشبكة'); } }
-    try { await this.setBand(x.lte, x.nr); } catch { miss.push('الترددات'); }
+    try { await this.guard('setBand', () => this._setBand(x.lte, x.nr, false)); } catch { miss.push('الترددات'); }
     if (x.cell && this.atOk) {
       try {
         const cur = await this.lockState();

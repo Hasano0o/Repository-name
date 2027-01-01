@@ -339,6 +339,45 @@ test('SRT858M: تثبيت ترددات + وضع الشبكة + تثبيت الخ
   } finally { (globalThis as any).setTimeout = realSet; }
 });
 
+test('SRT875 (بدون تثبيت ترددات — رد عضو ٣١ ديسمبر): التلقائي والإرجاع بدون خطأ + يطفي تثبيت الخلية الحالية', async () => {
+  const data: Record<string, any> = {
+    mnet_sysmode: 'nsa', mnet_operator_name: 'mobily', dialup_dial_status: 'connected', dialup_dataswitch: 'on',
+    mnet_band_lock_list: '', mnet_band_lock_type: '', mnet_band_lock_info: '',
+    mnet_acqorder_list: 'sa nsa,sa,nsa,4g only', mnet_acqorder: '4g only', mnet_celllock_switch: 'off',
+    device_software_version: 'SRT875_8.0.16_EQ102', device_hardware_version: 'SRT875_MB_V1.00',
+  };
+  const posts: string[] = [];
+  (globalThis as any).fetch = async (url: string, init?: any) => {
+    const u = new URL(url);
+    const res = (o: any) => ({ ok: true, status: 200, url, headers: { get: () => null }, text: async () => (typeof o === 'string' ? o : JSON.stringify(o)) } as any);
+    const b = init?.body ? JSON.parse(init.body) : {};
+    if (u.pathname === '/goform/get_login_info') return res({ retcode: 0, loginStatus: 1 });
+    if (u.pathname === '/action/get_mgdb_params') { const out: any = {}; for (const k of b.keys) out[k] = data[k] ?? ''; return res({ retcode: 0, data: out }); }
+    if (/^\/action\/mnet_set/.test(u.pathname)) { posts.push(u.pathname); Object.assign(data, b); return res({ retcode: 0 }); }
+    return res('');
+  };
+  const realSet = globalThis.setTimeout;
+  (globalThis as any).setTimeout = (fn: any) => realSet(fn, 0);
+  try {
+    const d = new SrtDriver();
+    await d.login('192.168.8.1', 'admin', 'x');
+    const c = await d.getBandConfig();
+    assert.equal(c.cellHold, true); assert.deepEqual([...c.supported, ...c.nrSupported], []);
+    assert.equal((await d.getDeviceDetails()).model, 'SRT875');
+    const snap = await d.readLockState();
+    await d.setBand([], []);
+    assert.deepEqual(posts, []);
+    await d.runLab('celllock', '1');
+    await d.restoreLockState(snap);
+    assert.equal(data.mnet_celllock_switch, 'on'); // الإرجاع ما يلمس اختيار العضو
+    await d.setBand([], []);
+    assert.equal(data.mnet_celllock_switch, 'off');
+    await assert.rejects(d.setBand([3]), (e: any) => e.noChange === true);
+    assert.ok(!posts.includes('/action/mnet_set_band_lock_switch'));
+    assert.equal(P.srtModel('SRT858_MB_V1.00', ''), undefined);
+  } finally { (globalThis as any).setTimeout = realSet; }
+});
+
 // ═══ ٢٦ ديسمبر: كل الصفحات + تثبيت خلية محددة ═══
 const A = require('../src/drivers/srt/at');
 const G = require('../src/drivers/srt/pages');
