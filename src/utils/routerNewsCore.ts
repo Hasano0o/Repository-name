@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'towers' | 'labs' | 'settings' | 'pro';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2027-01-01', drivers: ['greenpacket'], text: 'Green Packet D5H: إشارة أدق، فتح أسرع، وتثبيت ترددات أفضل (تجريبي)' },
   { at: '2027-01-01', drivers: ['huawei-lte'], text: 'CPE Ultra 6: إصلاح رسالة «ما يدعم تثبيت البرج» والدخول' },
   { at: '2027-01-01', drivers: ['greenpacket'], go: 'labs', text: 'Green Packet D5H-EA20: كل إعدادات الراوتر من التطبيق (تجريبي)' },
   { at: '2027-01-01', drivers: ['srt'], text: 'SRT875: «رجوع للتلقائي» بدون خطأ، والبديل عن تثبيت الترددات صار واضح' },
