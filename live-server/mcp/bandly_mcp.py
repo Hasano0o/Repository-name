@@ -343,7 +343,7 @@ def t_errors(a):
             j = json.loads(ln)
         except ValueError:
             continue
-        ts = j.get('ts') or j.get('time') or j.get('t') or 0
+        ts = j.get('at') or j.get('ts') or j.get('time') or j.get('t') or 0
         try:
             ts = float(ts) / (1000 if float(ts) > 1e12 else 1)
         except (TypeError, ValueError):
