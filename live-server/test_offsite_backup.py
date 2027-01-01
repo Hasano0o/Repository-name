@@ -26,7 +26,7 @@ class H(http.server.BaseHTTPRequestHandler):
         self.send_response(500 if FAIL[0] else 200); self.end_headers(); self.wfile.write(b'{"ok":true}')
 S = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=S.serve_forever, daemon=True).start()
 ENV = {**os.environ, "PATH": f"{B}:{os.environ['PATH']}", "BANDLY_DATA": str(T / "data"), "OFFSITE_OUT": str(T / "out"), "OFFSITE_BASES": str(R),
-       "OFFSITE_API": f"http://127.0.0.1:{S.server_port}", "OFFSITE_NGINX": str(T / "none"), "OFFSITE_WWW": str(W), "OFFSITE_WAIT": "0"}
+       "OFFSITE_API": f"http://127.0.0.1:{S.server_port}", "OFFSITE_NGINX": str(T / "none"), "OFFSITE_WWW": str(W), "OFFSITE_WAIT": "0", "OFFSITE_TV_KEY": str(R / "bandly-tv/key")}
 def run(pw=("كلمة-سر-123", "كلمة-سر-123"), *a):
     pid, fd = pty.fork()
     if pid == 0: os.execve(sys.executable, [sys.executable, str(HERE / "offsite_backup.py"), *a], ENV)
@@ -54,6 +54,15 @@ assert not [n for n in names if any(k in n for k in ("venv", ".bak", ".log", "bi
 assert sqlite3.connect(G / "root/bota/m.db").execute("select x from t").fetchone() == (7,)
 assert len(docs) == 2 and sqlite3.connect(G / "root/botb/ads.db").execute("select length(x) from t").fetchone() == (50000000,)
 assert "SECRETTOK" not in o and not list((T / "out").iterdir()), "باقي ملفات"
+got.clear(); w(R / "bandly-tv/key/key.p12", b"KEY\x00\x01"); 
+rc, o = run((), "--tv-key"); assert rc == 1 and "pass" in o and not got, o
+w(R / "bandly-tv/key/pass", "pw"); w(R / "bandly-tv/key/git", "DEPLOY")
+rc, o = run(("كلمة-سر-123",) * 2, "--tv-key"); assert rc == 0 and "✅" in o, o
+d = [x for p, x in got if p.endswith("sendDocument")]; assert len(d) == 1 and b"KEY\x00\x01" not in d[0]["document"]
+w(T / "k/x.enc", d[0]["document"]); subprocess.run(["bash", "-o", "pipefail", "-c", cmd.format("كلمة-سر-123")], cwd=T / "k", check=True)
+K = next((T / "k").glob("bandly-tv-key-*")); assert (K / "key/key.p12").read_bytes() == b"KEY\x00\x01" == (R / "bandly-tv/key/key.p12").read_bytes() and (K / "key/pass").read_text() == "pw" and not (K / "key/git").exists()
+assert not list((T / "out").iterdir())
+how = [x["text"].decode() for p, x in got if p.endswith("sendMessage")]; assert "bandly-tv-key-" in how[0], how
 FAIL[0] = 1; rc, o = run(); left = [p.name for p in (T / "out").iterdir()]
 assert rc == 1 and len(left) == 1 and left[0].endswith(".enc") and "SECRETTOK" not in o, (rc, o, left)
 print("all good")

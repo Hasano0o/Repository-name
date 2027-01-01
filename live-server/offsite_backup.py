@@ -3,6 +3,7 @@
 
     python3 offsite_backup.py          ← يسأل عن كلمة سر (مرتين) ثم يرسل
     python3 offsite_backup.py --dry    ← يعرض وش بيدخل وحجمه بس، بدون إرسال ولا كتابة
+    python3 offsite_backup.py --tv-key ← مفتاح توقيع Bandly TV بس، مشفّر بنفس الطريقة
 
 - المجلدات تنعرف من خدمات systemd الشغالة (WorkingDirectory / ExecStart تحت /root أو /opt)، فأي خدمة جديدة تدخل لحالها.
 - SQLite تنسخ بأمر backup (نسخة سليمة والخدمة شغالة). ما يوقف ولا يعدّل أي خدمة.
@@ -32,6 +33,7 @@ API = os.environ.get("OFFSITE_API", "https://api.telegram.org")
 BASES = os.environ.get("OFFSITE_BASES", "/root:/opt").split(":")
 UNITS = Path(os.environ.get("OFFSITE_UNITS", "/etc/systemd/system"))
 NGINX = Path(os.environ.get("OFFSITE_NGINX", "/etc/nginx"))
+TV_KEY = Path(os.environ.get("OFFSITE_TV_KEY", "/root/bandly-tv/key"))
 MAX_FILE = 40 * 1024 * 1024
 PART = 45 * 1024 * 1024  # حد البوت في تليجرام ٥٠ ميجا
 SKIP_DIRS = {"venv", ".venv", "env", "node_modules", "__pycache__", ".git", "dumps", "library", "reports", "router-knowledge",
@@ -153,7 +155,70 @@ def ask() -> str:
     return a
 
 
+def ship(tmp: Path, st: Path, name: str, stamp: str, tok: str, owner: int, env: dict, title: str = "نسخة السيرفر") -> bool:
+    """يضغط st ويشفّره ويتأكد إنه ينفتح، ثم يرسله للمالك"""
+    tgz = tmp / "b.tgz"
+    with tarfile.open(tgz, "w:gz") as t:
+        t.add(st, arcname=f"{name}-{stamp}")
+    enc = tmp / f"{name}-{stamp}.enc"
+    subprocess.run(ENC + ["-salt", "-in", str(tgz), "-out", str(enc), "-pass", "env:OFFSITE_PW"], check=True, env=env)
+    # نتأكد إنها تنفتح بنفس كلمة السر قبل الإرسال
+    chk = tmp / "chk.tgz"
+    subprocess.run(ENC + ["-d", "-in", str(enc), "-out", str(chk), "-pass", "env:OFFSITE_PW"], check=True, env=env)
+    with tarfile.open(chk) as t:
+        n = sum(1 for m in t if m.isfile())
+    print(f"✓ النسخة مشفّرة وتنفتح: {n} ملف، {enc.stat().st_size / 1e6:.2f} ميجا")
+    parts = []
+    with open(enc, "rb") as f:
+        i = 0
+        while chunk := f.read(PART):
+            i += 1
+            q = tmp / f"{name}-{stamp}.enc.{i:02d}"
+            q.write_bytes(chunk)
+            parts.append(q)
+    for i, q in enumerate(parts, 1):
+        if not post(tok, "sendDocument", {"chat_id": owner, "caption": f"{title} {stamp} — {i}/{len(parts)}"}, q):
+            shutil.move(str(enc), OUT / enc.name)
+            print(f"✗ الإرسال وقف عند {i}/{len(parts)}. النسخة المشفّرة محفوظة: {OUT / enc.name}")
+            return False
+        print(f"  ✓ انرسل {i}/{len(parts)}")
+    how = (f"الاسترجاع: حط الأجزاء في مجلد واحد ثم:\ncat {name}-{stamp}.enc.* | {' '.join(ENC)} -d | tar xz\n"
+           "يسألك عن كلمة السر. بدونها ما تنفتح النسخة.")
+    if not post(tok, "sendMessage", {"chat_id": owner, "text": how}):
+        print(how)
+    print("✅ وصلتك النسخة في تليجرام")
+    return True
+
+
+def tv_key() -> int:
+    """مفتاح توقيع Bandly TV لحاله (موافقة حسن ١ يناير ٢٠٢٧): قراءة بس، المفتاح ما يتغيّر ولا ينتقل"""
+    files = [TV_KEY / "key.p12", TV_KEY / "pass"]  # التوقيع بس — مفتاح سحب GitHub (key/git) ينعمل غيره بسهولة
+    miss = [p.name for p in files if not p.is_file() or not p.stat().st_size]
+    if miss:
+        sys.exit(f"✗ ناقص في {TV_KEY}: {', '.join(miss)} — ما انرسل شي")
+    print("الملفات:")
+    for p in files:
+        print(f"  {p.relative_to(TV_KEY)} ({p.stat().st_size} بايت)")
+    try:
+        tok, owner = target()
+    except Exception:
+        sys.exit("✗ ما لقيت توكن بوت الإدارة أو رقم المالك")
+    env = {**os.environ, "OFFSITE_PW": ask()}
+    OUT.mkdir(parents=True, exist_ok=True)
+    os.chmod(OUT, 0o700)
+    tmp = Path(tempfile.mkdtemp(prefix="tmp-", dir=OUT))
+    try:
+        st = tmp / "files"
+        for p in files:
+            copy(p, st / "key" / p.name)
+        return 0 if ship(tmp, st, "bandly-tv-key", time.strftime("%Y%m%d-%H%M"), tok, owner, env, "مفتاح توقيع Bandly TV") else 1
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def main() -> int:
+    if "--tv-key" in sys.argv:
+        return tv_key()
     dry = "--dry" in sys.argv
     us = units()
     texts = [unit_text(u) for u in us]
@@ -222,36 +287,8 @@ def main() -> int:
         if bad:
             print("✗ ملفات ما انسخت — وقفت قبل الإرسال:\n  " + "\n  ".join(bad))
             return 1
-        tgz = tmp / "b.tgz"
-        with tarfile.open(tgz, "w:gz") as t:
-            t.add(st, arcname=f"server-{stamp}")
-        enc = tmp / f"server-{stamp}.enc"
-        subprocess.run(ENC + ["-salt", "-in", str(tgz), "-out", str(enc), "-pass", "env:OFFSITE_PW"], check=True, env=env)
-        # نتأكد إنها تنفتح بنفس كلمة السر قبل الإرسال
-        chk = tmp / "chk.tgz"
-        subprocess.run(ENC + ["-d", "-in", str(enc), "-out", str(chk), "-pass", "env:OFFSITE_PW"], check=True, env=env)
-        with tarfile.open(chk) as t:
-            n = sum(1 for m in t if m.isfile())
-        print(f"✓ النسخة مشفّرة وتنفتح: {n} ملف، {enc.stat().st_size / 1e6:.0f} ميجا")
-        parts = []
-        with open(enc, "rb") as f:
-            i = 0
-            while chunk := f.read(PART):
-                i += 1
-                q = tmp / f"server-{stamp}.enc.{i:02d}"
-                q.write_bytes(chunk)
-                parts.append(q)
-        for i, q in enumerate(parts, 1):
-            if not post(tok, "sendDocument", {"chat_id": owner, "caption": f"نسخة السيرفر {stamp} — {i}/{len(parts)}"}, q):
-                shutil.move(str(enc), OUT / enc.name)
-                print(f"✗ الإرسال وقف عند {i}/{len(parts)}. النسخة المشفّرة محفوظة: {OUT / enc.name}")
-                return 1
-            print(f"  ✓ انرسل {i}/{len(parts)}")
-        how = (f"الاسترجاع: حط الأجزاء في مجلد واحد ثم:\ncat server-{stamp}.enc.* | {' '.join(ENC)} -d | tar xz\n"
-               "يسألك عن كلمة السر. بدونها ما تنفتح النسخة.")
-        if not post(tok, "sendMessage", {"chat_id": owner, "text": how}):
-            print(how)
-        print("✅ وصلتك النسخة في تليجرام")
+        if not ship(tmp, st, "server", stamp, tok, owner, env):
+            return 1
         return 0
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
