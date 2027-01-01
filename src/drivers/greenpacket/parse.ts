@@ -11,7 +11,7 @@
  *             (قائمة فاضية = تلقائي) — الكتابة Items بـ OperateType insert/delete/none مثل صفحة LookBand
  *   البرج: cellselect/config {Config: AutoSelect | PreferredListing} + cellselect/preferredlist Items
  */
-import { Signal, CellTower, Carrier, NetworkModeOption, ConnectedDevice, SmsMessage } from '../types';
+import { Signal, CellTower, Carrier, NetworkModeOption, ConnectedDevice, SmsMessage, ApnProfile, PortRule } from '../types';
 
 const num = (v: unknown, lo: number, hi: number): number | undefined => {
   const m = String(v ?? '').match(/-?\d+(\.\d+)?/);
@@ -145,16 +145,26 @@ export function signalFrom(r: GpRaw): Signal {
   return s;
 }
 
+/** D5H بدون cainfo: برج 4G وبرج 5G من نفس قراءات اللوحة (التردد من deviceradioinfo) */
+function dashCells(r: GpRaw): CaCell[] {
+  const s = signalFrom(r), out: CaCell[] = [];
+  const lb = bandOf(s.band)?.band, nb = bandOf(s.nrBand, undefined, 'NR')?.band;
+  if (r.lte && lb && s.rsrp !== undefined) out.push({ tech: 'LTE', band: lb, pci: s.pci, rsrp: s.rsrp, rsrq: s.rsrq, sinr: s.sinr, rssi: s.rssi, primary: true });
+  if (r.g5 && nb && s.nrRsrp !== undefined) out.push({ tech: 'NR', band: nb, pci: s.nrPci, rsrp: s.nrRsrp, rsrq: s.nrRsrq, sinr: s.nrSinr, primary: true });
+  return out;
+}
+const shown = (r: GpRaw) => { const c = caCells(r.ca); return c.length ? c : dashCells(r); };
+
 export function cellsFrom(r: GpRaw): CellTower[] {
   const s = signalFrom(r);
-  return caCells(r.ca).map(c => ({
+  return shown(r).map(c => ({
     kind: c.primary ? (c.tech === 'NR' && s.network !== '5G SA' ? 'secondary' : 'serving') : 'secondary',
     tech: c.tech, band: c.band, arfcn: c.arfcn, pci: c.pci, rsrp: c.rsrp, rsrq: c.rsrq, sinr: c.sinr, rssi: c.rssi,
   } as CellTower));
 }
 
 export function carriersFrom(r: GpRaw): Carrier[] {
-  return caCells(r.ca).map(c => ({ tech: c.tech, band: c.band, role: c.primary ? 'PCC' as const : 'SCC' as const, arfcn: c.arfcn, pci: c.pci, bandwidth: c.bw, rsrp: c.rsrp, rsrq: c.rsrq }));
+  return shown(r).map(c => ({ tech: c.tech, band: c.band, role: c.primary ? 'PCC' as const : 'SCC' as const, arfcn: c.arfcn, pci: c.pci, bandwidth: c.bw, rsrp: c.rsrp, rsrq: c.rsrq }));
 }
 
 /** جيران من sortedcelllist (الشكل مو مؤكد — نقرأ اللي نعرفه بس) */
@@ -238,3 +248,24 @@ export const ssidError = (n: string) => (!n || n.length > 32 ? 'اسم الشب�
 export const wifiPassError = (p: string) =>
   p.length < 8 || p.length > 32 || /\s/.test(p) || /[一-龥]/.test(p) ? 'كلمة مرور الواي فاي في راوترك لازم تكون من ٨ إلى ٣٢ حرف بدون مسافات.' : null;
 export const isIPv4 = (ip: string) => /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/.test(ip);
+
+// ═══ APN و فتح المنافذ ═══
+const AUTHS = ['None', 'PAP', 'CHAP', 'PAP/CHAP'];
+/** أرقام شاشة الشبكة (0 بدون · 1 PAP · 2 CHAP · 3 تلقائي) ↔ نصوص الراوتر */
+export const apnAuth = (code: string) => AUTHS[Number(code)] ?? 'None';
+export function apnsFrom(r: any, stats?: any): ApnProfile[] {
+  const live = (Array.isArray(stats?.ApnList) ? stats.ApnList : []).filter((x: any) => x?.ApnName && (x.IpAddress || x.Ipv6Address)).map((x: any) => String(x.ApnName).toLowerCase());
+  const rows = (Array.isArray(r?.Items) ? r.Items : []).filter((x: any) => x?.IndexId !== undefined).map((x: any) => ({
+    index: String(x.IndexId), name: String(x.ApnName ?? ''), apn: String(x.ApnName ?? ''), username: String(x.UserName ?? ''),
+    authMode: String(Math.max(0, AUTHS.findIndex(a => a.toLowerCase() === String(x.Auth ?? '').toLowerCase()))), ipType: x.IpType === undefined ? undefined : String(x.IpType), current: false,
+  }));
+  const cur = rows.find((x: ApnProfile) => x.apn && live.includes(x.apn.toLowerCase())) ?? rows[0];
+  if (cur) cur.current = true;
+  return rows;
+}
+export const portProto = (p: PortRule['proto']) => (p === 'tcp' ? 'TCP' : p === 'udp' ? 'UDP' : 'Both');
+export const portsFrom = (rows: any[]): PortRule[] => rows.map(x => ({
+  name: String(x.Application ?? ''), on: x.Enable === true || x.Enable === 1 || /^(true|1|enable)$/i.test(String(x.Enable)), ip: String(x.IpAddress ?? ''),
+  from: Number(x.PortFrom) || 0, to: Number(x.PortFrom) || 0, lanFrom: Number(x.PortTo) || undefined,
+  proto: /^tcp$/i.test(String(x.Protocol)) ? 'tcp' as const : /^udp$/i.test(String(x.Protocol)) ? 'udp' as const : 'both' as const,
+}));

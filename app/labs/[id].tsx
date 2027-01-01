@@ -5,14 +5,18 @@
  * كل أمر من خلال routerWrite (قفل الراوتر — ما يتداخل مع المراقبة أو أمر ثاني).
  */
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, StyleSheet } from 'react-native';
+import { ActivityIndicator, Alert, Linking, StyleSheet } from 'react-native';
 import { ScrollView, View, Text, Pressable } from '../../src/i18n/rn';
-import { useLocalSearchParams, useFocusEffect } from 'expo-router';
-import { SavedRouter, getRouter } from '../../src/store/routers';
+import { useLocalSearchParams, useFocusEffect, Stack } from 'expo-router';
+import { SavedRouter, getRouter, setPassword } from '../../src/store/routers';
 import { withSession, routerWrite } from '../../src/store/sessions';
 import { reportError, sendSupportReport, diagText } from '../../src/services/errors';
 import { devLab, UNLOCK_TEST_ID } from '../../src/utils/devLab';
 import { UNLOCK_STEPS } from '../../src/drivers/zte/cellUnlockTest';
+import { LabForm } from '../../src/ui/LabForm';
+import { isNoChange } from '../../src/drivers/noChange';
+import { forgetRejected } from '../../src/utils/savedPassGuard';
+import { tr } from '../../src/i18n';
 import { progress } from '../../src/ui/Progress';
 import type { LabItem } from '../../src/drivers/types';
 import type { ModInfo } from '../../src/drivers/mods';
@@ -32,15 +36,20 @@ export default function LabsScreen() {
   const [model, setModel] = useState('');
   const [mods, setMods] = useState<ModInfo | null>(null);
   const [fixed, setFixed] = useState<FixedNotice[]>([]);
+  /** إعدادات صفحة الراوتر كاملة (Green Packet) — الأقسام مسكّرة وتنفتح بالضغط */
+  const [full, setFull] = useState(false);
+  const [openG, setOpenG] = useState<string | null>(null);
 
   const load = useCallback(async (r: SavedRouter) => {
     try {
-      const { l, m, x } = await withSession(r, async d => ({
+      const { l, m, x, f } = await withSession(r, async d => ({
+        f: !!d.labsAreSettings,
         x: d.getMods ? await d.getMods().catch(() => null) : null,
         l: d.getLabs ? await d.getLabs() : [],
         m: d.getDeviceDetails ? await d.getDeviceDetails().then(x => String(x.model ?? '')).catch(() => '') : '',
       }), false);
       setItems(l);
+      setFull(f);
       setModel(m);
       const md = x ?? await savedMods(r.id);
       setMods(md && (md.kind === 'hidden-luci' || md.tools.length || md.other.length) ? md : null);
@@ -95,15 +104,19 @@ export default function LabsScreen() {
         }, { label: it.title });
         const r = typeof res === 'object' && res ? res : { msg: res || undefined };
         if ('variant' in r && r.variant) reportVariant(info.driverId, model, it.id, r.variant);
+        if ('savePassword' in r && r.savePassword) { await setPassword(info.id, r.savePassword); forgetRejected(info.host); }
+        if ('url' in r && r.url) await Linking.openURL(r.url);
         markOk(info.id, info.driverId, it.id);
         setNote(n => ({ ...n, [it.id]: { ok: true, msg: r.msg || 'تم' } }));
         finish(r.msg || 'تم');
       } catch (e: any) {
         const m = String(e?.message ?? e);
         finish(m);
+        // رفضناه قبل ما نرسل شي (خانة ناقصة…) — مو خطأ في الميزة ولا ينرسل
+        if (isNoChange(e)) { setNote(n => ({ ...n, [it.id]: { ok: false, msg: m } })); return; }
         setNote(n => ({ ...n, [it.id]: { ok: false, msg: m + ' — وصلنا الخطأ ونصلحه' } }));
         markFail(info.id, info.driverId, it.id);
-        reportError(`lab-${it.id.split(':')[0]}`, new Error(`${it.cmd ?? it.id}${value !== undefined ? '=' + value : ''} · ${m}`), info);
+        reportError(`lab-${it.id.split(':')[0]}`, new Error(`${it.cmd ?? it.id}${value !== undefined && it.kind !== 'form' ? '=' + value : ''} · ${m}`), info);
       } finally {
         setBusy(null);
         await load(info);
@@ -121,9 +134,10 @@ export default function LabsScreen() {
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
+      {full && <Stack.Screen options={{ title: tr('كل إعدادات الراوتر') }} />}
       <View style={[s.banner, { backgroundColor: tBg('#fff6e8') }]}>
-        <Text style={s.bannerTitle}>مزايا تجريبية 🧪</Text>
-        <Text style={s.bannerTxt}>ميزات لقيناها في صفحة راوترك نفسه وأضفناها قبل ما تنجرّب على كل الموديلات. لو وحدة ما مشت، الخطأ يوصلنا تلقائي ونصلحها.</Text>
+        <Text style={s.bannerTitle}>{full ? 'كل إعدادات الراوتر' : 'مزايا تجريبية 🧪'}</Text>
+        {full ? <Text style={s.bannerTxt}>نفس إعدادات صفحة راوترك، واضغط أي قسم يفتح. لسا تجريبية: كل تغيير نقراه بعدها ونتأكد، ولو ما مشى الخطأ يوصلنا ونصلحه.</Text> : <Text style={s.bannerTxt}>ميزات لقيناها في صفحة راوترك نفسه وأضفناها قبل ما تنجرّب على كل الموديلات. لو وحدة ما مشت، الخطأ يوصلنا تلقائي ونصلحها.</Text>}
       </View>
 
       {fixed.map(f => (
@@ -144,8 +158,13 @@ export default function LabsScreen() {
 
       {groups.map(([g, list]) => (
         <View key={g} style={s.card}>
-          <Text style={s.group}>{g}</Text>
-          {list.map(it => {
+          {full ? (
+            <Pressable onPress={() => setOpenG(x => (x === g ? null : g))} accessibilityRole="button" accessibilityState={{ expanded: openG === g }} style={s.head}>
+              <Text style={s.headTxt}>{g}</Text>
+              <Text style={s.headSign}>{openG === g ? '−' : '+'}</Text>
+            </Pressable>
+          ) : <Text style={s.group}>{g}</Text>}
+          {(!full || openG === g) && list.map(it => {
             const n = note[it.id];
             const on = it.value === '1';
             return (
@@ -163,9 +182,10 @@ export default function LabsScreen() {
                     </Pressable>
                   )}
                   {it.kind === 'action' && busy !== it.id && (
-                    <Pressable onPress={() => run(it)} accessibilityRole="button" style={s.btn}><Text style={s.btnTxt}>شغّل</Text></Pressable>
+                    <Pressable onPress={() => run(it)} accessibilityRole="button" style={s.btn}><Text style={s.btnTxt}>{it.btn ?? 'شغّل'}</Text></Pressable>
                   )}
                 </View>
+                {it.kind === 'form' && <LabForm item={it} disabled={!!busy} onSubmit={v => run(it, v)} />}
                 {it.kind === 'choice' && (
                   <View style={s.opts}>
                     {(it.options ?? []).map(o => {
@@ -207,6 +227,9 @@ const s = StyleSheet.create({
   empty: { color: C.sub, textAlign: 'center', marginTop: 24 },
   card: { backgroundColor: C.card, borderRadius: 16, borderWidth: 1, borderColor: C.cardBorder, padding: 14, marginBottom: 12 },
   group: { fontSize: 13, fontWeight: '800', color: C.blue, textAlign: 'right', marginBottom: 6 },
+  head: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 },
+  headTxt: { fontSize: 15, fontWeight: '800', color: C.text, textAlign: 'right', flexShrink: 1 },
+  headSign: { fontSize: 22, fontWeight: '700', color: C.blue, paddingHorizontal: 6 },
   item: { paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.cardBorder },
   row: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10 },
   title: { fontSize: 15, fontWeight: '700', color: C.text, textAlign: 'right' },

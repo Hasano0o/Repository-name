@@ -70,7 +70,7 @@ export function buildFeatureGroups(info: SavedRouter, f: FeatFlags | undefined, 
         cell && { key: 'rooms', title: 'الواي فاي بالغرف', icon: 'wifi', color: BLUE, onPress: go(`/rooms/${rid}`) },
         { key: 'lag', title: 'كاشف اللاق', icon: 'target', color: TEAL, onPress: go(`/lag/${rid}`) },
         { key: 'monitor', title: 'المراقبة', icon: 'bell', color: VIOLET, onPress: go('/monitor') },
-        !zxWired && LAB_DRIVERS.includes(info.driverId) && { key: 'labs', title: 'مزايا تجريبية', icon: 'spark', color: AMBER, onPress: go(`/labs/${rid}`) },
+        !zxWired && LAB_DRIVERS.includes(info.driverId) && { key: 'labs', title: info.driverId === 'greenpacket' ? 'كل إعدادات الراوتر' : 'مزايا تجريبية', icon: 'spark', color: AMBER, onPress: go(`/labs/${rid}`) },
       ]),
     },
     {

@@ -301,14 +301,26 @@ export interface Carrier {
 }
 
 /** ميزة تجريبية من كود صفحة الراوتر (شاشة «مزايا تجريبية») */
+export interface LabField {
+  key: string;
+  label: string;
+  /** password: ما تتعبّى من الراوتر أبداً · switch: "1"/"0" */
+  type: 'text' | 'password' | 'choice' | 'switch';
+  value: string;
+  options?: { value: string; label: string }[];
+  hint?: string;
+}
 export interface LabItem {
   id: string;
   /** القسم (للتجميع في الشاشة) */
   group: string;
   title: string;
   desc?: string;
-  /** toggle = تشغيل/إطفاء (value "1"/"0") · choice = خيارات · action = زر · info = قراءة بس */
-  kind: 'toggle' | 'choice' | 'action' | 'info';
+  /** toggle = تشغيل/إطفاء (value "1"/"0") · choice = خيارات · action = زر · info = قراءة بس · form = خانات (تنرسل JSON) */
+  kind: 'toggle' | 'choice' | 'action' | 'info' | 'form';
+  fields?: LabField[];
+  /** نص الزر (action / form) — الافتراضي «شغّل» / «احفظ» */
+  btn?: string;
   value?: string;
   options?: { value: string; label: string }[];
   rows?: { label: string; value: string }[];
@@ -587,7 +599,7 @@ export interface RouterDriver {
    * ينفّذ ميزة تجريبية — value للخيارات/التشغيل ("1"/"0") · prefer = الصيغة اللي نجحت عند الأعضاء (من الرسيفر).
    * يرجّع رسالة، أو {msg, variant} لو الميزة لها صيغ بديلة (الصيغة اللي نجحت تنرسل للرسيفر).
    */
-  runLab?(id: string, value?: string, prefer?: string): Promise<string | void | { msg?: string; variant?: string }>;
+  runLab?(id: string, value?: string, prefer?: string): Promise<string | void | { msg?: string; variant?: string; url?: string; savePassword?: string }>;
   /**
    * دخول برمز من شاشة الجهاز (أداة MONDO على Inseego 8800L — ٢١ نوفمبر): needed() = true ← صفحة الراوتر تعرض خانة الرمز.
    * submit يرمي برسالة واضحة لو الرمز غلط/انتهى.
@@ -601,6 +613,8 @@ export interface RouterDriver {
   setWifiPower?(band: '2.4' | '5', percent: number): Promise<void>;
   /** الجهاز نفسه ما فيه واي فاي (أنتينا خارجية) — شاشة القناة تعرض هالجملة بدل «ما قدرنا نقرأ» */
   noWifi?: string;
+  /** getLabs هنا = إعدادات صفحة الراوتر كاملة (مو تجارب متفرقة) — اسم الشاشة يتغيّر */
+  labsAreSettings?: boolean;
   /** إعدادات الجهاز مدعومة كاملة — صفحة الراوتر ما تعرض كرت «ساعدنا نفتح لك تغيير الإعدادات» (WIS ٤ ديسمبر) */
   settingsKnown?: boolean;
   /** اتجاه الراوتر بالدرجات من بوصلته الداخلية (زيكسل FWA505 الخارجي — oid=azimuth). accuracy 0–3 */

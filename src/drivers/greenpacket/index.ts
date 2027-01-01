@@ -17,9 +17,11 @@
 import { nameIn, saveName } from '../hostName';
 import {
   RouterDriver, Capability, Signal, NetworkInfo, SignalSnapshot, CellTower, BandConfig, ActiveLock, CellLockTarget, CellLockState,
-  ConnectedDevice, DeviceDetails, Carrier, SmsMessage, RouterExtras, WifiRadio, AntennaSetInfo, LabItem,
+  ConnectedDevice, DeviceDetails, Carrier, SmsMessage, RouterExtras, WifiRadio, AntennaSetInfo, LabItem, ApnProfile, PortRule,
 } from '../types';
 import { gpLabs, gpRunLab } from './labs';
+import { GpSettings } from './settings';
+import { privateIp } from '../huawei/ports';
 import { LockSnapshot, restoreMismatch } from '../lockSnapshot';
 import { noChange, markNoChange } from '../noChange';
 import * as urlf from '../urlFilter';
@@ -29,7 +31,7 @@ import { buildSnapshot } from '../../utils/snapshot';
 import { ModelProfile } from '../models';
 import {
   GpRaw, signalFrom, cellsFrom, carriersFrom, neighborsFrom, lockedRows, bandSubmit, bandNo, BandRow, modesFrom, modeOptions, GpMode,
-  devicesFrom, smsFrom, ssidError, wifiPassError, isIPv4, caCells, workModeOf, antennasFrom,
+  devicesFrom, smsFrom, ssidError, wifiPassError, isIPv4, caCells, workModeOf, antennasFrom, apnsFrom, apnAuth, portsFrom, portProto,
 } from './parse';
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
@@ -41,6 +43,7 @@ const isTimeout = (e: unknown) => /timed? ?out|timeout|abort|ما رد/i.test(St
 const CAINFO = '/dashboard/radio/cainfo';
 /** الراوتر خادمه ضعيف — أكثر من كذا قراءة مع بعض تعلّقه */
 const MAX_READS = 3;
+const GP_PORT_MAX = 16;
 interface GpLockData { lte: number[]; nr: number[]; cfg: string; cells: any[]; mode: string }
 
 export class GreenPacketDriver implements RouterDriver {
@@ -195,9 +198,77 @@ export class GreenPacketDriver implements RouterDriver {
     }
     return raw;
   }
-  /** «مزايا تجريبية» — حمل الراوتر · Gaming Turbo · قراءات المهندس (greenpacket/labs.ts) */
-  async getLabs(): Promise<LabItem[]> { return gpLabs({ get: p => this.get(p), post: (p, b) => this.post(p, b) }); }
-  async runLab(id: string, value?: string, prefer?: string) { return gpRunLab({ get: p => this.get(p), post: (p, b) => this.post(p, b) }, id, value, prefer); }
+  /** كل إعدادات صفحة الراوتر (settings.ts) + حمل الراوتر · Gaming Turbo · قراءات المهندس (labs.ts) */
+  labsAreSettings = true;
+  private settings = new GpSettings({
+    get: (p, t) => this.get(p, t), post: (p, b, t) => this.req('POST', p, b, { timeout: t }), del: (p, b) => this.del(p, b),
+  }, () => this.base());
+  async getLabs(): Promise<LabItem[]> {
+    const own = await this.settings.items();
+    return [...own, ...await gpLabs({ get: p => this.get(p), post: (p, b) => this.post(p, b) })];
+  }
+  async runLab(id: string, value?: string, prefer?: string) {
+    if (id === 'gp-turbo') return gpRunLab({ get: p => this.get(p), post: (p, b) => this.post(p, b) }, id, value, prefer);
+    return this.settings.run(id, value);
+  }
+
+  // ═══ APN (apnmanagement) — الصفحة ترسل القائمة كاملة والمعدّل OperateType=update ═══
+  async getApnProfiles(): Promise<ApnProfile[]> {
+    const [r, st] = await Promise.all([this.get('/setting/network/apnmanagement'), this.get('/status/statistics').catch(() => null)]);
+    return apnsFrom(r, st);
+  }
+  async setApn(p: { index: string; name: string; apn: string; username?: string; password?: string; authMode?: string }): Promise<void> {
+    const apn = p.apn.trim(), user = (p.username ?? '').trim();
+    if (!apn || apn.length > 32) throw noChange('اسم APN لازم يكون من ١ إلى ٣٢ حرف — ما غيّرنا شي.');
+    if (user.length > 64 || (p.password ?? '').length > 64) throw noChange('اسم المستخدم وكلمة المرور حدهم ٦٤ حرف — ما غيّرنا شي.');
+    const path = '/setting/network/apnmanagement';
+    const items: any[] = (await this.get(path))?.Items ?? [];
+    const cur = items.find(x => String(x?.IndexId) === p.index);
+    if (!cur) throw noChange('ما لقينا ملف الاتصال في راوترك — ما غيّرنا شي.');
+    const next = { ...cur, ApnName: apn, UserName: user, Password: p.password || cur.Password, Auth: p.authMode === undefined ? cur.Auth : apnAuth(p.authMode), OperateType: 'update' };
+    if (['ApnName', 'UserName', 'Password', 'Auth'].every(k => String(next[k] ?? '') === String(cur[k] ?? ''))) return;
+    await this.post(path, { Items: items.map(x => (x === cur ? next : x)) });
+    await sleep(3000);
+    const got = ((await this.get(path))?.Items ?? []).find((x: any) => String(x?.IndexId) === p.index);
+    if (String(got?.ApnName) !== apn || String(got?.UserName ?? '') !== user) throw new Error('الراوتر قبل أمر APN بس القراءة بعده مختلفة');
+  }
+
+  // ═══ فتح المنافذ (portforwarding) — صفحته منفذ واحد لكل قاعدة، ١٦ قاعدة ═══
+  private async portRows(): Promise<{ all: any; rows: any[] }> {
+    const all = await this.get('/setting/firewall/portforwarding');
+    if (!Array.isArray(all?.PortForwardings)) throw noChange('راوترك ما عطانا قائمة المنافذ — ما غيّرنا شي.');
+    return { all, rows: all.PortForwardings };
+  }
+  async addPort(r: PortRule): Promise<void> {
+    if (!isIPv4(r.ip)) throw noChange('عنوان الجهاز غير صحيح — ما غيّرنا شي.');
+    if (r.from !== r.to) throw noChange('صفحة راوترك تفتح منفذ واحد في كل قاعدة — أضف كل منفذ لحاله. ما غيّرنا شي.');
+    const { all, rows } = await this.portRows();
+    if (rows.length >= GP_PORT_MAX) throw noChange('راوترك ما يقبل أكثر من ١٦ منفذ — احذف واحد أول.');
+    if (portsFrom(rows).some(x => x.from === r.from && (x.proto === r.proto || x.proto === 'both' || r.proto === 'both'))) throw noChange('المنفذ مفتوح من قبل — ما غيّرنا شي.');
+    const num = rows.length ? typeof rows[0].PortFrom !== 'string' : true;
+    await this.post('/setting/firewall/portforwarding', { ...all, PortForwardings: [...rows, {
+      Application: r.name.trim().slice(0, 32) || `Port${r.from}`, PortFrom: num ? r.from : String(r.from), Protocol: portProto(r.proto), IpAddress: r.ip,
+      PortTo: num ? r.lanFrom ?? r.from : String(r.lanFrom ?? r.from), Enable: true, IndexId: '', OperateType: 'insert',
+    }] });
+  }
+  async editPort(r: PortRule, on?: boolean): Promise<void> {
+    const { all, rows } = await this.portRows();
+    const i = portsFrom(rows).findIndex(x => x.ip === r.ip && x.from === r.from && x.proto === r.proto);
+    if (i < 0) throw noChange('ما لقينا المنفذ في راوترك — ما غيّرنا شي.');
+    if (on === undefined) await this.del('/setting/firewall/portforwarding', { PortForwardings: [{ ...rows[i], OperateType: 'delete' }] });
+    else await this.post('/setting/firewall/portforwarding', { ...all, PortForwardings: rows.map((x, k) => (k === i ? { ...x, Enable: on, OperateType: 'update' } : x)) });
+  }
+  // ═══ التحديث التلقائي (otaupgrade/config: HTTP = تلقائي · Disable = يدوي) ═══
+  async setAutoUpdate(on: boolean): Promise<void> {
+    await this.post('/update/otaupgrade/config', { AutoUpdateStatus: on ? 'HTTP' : 'Disable' });
+  }
+  async getRoaming(): Promise<{ home?: string; serving?: string }> {
+    const [d, nsa, nr] = await Promise.all([
+      this.get('/setting/deviceinfo').catch(() => null), this.get('/dashboard/radio/nsacellinfo').catch(() => null), this.get('/dashboard/radio/nrcellinfo').catch(() => null),
+    ]);
+    const five = (v: unknown) => String(v ?? '').replace(/\D/g, '').slice(0, 5) || undefined;
+    return { home: five(d?.IMSI), serving: five(nsa?.PLMN) ?? five(nr?.NR_PLMN) };
+  }
   /** منافذ الأنتنا (D5H: status/wanstatus RSRP0/RSRP1) */
   async getAntennas(): Promise<AntennaSetInfo[]> {
     const w = await this.get('/status/wanstatus').catch(() => null);
@@ -226,7 +297,8 @@ export class GreenPacketDriver implements RouterDriver {
   async getNetworkInfo(): Promise<NetworkInfo> {
     const r = await this.raw();
     const connected = r.inet ? String(r.inet.Status) === 'Connected' : (await this.wanUp()) ?? !!r.radio?.WANExternalIPAddress;
-    return { operator: r.inet?.Operator ? String(r.inet.Operator) : undefined, connected, mode: signalFrom(r).network, supports5g: true };
+    const plmn = String(r.nsa?.PLMN || r.nr?.NR_PLMN || '').match(/^\d{5,6}$/)?.[0];
+    return { operator: r.inet?.Operator ? String(r.inet.Operator) : undefined, connected, mode: signalFrom(r).network, supports5g: true, ...(plmn ? { plmn } : {}) };
   }
   async isConnected(): Promise<boolean> {
     try { return String((await this.get('/dashboard/internetinfo'))?.Status) === 'Connected'; } catch (e) { if (/انتهت الجلسة/.test(String((e as any)?.message ?? e))) throw e; }
@@ -236,12 +308,15 @@ export class GreenPacketDriver implements RouterDriver {
     try { return !!(await this.get('/dashboard/radio/deviceradioinfo'))?.WANExternalIPAddress; } catch { return false; }
   }
   async getDeviceDetails(): Promise<DeviceDetails> {
-    const [d, w, i] = await Promise.all([
+    const [d, w, i, ws] = await Promise.all([
       this.get('/setting/deviceinfo').catch(() => ({} as any)), this.get('/dashboard/waninfo').catch(() => ({} as any)),
-      this.get('/dashboard/internetinfo').catch(() => ({} as any)),
+      this.get('/dashboard/internetinfo').catch(() => ({} as any)), this.get('/status/wanstatus').catch(() => ({} as any)),
     ]);
+    const dns = [ws.WanStatus?.PrimaryDns, ws.WanStatus?.SecondaryDns].filter(Boolean).join(' · ') || w.DnsServer;
     const ip = w.IpAddress || (await this.get('/dashboard/radio/deviceradioinfo').catch(() => ({} as any))).WANExternalIPAddress;
-    return { model: d.ProductModel, software: d.SoftwareVersion, hardware: d.HardwareVersion, wanIp: ip, operator: i.Operator };
+    return { model: d.ProductModel, software: d.SoftwareVersion, hardware: d.HardwareVersion, wanIp: ip, operator: i.Operator,
+      ...(/^\d{14,17}$/.test(String(d.IMEI ?? '')) ? { imei: String(d.IMEI) } : {}), ...(dns ? { dns: String(dns) } : {}),
+      ...(ws.ConnectionStatus?.USIMStatus ? { simStatus: String(ws.ConnectionStatus.USIMStatus) } : {}) };
   }
 
   async reboot(): Promise<void> {
@@ -514,13 +589,21 @@ export class GreenPacketDriver implements RouterDriver {
   // ═══ مركز التحكم ═══
   async getExtras(): Promise<RouterExtras> {
     const safe = (p: string) => this.get(p).catch(() => null);
-    const [dmz, upnp, ap, sec] = await Promise.all([
+    const [dmz, upnp, ap, sec, pf, ota, dev, radio] = await Promise.all([
       safe('/setting/firewall/dmzsetting'), safe('/setting/firewall/upnpsetting'), safe('/setting/wifi/wlanapsetting'), safe('/setting/wifi/wlanapsecurity'),
+      safe('/setting/firewall/portforwarding'), safe('/update/otaupgrade/config'), safe('/setting/deviceinfo'), safe('/dashboard/radio/deviceradioinfo'),
     ]);
     const ex: RouterExtras = { ...(await urlf.gpUrlRead(this.urlIo()).catch(() => ({}))) };
     const on = (v: unknown) => v === true || v === 1 || v === '1' || v === 'Enable' || v === 'true';
     if (dmz && dmz.DmzEnableStatus !== undefined) ex.dmz = { on: on(dmz.DmzEnableStatus), ip: String(dmz.DmzHostIpAddress ?? '') };
     if (upnp && upnp.UPnPServiceEnable !== undefined) ex.upnp = on(upnp.UPnPServiceEnable);
+    if (ex.upnp) {
+      const maps = (await safe('/setting/firewall/upnpforwarding'))?.UPnPForwardings;
+      if (Array.isArray(maps)) ex.upnpMaps = maps.map((m: any) => ({ app: String(m.Description ?? ''), ip: String(m.IpAddress ?? ''), port: String(m.FromWAN ?? ''), proto: String(m.Protocol ?? '') }));
+    }
+    if (Array.isArray(pf?.PortForwardings)) { ex.ports = portsFrom(pf.PortForwardings); ex.portMax = GP_PORT_MAX; ex.behindNat = privateIp(String(radio?.WANExternalIPAddress ?? '')); }
+    if (/^(http|disable)$/i.test(String(ota?.AutoUpdateStatus ?? ''))) ex.autoUpdate = /http/i.test(ota.AutoUpdateStatus);
+    if (dev?.RunningTime) ex.uptime = String(dev.RunningTime);
     const sets: any[] = Array.isArray(ap?.Settings) ? ap.Settings : [];
     const bands = sets.map(s => ({ band: String(s.Band).startsWith('5') ? '5' as const : '2.4' as const, on: s.WlanStatus === 'Enable' }));
     if (bands.length) ex.bands = bands;
