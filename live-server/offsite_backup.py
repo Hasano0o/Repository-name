@@ -6,7 +6,7 @@
 
 - المجلدات تنعرف من خدمات systemd الشغالة (WorkingDirectory / ExecStart تحت /root أو /opt)، فأي خدمة جديدة تدخل لحالها.
 - SQLite تنسخ بأمر backup (نسخة سليمة والخدمة شغالة). ما يوقف ولا يعدّل أي خدمة.
-- ما يدخل: venv، node_modules، السجلات، ملفات الأعضاء (dumps)، الملفات فوق ٤٠ ميجا، ومفاتيح التوقيع (تنذكر في الآخر).
+- ما يدخل: venv، node_modules، السجلات، ملفات الأعضاء (dumps)، الملفات فوق ٤٠ ميجا (إلا قواعد SQLite)، ومفاتيح التوقيع (تنذكر في الآخر).
 - الاسترجاع مكتوب في رسالة تليجرام نفسها. بدون كلمة السر ما ينفتح.
 """
 from __future__ import annotations
@@ -91,7 +91,7 @@ def walk(root: Path):
                 yield p, "key"
             elif low.endswith(SKIP_EXT) or ".bak" in low or ".safe-" in low:
                 continue
-            elif p.stat().st_size > MAX_FILE:
+            elif p.stat().st_size > MAX_FILE and not is_sqlite(p):  # قواعد البيانات تدخل مهما كبرت (ads.db ٧٠ ميجا)
                 yield p, "big"
             else:
                 yield p, None

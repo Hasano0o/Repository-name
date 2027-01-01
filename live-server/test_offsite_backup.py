@@ -8,6 +8,7 @@ w(R / "bota/bot.py", "TOKEN='1'"); w(R / "bota/.env", "A=1"); w(R / "bota/venv/l
 w(R / "botb/run.py", "b"); w(R / "botb/big.bin", b"0" * (41 * 1024 * 1024)); w(R / "botb/rel.jks", "k"); w(R / "idle/no.py", "x")
 w(W / "has-host.com/delivery/index.html", "<p>"); w(W / "has-host.com/dl/big.html", "x")
 c = sqlite3.connect(R / "bota/m.db"); c.execute("pragma journal_mode=wal"); c.execute("create table t(x)"); c.execute("insert into t values(7)"); c.commit()  # مفتوحة: الصف في الـ WAL
+k = sqlite3.connect(R / "botb/ads.db"); k.execute("create table t(x)"); k.execute("insert into t values(randomblob(50000000))"); k.commit(); k.close()
 w(B / "systemctl", f"""#!/bin/bash
 case "$*" in list-units*) echo "a.service loaded active running A"; echo "b.service loaded active running B"; echo "sys.service x x x";;
 *a.service) echo "WorkingDirectory={R}/bota"; echo "Environment=S=1";; *b.service) echo "ExecStart=/usr/bin/python3 {R}/botb/run.py";; *) echo "ExecStart=/usr/sbin/x";; esac""")
@@ -51,6 +52,7 @@ G = next((T / "r").glob("server-*")); names = {p.relative_to(G).as_posix() for p
 assert {"root/bota/bot.py", "root/bota/.env", "root/bota/m.db", "root/botb/run.py", "var/www/has-host.com/delivery/index.html", "crontab.txt", "systemd/a.service.txt"} <= names
 assert not [n for n in names if any(k in n for k in ("venv", ".bak", ".log", "big", ".jks", "idle", "sys.service"))]
 assert sqlite3.connect(G / "root/bota/m.db").execute("select x from t").fetchone() == (7,)
+assert len(docs) == 2 and sqlite3.connect(G / "root/botb/ads.db").execute("select length(x) from t").fetchone() == (50000000,)
 assert "SECRETTOK" not in o and not list((T / "out").iterdir()), "باقي ملفات"
 FAIL[0] = 1; rc, o = run(); left = [p.name for p in (T / "out").iterdir()]
 assert rc == 1 and len(left) == 1 and left[0].endswith(".enc") and "SECRETTOK" not in o, (rc, o, left)
