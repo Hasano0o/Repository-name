@@ -17,7 +17,7 @@
 import { nameIn, saveName } from '../hostName';
 import {
   RouterDriver, Capability, Signal, NetworkInfo, SignalSnapshot, CellTower, BandConfig, ActiveLock, CellLockTarget, CellLockState,
-  ConnectedDevice, DeviceDetails, Carrier, SmsMessage, RouterExtras, WifiRadio, AntennaSetInfo, LabItem, ApnProfile, PortRule,
+  ConnectedDevice, DeviceDetails, Carrier, SmsMessage, RouterExtras, WifiRadio, AntennaSetInfo, LabItem, ApnProfile, PortRule, Traffic,
 } from '../types';
 import { gpLabs, gpRunLab } from './labs';
 import { GpSettings } from './settings';
@@ -32,6 +32,7 @@ import { ModelProfile } from '../models';
 import {
   GpRaw, signalFrom, cellsFrom, carriersFrom, neighborsFrom, lockedRows, bandSubmit, bandNo, BandRow, modesFrom, modeOptions, GpMode,
   devicesFrom, smsFrom, ssidError, wifiPassError, isIPv4, caCells, workModeOf, antennasFrom, apnsFrom, apnAuth, portsFrom, portProto,
+  rawLine, wanBytes, rateOf, bandRowOut,
 } from './parse';
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
@@ -40,11 +41,19 @@ export const gpFatal = (e: unknown) => /انتهت الجلسة|تعذر الا�
 const V = '/web/v1';
 const is501 = (e: unknown) => /\(501\b/.test(String((e as any)?.message ?? e));
 const isTimeout = (e: unknown) => /timed? ?out|timeout|abort|ما رد/i.test(String((e as any)?.message ?? e));
-const CAINFO = '/dashboard/radio/cainfo';
+const CAINFO = '/dashboard/radio/cainfo', STATS = '/status/statistics', ENG = '/engineermode/radio/radioparainfo', SORTED = '/setting/network/cellselect/sortedcelllist';
+/** قراءات زيادة: لو علّقت ما توقف الباقي، ونريّح الراوتر منها */
+const EXTRA_READS = [CAINFO, STATS, ENG, SORTED];
 /** الراوتر خادمه ضعيف — أكثر من كذا قراءة مع بعض تعلّقه */
 const MAX_READS = 3;
 const GP_PORT_MAX = 16;
 interface GpLockData { lte: number[]; nr: number[]; cfg: string; cells: any[]; mode: string }
+
+/** اللي نعرفه عن كل راوتر ويبقى بين الجلسات (كل دخول درايفر جديد) — cainfo المعلّق كان يضيّع ١٠ ثواني في كل دخول */
+interface GpMemo { rest: Map<string, { until: number; fails: number; ok: boolean }>; extraKey: string; extraAt: number; eng?: any; sorted?: any; rawSig: string; portSig: string; tr?: { at: number; down: number; up: number } }
+const memos = new Map<string, GpMemo>();
+/** للاختبارات */
+export const gpForget = () => memos.clear();
 
 export class GreenPacketDriver implements RouterDriver {
   id = 'greenpacket';
@@ -101,8 +110,8 @@ export class GreenPacketDriver implements RouterDriver {
   private async read(p: string, timeout?: number): Promise<any> {
     const once = () => this.slot(async () => {
       try { return await this.req('GET', p, undefined, { timeout }); } catch (e) {
-        // الراوتر نفسه ما رد: اللي في الطابور ما ينتظر مهلته هو بعد (cainfo لحاله يعلّق والباقي شغال — ما ينحسب)
-        if (p !== CAINFO && gpFatal(e) && !/انتهت الجلسة/.test(String((e as any)?.message ?? e))) for (const w of this.waiting.splice(0)) w.fail(e);
+        // الراوتر نفسه ما رد: اللي في الطابور ما ينتظر مهلته هو بعد (القراءات الزيادة مثل cainfo تعلّق لحالها والباقي شغال — ما تنحسب)
+        if (!EXTRA_READS.includes(p) && gpFatal(e) && !/انتهت الجلسة/.test(String((e as any)?.message ?? e))) for (const w of this.waiting.splice(0)) w.fail(e);
         throw e;
       }
     });
@@ -116,15 +125,23 @@ export class GreenPacketDriver implements RouterDriver {
     return v;
   }
 
-  private caRestUntil = 0;
-  /** الدمج: لو علّق ما نوقف باقي القراءة، ونريّح الراوتر منه (١٠ دقايق لو ما قد رد، نص دقيقة لو يرد عادة) */
-  private async cainfo(): Promise<any> {
-    if (Date.now() < this.caRestUntil) return undefined;
-    try { return await this.get(CAINFO, 5000); } catch (e) {
+  private get memo(): GpMemo {
+    let m = memos.get(this.host);
+    if (!m) memos.set(this.host, m = { rest: new Map(), extraKey: '', extraAt: 0, rawSig: '', portSig: '' });
+    return m;
+  }
+  /** قراءة زيادة: لو علّقت ترجع فاضية ونريّح الراوتر منها (ساعة لو ما قد ردت أو علّقت ٣ مرات، نص دقيقة لو ترد عادة) */
+  private async extra(p: string): Promise<any> {
+    const rest = this.memo.rest, st = rest.get(p) ?? { until: 0, fails: 0, ok: false };
+    rest.set(p, st);
+    if (Date.now() < st.until) return undefined;
+    try { const v = await this.get(p, 5000); st.ok = true; st.fails = 0; return v; } catch (e) {
       if (!isTimeout(e)) throw e;
-      const rest = this.worked.has(CAINFO) ? 30_000 : 10 * 60_000;
-      this.caRestUntil = Date.now() + rest;
-      diag(`[greenpacket] cainfo علّق — نتركه ${rest / 1000}ث`);
+      if (Date.now() < st.until) return undefined; // شاشة ثانية كانت تنتظر نفس الطلب
+      if (++st.fails >= 3) st.ok = false;
+      const ms = st.ok ? 30_000 : 60 * 60_000;
+      st.until = Date.now() + ms;
+      diag(`[greenpacket] ${p.split('/').pop()} علّق — نتركه ${ms / 1000}ث`);
       return undefined;
     }
   }
@@ -176,11 +193,14 @@ export class GreenPacketDriver implements RouterDriver {
     const errs: unknown[] = [];
     const guard = (r: Promise<any>) => r.catch(e => { if (gpFatal(e)) throw e; errs.push(e); return undefined; });
     const safe = (p: string) => guard(this.get(p));
-    const [inet, ca, nsa, nr, score] = await Promise.all([
+    // cainfo اللي يعلّق يعلّق معه اللي انطلب وراه (ملف D5H 2246: ٣ أوامر طاحت بـ ١٠ث) ← لين نعرف إنه يرد، نطلبه لحاله في الآخر
+    const caFirst = !!this.memo.rest.get(CAINFO)?.ok;
+    const [inet, ca0, nsa, nr, score] = await Promise.all([
       // D5H (٢٨ نوفمبر): internetinfo يرد 501 ← ما نخليه يوقف باقي القراءة
-      safe('/dashboard/internetinfo'), guard(this.cainfo()), safe('/dashboard/radio/nsacellinfo'),
+      safe('/dashboard/internetinfo'), caFirst ? guard(this.extra(CAINFO)) : undefined, safe('/dashboard/radio/nsacellinfo'),
       safe('/dashboard/radio/nrcellinfo'), safe('/startup/radiocellsinfo'),
     ]);
+    const ca = caFirst ? ca0 : await guard(this.extra(CAINFO));
     const raw: GpRaw = { inet, ca, nsa, nr, score };
     // ١٣ ديسمبر (عضو: «قرين باكت ما يطلع الدمج» وهواوي يطلع): رد cainfo الخام مرة كل ما يتغيّر — نشوفه في تقرير العضو
     const caSig = ca ? JSON.stringify((Array.isArray(ca?.Items) ? ca.Items : []).map((it: any) => (Array.isArray(it?.CACells) ? it.CACells : []).map((c: any) => [c.Type, c.Band, c.ARFCN, c.PCI, c.FrequencyBandwidth]))).slice(0, 400) + (Array.isArray(ca?.Items) ? '' : ` keys=${Object.keys(ca ?? {}).join(',').slice(0, 80)}`) : 'none';
@@ -195,8 +215,58 @@ export class GreenPacketDriver implements RouterDriver {
         wm === 'SA' || wm === 'NSA' ? safe('/dashboard/radio/5gcellinfo') : undefined,
       ]);
       Object.assign(raw, { radio, lte, g5 });
+      await this.extraRadio(raw);
     }
     return raw;
+  }
+  /**
+   * القناة وعرض النطاق لما cainfo ما يرد: لو مو في ردود اللوحة نسأل radioparainfo وقائمة الأبراج المرتبة —
+   * مرة لكل برج (أو كل ١٠ دقايق)، مو كل تحديث. أسماء الحقول الحقيقية تنكتب في التقرير عشان نكمّل الناقص.
+   */
+  private async extraRadio(raw: GpRaw): Promise<void> {
+    const m = this.memo, s = signalFrom(raw);
+    const key = [s.band, s.pci, s.nrBand, s.nrPci].join('|');
+    const missing = (!!s.band && (!s.earfcn || !s.dlBandwidth)) || (!!s.nrBand && (!s.nrArfcn || !s.nrDlBandwidth));
+    if (missing && (m.extraKey !== key || Date.now() - m.extraAt > 10 * 60_000)) {
+      m.extraKey = key; m.extraAt = Date.now();
+      const ask = (p: string) => this.extra(p).catch(e => { if (/انتهت الجلسة/.test(String((e as any)?.message ?? e))) { m.extraKey = ''; throw e; } return undefined; });
+      m.eng = await ask(ENG);
+      m.sorted = await ask(SORTED);
+    }
+    if (m.extraKey === key) { raw.eng = m.eng; raw.sorted = m.sorted; }
+    const parts = { radio: raw.radio, lte: raw.lte, '5g': raw.g5, nsa: raw.nsa, nr: raw.nr, eng: raw.eng, sorted: raw.sorted };
+    const sig = key + Object.values(parts).map(x => Object.keys(x ?? {}).join(',')).join(';');
+    if (sig !== m.rawSig) {
+      m.rawSig = sig;
+      for (const [k, v] of Object.entries(parts)) diag(`[greenpacket] ${k} خام: ${v ? rawLine(v) || 'فاضي' : 'ما رد'}`);
+    }
+  }
+  /** السرعة الحية من صفحة Statistics: فرق العدّاد بين قراءتين، أو Bandwidth لو معه وحدة واضحة */
+  async getTraffic(): Promise<Traffic> {
+    const m = this.memo;
+    const read = async () => {
+      const st = await this.extra(STATS);
+      const sig = (Array.isArray(st?.Throughput) ? st.Throughput : []).map((x: any) => String(x?.Port)).join(',');
+      if (sig !== m.portSig) { m.portSig = sig; diag(`[greenpacket] statistics منافذ: ${sig.slice(0, 200) || 'ما فيه'} · ${rawLine({ bw: st?.Bandwidth })}`); }
+      return { at: Date.now(), dl: rateOf(st?.Bandwidth?.Dl), ul: rateOf(st?.Bandwidth?.Ul), sum: wanBytes(st) };
+    };
+    let now = await read();
+    const out = (down: number, up: number): Traffic => ({
+      downBytesPerSec: down, upBytesPerSec: up, connectedSecs: 0, ...(now.sum ? { sessionDownBytes: now.sum.down, sessionUpBytes: now.sum.up } : {}),
+    });
+    if (now.dl !== undefined && now.ul !== undefined) return out(now.dl, now.ul);
+    if (!now.sum) throw new Error('status/statistics: ما فيه عدّاد بيانات نعرفه');
+    let old = m.tr;
+    if (!old || now.at - old.at > 60_000 || now.at - old.at < 1000) {
+      old = { at: now.at, ...now.sum };
+      await sleep(1500);
+      now = await read();
+    }
+    if (!now.sum) throw new Error('status/statistics: ما فيه عدّاد بيانات نعرفه');
+    m.tr = { at: now.at, ...now.sum };
+    const secs = Math.max(0.001, (now.at - old.at) / 1000);
+    // العدّاد نقص = الراوتر صفّره (إعادة تشغيل) ← صفر لين القراءة الجاية
+    return out(Math.max(0, now.sum.down - old.down) / secs, Math.max(0, now.sum.up - old.up) / secs);
   }
   /** كل إعدادات صفحة الراوتر (settings.ts) + حمل الراوتر · Gaming Turbo · قراءات المهندس (labs.ts) */
   labsAreSettings = true;
@@ -286,7 +356,9 @@ export class GreenPacketDriver implements RouterDriver {
   async getCarriers(): Promise<Carrier[]> { return carriersFrom(await this.raw()); }
   async getCells(): Promise<CellTower[]> {
     const r = await this.raw();
-    const nb = await this.get('/setting/network/cellselect/sortedcelllist').then(neighborsFrom).catch(() => [] as CellTower[]);
+    const sorted = await this.extra(SORTED).catch(() => undefined);
+    const nb = neighborsFrom(sorted);
+    if (sorted) { this.memo.sorted = sorted; r.sorted = sorted; } // أحدث قائمة ← رقم قناة البرج الحالي
     const own = cellsFrom(r);
     return [...own, ...nb.filter(n => !own.some(o => o.tech === n.tech && o.pci === n.pci && o.arfcn === n.arfcn))];
   }
@@ -373,6 +445,7 @@ export class GreenPacketDriver implements RouterDriver {
     };
   }
   async setBand(bands: number[] | 'keep', nrBands?: number[]): Promise<void> {
+    const P = '/setting/network/ltediscretebandsetting';
     const av = await this.available();
     const rows = await this.locked().catch(e => { throw markNoChange(e); });
     if (this.no501) {
@@ -391,22 +464,32 @@ export class GreenPacketDriver implements RouterDriver {
       if (nrBands.length && !want.length) throw noChange('ترددات 5G اللي اخترتها ما تطلع في قائمة راوترك — ما غيّرنا شي.');
       jobs.push(['5G', want]);
     }
-    let wrote = false;
+    const same = (rs: BandRow[], m: string, want: number[]) => { const c = this.nums(rs, m); return c.length === want.length && c.every(x => want.includes(x)); };
+    let wrote = false, refused: unknown;
     for (const [m, want] of jobs) {
-      const cur = this.nums(rows, m);
-      if (cur.length === want.length && cur.every(x => want.includes(x))) continue;
+      if (same(rows, m, want)) continue;
       const items = bandSubmit(m, av[m], rows, want);
       if (!items.some(i => i.OperateType !== 'none')) continue;
-      await this.post('/setting/network/ltediscretebandsetting', { Items: items });
+      await this.post(P, { Items: items }).catch(e => { if (gpFatal(e)) throw e; refused = e; });
       wrote = true;
     }
     if (!wrote) return;
     await sleep(3000);
-    const after = await this.locked();
+    let after = await this.locked();
+    if (jobs.every(([m, want]) => same(after, m, want))) return;
+    // صفحة D5H الحي (ملف 0101-2246، netLockBand) غير صفحة LookBand: تضيف صف واحد بكل طلب، والحذف DELETE لصف واحد.
+    // نكمّل الناقص بطريقتها: الإضافة أول عشان ما يبقى الراوتر بدون تردد.
     for (const [m, want] of jobs) {
-      const got = this.nums(after, m);
-      if (got.length !== want.length || !got.every(x => want.includes(x))) throw new Error('الراوتر قبل أمر الترددات بس القراءة بعده مختلفة');
+      const have = this.nums(after, m);
+      for (const b of want.filter(x => !have.includes(x))) {
+        const id = av[m].find(x => bandNo(x) === b)!;
+        await this.post(P, { Items: [bandRowOut({ IndexId: '', NetworkMode: m, BandId: id, StartFreq: '', EndFreq: '', StartEarfcn: '', EndEarfcn: '', OperateType: '' }, 'insert')] });
+      }
+      for (const r of after.filter(x => x.NetworkMode === m && !want.includes(bandNo(x.BandId)))) await this.del(P, { Items: [bandRowOut(r, 'delete')] });
     }
+    await sleep(3000);
+    after = await this.locked();
+    if (!jobs.every(([m, want]) => same(after, m, want))) throw refused ?? new Error('الراوتر قبل أمر الترددات بس القراءة بعده مختلفة');
   }
 
   // ═══ وضع الشبكة ═══
