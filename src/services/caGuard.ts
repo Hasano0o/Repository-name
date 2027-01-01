@@ -115,7 +115,8 @@ export async function ensureCaGuardTask(): Promise<void> {
     const m = await import('../tasks/monitor');
     const mode = await getCaGuardMode();
     const reg = await m.isMonitorRegistered();
-    if (mode !== 'off' && !reg) {
+    const { getWatchBg } = await import('../store/lockWatch');
+    if ((mode !== 'off' || (await getWatchBg())) && !reg) {
       const { getMonitorSettings } = await import('../store/monitor');
       await m.startMonitor((await getMonitorSettings()).intervalMin || 15);
     }

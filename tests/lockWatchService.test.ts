@@ -6,7 +6,8 @@ import type { WatchState } from '../src/utils/lockWatchCore';
 const Module = require('node:module');
 const H = 3600_000;
 let watch: WatchState | null = null;
-let sig: any, traffic = 0, mbps: number | null = 80, tests = 0, restored = 0, online = true, mode = 'auto', busyAfter = false;
+let sig: any, traffic = 0, mbps: number | null = 80, tests = 0, restored = 0, online = true, mode = 'auto', busyAfter = false, held = false;
+const r: any = { id: '1', name: 'بيتي', driverId: 'zte', host: '192.168.0.1' };
 const driver = {
   getSignal: async () => sig,
   getTraffic: async () => ({ downBytesPerSec: traffic, upBytesPerSec: 0, connectedSecs: 1 }),
@@ -15,7 +16,9 @@ const driver = {
   restoreLockState: async () => { restored++; },
 };
 const stubs: Record<string, any> = {
-  '../store/routers': { listRouters: async () => [] },
+  '../store/routers': { listRouters: async () => [r] },
+  '../store/ipGuard': { ipHeld: async () => held },
+  '../store/automation': { getAutoState: async () => ({}) },
   '../store/sessions': {
     withSession: (_: any, f: any) => f(driver), withSessionPatient: (_: any, f: any) => f(driver),
     withRouterLock: (_: any, f: any) => f(), isRouterBusyAnywhere: async () => busyAfter && tests > 0,
@@ -38,8 +41,7 @@ const load = Module._load;
 Module._load = function (id: string, parent: any, ...a: any[]) {
   return /services.lockWatch\.js$/.test(parent?.filename ?? '') && stubs[id] ? stubs[id] : load.call(this, id, parent, ...a);
 };
-const { runLockWatch, measureWatchBase } = require('../src/services/lockWatch');
-const r: any = { id: '1', name: 'بيتي', driverId: 'zte', host: '192.168.0.1' };
+const { runLockWatch, runLockWatchAll, measureWatchBase } = require('../src/services/lockWatch');
 
 function start(over: Partial<WatchState> = {}, baseMbps: number | undefined = 80) {
   watch = { at: Date.now() - H, label: 'ثبّت B3', base: { rsrp: -80, sinr: 18, rsrq: -8, mbps: baseMbps }, prev: { driver: 'zte' }, bad: 2, badAt: Date.now() - H, ...over };
@@ -103,4 +105,13 @@ test('بعد التثبيت: نحفظ السرعة وRSRQ مرة وحدة', asyn
   start({ at: Date.now() - 5_000, base: { rsrp: -80, sinr: 18 } });
   await measureWatchBase(r);
   assert.equal(tests, 0);
+});
+
+test('بالخلفية: يرجّع، إلا لو «حماية الآي بي» شغالة', async () => {
+  start(); mbps = 25; held = true;
+  assert.equal((await runLockWatchAll(true)).length, 0);
+  assert.equal(tests, 0);
+  held = false;
+  assert.equal((await runLockWatchAll(true)).length, 1);
+  assert.equal(restored, 1);
 });
