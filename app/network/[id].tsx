@@ -41,6 +41,9 @@ export default function NetworkSettings() {
   const [error, setError] = useState('');
 
   const [apnOk, setApnOk] = useState(false);
+  /** الراوتر يبدّل الملف النشط؟ (Green Packet: تعديل بس ← الضغط يختار الملف اللي تعدّله) */
+  const [canSwitch, setCanSwitch] = useState(true);
+  const [editIdx, setEditIdx] = useState<string | null>(null);
   const [dnsOk, setDnsOk] = useState(false);
   const [profiles, setProfiles] = useState<ApnProfile[]>([]);
   const [dns, setDns] = useState<DnsConfig | null>(null);
@@ -56,25 +59,30 @@ export default function NetworkSettings() {
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
+  const fill = (c: ApnProfile) => {
+    setApn(c.apn); setPname(c.name);
+    setUser(c.username ?? ''); setPass(''); setAuth(c.authMode ?? '0');
+  };
+
   const load = useCallback(async (r: SavedRouter) => {
     setError('');
     try {
       const res = await withSession(r, async d => ({
         apnOk: !!d.getApnProfiles,
+        canSwitch: !!d.selectApn,
         dnsOk: !!d.getDns,
         profiles: d.getApnProfiles ? await d.getApnProfiles().catch(() => [] as ApnProfile[]) : [],
         dns: d.getDns ? await d.getDns().catch(() => null) : null,
       }));
       if (!alive.current) return;
       setApnOk(res.apnOk);
+      setCanSwitch(res.canSwitch);
+      setEditIdx(null);
       setDnsOk(res.dnsOk);
       setProfiles(res.profiles);
       setDns(res.dns);
       const cur = res.profiles.find(x => x.current) ?? res.profiles[0];
-      if (cur) {
-        setApn(cur.apn); setPname(cur.name);
-        setUser(cur.username ?? ''); setPass(''); setAuth(cur.authMode ?? '0');
-      }
+      if (cur) fill(cur);
       if (res.dns?.manual) { setP1(res.dns.primary ?? ''); setP2(res.dns.secondary ?? ''); }
     } catch (e: any) {
       if (alive.current) setError(e?.message ?? String(e));
@@ -91,7 +99,7 @@ export default function NetworkSettings() {
     })();
   }, [id, load]);
 
-  const current = profiles.find(x => x.current) ?? profiles[0];
+  const current = profiles.find(x => x.index === editIdx) ?? profiles.find(x => x.current) ?? profiles[0];
   const dirtyApn = !!current && (apn.trim() !== current.apn || pname.trim() !== current.name ||
     user.trim() !== (current.username ?? '') || pass.length > 0 || auth !== (current.authMode ?? '0'));
 
@@ -127,7 +135,9 @@ export default function NetworkSettings() {
   };
 
   const pickProfile = (p: ApnProfile) => {
-    if (!info || p.current || busy) return;
+    if (!info || busy) return;
+    if (!canSwitch) { setEditIdx(p.index); fill(p); return; }
+    if (p.current) return;
     Alert.alert('تبديل ملف الاتصال', `بنخلي "${p.name}" هو الملف النشط. الإنترنت بينقطع لحظات.`, [
       { text: 'إلغاء', style: 'cancel' },
       {
@@ -199,7 +209,7 @@ export default function NetworkSettings() {
           <Hint>هو بوابة الاتصال بالشبكة. اختر ملف جاهز، أو عدّل البيانات لو الإنترنت ما يشتغل صح. القيمة الصحيحة من شركتك.</Hint>
 
           {profiles.map(p => (
-            <Pressable key={p.index} onPress={() => pickProfile(p)} disabled={locked || p.current} accessibilityRole="radio" accessibilityState={{ checked: !!p.current, disabled: locked }} accessibilityLabel={p.name}
+            <Pressable key={p.index} onPress={() => pickProfile(p)} disabled={locked || (canSwitch && p.current)} accessibilityRole="radio" accessibilityState={{ checked: !!p.current, disabled: locked }} accessibilityLabel={p.name}
               style={({ pressed }) => pressed && { opacity: 0.75 }}>
               <LinearGradient colors={p.current ? K.pick : [K.inner, K.inner]} style={[s.prof, { borderColor: p.current ? K.pickLine : K.innerLine }]}>
                 <RNView style={[s.radio, p.current && { backgroundColor: isDark ? '#a04cff' : '#1565f0', borderColor: isDark ? '#dba6ff' : '#9cc4ff' }]}>{p.current && <Icon name="check" size={14} color="#fff" stroke={3.6} />}</RNView>
@@ -217,7 +227,8 @@ export default function NetworkSettings() {
             <WarnBar icon={<Icon name="lock" size={20} color={K.gold} />}>هذا الملف محمي من التعديل في الراوتر — تقدر تبدّل لملف آخر فقط.</WarnBar>
           ) : (
             <>
-              <Field label="اسم الملف" value={pname} onChange={setPname} placeholder="مثال: زين انترنت" />
+              {!canSwitch && profiles.length > 1 && <Hint>{`تعدّل الحين: ${current.name}`}</Hint>}
+              {(canSwitch || current.name !== current.apn) && <Field label="اسم الملف" value={pname} onChange={setPname} placeholder="مثال: زين انترنت" />}
               <Field label="APN" value={apn} onChange={setApn} placeholder="مثال: zain" />
               <Field label="اسم المستخدم (اختياري)" value={user} onChange={setUser} placeholder="أدخل اسم المستخدم" />
               <Field label="كلمة المرور (اختياري)" value={pass} onChange={setPass} placeholder="أدخل كلمة المرور" secret />

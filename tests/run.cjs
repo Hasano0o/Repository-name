@@ -41,7 +41,7 @@ const files = [
   'src/drivers/zte/ussd.ts',
   'src/drivers/zte/caSig.ts',
   'src/drivers/zte/labs.ts', 'src/drivers/zte/cellUnlockTest.ts', 'src/drivers/zte/cellLog.ts', 'src/drivers/zte/g5c.ts',
-  'src/drivers/greenpacket/labs.ts',
+  'src/drivers/greenpacket/labs.ts', 'src/drivers/greenpacket/settings.ts',
   'src/drivers/huawei/labs.ts',
   'src/drivers/huawei/turbo.ts',
   'src/drivers/labVariants.ts',
