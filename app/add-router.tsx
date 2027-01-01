@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { cleanPassword, passwordShape } from '../src/utils/password';
 import { ROUTER_HOSTS } from '../src/utils/routerHosts';
+import { dropBody } from '../src/utils/drain';
 import { ActivityIndicator, Alert, AppState, Linking, Platform, } from 'react-native';
 import { Pressable, Text, TextInput, View } from '../src/i18n/rn';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -51,6 +52,7 @@ async function probePath(h: string, path: string, ms: number, scheme: 'http' | '
     const r = await fetch(`${scheme}://${h}${path}`, { signal: c.signal });
     let to = h;
     try { to = new URL(r.url).hostname || h; } catch {}
+    dropBody(r);
     return to.toLowerCase();
   } catch (e) { return isAtsError(e) ? h.toLowerCase() : null; } finally { clearTimeout(t); }
 }
@@ -511,11 +513,11 @@ export default function AddRouterScreen() {
         // كل العناوين مع بعض (ثانيتين) ← نتعرّف بس على اللي ردّ
         const ping = async (x: string) => {
           const c = new AbortController(); const t = setTimeout(() => c.abort(), 1800);
-          try { await fetch(`http://${x}/`, { signal: c.signal }); return true; }
+          try { dropBody(await fetch(`http://${x}/`, { signal: c.signal })); return true; }
           catch (e) {
             if (isAtsError(e)) return true;
             // https بس (ZLT X300A)
-            try { await fetch(`https://${x}/`, { signal: c.signal }); return true; } catch { return false; }
+            try { dropBody(await fetch(`https://${x}/`, { signal: c.signal })); return true; } catch { return false; }
           } finally { clearTimeout(t); }
         };
         const answered = (await Promise.all(ROUTER_HOSTS.filter(x => x !== h).map(async x => ((await ping(x)) ? x : null)))).filter(Boolean) as string[];

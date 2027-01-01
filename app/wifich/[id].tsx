@@ -20,6 +20,7 @@ import { DEMO_DRIVER_ID, DemoDriver } from '../../src/drivers/demo';
 import { C, tBg, tBd, tFg } from '../../src/ui/theme';
 
 import { sheet } from '../../src/i18n';
+import { dropBody } from '../../src/utils/drain';
 const ACCENT = '#2f6bff';
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 type Band = '2.4' | '5';
@@ -65,8 +66,10 @@ async function lanPing(r: SavedRouter, band: Band, demo: DemoDriver | null): Pro
   const t = setTimeout(() => ctrl.abort(), 1500);
   const t0 = Date.now();
   try {
-    await fetch(`http://${r.host}/favicon.ico?_=${t0}`, { signal: ctrl.signal, cache: 'no-store' } as any);
-    return Date.now() - t0;
+    const res = await fetch(`http://${r.host}/favicon.ico?_=${t0}`, { signal: ctrl.signal, cache: 'no-store' } as any);
+    const ms = Date.now() - t0;
+    dropBody(res);
+    return ms;
   } catch {
     return null;
   } finally {

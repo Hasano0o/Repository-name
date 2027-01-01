@@ -3,7 +3,7 @@
  */
 import * as Notifications from 'expo-notifications';
 import { pingOnce } from '../utils/latency';
-import { capChunk, drainGet } from '../utils/drain';
+import { capChunk, drainGet, pushUp } from '../utils/drain';
 import {
   runBloat, BloatResult, LoadHandle, natVerdict, NatVerdict, sameLan, MatchDevice, normMac,
 } from '../utils/gameNet';
@@ -32,9 +32,7 @@ function startLoad(kind: 'down' | 'up'): LoadHandle {
           // البيانات ما تمر على خيط الـ JS بأندرويد (كانت تجمّده فالبنق يطلع أعلى من الحقيقة) وتتحرر على طول — drain.ts
           bytes += await drainGet(`${CF}/__down?bytes=${capChunk(10_000_000)}&${nocache()}`, ctrl.signal);
         } else {
-          const r = await fetch(`${CF}/__up?${nocache()}`, { method: 'POST', body, signal: ctrl.signal });
-          await r.text();
-          bytes += body.length;
+          bytes += await pushUp(`${CF}/__up?${nocache()}`, body, ctrl.signal, 30000);
         }
       } catch {
         if (!on) break;

@@ -9,6 +9,7 @@
  */
 import { collectRouterFiles, sendRouterFiles } from '../src/services/routerDump';
 import { ROUTER_HOSTS } from '../src/utils/routerHosts';
+import { dropBody } from '../src/utils/drain';
 import { useRef, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Linking, Platform, ScrollView, Switch, TurboModuleRegistry } from 'react-native';
 import { View, Text, TextInput, Pressable } from '../src/i18n/rn';
@@ -54,7 +55,7 @@ const HOSTS = ROUTER_HOSTS;
 async function answers(host: string, ms = 2000): Promise<boolean> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), ms);
-  try { await fetch(`http://${host}/`, { signal: ctrl.signal }); return true; } catch (e) { return isAtsError(e); } finally { clearTimeout(t); }
+  try { dropBody(await fetch(`http://${host}/`, { signal: ctrl.signal })); return true; } catch (e) { return isAtsError(e); } finally { clearTimeout(t); }
 }
 
 export default function NewDeviceScreen() {

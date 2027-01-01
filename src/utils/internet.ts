@@ -5,6 +5,8 @@
  * ملاحظة: لو الجوال حوّل لبيانات الجوال لحاله ممكن يطلع «فيه نت» والراوتر فعلاً واقف —
  * فالفحص يكشف الانقطاع بأمان (ما يقول «ما فيه نت» غلط)، بس ممكن يفوّته أحياناً. */
 
+import { dropBody } from './drain';
+
 const URLS = [
   'https://connectivitycheck.gstatic.com/generate_204',
   'https://captive.apple.com/hotspot-detect.html',
@@ -15,7 +17,9 @@ async function one(url: string, ms: number): Promise<boolean> {
   const t = setTimeout(() => ctrl.abort(), ms);
   try {
     const r = await fetch(`${url}?b=${Date.now()}`, { method: 'GET', signal: ctrl.signal, cache: 'no-store' as RequestCache });
-    return r.status === 204 || r.ok;
+    const ok = r.status === 204 || r.ok;
+    dropBody(r);
+    return ok;
   } catch {
     return false;
   } finally {

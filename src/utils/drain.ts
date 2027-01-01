@@ -12,6 +12,9 @@
 /** أكبر قطعة تنزيل بأندرويد: ٨ اتصالات × ٥ ميقا (× ٢ وقت النسخ) = ٨٠ ميقا بالكثير، والجوالات الضعيفة سقفها ١٢٨–٢٥٦ */
 export const ANDROID_MAX_CHUNK = 5_000_000;
 
+/** أكبر قطعة رفع بأندرويد: ٦ اتصالات × ٢ ميقا (× ٢ وقت النسخ) = ٢٤ ميقا بالكثير */
+export const ANDROID_MAX_UP = 2_000_000;
+
 let forced: boolean | null = null;
 /** للاختبارات بس */
 export const _setAndroid = (v: boolean | null) => { forced = v; };
@@ -23,6 +26,34 @@ export function isAndroidApp(): boolean {
 
 /** سقف القطعة حسب الجهاز */
 export const capChunk = (bytes: number) => (isAndroidApp() ? Math.min(bytes, ANDROID_MAX_CHUNK) : bytes);
+
+/** سقف قطعة الرفع حسب الجهاز */
+export const capUp = (bytes: number) => (isAndroidApp() ? Math.min(bytes, ANDROID_MAX_UP) : bytes);
+
+const UP_STEP = 250_000;
+const UP_CACHE_MAX = 12_000_000;
+/**
+ * نصوص الرفع: الحجم يتقرّب لـ ٢٥٠ ألف عشان نفس النص يتكرر استخدامه، والمحفوظ له سقف.
+ * قبل (٢ يناير): كل قطعة حجمها يختلف بكم بايت ← نص جديد بالميقات ينحفظ لكل قطعة لين يخلص الاختبار.
+ */
+export function upPayloads() {
+  const cache = new Map<number, string>();
+  let held = 0;
+  return {
+    size: (n: number) => Math.max(UP_STEP, Math.floor(n / UP_STEP) * UP_STEP),
+    get(n: number): string {
+      let p = cache.get(n);
+      if (!p) {
+        if (held + n > UP_CACHE_MAX) { cache.clear(); held = 0; }
+        p = '0'.repeat(n);
+        cache.set(n, p);
+        held += n;
+      }
+      return p;
+    },
+    held: () => held,
+  };
+}
 
 /** يحرر بيانات XHR من الذاكرة الأصلية ويرجع حجمها. لازم بعد كل blob: لو ما قرينا response ما ينعرف له صاحب وما يتحرر أبداً */
 export function releaseBlob(x: { response?: any }): number {
@@ -41,7 +72,38 @@ export async function drainGet(url: string, signal?: AbortSignal, headerTimeoutM
   return isAndroidApp() ? viaXhr(url, signal, headerTimeoutMs) : viaFetch(url, signal, headerTimeoutMs);
 }
 
-function viaXhr(url: string, signal: AbortSignal | undefined, headerTimeoutMs: number): Promise<number> {
+/**
+ * يرفع نص للقياس ← حجمه. أندرويد بـ XHR: طلب fetch حق Expo (NativeRequest) يبقى ماسك كل بيانات الرفع في ذاكرة
+ * أندرويد بعد ما يخلص لين Hermes ينظّف — ٦ اتصالات × ١٠ ميقا تتراكم مئات الميقا (٢ يناير ٢٠٢٧، بقية أعطال 1.1.6).
+ */
+export async function pushUp(url: string, body: string, signal?: AbortSignal, timeoutMs = 15000): Promise<number> {
+  if (isAndroidApp()) { await viaXhr(url, signal, timeoutMs, body); return body.length; }
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), timeoutMs);
+  const onOuter = () => ctrl.abort();
+  signal?.addEventListener?.('abort', onOuter);
+  try {
+    const r = await fetch(url, { method: 'POST', body, signal: ctrl.signal });
+    clearTimeout(t);
+    await r.text();
+    return body.length;
+  } finally {
+    clearTimeout(t);
+    signal?.removeEventListener?.('abort', onOuter);
+  }
+}
+
+/**
+ * طلب يهمنا منه «رد ولا ما رد» بس: بأندرويد الرد اللي ما ينقرا يبقى كامل في الذاكرة (ResponseSink) لين Hermes ينظّف.
+ * نقراه بدون ما ننتظره. غير أندرويد ما يسوي شي.
+ */
+export function dropBody(r: { text?: () => Promise<unknown>; bodyUsed?: boolean } | null | undefined): void {
+  if (!r || !isAndroidApp()) return;
+  try { if (!r.bodyUsed) r.text?.().catch(() => {}); } catch {}
+}
+
+/** body موجود = رفع (POST)، وبدونه تنزيل */
+function viaXhr(url: string, signal: AbortSignal | undefined, headerTimeoutMs: number, body?: string): Promise<number> {
   return new Promise<number>((resolve, reject) => {
     if (signal?.aborted) { reject(abortError()); return; }
     const x = new XMLHttpRequest();
@@ -56,14 +118,14 @@ function viaXhr(url: string, signal: AbortSignal | undefined, headerTimeoutMs: n
     const stop = () => end(() => { reject(abortError()); try { x.abort(); } catch {} });
     const t = setTimeout(stop, headerTimeoutMs);
     signal?.addEventListener?.('abort', stop);
-    x.open('GET', url);
-    x.responseType = 'blob';
+    if (body === undefined) { x.open('GET', url); x.responseType = 'blob'; }
+    else { x.open('POST', url); x.setRequestHeader('Content-Type', 'text/plain'); }
     x.onreadystatechange = () => { if (x.readyState >= 2) clearTimeout(t); };
     // التحرير برا end: حتى لو وصل الرد بعد الإلغاء ما يبقى في الذاكرة
-    x.onload = () => { const n = releaseBlob(x); end(() => resolve(n)); };
+    x.onload = () => { const n = body === undefined ? releaseBlob(x) : body.length; end(() => resolve(n)); };
     x.onerror = () => end(() => reject(new Error('network')));
     x.ontimeout = () => end(() => reject(new Error('timeout')));
-    x.send();
+    if (body === undefined) x.send(); else x.send(body);
   });
 }
 

@@ -40,7 +40,7 @@ export interface SpeedProgress {
   isp?: string;
 }
 
-import { capChunk, drainGet } from './drain';
+import { capChunk, capUp, drainGet, pushUp, upPayloads } from './drain';
 import { Chunk, finalMbps, peakMbps, windowRates, wantStreams, windowMbps } from './speedCore';
 
 const BASE = 'https://speed.cloudflare.com';
@@ -133,12 +133,7 @@ async function transfer(
   /** أول اتصال وقف لأن الوقت أو السقف خلص */
   let firstStop = Infinity;
   const ctrl = new AbortController();
-  const upCache = new Map<number, string>();
-  const payload = (n: number) => {
-    let p = upCache.get(n);
-    if (!p) { p = '0'.repeat(n); upCache.set(n, p); }
-    return p;
-  };
+  const up = upPayloads();
 
   const worker = async () => {
     let size = opt.first ?? (kind === 'down' ? 1_000_000 : 250_000);
@@ -151,15 +146,14 @@ async function transfer(
           // نحسب الحجم ونرميها — بأندرويد تتحرر من الذاكرة على طول (drain.ts)
           got = await drainGet(`${BASE}/__down?bytes=${size}&${nocache()}`, ctrl.signal);
         } else {
-          const r = await timed(`${BASE}/__up?${nocache()}`, { method: 'POST', body: payload(size) }, 15000, ctrl.signal);
-          await r.text();
-          got = size;
+          // بأندرويد ما يبقى ماسك البيانات في الذاكرة بعد الرفع (drain.ts)
+          got = await pushUp(`${BASE}/__up?${nocache()}`, up.get(up.size(size)), ctrl.signal);
         }
         total += got;
         chunks.push({ t0, t1: Date.now(), bytes: got });
         const took = Math.max(1, Date.now() - t0);
         // القطعة الجاية تاخذ ~٧٠٠ms (بين ٢٥٠ ألف و٥٠ ميقا تنزيل / ١٠ ميقا رفع)
-        const max = kind === 'down' ? capChunk(maxDown) : 10_000_000;
+        const max = kind === 'down' ? capChunk(maxDown) : capUp(10_000_000);
         size = Math.round(Math.min(max, Math.max(lo, (size * 700) / took)));
       } catch {
         if (Date.now() >= end || isCancelled()) break;

@@ -170,6 +170,7 @@ const files = [
   'src/drivers/huawei/wifi.ts',
   'src/utils/linkHealth.ts',
   'src/utils/drain.ts',
+  'src/utils/speedtest.ts',
   'src/utils/speedLive.ts',
   'src/utils/nrprobe.ts',
   'src/drivers/luci/index.ts',

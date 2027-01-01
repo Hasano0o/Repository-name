@@ -7,24 +7,28 @@ const { afterEach } = require('node:test');
 const drain = require('../src/utils/drain');
 const nrprobe = require('../src/utils/nrprobe');
 const live = require('../src/utils/speedLive');
+const speedtest = require('../src/utils/speedtest');
 const G = globalThis as any;
 const realFetch = G.fetch;
 
 /** مخزن أصلي وهمي: كل رد يحجز مكانه لين close() */
-let held = 0, peak = 0, sizes: number[] = [];
+let held = 0, peak = 0, sizes: number[] = [], ups: number[] = [];
 class FakeXhr {
   readyState = 0; responseType = ''; upload = {}; url = ''; aborted = false; closed = false; hang = false;
   onload: any; onerror: any; ontimeout: any; onprogress: any; onreadystatechange: any; response: any;
+  method = '';
   static delay = 3; static hangAll = false; static fail = false;
-  open(_m: string, u: string) { this.url = u; }
+  open(m: string, u: string) { this.method = m; this.url = u; }
   setRequestHeader() {}
   abort() { this.aborted = true; }
-  send() {
+  send(b?: string) {
+    if (b) ups.push(b.length);
     if (FakeXhr.hangAll) return;
     setTimeout(() => {
       if (this.aborted) return;
       if (FakeXhr.fail) { this.onerror?.(); return; }
       this.readyState = 4; this.onreadystatechange?.();
+      if (this.method === 'POST') { this.response = ''; this.onload?.(); return; }
       const size = Number(this.url.match(/bytes=(\d+)/)?.[1] ?? 0);
       sizes.push(size); held += size; peak = Math.max(peak, held);
       this.response = { size, close: () => { assert.equal(this.closed, false); this.closed = true; held -= size; } };
@@ -34,7 +38,7 @@ class FakeXhr {
   }
 }
 const android = () => {
-  held = 0; peak = 0; sizes = []; FakeXhr.hangAll = false; FakeXhr.fail = false;
+  held = 0; peak = 0; sizes = []; ups = []; FakeXhr.hangAll = false; FakeXhr.fail = false;
   G.XMLHttpRequest = FakeXhr; drain._setAndroid(true);
   G.fetch = () => { throw new Error('أندرويد ما يستخدم fetch للتنزيل'); };
 };
@@ -109,4 +113,61 @@ test('بطاقة السرعة: كل قطعة تتحرر (كانت تبقى لي�
     assert.ok(sizes.every(s => s === (and ? 8_000_000 : 25_000_000)));
     assert.ok(r.mb >= 60, `mb=${r.mb}`);
   }
+});
+
+test('الرفع بأندرويد: XHR مو fetch، ويرجع الحجم', async () => {
+  android();
+  assert.equal(await drain.pushUp('https://x/__up', '0'.repeat(1000)), 1000);
+  assert.deepEqual(ups, [1000]);
+  FakeXhr.fail = true;
+  await assert.rejects(drain.pushUp('https://x/__up', '0'));
+  FakeXhr.fail = false; FakeXhr.hangAll = true;
+  await assert.rejects(drain.pushUp('https://x/__up', '0', undefined, 10), (e: any) => e.name === 'AbortError');
+});
+
+test('الرفع غير أندرويد: fetch مثل قبل', async () => {
+  drain._setAndroid(false);
+  let sent: any;
+  G.fetch = async (_u: string, o: any) => { sent = o; return { text: async () => '' }; };
+  assert.equal(await drain.pushUp('https://x/__up', 'abcd'), 4);
+  assert.equal(sent.method, 'POST'); assert.equal(sent.body, 'abcd');
+});
+
+test('نصوص الرفع: أحجام مقرّبة تتكرر، والمحفوظ ما يتعدى سقفه', () => {
+  const u = drain.upPayloads();
+  assert.equal(u.size(10), 250_000);
+  assert.equal(u.size(1_234_567), 1_000_000);
+  assert.equal(u.size(2_000_000), 2_000_000);
+  for (let n = 250_000; n <= 10_000_000; n += 123_457) {
+    const z = u.size(n);
+    assert.equal(u.get(z).length, z);
+    assert.ok(u.held() <= 12_000_000, `held=${u.held()}`);
+  }
+});
+
+test('اختبار السرعة كامل بأندرويد: قطع الرفع ما تتعدى ٢ ميقا والذاكرة ترجع صفر', async () => {
+  android();
+  G.fetch = async (_u: string, o: any) => {
+    assert.ok(!o?.body, 'الرفع ما يستخدم fetch بأندرويد');
+    return { ok: true, json: async () => ({}), text: async () => '' };
+  };
+  FakeXhr.delay = 40;
+  try {
+    const r = await speedtest.runSpeedTest();
+    await new Promise(x => setTimeout(x, 100));
+    assert.equal(held, 0);
+    assert.ok(ups.length > 10);
+    assert.ok(ups.every(n => n >= 250_000 && n <= 2_000_000 && n % 250_000 === 0), `max=${Math.max(...ups)}`);
+    assert.equal(Math.max(...ups), 2_000_000);
+    assert.ok(r.uploadMbps > 0 && r.downloadMbps > 0);
+  } finally { FakeXhr.delay = 3; }
+});
+
+test('dropBody: أندرويد يقرا الرد المتروك مرة وحدة، وغيره ما يلمسه', async () => {
+  let n = 0;
+  const r = () => ({ bodyUsed: false, text: async () => { n++; throw new Error('x'); } });
+  drain._setAndroid(true); drain.dropBody(r()); assert.equal(n, 1);
+  drain.dropBody({ bodyUsed: true, text: async () => { n++; } }); assert.equal(n, 1);
+  drain.dropBody(null); drain.dropBody({});
+  drain._setAndroid(false); drain.dropBody(r()); assert.equal(n, 1);
 });

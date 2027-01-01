@@ -288,6 +288,8 @@ Bandly: تطبيق Expo (SDK 57، expo-router، TypeScript strict) يدير را
 - قوقل بلاي (1.1.6، ٢٨ يوم): نسبة الأعطال 1.28%، أغلبها OutOfMemoryError، وأكبرها `expo.modules.fetch.ResponseSink.finalize` (٢٠ مرة عند ٩ أشخاص). الباقي (reanimated / Fabric / okio) أماكن عشوائية = الذاكرة كانت مليانة أصلاً.
 - السبب ١: `fetch().blob()` في Expo SDK 57 = `arrayBuffer()` (ByteBuffer مباشر ما يتحرر لين Hermes ينظّف) + نسخة للمخزن الأصلي. السبب ٢: `speedLive.ts` (XHR blob) ما كان يقرا `response` ← كل قطعة ٢٥ ميقا خلصت تبقى لين يقفل التطبيق (أندرويد وآيفون).
 - الحل `src/utils/drain.ts`: ‏`drainGet` (بأندرويد XHR blob + `close()` على طول، وغيره fetch مثل قبل) و`capChunk` (٥ ميقا بأندرويد) و`releaseBlob`. أي تنزيل جديد «نقيسه ونرميه» يستخدمها — لا `blob()` ولا `arrayBuffer()` مباشرة.
+- **بقية السبب (٢ يناير ٢٠٢٧):** الرفع ما كان داخل الإصلاح. `NativeRequest.kt` حق Expo يمسك `RequestBody` (كل بيانات الرفع) بعد ما يخلص الطلب لين Hermes ينظّف، و`speedtest.ts` كان يرفع قطع لين ١٠ ميقا × ٦ اتصالات ويحفظ نص جديد لكل حجم. الحل: `pushUp` (XHR بأندرويد) + `capUp` (٢ ميقا) + `upPayloads` (أحجام مقرّبة وسقف ١٢ ميقا). و`dropBody(r)` لأي fetch نبي منه «رد ولا لا» بس (الرد اللي ما ينقرا يبقى في `ResponseSink`).
+- عطل reanimated `synchronouslyUpdateUIProps` سطر `Log.w` ضحية: `Method.invoke` يلف الـ OutOfMemoryError في استثناء عادي فينمسك ويحاول يسجّله ← لا تعدّل الحركات عشانه.
 - المتابعة: Play Console ← الأعطال، النسبة لازم تنزل خلال أسبوع أو أسبوعين (الحد السيئ عند قوقل 1.09%).
 
 ## تصميم ٢٧ ديسمبر ٢٠٢٦ (أربع شاشات من صور حسن، نهاري وليلي)

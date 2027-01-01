@@ -6,6 +6,7 @@ import { ROUTER_HOSTS } from '../utils/routerHosts';
 import { orderHits, sameHost, scanPasses } from '../utils/routerScanCore';
 import { detectDriver } from '../drivers/registry';
 import { isAtsError } from '../drivers/http';
+import { dropBody } from '../utils/drain';
 
 async function probePath(h: string, path: string, ms: number, scheme: 'http' | 'https' = 'http'): Promise<string | null> {
   const c = new AbortController(); const t = setTimeout(() => c.abort(), ms);
@@ -13,6 +14,7 @@ async function probePath(h: string, path: string, ms: number, scheme: 'http' | '
     const r = await fetch(`${scheme}://${h}${path}`, { signal: c.signal });
     let to = h;
     try { to = new URL(r.url).hostname || h; } catch {}
+    dropBody(r);
     return to.toLowerCase();
   } catch (e) { return isAtsError(e) ? h.toLowerCase() : null; } finally { clearTimeout(t); }
 }

@@ -11,6 +11,7 @@
  */
 import { cleanPassword } from '../src/utils/password';
 import { ROUTER_HOSTS } from '../src/utils/routerHosts';
+import { dropBody } from '../src/utils/drain';
 import { useEffect, useRef, useState, ReactNode } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Linking, Platform, ScrollView } from 'react-native';
 import { View, Text, TextInput, Pressable } from '../src/i18n/rn';
@@ -46,7 +47,7 @@ async function probe(host: string, ms = 2500): Promise<Probe> {
   const t0 = Date.now();
   let timedOut = false;
   const t = setTimeout(() => { timedOut = true; ctrl.abort(); }, ms);
-  try { await fetch(`http://${host}/`, { signal: ctrl.signal }); return { host, ok: true, ms: Date.now() - t0, timedOut: false }; }
+  try { const r = await fetch(`http://${host}/`, { signal: ctrl.signal }); const ms = Date.now() - t0; dropBody(r); return { host, ok: true, ms, timedOut: false }; }
   // الآيفون منع التحويل = الراوتر رد
   catch (e) { return { host, ok: isAtsError(e), ms: Date.now() - t0, timedOut }; }
   finally { clearTimeout(t); }

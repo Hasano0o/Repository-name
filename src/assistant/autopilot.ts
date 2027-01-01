@@ -14,6 +14,7 @@ import { withSession, withSessionPatient, withRouterLock, RouterOp } from '../st
 import { driverById } from '../drivers/registry';
 import type { RouterDriver, CellTower, CellLockState, BandConfig, Signal, WifiRadio } from '../drivers/types';
 import type { LockSnapshot } from '../drivers/lockSnapshot';
+import { dropBody } from '../utils/drain';
 import { readSnapOrStop, safeApply, waitOnline, snapshot, restoreOrFree } from '../utils/safeLock';
 import { savePending, clearPending } from '../store/pendingRestore';
 import { measureUrl, regionUrls, selectedRegion, gameScore, gamingGrade, LatencyResult } from '../utils/latency';
@@ -131,7 +132,7 @@ async function lanPing(host: string): Promise<number | null> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 1500);
   const t0 = Date.now();
-  try { await fetch(`http://${host}/favicon.ico?_=${t0}`, { signal: ctrl.signal, cache: 'no-store' } as any); return Date.now() - t0; }
+  try { const r = await fetch(`http://${host}/favicon.ico?_=${t0}`, { signal: ctrl.signal, cache: 'no-store' } as any); const ms = Date.now() - t0; dropBody(r); return ms; }
   catch { return null; } finally { clearTimeout(t); }
 }
 async function lanQuality(host: string, n = 20): Promise<number | null> {

@@ -4801,6 +4801,8 @@ export const EN: Record<string, string> = {
   "افتح مساعد Bandly": "Open Bandly assistant",
   "المساعد ظهر": "Assistant shown",
   "المساعد اختفى": "Assistant hidden",
+  "اختبار السرعة أثبت على أندرويد": "Steadier speed test on Android",
+  "خففنا ذاكرة قياس الرفع عشان ما يقفل التطبيق فجأة": "The upload test uses less memory, so the app shouldn't close suddenly",
   "ثبات أفضل على أندرويد": "More stable on Android",
   "خففنا استهلاك الذاكرة في فحص السرعة عشان ما يقفل التطبيق فجأة": "Speed tests now use less memory, so the app shouldn't close suddenly",
   "قل له مشكلتك ويحلّها معك خطوة خطوة": "Tell it your problem and fix it together step by step",
