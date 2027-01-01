@@ -11,6 +11,7 @@
  *             (قائمة فاضية = تلقائي) — الكتابة Items بـ OperateType insert/delete/none مثل صفحة LookBand
  *   البرج: cellselect/config {Config: AutoSelect | PreferredListing} + cellselect/preferredlist Items
  */
+import { bandOfArfcn } from '../../utils/arfcn';
 import { Signal, CellTower, Carrier, NetworkModeOption, ConnectedDevice, SmsMessage, ApnProfile, PortRule } from '../types';
 
 const num = (v: unknown, lo: number, hi: number): number | undefined => {
@@ -19,6 +20,8 @@ const num = (v: unknown, lo: number, hi: number): number | undefined => {
   const x = parseFloat(m[0]);
   return Number.isFinite(x) && x >= lo && x <= hi ? x : undefined;
 };
+/** RSRQ = 0 من الراوتر يعني «ما فيه قراءة» (صورة عضو ١ يناير: 5G RSRQ 0) */
+const rq = (v: unknown) => { const x = num(v, -43, 20); return x === 0 ? undefined : x; };
 const str = (v: unknown) => {
   const s = String(v ?? '').trim();
   return s && s !== '-' && s !== '--' && !/^n\/?a$/i.test(s) ? s : undefined;
@@ -51,7 +54,7 @@ export function caCells(r: any): CaCell[] {
     const bw = num(String(c.FrequencyBandwidth ?? '').split('/').pop(), 1, 400);
     out.push({
       ...b, arfcn: str(c.ARFCN), pci: pciOf(c.PCI),
-      rsrp: num(c.RSRP, -156, -30), rsrq: num(c.RSRQ, -43, 20), sinr: num(c.CINR ?? c.SINR, -30, 50), rssi: num(c.RSSI, -130, -10),
+      rsrp: num(c.RSRP, -156, -30), rsrq: rq(c.RSRQ), sinr: num(c.CINR ?? c.SINR, -30, 50), rssi: num(c.RSSI, -130, -10),
       bw, primary: /P/i.test(String(c.Type ?? '')) && !/S/i.test(String(c.Type ?? '').replace(/SA/i, '')),
     });
   }
@@ -71,7 +74,60 @@ export function caCells(r: any): CaCell[] {
  *   /dashboard/radio/5gcellinfo       {SSB_RSRP, SSB_RSRQ, SSB_SINR, NR_RSSI} (لما WorkMode = SA/NSA)
  *   /status/wanstatus                 {ConnectionStatus: {ConnectMode, ConnectStatus, USIMStatus, RSRP0, RSRP1, RSRQ, RSSI, SINR}, WanStatus: {IpAddress…}}
  */
-export interface GpRaw { inet?: any; ca?: any; nsa?: any; nr?: any; score?: any; radio?: any; lte?: any; g5?: any }
+export interface GpRaw { inet?: any; ca?: any; nsa?: any; nr?: any; score?: any; radio?: any; lte?: any; g5?: any; /** radioparainfo + sortedcelllist */ eng?: any; sorted?: any }
+
+/** كل الحقول البسيطة في الرد: [المسار، القيمة] */
+function flat(o: any, pre = '', out: [string, string][] = []): [string, string][] {
+  if (!o || typeof o !== 'object' || out.length > 200) return out;
+  for (const k of Object.keys(o)) {
+    const v = o[k], path = pre ? `${pre}.${k}` : k;
+    if (v && typeof v === 'object') flat(v, path, out);
+    else if (v !== null && v !== undefined && String(v).trim() !== '') out.push([path, String(v).trim()]);
+  }
+  return out;
+}
+/** الحقول للتقرير: أسماء وقيم الراديو بس — العناوين ما تنكتب، والأرقام الطويلة (IMEI/IMSI/ECGI) تنخفي */
+export const rawLine = (o: any) => flat(o).filter(([k]) => !/addr|ip(v\d)?$|imei|imsi|iccid|mac|serial|cgi|msisdn|ssid|pass/i.test(k))
+  .map(([k, v]) => `${k}=${v.replace(/\d{8,}/g, '#').slice(0, 24)}`).join(' ').slice(0, 900);
+
+/** رقم القناة صحيح بس لو يطابق التردد اللي الراوتر شابك عليه (n77/n78 يتداخلون) */
+export function arfcnFits(tech: 'LTE' | 'NR', v: unknown, band: number): string | undefined {
+  const m = String(v ?? '').trim().match(/^\d+$/)?.[0];
+  if (!m || (Number(m) === 0)) return undefined;
+  const b = bandOfArfcn(tech, Number(m));
+  return b === band || (tech === 'NR' && b === 78 && band === 77) ? m : undefined;
+}
+const LTE_BW = [5, 10, 15, 20], NR_BW = [5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90, 100];
+/** عرض النطاق ميقا. رقم صغير بدون «MHz» ممكن يكون رمز مو عرض ← ما نعرضه */
+export function bwMhz(tech: 'LTE' | 'NR', v: unknown): number | undefined {
+  const m = String(v ?? '').trim().match(/^(\d+(?:\.\d+)?)\s*(mhz|khz|m|k)?$/i);
+  if (!m) return undefined;
+  const x = /^k/i.test(m[2] ?? '') || (!m[2] && Number(m[1]) >= 5000) ? Number(m[1]) / 1000 : Number(m[1]);
+  if (!(tech === 'NR' ? NR_BW : LTE_BW).includes(x)) return undefined;
+  return m[2] || Number(m[1]) >= 5000 || x >= (tech === 'NR' ? 15 : 10) ? x : undefined;
+}
+const isUl = (k: string) => /(^|[._])ul|uplink|[a-z]Ul/.test(k);
+/**
+ * القناة وعرض النطاق بدون cainfo: صفحة D5H ما تعرضهم، بس ردوده أطول من اللي تعرضه (5gcellinfo ٢٦٤ حرف)،
+ * فندوّر عليهم بالاسم في ردوده، وبعدها قائمة الأبراج المرتبة (نفس التردد والـ PCI). ما لقينا ← فاضي، ما نخمّن.
+ */
+export function channelOf(tech: 'LTE' | 'NR', r: GpRaw, band?: number, pci?: string): { arfcn?: string; bw?: number } {
+  if (!band) return {};
+  const nrKey = (k: string) => /(^|[._])(nr|5g|ssb|sa|nsa)|nr_?arfcn|nr_?dl|5g/i.test(k);
+  const own = [...flat(tech === 'NR' ? r.g5 : r.lte), ...flat(tech === 'NR' ? r.nr : r.nsa)];
+  const shared = [...flat(r.radio), ...flat(r.eng)].filter(([k]) => (tech === 'NR' ? nrKey(k) : !nrKey(k) && /lte|4g|earfcn/i.test(k)));
+  const all = [...own, ...shared].filter(([k]) => !isUl(k));
+  let arfcn: string | undefined, bw: number | undefined;
+  for (const [k, v] of all) {
+    if (!arfcn && /arfcn|channel(no|num)?$/i.test(k)) arfcn = arfcnFits(tech, v, band);
+    if (bw === undefined && /band_?width|(^|[._])(dl_?)?bw$/i.test(k)) bw = bwMhz(tech, v);
+  }
+  if (!arfcn && pci) {
+    const hits = new Set(neighborsFrom(r.sorted).filter(n => n.tech === tech && n.band === band && n.pci === pci).map(n => arfcnFits(tech, n.arfcn, band)).filter(Boolean));
+    if (hits.size === 1) arfcn = [...hits][0];
+  }
+  return { arfcn, bw };
+}
 
 /** «5G NR NSA» «NSA» «SA» «LTE» ← وضع موحّد */
 export function workModeOf(v: unknown): 'SA' | 'NSA' | 'LTE' | 'WCDMA' | '' {
@@ -106,18 +162,21 @@ export function signalFrom(r: GpRaw): Signal {
     s.earfcn = lte?.arfcn;
     s.pci = lte?.pci ?? pciOf(r.nsa?.PCI);
     s.cellId = str(r.nsa?.ECGI);
-    s.rsrp = lte?.rsrp ?? num(sl?.RSRP, -150, -30);
+    s.tac = str(r.nsa?.TAC);
+    // قراءة اللوحة (ltecellinfo) قبل ملخص صفحة الدخول (radiocellsinfo)
+    s.rsrp = lte?.rsrp ?? num(r.lte?.RSRP, -156, -30) ?? num(sl?.RSRP, -150, -30);
     s.rsrq = lte?.rsrq;
-    s.sinr = lte?.sinr ?? num(sl?.SINR, -30, 50);
+    s.sinr = lte?.sinr ?? num(r.lte?.SINR, -30, 50) ?? num(sl?.SINR, -30, 50);
     s.rssi = lte?.rssi;
     // D5H: بدون cainfo ← deviceradioinfo + ltecellinfo
     if (!lte && r.lte) {
       const b = bandOf(r.radio?.LTEBand);
       if (b?.tech === 'LTE') s.band = 'B' + b.band;
-      s.rsrp ??= num(r.lte.RSRP, -156, -30);
-      s.rsrq ??= num(r.lte.RSRQ, -43, 20);
-      s.sinr ??= num(r.lte.SINR, -30, 50);
+      s.rsrq ??= rq(r.lte.RSRQ);
       s.rssi ??= num(r.lte.RSSI, -130, -10);
+      const ch = channelOf('LTE', r, b?.tech === 'LTE' ? b.band : undefined, s.pci);
+      s.earfcn ??= ch.arfcn;
+      if (ch.bw) s.dlBandwidth = String(ch.bw);
     }
   }
   if (sa || nsa || nr) {
@@ -125,16 +184,17 @@ export function signalFrom(r: GpRaw): Signal {
     s.nrBand = nr ? 'n' + nr.band : undefined;
     s.nrArfcn = nr?.arfcn;
     s.nrPci = nr?.pci ?? pciOf(r.nr?.NR_PCI);
-    s.nrRsrp = nr?.rsrp ?? num(sn?.RSRP, -156, -31);
+    s.nrRsrp = nr?.rsrp ?? num(r.g5?.SSB_RSRP, -156, -31) ?? num(sn?.RSRP, -156, -31);
     s.nrRsrq = nr?.rsrq;
-    s.nrSinr = nr?.sinr ?? num(sn?.SINR, -23, 40);
-    if (sa) s.cellId = str(r.nr?.NCGI);
+    s.nrSinr = nr?.sinr ?? num(r.g5?.SSB_SINR, -23, 40) ?? num(sn?.SINR, -23, 40);
+    if (sa) { s.cellId = str(r.nr?.NCGI); s.tac = str(r.nr?.NR_TAC); }
     if (!nr && r.g5) {
       const b = bandOf(r.radio?.NRBand, undefined, 'NR');
       if (b) s.nrBand = 'n' + b.band;
-      s.nrRsrp ??= num(r.g5.SSB_RSRP, -156, -31);
-      s.nrRsrq ??= num(r.g5.SSB_RSRQ, -43, 20);
-      s.nrSinr ??= num(r.g5.SSB_SINR, -23, 40);
+      s.nrRsrq ??= rq(r.g5.SSB_RSRQ);
+      const ch = channelOf('NR', r, b?.band, s.nrPci);
+      s.nrArfcn ??= ch.arfcn;
+      if (ch.bw) s.nrDlBandwidth = String(ch.bw);
     }
   }
   if (cells.length > 1) {
@@ -149,8 +209,8 @@ export function signalFrom(r: GpRaw): Signal {
 function dashCells(r: GpRaw): CaCell[] {
   const s = signalFrom(r), out: CaCell[] = [];
   const lb = bandOf(s.band)?.band, nb = bandOf(s.nrBand, undefined, 'NR')?.band;
-  if (r.lte && lb && s.rsrp !== undefined) out.push({ tech: 'LTE', band: lb, pci: s.pci, rsrp: s.rsrp, rsrq: s.rsrq, sinr: s.sinr, rssi: s.rssi, primary: true });
-  if (r.g5 && nb && s.nrRsrp !== undefined) out.push({ tech: 'NR', band: nb, pci: s.nrPci, rsrp: s.nrRsrp, rsrq: s.nrRsrq, sinr: s.nrSinr, primary: true });
+  if (r.lte && lb && s.rsrp !== undefined) out.push({ tech: 'LTE', band: lb, arfcn: s.earfcn, bw: num(s.dlBandwidth, 1, 400), pci: s.pci, rsrp: s.rsrp, rsrq: s.rsrq, sinr: s.sinr, rssi: s.rssi, primary: true });
+  if (r.g5 && nb && s.nrRsrp !== undefined) out.push({ tech: 'NR', band: nb, arfcn: s.nrArfcn, bw: num(s.nrDlBandwidth, 1, 400), pci: s.nrPci, rsrp: s.nrRsrp, rsrq: s.nrRsrq, sinr: s.nrSinr, primary: true });
   return out;
 }
 const shown = (r: GpRaw) => { const c = caCells(r.ca); return c.length ? c : dashCells(r); };
@@ -176,6 +236,31 @@ export function neighborsFrom(r: any): CellTower[] {
     if (!b || !pci) return null;
     return { kind: 'neighbor', tech: b.tech, band: b.band, arfcn: str(x.Earfcn ?? x.ARFCN), pci, rsrp: num(x.RSRP, -156, -30), sinr: num(x.SINR ?? x.CINR, -30, 50) } as CellTower;
   }).filter((x): x is CellTower => !!x);
+}
+
+// ═══ السرعة الحية (status/statistics) ═══
+/** مجموع بايتات الشبكة من Throughput (الصفحة: «Total Traffic(bytes)»). منفذ الإنترنت، أو منفذ الشبكة الداخلية مقلوب */
+export function wanBytes(st: any): { down: number; up: number } | null {
+  const rows: any[] = Array.isArray(st?.Throughput) ? st.Throughput : [];
+  const tot = (x: any) => (/^\d+$/.test(String(x?.TotalTraffic ?? '').trim()) ? Number(x.TotalTraffic) : undefined);
+  const best = (re: RegExp, swap: boolean) => {
+    let b: { down: number; up: number } | null = null;
+    for (const x of rows) {
+      const rx = tot(x?.Received), tx = tot(x?.Sent);
+      if (!re.test(String(x?.Port ?? '')) || rx === undefined || tx === undefined || rx + tx === 0) continue;
+      const v = swap ? { down: tx, up: rx } : { down: rx, up: tx };
+      if (!b || v.down + v.up > b.down + b.up) b = v;
+    }
+    return b;
+  };
+  return best(/wan|lte|rmnet|ccmni|pdp|apn|wwan|cell|mobile|^nr|5g_?data/i, false) ?? best(/^br|^lan$|br-?lan/i, true);
+}
+/** «12.5 Mbps» «300Kbps» «2 MB/s» ← بايت/ث. بدون وحدة ما نعرف وش هو ← undefined */
+export function rateOf(v: unknown): number | undefined {
+  const m = String(v ?? '').trim().match(/^(\d+(?:\.\d+)?)\s*([kmg]?)(bps|bit\/s|b\/s|bits\/s|B\/s|Byte\/s|Bytes\/s)$/i);
+  if (!m) return undefined;
+  const k = ({ '': 1, k: 1e3, m: 1e6, g: 1e9 } as Record<string, number>)[m[2].toLowerCase()];
+  return Number(m[1]) * k / (/^B\/s$|byte/.test(m[3]) || /byte/i.test(m[3]) ? 1 : 8);
 }
 
 // ═══ الترددات ═══
@@ -212,6 +297,12 @@ export function bandSubmit(mode: '4G' | '5G', available: string[], current: Band
   }
   return out;
 }
+
+/** نفس صف الحذف/الإضافة في صفحة D5H «Lock Band» (صف واحد لكل طلب، الحذف DELETE) */
+export const bandRowOut = (r: BandRow, op: 'insert' | 'delete') => ({
+  IndexId: op === 'insert' ? '' : r.IndexId, NetworkMode: r.NetworkMode, BandId: r.BandId, StartFreq: r.StartFreq, EndFreq: r.EndFreq,
+  StartEarfcn: r.StartEarfcn, EndEarfcn: r.EndEarfcn, OperateType: op,
+});
 
 // ═══ وضع الشبكة (PreferredMode نصوص من الراوتر) ═══
 export interface GpMode { code: string; label: string; value: string }

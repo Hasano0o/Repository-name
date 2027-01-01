@@ -10,6 +10,7 @@ declare const require: any;
 (globalThis as any).__DEV__ = false;
 
 function router(mode = 'NSA') {
+  require('../src/drivers/greenpacket/index').gpForget();
   const ok = (data: unknown) => ({ code: 200, msg: 'success', data });
   const res = (status: number, body: unknown) => ({ ok: status < 400, status, url: 'http://192.168.0.1/', headers: { get: () => null }, text: async () => JSON.stringify(body) } as any);
   const seen: string[] = [];
@@ -197,4 +198,98 @@ test('D5H: الراوتر انقطع ← الفشل سريع، ما ننتظر �
   await assert.rejects((d as any).get('/x'), /ما رد|الاتصال/);
   assert.ok(Date.now() - t < 400);
   assert.equal((d as any).reading, 0);
+}));
+
+// ═══ ١ يناير (صورة عضو: RSRQ 5G = 0، والتردد المركزي وعرض النطاق فاضية) ═══
+const P = () => require('../src/drivers/greenpacket/parse');
+const nsaRaw = (o: any = {}) => ({
+  radio: { WorkMode: '5G NR NSA', LTEBand: 'B3', NRBand: 'n78' }, nsa: { TAC: '12', PCI: '88' }, nr: { NR_PCI: '88' },
+  lte: { RSRP: '-81', RSRQ: '-12', SINR: '14' }, g5: { SSB_RSRP: '-83', SSB_RSRQ: '0', SSB_SINR: '23' },
+  score: { Items: [{ WorkMode: 'LTE', RSRP: '-99', SINR: '1' }, { WorkMode: 'NR', RSRP: '-99', SINR: '1' }] }, ...o,
+});
+
+test('D5H: قراءة اللوحة قبل ملخص صفحة الدخول، و RSRQ صفر ما ينعرض، و TAC ينقرأ', () => {
+  const s = P().signalFrom(nsaRaw());
+  assert.deepEqual([s.rsrp, s.sinr, s.nrRsrp, s.nrSinr], [-81, 14, -83, 23]);
+  assert.equal(s.nrRsrq, undefined);
+  assert.equal(s.rsrq, -12);
+  assert.equal(s.tac, '12');
+  // ما فيه قناة ولا عرض في الردود ← فاضي، ما نخمّن
+  assert.deepEqual([s.earfcn, s.nrArfcn, s.dlBandwidth, s.nrDlBandwidth], [undefined, undefined, undefined, undefined]);
+});
+
+test('D5H: القناة وعرض النطاق من أي حقل في ردود اللوحة أو وضع المهندس، وما نقبل رقم ما يطابق التردد', () => {
+  const g5 = { SSB_RSRP: '-83', NR_ARFCN: '636666', DL_Bandwidth: '100MHz', UL_Bandwidth: '20MHz' };
+  const r = nsaRaw({ g5, eng: { LTE: { ULEarfcn: '19300', Earfcn: '1300', Bandwidth: '20' } } });
+  const s = P().signalFrom(r);
+  assert.deepEqual([s.earfcn, s.nrArfcn, s.dlBandwidth, s.nrDlBandwidth], ['1300', '636666', '20', '100']);
+  const c = P().carriersFrom(r);
+  assert.deepEqual(c.map((x: any) => [x.tech, x.arfcn, x.bandwidth]), [['LTE', '1300', 20], ['NR', '636666', 100]]);
+  const bad = P().signalFrom(nsaRaw({ g5: { SSB_RSRP: '-83', NR_ARFCN: '1300', Bandwidth: '5' } }));
+  assert.deepEqual([bad.nrArfcn, bad.nrDlBandwidth], [undefined, undefined]);
+});
+
+test('D5H: القناة من قائمة الأبراج المرتبة بس لو برج واحد يطابق التردد والـ PCI', () => {
+  const row = (Earfcn: string, PCI = '88') => ({ NetworkMode: '4G', BandId: '3', Earfcn, PCI });
+  const e = (rows: any[]) => P().signalFrom(nsaRaw({ sorted: { Items: rows } })).earfcn;
+  assert.equal(e([row('1300'), row('1500', '9')]), '1300');
+  assert.equal(e([row('1300'), row('1500')]), undefined);
+});
+
+test('D5H: سطر التقرير بدون عناوين ولا أرقام طويلة', () => {
+  const l = P().rawLine({ WorkMode: 'NSA', WANExternalIPAddress: '10.1.2.3', ECGI: '420041234567', IMEI: '123456789012345', x: { Foo: '123456789012' }, SSB_RSRP: '-83' });
+  assert.equal(l, 'WorkMode=NSA x.Foo=# SSB_RSRP=-83');
+});
+
+test('D5H: السرعة من فرق عدّاد Throughput، و Bandwidth بس لو معه وحدة', () => fast(async () => {
+  let n = 0;
+  const extra = { get '/status/statistics'() { n++; return { Bandwidth: { Dl: '12', Ul: '3' }, Throughput: [
+    { Port: 'eth0', Received: { TotalTraffic: '5' }, Sent: { TotalTraffic: '9' } },
+    { Port: 'wan0', Received: { TotalTraffic: String(n * 1_000_000) }, Sent: { TotalTraffic: String(n * 1000) } }] }; } };
+  wrap({ extra });
+  const d = driver();
+  await d.login('192.168.0.1', 'admin', 'admin');
+  const t = await d.getTraffic();
+  assert.ok(t.downBytesPerSec > 0 && Math.abs(t.downBytesPerSec / t.upBytesPerSec - 1000) < 1);
+  assert.equal(t.sessionDownBytes, 2_000_000);
+  const { rateOf, wanBytes } = P();
+  assert.equal(rateOf('12'), undefined);
+  assert.equal(rateOf('8 Mbps'), 1e6);
+  assert.equal(rateOf('2 MB/s'), 2e6);
+  assert.deepEqual(wanBytes({ Throughput: [{ Port: 'br0', Received: { TotalTraffic: '10' }, Sent: { TotalTraffic: '90' } }] }), { down: 90, up: 10 });
+  assert.equal(wanBytes({ Throughput: [{ Port: 'eth0', Received: { TotalTraffic: '10' }, Sent: { TotalTraffic: '90' } }] }), null);
+}));
+
+test('D5H: القراءات الزيادة (statistics/المهندس) لو علّقت ما تطيّح الإشارة، والدخول الثاني ما ينتظر cainfo', () => fast(async () => {
+  const st = wrap({ hang: '/dashboard/radio/cainfo' });
+  for (let i = 0; i < 2; i++) { const d = driver(); await d.login('192.168.0.1', 'admin', 'admin'); assert.equal((await d.getSignal()).rsrp, -97); }
+  assert.equal(st.seen.filter(p => p === '/dashboard/radio/cainfo').length, 1);
+  assert.ok(st.seen.indexOf('/dashboard/radio/cainfo') > st.seen.indexOf('/startup/radiocellsinfo'), 'cainfo في الآخر');
+  require('../src/drivers/greenpacket/index').gpForget();
+  wrap({ hang: '/engineermode/radio/radioparainfo' });
+  const d = driver();
+  await d.login('192.168.0.1', 'admin', 'admin');
+  assert.equal((await d.getSignal()).nrRsrp, -89);
+}));
+
+test('D5H الحي: صفحته تضيف صف واحد بكل طلب وتحذف بـ DELETE ← نكمّل بطريقتها', () => fast(async () => {
+  wrap({ extra: { '/setting/network/ltenetworkband?Mode=4G': { Items: ['LTE BAND 1', 'LTE BAND 3', 'LTE BAND 7'] }, '/setting/network/ltenetworkband?Mode=5G': { Items: ['n78'] } } });
+  const base = (globalThis as any).fetch;
+  let rows: any[] = [], id = 1; const log: string[] = [];
+  (globalThis as any).fetch = async (url: string, init?: any) => {
+    if (!url.endsWith('/ltediscretebandsetting')) return base(url, init);
+    const m = init?.method ?? 'GET', it = init?.body ? JSON.parse(init.body).Items : [];
+    if (m === 'POST') { log.push('POST ' + it.length); if (it[0].OperateType === 'insert') rows.push({ ...it[0], IndexId: String(id++) }); }
+    if (m === 'DELETE') { log.push('DELETE'); assert.deepEqual(Object.keys(it[0]), ['IndexId', 'NetworkMode', 'BandId', 'StartFreq', 'EndFreq', 'StartEarfcn', 'EndEarfcn', 'OperateType']); rows = rows.filter(r => r.IndexId !== it[0].IndexId); }
+    return { ok: true, status: 200, url, headers: { get: () => null }, text: async () => JSON.stringify({ code: 200, data: { Items: rows } }) };
+  };
+  const d = driver();
+  await d.login('192.168.0.1', 'admin', 'admin');
+  await d.setBand([1, 3]);
+  assert.deepEqual((await d.getBandConfig()).locked, [1, 3]);
+  await d.setBand([7]);
+  assert.deepEqual((await d.getBandConfig()).locked, [7]);
+  await d.setBand([], []);
+  assert.deepEqual((await d.getBandConfig()).locked, []);
+  assert.ok(log.includes('DELETE'));
 }));

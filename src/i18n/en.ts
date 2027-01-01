@@ -5248,6 +5248,7 @@ export const EN: Record<string, string> = {
   "ما لقينا المنفذ في راوترك — ما غيّرنا شي.": "We didn't find this port on your router — nothing was changed.",
   "كل إعدادات الراوتر": "All router settings",
   "نفس إعدادات صفحة راوترك، واضغط أي قسم يفتح. لسا تجريبية: كل تغيير نقراه بعدها ونتأكد، ولو ما مشى الخطأ يوصلنا ونصلحه.": "The same settings as your router's page; tap a section to open it. Still experimental: we read every change back to check it, and if it fails the error reaches us and we fix it.",
+  "Green Packet D5H: إشارة أدق، فتح أسرع، وتثبيت ترددات أفضل (تجريبي)": "Green Packet D5H: more accurate signal readings, faster opening, better band lock (experimental)",
   "Green Packet D5H-EA20: كل إعدادات الراوتر من التطبيق (تجريبي)": "Green Packet D5H-EA20: all router settings in the app (experimental)",
 };
 
