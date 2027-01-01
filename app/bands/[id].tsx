@@ -763,6 +763,14 @@ export default function BandsScreen() {
           <Panel style={{ gap: S.sm }}>
             <Text style={s.blockTitle}>تثبيت الترددات مو متاح في راوترك</Text>
             <Text style={s.hint}>صفحة الراوتر نفسها ما فيها هالخيار. تقدر تغيّر «وضع الشبكة» تحت (مثلاً 4G فقط أو 5G SA فقط) — نتأكد إنه انحفظ.</Text>
+            {cfg?.cellHold && (
+              <>
+                <Text style={s.hint}>البديل في راوترك: «ثبّت على الخلية الحالية» — يمسك البرج اللي متصل عليه الحين بتردده. لو ضعف النت طفّها.</Text>
+                <Pressable style={[s.ghost, locked && s.off]} onPress={() => nav.push(`/labs/${id}` as Href)} disabled={locked}>
+                  <Text style={s.ghostText}>افتح «مزايا تجريبية»</Text>
+                </Pressable>
+              </>
+            )}
           </Panel>
         )}
 
@@ -922,8 +930,8 @@ export default function BandsScreen() {
                   </Panel>
                 )}
 
-                {/* الفحص الدقيق */}
-                <Panel style={{ gap: S.sm }}>
+                {/* الفحص الدقيق — يثبّت على كل تردد، فما ينفع لراوتر بدون تثبيت */}
+                {!noLock && <Panel style={{ gap: S.sm }}>
                   <Text style={s.blockTitle}>الفحص الدقيق</Text>
                   <Text style={s.hint}>
                     {selected.length
@@ -933,7 +941,7 @@ export default function BandsScreen() {
                   <Pressable style={[s.ghost, locked && s.off]} onPress={startDeepScan} disabled={locked}>
                     <Text style={s.ghostText}>ابدأ الفحص الدقيق</Text>
                   </Pressable>
-                </Panel>
+                </Panel>}
 
               </View>
         )}

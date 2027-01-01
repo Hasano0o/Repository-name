@@ -321,6 +321,14 @@ export function srtBands(d: Record<string, any>): SrtBands {
     lock5: type5 === 'lock' ? info.nr5g ?? info.nsa ?? [] : [],
   };
 }
+/** الفيرموير نفسه بدون تثبيت ترددات (SRT875 8.0.16: القائمة والمثبّت فاضيين بكل الأوضاع، وما فيه bandlock.html) — مو قسم مخفي بسبب الوضع */
+export const srtNoBandLock = (d: Record<string, any>): boolean =>
+  !!d.mnet_acqorder && !String(d.mnet_band_lock_list ?? '').trim() && !String(d.mnet_band_lock_info ?? '').trim();
+/** الموديل من نسخة الهاردوير/السوفتوير («SRT875_MB_V1.00») — SRT858 يرجع undefined (اسمه المعروف SRT858M) */
+export function srtModel(...vers: unknown[]): string | undefined {
+  const m = vers.map(v => String(v ?? '').match(/^SRT\d{3}[A-Z]?(?=_|$)/i)?.[0].toUpperCase()).find(Boolean);
+  return m && !m.startsWith('SRT858') ? m : undefined;
+}
 export const srtNums = (t: string[]) => [...new Set(t.map(bnum).filter((x): x is number => !!x))].sort((a, b) => a - b);
 
 /**

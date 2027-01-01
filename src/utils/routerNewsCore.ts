@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'towers' | 'labs' | 'settings' | 'pro';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2027-01-01', drivers: ['srt'], text: 'SRT875: «رجوع للتلقائي» بدون خطأ، والبديل عن تثبيت الترددات صار واضح' },
   { at: '2027-01-01', drivers: '*', title: 'حارس التثبيت بالخلفية', icon: '🛡️', go: 'settings', text: 'خيار جديد: حارس التثبيت يفحص حتى والتطبيق مسكّر' },
   { at: '2027-01-01', drivers: ['greenpacket'], text: 'Green Packet D5H: إصلاح تعليق القراءة و«الراوتر ما رد» (تجريبي)' },
   { at: '2027-01-01', drivers: '*', title: 'حارس التثبيت يفحص السرعة', icon: '🛡️', go: 'settings', text: 'حارس التثبيت يفحص ضغط البرج والسرعة قبل ما يرجّع إعدادك' },
