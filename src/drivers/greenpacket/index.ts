@@ -8,6 +8,11 @@
  * الرسائل · معلومات الجهاز · مركز التحكم (DMZ، UPnP، تشغيل كل شبكة، الاسم والكلمة) · قناة الواي فاي.
  * كل تغيير نتأكد منه بإعادة القراءة، وفيه لقطة + إرجاع متحقق منه.
  * لسا ما انجرّب على راوتر حقيقي — أي رد غريب يطلع برسالة فيها اسم الأمر عشان يوصلنا في التقرير.
+ *
+ * D5H-EA20 (زين، ١ يناير ٢٠٢٧): صفحته (ملف 1212-2105) نفس أوامر E5 — LookBand و Cell Selection موجودة بنفس الحقول.
+ * تقارير D5H حية نفس اليوم (diag-205834 · nrdual-210617): cainfo ما رد ولا مرة (يعلّق لين المهلة)، ومعه باقي الأوامر تعلّق
+ * أو ترد 501 حتى productinfo اللي رد قبلها بثانية = الراوتر مشغول، مو «الميزة مو موجودة». العلاج: ٣ قراءات بالكثير مع بعض،
+ * cainfo بمهلة قصيرة ويرتاح لو علّق، و501 على أمر اشتغل قبل ← نعيده مرة.
  */
 import { nameIn, saveName } from '../hostName';
 import {
@@ -16,7 +21,7 @@ import {
 } from '../types';
 import { gpLabs, gpRunLab } from './labs';
 import { LockSnapshot, restoreMismatch } from '../lockSnapshot';
-import { noChange } from '../noChange';
+import { noChange, markNoChange } from '../noChange';
 import * as urlf from '../urlFilter';
 import { http } from '../http';
 import { diag } from '../../services/diag';
@@ -31,6 +36,11 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 /** الجلسة انتهت أو الراوتر ما رد — لازم يوصل لـ withSession (يعيد الدخول) بدل ما ينبلع كـ«ما فيه إشارة» */
 export const gpFatal = (e: unknown) => /انتهت الجلسة|تعذر الاتصال|Network request failed|timed? ?out|timeout|abort|ما رد/i.test(String((e as any)?.message ?? e));
 const V = '/web/v1';
+const is501 = (e: unknown) => /\(501\b/.test(String((e as any)?.message ?? e));
+const isTimeout = (e: unknown) => /timed? ?out|timeout|abort|ما رد/i.test(String((e as any)?.message ?? e));
+const CAINFO = '/dashboard/radio/cainfo';
+/** الراوتر خادمه ضعيف — أكثر من كذا قراءة مع بعض تعلّقه */
+const MAX_READS = 3;
 interface GpLockData { lte: number[]; nr: number[]; cfg: string; cells: any[]; mode: string }
 
 export class GreenPacketDriver implements RouterDriver {
@@ -61,14 +71,69 @@ export class GreenPacketDriver implements RouterDriver {
     if (j && j.code !== undefined && code !== 200) throw new Error(`${path}: الراوتر رفض (${j.code}${j.msg ? ' ' + String(j.msg).slice(0, 60) : ''})`);
     return j?.data ?? j;
   }
-  private get = (p: string) => this.req('GET', p);
+  // ═══ طابور القراءات ═══
+  private reading = 0;
+  private waiting: { go: () => void; fail: (e: unknown) => void }[] = [];
+  private inflight = new Map<string, Promise<any>>();
+  /** أوامر ردّت قبل — 501 عليها يعني «مشغول» مو «مو موجود» */
+  private worked = new Set<string>();
+
+  private async slot<T>(fn: () => Promise<T>): Promise<T> {
+    if (this.reading >= MAX_READS) await new Promise<void>((go, fail) => this.waiting.push({ go, fail }));
+    else this.reading++;
+    try { return await fn(); } finally {
+      const next = this.waiting.shift();
+      if (next) next.go(); else this.reading--;
+    }
+  }
+  /** قراءة: نفس الأمر من شاشتين = طلب واحد */
+  private get = (p: string, timeout?: number): Promise<any> => {
+    const key = this.token + ' ' + p;
+    const same = this.inflight.get(key);
+    if (same) return same;
+    const r = this.read(p, timeout).finally(() => { this.inflight.delete(key); });
+    this.inflight.set(key, r);
+    return r;
+  };
+  private async read(p: string, timeout?: number): Promise<any> {
+    const once = () => this.slot(async () => {
+      try { return await this.req('GET', p, undefined, { timeout }); } catch (e) {
+        // الراوتر نفسه ما رد: اللي في الطابور ما ينتظر مهلته هو بعد (cainfo لحاله يعلّق والباقي شغال — ما ينحسب)
+        if (p !== CAINFO && gpFatal(e) && !/انتهت الجلسة/.test(String((e as any)?.message ?? e))) for (const w of this.waiting.splice(0)) w.fail(e);
+        throw e;
+      }
+    });
+    let v: any;
+    try { v = await once(); } catch (e) {
+      if (!is501(e) || !this.worked.has(p)) throw e;
+      await sleep(1200);
+      v = await once();
+    }
+    this.worked.add(p);
+    return v;
+  }
+
+  private caRestUntil = 0;
+  /** الدمج: لو علّق ما نوقف باقي القراءة، ونريّح الراوتر منه (١٠ دقايق لو ما قد رد، نص دقيقة لو يرد عادة) */
+  private async cainfo(): Promise<any> {
+    if (Date.now() < this.caRestUntil) return undefined;
+    try { return await this.get(CAINFO, 5000); } catch (e) {
+      if (!isTimeout(e)) throw e;
+      const rest = this.worked.has(CAINFO) ? 30_000 : 10 * 60_000;
+      this.caRestUntil = Date.now() + rest;
+      diag(`[greenpacket] cainfo علّق — نتركه ${rest / 1000}ث`);
+      return undefined;
+    }
+  }
   private post = (p: string, b?: unknown) => this.req('POST', p, b ?? {});
   private del = (p: string, b: unknown) => this.req('DELETE', p, b);
 
   async detect(host: string): Promise<boolean> {
     this.host = host;
     try {
-      const j = await this.req('GET', '/startup/productinfo', undefined, { raw: true, timeout: 5000 });
+      const ask = () => this.req('GET', '/startup/productinfo', undefined, { raw: true, timeout: 5000 });
+      let j = await ask();
+      if (Number(j?.code) === 501) { await sleep(1200); j = await ask(); } // مشغول (D5H) — مرة ثانية قبل ما نقول «مو هو»
       return !!j && typeof j === 'object' && Number(j.code) === 200 && !!j.data && typeof j.data === 'object';
     } catch { return false; }
   }
@@ -76,7 +141,9 @@ export class GreenPacketDriver implements RouterDriver {
   async identify(): Promise<ModelProfile | null> {
     try {
       const d = await this.get('/startup/productinfo');
-      const m = String(d?.ProductModel ?? d?.ModelName ?? d?.DeviceName ?? '').trim();
+      let m = String(d?.ProductModel ?? d?.ModelName ?? d?.DeviceName ?? '').trim();
+      // D5H: productinfo فيه ProductType بس — الاسم في deviceinfo بعد الدخول
+      if (!m && this.token) m = String((await this.get('/setting/deviceinfo').catch(() => null))?.ProductModel ?? '').trim();
       return { id: 'greenpacket' + (m ? '-' + m.toLowerCase() : ''), label: 'Green Packet' + (m ? ' ' + m : ' 5G'), brand: 'greenpacket', tech: '5G' };
     } catch { return null; }
   }
@@ -104,17 +171,18 @@ export class GreenPacketDriver implements RouterDriver {
     // فلما الجلسة تنتهي (401) تطلع القراءة فاضية بدل ما ندخل من جديد. الحين: الجلسة/الاتصال يرمي (withSession يعيد الدخول)،
     // ورفض أمر بعينه (D5H internetinfo 501) بس اللي نتجاهله. ولو كل القراءات فشلت نرمي أول خطأ.
     const errs: unknown[] = [];
-    const safe = (p: string) => this.get(p).catch(e => { if (gpFatal(e)) throw e; errs.push(e); return undefined; });
+    const guard = (r: Promise<any>) => r.catch(e => { if (gpFatal(e)) throw e; errs.push(e); return undefined; });
+    const safe = (p: string) => guard(this.get(p));
     const [inet, ca, nsa, nr, score] = await Promise.all([
       // D5H (٢٨ نوفمبر): internetinfo يرد 501 ← ما نخليه يوقف باقي القراءة
-      safe('/dashboard/internetinfo'), safe('/dashboard/radio/cainfo'), safe('/dashboard/radio/nsacellinfo'),
+      safe('/dashboard/internetinfo'), guard(this.cainfo()), safe('/dashboard/radio/nsacellinfo'),
       safe('/dashboard/radio/nrcellinfo'), safe('/startup/radiocellsinfo'),
     ]);
     const raw: GpRaw = { inet, ca, nsa, nr, score };
     // ١٣ ديسمبر (عضو: «قرين باكت ما يطلع الدمج» وهواوي يطلع): رد cainfo الخام مرة كل ما يتغيّر — نشوفه في تقرير العضو
     const caSig = ca ? JSON.stringify((Array.isArray(ca?.Items) ? ca.Items : []).map((it: any) => (Array.isArray(it?.CACells) ? it.CACells : []).map((c: any) => [c.Type, c.Band, c.ARFCN, c.PCI, c.FrequencyBandwidth]))).slice(0, 400) + (Array.isArray(ca?.Items) ? '' : ` keys=${Object.keys(ca ?? {}).join(',').slice(0, 80)}`) : 'none';
     if (caSig !== this.lastCaSig) { this.lastCaSig = caSig; diag(`[greenpacket] cainfo خام: ${caSig}`); }
-    if (!inet && !ca && !nsa && !nr && !score && errs.length === 5) throw errs[0];
+    if (!inet && !ca && !nsa && !nr && !score && errs.length >= 4) throw errs[0];
     // D5H: ما فيه خلايا في cainfo ← قراءات لوحة الصفحة نفسها (deviceradioinfo ← ltecellinfo / 5gcellinfo)
     if (!caCells(ca).length) {
       const radio = await safe('/dashboard/radio/deviceradioinfo');
@@ -184,28 +252,37 @@ export class GreenPacketDriver implements RouterDriver {
   async factoryReset(): Promise<void> { await this.post('/setting/system/maintenance/factoryreset'); }
 
   // ═══ الترددات ═══
-  private async available() {
+  private async available(): Promise<{ '4G': string[]; '5G': string[] }> {
     if (this.avail) return this.avail;
+    let whole = true;
     const list = async (m: '4G' | '5G') => {
-      const r = await this.get(`/setting/network/ltenetworkband?Mode=${m}`).catch(() => null);
+      const r = await this.get(`/setting/network/ltenetworkband?Mode=${m}`).catch(() => { whole = false; return null; });
       return (Array.isArray(r?.Items) ? r.Items : []).map((x: unknown) => String(x)).filter((x: string) => !isNaN(bandNo(x)));
     };
     const [a, b] = await Promise.all([list('4G'), list('5G')]);
     if (!a.length && !b.length) throw new Error('ltenetworkband: الراوتر ما أعطى قائمة الترددات');
-    this.avail = { '4G': a, '5G': b };
-    return this.avail;
+    const av = { '4G': a, '5G': b };
+    if (whole) this.avail = av; // قائمة ناقصة (الراوتر مشغول) ما تنحفظ
+    return av;
   }
   /**
    * أخطاء nsacombo ١٥–٢٩ نوفمبر (٣ أعضاء، شاومي): «ltediscretebandsetting: الراوتر رفض (501 Not Implemented)».
    * صفحة D5H نفسها فيها الرابط (app.js: get/post/delete) بس فيرموير بعض الأجهزة يرد 501 = الميزة مقفولة فيه.
+   * (١ يناير: 501 يطلع كمان لما الراوتر مشغول — نفرّق بينهم بـ productinfo: لو هو بعد يرد 501 فالراوتر مشغول مو مقفول.)
    * القراءة ← «ما فيه قفل» (الشاشة تفتح ووضع الشبكة يشتغل) · التغيير ← noChange برسالة واضحة بدل رد الراوتر الخام.
    */
   private no501 = false;
   private async locked(): Promise<BandRow[]> {
-    try { return lockedRows(await this.get('/setting/network/ltediscretebandsetting')); } catch (e) {
-      if (!/\(501\b/.test(String((e as any)?.message ?? e))) throw e;
-      this.no501 = true;
-      return [];
+    const p = '/setting/network/ltediscretebandsetting';
+    this.no501 = false;
+    for (let i = 0; ; i++) {
+      try { return lockedRows(await this.get(p)); } catch (e) {
+        if (!is501(e)) throw e;
+        const busy = this.worked.has(p) || await this.get('/startup/productinfo').then(() => false, () => true);
+        if (!busy) { this.no501 = true; return []; }
+        if (i >= 2) throw new Error('الراوتر مشغول وما عطانا الترددات — انتظر نص دقيقة وجرّب مرة ثانية');
+        await sleep(2000);
+      }
     }
   }
   private nums = (rows: BandRow[], m: string) => [...new Set(rows.filter(r => r.NetworkMode === m).map(r => bandNo(r.BandId)))].sort((a, b) => a - b);
@@ -222,7 +299,7 @@ export class GreenPacketDriver implements RouterDriver {
   }
   async setBand(bands: number[] | 'keep', nrBands?: number[]): Promise<void> {
     const av = await this.available();
-    const rows = await this.locked();
+    const rows = await this.locked().catch(e => { throw markNoChange(e); });
     if (this.no501) {
       // فك القفل (تلقائي) = هو أصلاً ما فيه قفل ← ما نرمي (الإرجاع والحارس يمرون عادي)
       if ((bands === 'keep' || !bands.length) && !nrBands?.length) return;
@@ -260,8 +337,9 @@ export class GreenPacketDriver implements RouterDriver {
   // ═══ وضع الشبكة ═══
   private async modeList(): Promise<GpMode[]> {
     if (this.modes) return this.modes;
-    this.modes = modesFrom(await this.get('/setting/network/wirelessnetworksetting/preferredmode').catch(() => null));
-    return this.modes;
+    const m = modesFrom(await this.get('/setting/network/wirelessnetworksetting/preferredmode').catch(() => null));
+    if (m.length) this.modes = m;
+    return m;
   }
   async setNetworkMode(mode: string): Promise<void> {
     const m = (await this.modeList()).find(x => x.code === mode);
