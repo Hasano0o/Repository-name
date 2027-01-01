@@ -52,6 +52,8 @@ export interface Snapshot {
   bands: string;
   /** رقم الخلية الأساسية — نكشف فيه هل تغيّر البرج أثناء القياس */
   pci?: string;
+  /** rsrp/sinr من 5G لحالها (الراوتر ما عطى أرقام 4G) */
+  nrOnly?: boolean;
 }
 
 const mhz = (s?: string) => {
@@ -105,7 +107,7 @@ const steady = (a: { cap: number; bands: string; pci?: string }, b: { cap: numbe
 /** يقيس الوضع كم مرة ويرجع المتوسط. enough: لو آخر قراءتين ثبتوا وهي راضية بالنتيجة ← نوقف بدري بدون باقي القراءات */
 export async function snapshot(r: SavedRouter, withNr = false, samples = 3, enough?: (s: Snapshot) => boolean): Promise<Snapshot | null> {
   let prev: { cap: number; bands: string; pci?: string } | null = null;
-  const result = (): Snapshot => ({ cap: avg(caps)!, rsrp: avg(rs), sinr: avg(ss), bw, carriers: n, nr, bands, pci });
+  const result = (): Snapshot => ({ cap: avg(caps)!, rsrp: avg(rs), sinr: avg(ss), bw, carriers: n, nr, bands, pci, nrOnly: only5g || undefined });
   const caps: number[] = [];
   const rs: number[] = [];
   const ss: number[] = [];
@@ -114,6 +116,7 @@ export async function snapshot(r: SavedRouter, withNr = false, samples = 3, enou
   let nr = false;
   let bands = '';
   let pci: string | undefined;
+  let only5g = false;
   for (let i = 0; i < samples; i++) {
     try {
       const { sig, carriers } = await withSession(r, async (d: RouterDriver) => {
@@ -124,6 +127,7 @@ export async function snapshot(r: SavedRouter, withNr = false, samples = 3, enou
       // قراءة 5G بس (راوتر يعطي أرقام 5G لحالها) = إشارة — قبل كانت تنحسب «ما طلعت إشارة» وترجّع التثبيت
       const nrOnly = sig.rsrp === undefined && sig.nrRsrp !== undefined;
       if (sig.rsrp === undefined && !nrOnly) continue;
+      only5g = nrOnly;
       const res = capacityOf(sig, nrOnly ? carriers.filter(c => c.tech === 'NR') : carriers, withNr || nrOnly);
       caps.push(res.cap);
       rs.push(nrOnly ? sig.nrRsrp! : sig.rsrp!);
@@ -1074,7 +1078,9 @@ async function safeApplyInner(o: SafeApplyOpts, track: Tracker = progress.none):
   } else {
     await clearPending(o.r.id);
     // «حارس التثبيت»: نحفظ القراءة وقت التثبيت + إعدادك قبله — لو صار أسوأ بعد ساعات نرجّعك (services/lockWatch)
-    if (after) await startWatch(o.r.id, o.label, { rsrp: after.rsrp, sinr: after.sinr, pci: after.pci }, snap).catch(() => {});
+    if (after) await startWatch(o.r.id, o.label, { rsrp: after.rsrp, sinr: after.sinr, pci: after.pci, nr: after.nrOnly }, snap).catch(() => {});
+    // السرعة وقت التثبيت — بعد دقيقة ونص عشان ما تخرّب قياس الشاشة اللي ثبّتت (لو التطبيق انقفل: تنقاس مع أول فحص للحارس)
+    if (after) setTimeout(() => { import('../services/lockWatch').then(m => m?.measureWatchBase(o.r)).catch(() => {}); }, 90_000);
     if (verdict === 'better' && !userKeptAnyway) noteWin().catch(() => {});
     // «إعداداتي الممتازة»: إشارة جيدة/ممتازة وما خرّب ← مرشّح بلقطة الإعداد الجديد؛ ينحفظ لو ثبت ١٠ دقايق (services/bestLocks)
     if ((verdict === 'better' || verdict === 'same') && !userKeptAnyway && o.key !== 'best-restore' && canSnap && after && excellentWhy(before, after)) {

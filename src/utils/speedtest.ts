@@ -214,6 +214,16 @@ export async function quickDownload(
   return transfer('down', onTick, isCancelled, durMs, 8_000_000);
 }
 
+/**
+ * قياس «حارس التثبيت»: ٥ ثواني أو ~٢٠ ميقا (قطع صغيرة عشان ما نتعدى السقف كثير) — يشتغل لحاله بالخلفية فلازم يكون خفيف على الباقة.
+ * الرقم = الحجم ÷ الوقت كله (أقل شوي من اختبار السرعة الكامل) — للمقارنة بنفسه بس، فلا تقارنه بـ runSpeedTest.
+ */
+export async function lightDownload(isCancelled: () => boolean = () => false): Promise<number> {
+  const t0 = Date.now();
+  const r = await transfer('down', () => {}, isCancelled, 5000, 1_000_000, { capBytes: 20_000_000, first: 150_000, min: 60_000 });
+  return (r.bytes * 8) / Math.max(1, Date.now() - t0) / 1000;
+}
+
 /** تنزيل لـ«كاشف تقييد السرعة»: ٩ ثواني أو ٦٠ ميقا، ومعه سرعة كل ثانية (عشان نشوف هل هي خط مستقيم) */
 export async function steadyDownload(onTick: (mbps: number, frac: number) => void = () => {}, isCancelled: () => boolean = () => false) {
   return transfer('down', onTick, isCancelled, 9000, 8_000_000, { capBytes: 60_000_000, first: 150_000, min: 60_000 });
