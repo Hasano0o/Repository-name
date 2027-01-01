@@ -26,7 +26,7 @@ with zipfile.ZipFile(os.path.join(TMP, 'data/dumps/router-Huawei-FULL-1128-0930.
     z.writestr('html/index.html', '<html>hi</html>')
 open(os.path.join(TMP, 'data/reports/bandly-add-login-1128-0931.txt'), 'w').write('E5785 login failed\nWifiKey: neny R9tq4a4\npassword=admin123\n')
 open(os.path.join(TMP, 'archive/router-ZLT-1101-1200.zip'), 'wb').write(b'not a zip')
-open(os.path.join(TMP, 'data/errors.jsonl'), 'w').write(json.dumps({'ts': 4102444800, 'kind': 'add-login', 'model': 'E5785', 'msg': 'رفض'}) + '\n')
+open(os.path.join(TMP, 'data/errors.jsonl'), 'w').write(json.dumps({'at': 1000000000, 'feature': 'old-one', 'msg': 'قديم'}) + '\n' + json.dumps({'at': 4102444800, 'feature': 'add-login', 'model': 'E5785', 'msg': 'رفض'}) + '\n')
 
 sys.path.insert(0, os.path.dirname(__file__))
 import bandly_mcp as M  # noqa: E402
@@ -101,6 +101,8 @@ class Tools(unittest.TestCase):
         self.assertIn('reports/bandly-add-login-1128-0931.txt', t)
         t, _ = self.call('recent_errors', grep='e5785')
         self.assertIn('add-login', t)
+        t, _ = self.call('recent_errors', hours=24)
+        self.assertNotIn('old-one', t)
 
     def test_bad_path_is_tool_error(self):
         t, err = self.call('read_file', path='dumps/../../secret.txt')

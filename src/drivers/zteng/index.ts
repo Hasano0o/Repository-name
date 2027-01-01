@@ -93,6 +93,13 @@ const DENY_MS = 5 * 60_000;
 const extHosts = new Map<string, 'list' | 'hex'>();
 export function _resetZteNgHttps() { httpsHosts.clear(); httpsTried.clear(); }
 
+/** آخر دخول سوّيناه عشان قراءة انرفضت بجلسة قديمة (لكل راوتر) — ما نتطارد مع جهاز ثاني */
+const readLogin = new Map<string, number>();
+const READ_LOGIN_MS = 120_000;
+/** قراءة انرفضت بعد دخول ناجح (راوتر|أمر) */
+const readDenied = new Map<string, number>();
+const READ_DENIED_MS = 10 * 60_000;
+
 export class ZteNgDriver implements RouterDriver {
   id = 'zte-ng';
   name = 'ZTE (الجيل الجديد)';
@@ -586,8 +593,26 @@ export class ZteNgDriver implements RouterDriver {
   private async authRead<T>(f: () => Promise<T>): Promise<T> {
     try { return await f(); }
     catch (e: any) {
-      if ((e?.code === 6 || e?.code === -32002) && this.password && this.session === ZERO) { await this.doLogin(); return await f(); }
-      throw e;
+      const no = (x: any) => x?.code === 6 || x?.code === -32002;
+      if (!no(e) || !this.password) throw e;
+      // نفس القراءة انرفضت حتى بعد دخول جديد = الفيرموير ما يسمح فيها ← ما ندخل عشانها كل شوي
+      const key = `${this.host}|${String(e.message).split(' (')[0]}`;
+      if (Date.now() - (readDenied.get(key) ?? 0) < READ_DENIED_MS) throw e;
+      if (this.session !== ZERO) {
+        // جلسة انتهت (الأجهزة المتصلة عند ١٠ أعضاء، آخر أسبوع ديسمبر): نعيد بنفس الجلسة مرة مثل الصفحة، وبعدها دخول واحد كل دقيقتين بالكثير
+        const old = this.session;
+        await new Promise(r => setTimeout(r, 300));
+        try { return await f(); } catch (e2: any) { if (!no(e2)) throw e2; }
+        if (this.session === old) {
+          if (Date.now() - (readLogin.get(this.host) ?? 0) < READ_LOGIN_MS) throw e;
+          readLogin.set(this.host, Date.now());
+          diag('[zte-ng] القراءة مرفوضة والجلسة قديمة ← دخول جديد مرة');
+          this.session = ZERO;
+          await this.doLogin();
+        }
+      } else await this.doLogin();
+      try { return await f(); }
+      catch (e3: any) { if (no(e3)) readDenied.set(key, Date.now()); throw e3; }
     }
   }
   private async uciGet(config: string, section: string): Promise<Record<string, unknown>> {
@@ -854,7 +879,7 @@ export class ZteNgDriver implements RouterDriver {
   }
 
   private async wanStats(): Promise<Record<string, unknown>> {
-    return await this.call('zwrt_data', 'get_wwandst', { source_module: 'web', cid: 1, type: 4 });
+    return await this.authRead(() => this.call('zwrt_data', 'get_wwandst', { source_module: 'web', cid: 1, type: 4 }));
   }
 
   async getTraffic(): Promise<Traffic> {

@@ -153,7 +153,7 @@ export class ZteUfiDriver implements RouterDriver {
     }
     const st = await this.get(['psw_fail_num_str', 'login_lock_time']).catch(() => ({} as Record<string, string>));
     const left = parseInt(st.psw_fail_num_str ?? '', 10);
-    if (left === 0) throw new Error(`الراوتر قفل الدخول بعد محاولات غلط — جرّب بعد ${Math.ceil(Number(st.login_lock_time || 300) / 60)} دقايق`);
+    if (left === 0) throw new Error(`الراوتر قفل الدخول بعد محاولات غلط — جرّب بعد ${Math.max(1, Math.ceil(Number(st.login_lock_time || 300) / 60))} دقايق`);
     if (left === 1 && !opts?.lastTry) {
       const e = new Error('باقي محاولة وحدة قبل ما يقفل الراوتر الدخول — تأكد من كلمة المرور.');
       (e as any).code = 'LAST_TRY'; (e as any).left = 1;

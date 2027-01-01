@@ -13,6 +13,9 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'towers' | 'labs' | 'settings' | 'pro';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2027-01-01', drivers: ['tplink-mr'], text: 'TP-Link C50 و C20: الكلمة الغلط تطلع بوضوح وما تحرق محاولاتك' },
+  { at: '2027-01-01', drivers: ['zte-ng'], text: 'ZTE الجديد (U60 Pro و G5): الأجهزة المتصلة تطلع حتى لو انتهت الجلسة' },
+  { at: '2027-01-01', drivers: ['zte-reqproc'], text: 'MR46: إصلاح «مقفول… جرّب بعد 0 دقايق» والقفل خالص' },
   { at: '2027-01-01', drivers: ['huawei-lte'], text: 'CPE Ultra 6: فتح منفذ، آي بي ثابت، وإيقاف التحديث التلقائي (تجريبي)' },
   { at: '2027-01-01', drivers: ['greenpacket'], text: 'Green Packet D5H: إشارة أدق، فتح أسرع، وتثبيت ترددات أفضل (تجريبي)' },
   { at: '2027-01-01', drivers: ['huawei-lte'], text: 'CPE Ultra 6: إصلاح رسالة «ما يدعم تثبيت البرج» والدخول' },

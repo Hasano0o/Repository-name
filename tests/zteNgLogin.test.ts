@@ -33,7 +33,7 @@ const { publicKey } = nc.generateKeyPairSync('rsa', { modulusLength: 1024, publi
 
 /** راوتر محاكى. flaky = كم مرة يرد Access denied على أمر مسموح قبل ما يقبله ·
  *  enstr = MU5250: الكتابة ما تنقبل إلا بعد web_http_enstr_set بنفس الجلسة */
-function router(opts: { flaky?: number; enstr?: boolean; ext?: boolean } = {}) {
+function router(opts: { flaky?: number; enstr?: boolean; ext?: boolean; noStats?: boolean } = {}) {
   const good = new Set<string>();
   const keyed = new Set<string>();
   const log: string[] = [];
@@ -65,11 +65,14 @@ function router(opts: { flaky?: number; enstr?: boolean; ext?: boolean } = {}) {
     if (method === 'nwinfo_set_gwl_bandlock') { lteMask = 'dec:' + p.lte_band_mask; return ok({ result: 'success' }); }
     // فيرموير القناع (G5/MC888): صيغة القائمة { lte_band } ترجع [2]
     if (method === 'nwinfo_set_lte_ext_band') { if (!p.lte_band_mask) return res([{ jsonrpc: '2.0', id: 1, result: [2] }]); lteMask = 'ext:' + p.lte_band_mask; return ok({ result: 'success' }); }
+    if (method === 'get_wwandst' && opts.noStats) return denied();
+    if (method === 'router_get_user_list_num') return ok({ access_total_num: 1 });
+    if (method === 'router_wireless_access_list') return ok({ wireless_access_list_info: [{ mac_address: 'aa:bb:cc:00:11:22', ip_address: '192.168.0.9', hostname: 'x' }] });
     if (flaky > 0) { flaky--; return denied(); }
     if (method === 'nwinfo_set_netselect') { netSelect = p.net_select; return ok({ result: 'success' }); }
     return ok({});
   };
-  return { log, mode: () => netSelect, lte: () => lteMask };
+  return { log, mode: () => netSelect, lte: () => lteMask, expire: () => good.clear() };
 }
 
 const { ZteNgDriver } = require('../src/drivers/zteng/index');
@@ -220,4 +223,30 @@ test('ZTE ng: نسختين بنفس اللحظة بكلمة غلط ← محاو�
   assert.equal(n(), 1);
   await assert.rejects((a as any).doLogin(), /رفضها الراوتر قبل/);
   assert.equal(n(), 1);
+});
+
+test('الأجهزة المتصلة: الجلسة انتهت ← دخول واحد ويكمّل', async () => {
+  const r = router();
+  const d = new ZteNgDriver();
+  const n = () => r.log.filter(x => x.endsWith('web_login')).length;
+  await d.login('192.168.0.61', 'admin', PW);
+  assert.equal((await d.getDevices()).length, 1);
+  assert.equal(n(), 1);
+  r.expire();
+  assert.equal((await d.getDevices()).length, 1);
+  assert.equal(n(), 2);
+  // طردنا جهاز ثاني مباشرة ← ما نتطارد معه
+  r.expire();
+  await assert.rejects(d.getDevices());
+  assert.equal(n(), 2);
+});
+
+test('استهلاك البيانات مرفوض حتى بعد الدخول ← ما ندخل مع كل قراءة', async () => {
+  const r = router({ noStats: true });
+  for (let i = 0; i < 4; i++) {
+    const d = new ZteNgDriver();
+    await d.login('192.168.0.62', 'admin', PW);
+    await assert.rejects(d.getTraffic());
+  }
+  assert.equal(r.log.filter(x => x.endsWith('web_login')).length, 1);
 });
