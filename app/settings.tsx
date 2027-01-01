@@ -159,7 +159,7 @@ export default function Settings() {
     setCaGuardMode(n).then(() => ensureCaGuardTask()).catch(() => {});
   };
   const caTxt = !pro.pro ? 'واقف — تشغيل الدمج بالخلفية من مزايا Bandly Pro' : caMode === 'auto' ? 'تلقائي — يصحّي الدمج بالخلفية، ولو علق يعيد الاتصال' : caMode === 'light' ? 'خفيف — يصحّيه بتحميل وينبّهني لو علق' : 'طافي';
-  const watchTxt = watch === 'auto' ? 'تلقائي — لو التثبيت صار أضعف بعد ساعات نرجّع إعدادك' : watch === 'ask' ? 'يسألني قبل ما يرجّع' : 'طافي';
+  const watchTxt = watch === 'auto' ? 'تلقائي — لو السرعة نزلت أو طاح النت نرجّع إعدادك' : watch === 'ask' ? 'يسألني قبل ما يرجّع' : 'طافي';
   const reg = regionById(region);
   const cityTxt = city && city !== '-' ? city : 'ما حددتها';
 

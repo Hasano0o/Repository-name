@@ -1853,7 +1853,13 @@ export const EN: Record<string, string> = {
   'كل بطاقة = خلية وحدة. نجمع الترددات اللي لها نفس رقم الخلية (PCI)، ولو الراوتر يعطينا رقم البرج يطلع جنبها «على البرج …».': 'Each card = one cell. We group bands with the same cell number (PCI), and if the router gives us the tower number it shows next to it as «on tower …».',
   '📌 التثبيت: اضغط «اختيار» على أي خلية — مستخدمة أو مجاورة. تقدر تثبّت الخلية نفسها، أو ترددها فقط (أأمن).': '📌 Locking: tap «Select» on any cell — in use or nearby. You can lock the cell itself, or only its band (safer).',
   'حارس التثبيت': 'Lock guard',
-  'تلقائي — لو التثبيت صار أضعف بعد ساعات نرجّع إعدادك': 'Automatic — if a lock gets weaker hours later, we restore your settings',
+  'تلقائي — لو السرعة نزلت أو طاح النت نرجّع إعدادك': 'Automatic — if speed drops or the internet goes down, we restore your settings',
+  'حارس التثبيت يفحص السرعة': 'Lock guard checks speed',
+  'حارس التثبيت يفحص ضغط البرج والسرعة قبل ما يرجّع إعدادك': 'Lock guard checks tower load and speed before restoring your settings',
+  'النت طاح وهو مثبّت': 'the internet went down while locked',
+  'الإشارة ضعفت': 'signal weakened',
+  'البرج مزحوم أو عليه تداخل': 'the tower is congested or has interference',
+  'رجّعنا الراوتر يختار أقوى برج بنفسه ✓': 'Your router picks the strongest tower itself again ✓',
   'يسألني قبل ما يرجّع': 'Ask me before restoring',
   'طافي': 'Off',
   'يبدّل بين تلقائي، يسألني، وطافي': 'Switches between automatic, ask me, and off',
@@ -5040,6 +5046,13 @@ export const EN: Record<string, string> = {
 };
 
 export const EN_PATTERNS: Record<string, string> = {
+  '{0}: الإعداد المثبّت («{1}») صار أضعف من وقت ما ثبّته — {2}': '{0}: your lock («{1}») got worse since you set it — {2}',
+  '{0}: الإعداد المثبّت («{1}») صار أضعف من وقت ما ثبّته — {2}.': '{0}: your lock («{1}») got worse since you set it — {2}.',
+  '{0}: الإعداد المثبّت («{1}») صار أضعف من وقت ما ثبّته — {2}. افتح Bandly ورجّع إعدادك.': '{0}: your lock («{1}») got worse since you set it — {2}. Open Bandly to restore your settings.',
+  'الإشارة ضعفت، السرعة نزلت من {0} إلى {1} ميقا': 'signal weakened, speed dropped from {0} to {1} Mbps',
+  'البرج مزحوم أو عليه تداخل، السرعة نزلت من {0} إلى {1} ميقا': 'tower is congested or has interference, speed dropped from {0} to {1} Mbps',
+  'البرج مزحوم، السرعة نزلت من {0} إلى {1} ميقا': 'tower is congested, speed dropped from {0} to {1} Mbps',
+  'رجّعنا إعدادك اللي كان قبل «{0}» ✓': 'Restored the settings you had before «{0}» ✓',
   "ثبّت على الخلية {0} ({1} · قناة {2})": "Lock to cell {0} ({1} · channel {2})",
   "التثبيت على {0} · قناة {1} · خلية {2}": "Lock to {0} · channel {1} · cell {2}",
   "الخلية · البرج {0}": "Cell · Tower {0}",

@@ -47,6 +47,7 @@ const files = [
   'src/drivers/labVariants.ts',
   'src/utils/labFixCore.ts',
   'src/utils/lockWatchCore.ts',
+  'src/services/lockWatch.ts',
   'src/utils/bestLocksCore.ts',
   'src/utils/bestFindCore.ts',
   'src/utils/caGuardCore.ts',
