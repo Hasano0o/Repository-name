@@ -38,6 +38,7 @@
 Bandly: تطبيق Expo (SDK 57، expo-router، TypeScript strict) يدير راوترات 4G/5G وفايبر: توجيه الأنتنا، الأبراج وتثبيت الخلية، الترددات، مُحسّن الألعاب، وضع الفني، المراقبة بالخلفية، اشتراكات Bandly Pro (RevenueCat).
 - الدرايفرات `src/drivers/<عائلة>/` · الواجهة `src/drivers/types.ts` · التسجيل `src/drivers/registry.ts`. قبل أي شغل على درايفر: `grep -n "<الموديل أو العائلة>" docs/APP_NOTES.md`.
 - الشاشات `app/<name>/[id].tsx` وعناوينها في `SCREENS` داخل `app/_layout.tsx`. الاختبارات `node tests/run.cjs`. الترجمة `src/i18n/en.ts` + `node tests/i18nScan.cjs <ملف>`.
+- **ذاكرة أندرويد:** تنزيل/رفع للقياس ← `drainGet`/`pushUp`، وطلب نبي منه «رد ولا لا» ← `dropBody` (`src/utils/drain.ts`). `tests/memoryGuard.test.ts` يفشّل أي مخالفة — لا توسّع `allow` بدون سبب مكتوب.
 - أي ميزة/إصلاح ← سطر في `ROUTER_NEWS` (`src/utils/routerNewsCore.ts`) + ترجمته. البناء الأصلي الجاي: `docs/NEXT_BUILD.md`. خطة الاشتراكات: مستند المشروع `claude/bandly-subscriptions-plan.md`.
 - **لا أوامر كتابة تخمينية لراوترات الأعضاء** — الأمر وحقوله لازم يكونون من كود صفحة راوتر حقيقي.
 - نسخة الويندوز `desktop/` (Electron) ما توصلها `bandly-update.sh` — تنبني تلقائياً بـ `desktop/auto-build.sh` (تفاصيلها في APP_NOTES).
