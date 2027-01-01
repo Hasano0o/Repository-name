@@ -373,3 +373,47 @@ test('C20 آيفون: الجلسة انتهت (cannot parse response) ← دخو
   assert.equal((await d.getDeviceDetails()).model, 'TP-Link Archer C20');
   assert.equal(st.logins, 2);
 });
+
+/** C50/C55 بأندرويد (تقرير 0101-201250): كلمة غلط ← الرد مقطوع (ProtocolException) والصفحة تزيد authTimes */
+function cutRouter(o: { raise?: number; authTimes?: number; forbidTime?: number } = {}) {
+  c50();
+  const inner = (globalThis as any).fetch;
+  const st = { auth: o.authTimes ?? 2, logins: 0 };
+  (globalThis as any).fetch = async (url: string, init?: any) => {
+    const u = new URL(url);
+    if (u.pathname === '/') {
+      const t = C50.replace('AUTH', String(st.auth)).replace('forbidTime=0', `forbidTime=${st.auth >= 10 ? o.forbidTime ?? 5 : 0}`)
+        .replace('</body>', '<script>if (authTimes >= 10){ count = 7200 - forbidTime; }</script></body>');
+      return { ok: true, status: 200, url, headers: { get: () => null }, text: async () => t } as any;
+    }
+    if (u.pathname === '/cgi_gdpr') { st.logins++; st.auth += o.raise ?? 1; throw new Error('java.net.ProtocolException: unexpected end of stream'); }
+    return inner(url, init);
+  };
+  return st;
+}
+
+test('C50 أندرويد: رد مقطوع و authTimes زاد ← «كلمة المرور غلط» بمحاولة وحدة (بدون «ما رد»)', async () => {
+  const st = cutRouter();
+  await assert.rejects(new TplinkMrDriver().login('192.168.0.31', 'admin', 'nope1234', { fresh: true }),
+    (e: any) => /كلمة المرور غلط/.test(e.message) && /باقي 7 محاولات/.test(e.message) && !/ما رد|تعذر الاتصال/.test(e.message));
+  assert.equal(st.logins, 1);
+  // التلقائي ما يعيد نفس الكلمة
+  await assert.rejects(new TplinkMrDriver().login('192.168.0.31', 'admin', 'nope1234'), /رفضها الراوتر قبل/);
+  assert.equal(st.logins, 1);
+});
+
+test('C50 أندرويد: رد مقطوع و authTimes ما زاد ← ما نقول «كلمة غلط»', async () => {
+  const st = cutRouter({ raise: 0 });
+  await assert.rejects(new TplinkMrDriver().login('192.168.0.32', 'admin', 'pass1234', { fresh: true }),
+    (e: any) => !/كلمة المرور غلط/.test(e.message));
+  assert.equal(st.logins, 2, 'دخول واحد + قراءة التأكد');
+});
+
+test('C50: القفل يعرض الباقي (٧٢٠٠ ناقص اللي مر) مو اللي مر', async () => {
+  const st = cutRouter({ authTimes: 10, forbidTime: 4500 });
+  await assert.rejects(new TplinkMrDriver().login('192.168.0.33', 'admin', 'pass1234', { fresh: true }), /انتظر 45 دقيقة/);
+  assert.equal(st.logins, 0);
+  assert.equal(P.mrLockLeft('r=600-forbidTime;', 100), 500);
+  assert.equal(P.mrMaxTries('else if(authTimes>=6){'), 6);
+  assert.equal(P.mrMaxTries('x'), 10);
+});

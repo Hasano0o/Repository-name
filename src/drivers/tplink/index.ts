@@ -130,7 +130,7 @@ export class TplinkDriver implements RouterDriver {
     const v = tpPageVars(page);
     if (v.model) this.setModel(v.model);
     if (v.forbidForever) throw new Error('الراوتر قافل الدخول نهائياً بعد محاولات غلط — يحتاج إعادة ضبط المصنع');
-    if (v.forbidFlag) throw new Error(`الراوتر قافل الدخول بعد محاولات غلط — انتظر${v.forbidTime ? ` ${v.forbidTime} ثانية` : ' شوي'} وجرّب (محاولات كثيرة)`);
+    if (v.forbidFlag) throw new Error(`الراوتر قافل الدخول بعد محاولات غلط — انتظر شوي وجرّب (محاولات كثيرة)`);
     const parm = await this.parm();
     // نوع الحساب من صفحة الدخول — لو الصفحة الحين الرئيسية (جلسة قديمة) ناخذ آخر نوع شفناه لهالعنوان
     let adminType = v.adminType;

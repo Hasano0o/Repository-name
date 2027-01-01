@@ -154,3 +154,16 @@ export const MR_READ_OIDS: { oid: string; stacks: string[] }[] = [
   // advanceLte.htm (MR6400 ٥ ديسمبر): الصفحة تلقى stack الـ LTE من WAN_COMMON_INTF_CFG (WANAccessType=LTE) — مو ثابت
   { oid: 'WAN_COMMON_INTF_CFG', stacks: ['1,0,0,0,0,0', '2,0,0,0,0,0', '3,0,0,0,0,0'] },
 ];
+
+/**
+ * forbidTime في الصفحة = كم ثانية **مرّت** على القفل، مو الباقي: C20/C55 «count = 7200 - forbidTime» · MR6400 «600-forbidTime».
+ * (كنا نعرضه كأنه الباقي ← العدّاد يزيد: عضو C50 شاف ٢١ دقيقة وبعد ساعة ٧٥.) ما لقينا المدة ← ساعتين.
+ */
+export function mrLockLeft(page: string, elapsed: number): number {
+  const all = Number(/\b(\d{3,5})\s*-\s*forbidTime/.exec(page)?.[1] ?? 7200);
+  return Math.max(0, all - elapsed);
+}
+/** كم غلطة قبل القفل — من الصفحة: C20/C55 «authTimes >= 10» · MR6400 «authTimes>=6» */
+export function mrMaxTries(page: string): number {
+  return Number(/\bauthTimes\s*>=\s*(\d{1,2})\b/.exec(page)?.[1] ?? 10);
+}

@@ -26,7 +26,7 @@ import { isBadPassword, markBadPassword } from '../zte/formulaStore';
 import type { ModelProfile } from '../models';
 import { TpState, tpGenKeys, tpHash, tpBody, tpAesEncrypt, tpAesDecrypt, tpSign, tpParm, tpRsa, tpB64 } from '../tplink/crypto';
 import { tpBusy, tpPageVars } from '../tplink/parse';
-import { mrIsLoginPage, mrGdprFlag, mrLoginViaGdpr, mrHasUserField, mrPadFlag, mrAdminOnly, mrHasLte, mrReq, mrParse, mrRet, mrToken, mrSignal, mrOperator, MR_ERR_PWD, MR_READ_OIDS, ACT, MrAct } from './parse';
+import { mrIsLoginPage, mrGdprFlag, mrLoginViaGdpr, mrHasUserField, mrPadFlag, mrAdminOnly, mrHasLte, mrReq, mrParse, mrRet, mrToken, mrSignal, mrOperator, mrLockLeft, mrMaxTries, MR_ERR_PWD, MR_READ_OIDS, ACT, MrAct } from './parse';
 
 /** صفحات تغيّر شي — ما تنفتح */
 const MR_DANGER = /reboot|reset|restore|factory|upgrade|firmware|logout|backup|config\.bin/i;
@@ -70,12 +70,12 @@ export class TplinkMrDriver implements RouterDriver {
     const r = await http(this.base() + path, { ...init, headers: { Referer: this.base() + '/', ...(init.headers as Record<string, string> | undefined) } }, timeout);
     return { status: r.status, text: await r.text() };
   }
-  /** رفض الراوتر = 500 فاضي بدون رأس كامل: أندرويد يقراه 500، والآيفون «cannot parse response» ← نعامله 500 (كان يطلع «تعذر الاتصال») */
+  /** رفض الراوتر = 500 فاضي بدون رأس كامل: أندرويد يقراه 500 أو ‎ProtocolException‎، والآيفون «cannot parse response» ← نعامله 500 (كان يطلع «تعذر الاتصال» ويعيد الدخول لحاله) */
   private async gdprPost(headers: Record<string, string>, body: string, timeout: number) {
     try { return await this.raw('/cgi_gdpr', { method: 'POST', headers, body }, timeout); }
     catch (e: any) {
-      if (!/cannot parse response/i.test(String(e?.raw ?? ''))) throw e;
-      diag('[tpmr] /cgi_gdpr: رد ما ينقرا (الآيفون) ← نعامله 500');
+      if (!/cannot parse response|ProtocolException|unexpected end of stream/i.test(String(e?.raw ?? ''))) throw e;
+      diag('[tpmr] /cgi_gdpr: رد ما ينقرا ← نعامله 500');
       return { status: 500, text: '' };
     }
   }
@@ -175,10 +175,10 @@ export class TplinkMrDriver implements RouterDriver {
     const page = (await this.raw('/', {}, 10000)).text;
     const v = tpPageVars(page);
     if (v.model) this.setModel(v.model);
-    if ((v.forbidTime ?? 0) > 0) throw new Error(`الراوتر قافل الدخول بعد محاولات غلط — انتظر ${Math.ceil((v.forbidTime ?? 0) / 60) || 1} دقيقة وجرّب مرة وحدة.`);
+    if ((v.forbidTime ?? 0) > 0) throw new Error(this.lockedMsg(page, v.forbidTime ?? 0));
     await this.readFlag(page);
     // C50: الصفحة تقفل بعد ١٠ غلط ساعتين (authTimes من الصفحة) — باقي محاولة وحدة ← ما نرسل إلا بطلب صريح
-    const limit = v.maxAuthTimes ?? 10;
+    const limit = v.maxAuthTimes ?? mrMaxTries(page);
     if (v.authTimes !== undefined && limit - v.authTimes <= 1 && !lastTry) {
       throw new Error(`الراوتر باقي له محاولة وحدة قبل ما يقفل الدخول ساعتين (${v.authTimes} محاولات غلط) — تأكد من الاسم والكلمة بصفحة الراوتر أول.`);
     }
@@ -206,8 +206,20 @@ export class TplinkMrDriver implements RouterDriver {
     } else {
       ({ r, ret } = await this.loginCgi(password, p));
     }
+    // كلمة غلط عند C50/C55 (تقرير 0101-201250): رد مقطوع بدون رمز، والصفحة تعرف من authTimes بعد التحديث ← نسوي مثلها
+    if (r.status >= 500 && ret === null && v.authTimes !== undefined) {
+      const now = (await this.raw('/', {}, 6000).catch(() => ({ text: '' }))).text;
+      const a = tpPageVars(now);
+      diag(`[tpmr] رد مقطوع · authTimes ${v.authTimes} ← ${a.authTimes ?? '؟'} · forbidTime=${a.forbidTime ?? '؟'}`);
+      if ((a.forbidTime ?? 0) > 0) { await markBadPassword(key, fp); throw new Error(this.lockedMsg(now, a.forbidTime ?? 0)); }
+      if (a.authTimes !== undefined && a.authTimes > v.authTimes) return this.afterLogin(r, MR_ERR_PWD, user, password, fp, key);
+    }
     if (r.status >= 500 && ret === null && retry && await this.dropStale(page)) return this.doLogin(host, typed, password, fp, key, false, lastTry);
     return this.afterLogin(r, ret, user, password, fp, key);
+  }
+
+  private lockedMsg(page: string, elapsed: number): string {
+    return `الراوتر قافل الدخول بعد محاولات غلط — انتظر ${Math.max(1, Math.ceil(mrLockLeft(page, elapsed) / 60))} دقيقة وجرّب مرة وحدة.`;
   }
 
   /** الدخول القديم (MR100/MR6400): POST /cgi/login?data=…&sign=… أو RSA بس */
@@ -240,8 +252,9 @@ export class TplinkMrDriver implements RouterDriver {
   private async afterLogin(r: { status: number; text: string }, ret: number | null, user: string, password: string, fp: string, key: string): Promise<void> {
     if (ret === MR_ERR_PWD) {
       await markBadPassword(key, fp);
-      const after = tpPageVars((await this.raw('/', {}, 6000).catch(() => ({ text: '' }))).text);
-      const left = after.authTimes !== undefined ? (after.maxAuthTimes ?? 10) - after.authTimes : undefined;
+      const pg = (await this.raw('/', {}, 6000).catch(() => ({ text: '' }))).text;
+      const after = tpPageVars(pg);
+      const left = after.authTimes !== undefined ? (after.maxAuthTimes ?? mrMaxTries(pg)) - after.authTimes : undefined;
       throw new Error(`${user !== 'admin' ? 'اسم المستخدم أو ' : ''}كلمة المرور غلط — اكتب ${user !== 'admin' ? 'الاسم و' : ''}كلمة دخول صفحة الراوتر (الافتراضية admin أو اللي غيّرتها أول مرة)${left !== undefined && left >= 0 ? ` · باقي ${left} محاولات` : ''}`);
     }
     // صفحة الراوتر نفسها ما تحسب إلا 71233 «كلمة غلط» (setup-login-1227-123430: MR6400 رد -1) ← ما نوسم الكلمة المحفوظة
