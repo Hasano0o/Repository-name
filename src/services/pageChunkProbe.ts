@@ -46,7 +46,7 @@ export async function sendPageChunkOnce(r: SavedRouter, name: string, reason: st
  * + معلومات الخلية (٣٠ نوفمبر): ترتيب خانات device/seccellinfo (وين SINR الثانوي) من صفحة الراوتر نفسها. قراءة ملفات JS بس.
  */
 export const HUAWEI_HARVEST = ['onekey', 'higame', 'statistic', 'appacceleration', 'childrenprotect', 'devicemanagement', 'wifiadvanced', 'pingpolling', 'celllock', 'cellinformation', 'urlfilter', 'firewallswitch',
-  // ١ يناير ٢٠٢٧ (H168-383): فتح منفذ · آي بي ثابت · التحديث التلقائي — أوامرها في الواجهة الجديدة ما وصلتنا (ports.ts يعرضها للقديمة بس)
+  // ١ يناير ٢٠٢٧ (H168-383): فتح منفذ · آي بي ثابت · التحديث التلقائي — وصلتنا وانضافت في ports.ts؛ نبقيها لموديلات ثانية يختلف كودها
   'virtualserver', 'dhcp', 'upgrade'];
 /** هواوي واي فاي BE3: صفحة القناة (wlanadvance) + ردود قراءة الراديو — عشان نضيف تغيير القناة بأمر صفحته */
 export const HWWIFI_HARVEST = ['wlanadvance', 'common', 'api-wlanradio', 'api-aichanoptinfo'];
