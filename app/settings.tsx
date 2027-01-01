@@ -20,7 +20,9 @@ import { sheet, LANG, Lang, setLang } from '../src/i18n';
 import { REGIONS, REGION_KEY, regionById } from '../src/utils/latency';
 import { isMonitorRegistered } from '../src/tasks/monitor';
 import { Consent, getConsent, setConsent } from '../src/services/community';
-import { getWatchMode, setWatchMode, type WatchMode } from '../src/store/lockWatch';
+import { getWatchBg, setWatchBg, getWatchMode, setWatchMode, type WatchMode } from '../src/store/lockWatch';
+import { getMonitorSettings } from '../src/store/monitor';
+import { requestNotifyPermission } from '../src/utils/notify';
 import { getCaGuardMode, setCaGuardMode } from '../src/store/caGuard';
 import { ensureCaGuardTask } from '../src/services/caGuard';
 import type { CaGuardMode } from '../src/utils/caGuardCore';
@@ -115,6 +117,8 @@ export default function Settings() {
   const [city, setCityState] = useState('');
   const [cityOpen, setCityOpen] = useState(false);
   const [watch, setWatchState] = useState<WatchMode>('auto');
+  const [watchBg, setWatchBgState] = useState(false);
+  const [alertsOn, setAlertsOn] = useState(false);
   const [caMode, setCaModeState] = useState<CaGuardMode>('auto');
   const pro = usePro();
 
@@ -125,6 +129,8 @@ export default function Settings() {
     getConsent().then(v => on && setConsentState(v)).catch(() => {});
     getCity().then(v => on && setCityState(v)).catch(() => {});
     getWatchMode().then(v => on && setWatchState(v)).catch(() => {});
+    getWatchBg().then(v => on && setWatchBgState(v)).catch(() => {});
+    getMonitorSettings().then(v => on && setAlertsOn(v.enabled)).catch(() => {});
     getCaGuardMode().then(v => on && setCaModeState(v)).catch(() => {});
     return () => { on = false; };
   }, []));
@@ -150,6 +156,12 @@ export default function Settings() {
     const n: WatchMode = watch === 'auto' ? 'ask' : watch === 'ask' ? 'off' : 'auto';
     setWatchState(n);
     setWatchMode(n).catch(() => {});
+  };
+  const toggleWatchBg = (v: boolean) => {
+    if (v && !requirePro('lockWatch')) return;
+    setWatchBgState(v);
+    setWatchBg(v).then(() => ensureCaGuardTask()).catch(() => {});
+    if (v) requestNotifyPermission().catch(() => {});
   };
   // «حارس الدمج» (٥ ديسمبر): يصحّي الدمج بالخلفية — services/caGuard
   const nextCa = () => {
@@ -229,6 +241,17 @@ export default function Settings() {
           } />
         <Row icon="layers" tint={P.blue} label="حارس الدمج" value={caTxt} onPress={nextCa} a11yHint="يبدّل بين تلقائي، خفيف، وطافي" />
         <Row icon="lock" tint={P.violet} label="حارس التثبيت" value={watchTxt} onPress={nextWatch} a11yHint="يبدّل بين تلقائي، يسألني، وطافي" />
+        {watch !== 'off' && Platform.OS !== 'web' && (
+          <Row icon="lock" tint={P.violet} label="حارس التثبيت بالخلفية"
+            value={alertsOn ? 'شغّال مع المراقبة بالخلفية' : watchBg ? 'شغّال — يفحص حتى والتطبيق مسكّر' : 'طافي — يفحص وقت ما تفتح التطبيق بس'}
+            right={
+              <Switch value={alertsOn || watchBg} disabled={alertsOn} onValueChange={toggleWatchBg}
+                accessibilityLabel="حارس التثبيت بالخلفية"
+                trackColor={{ false: isDark ? '#3a4660' : '#cfd6e4', true: P.blue }}
+                thumbColor={Platform.OS === 'android' ? '#ffffff' : undefined}
+                ios_backgroundColor={isDark ? '#3a4660' : '#cfd6e4'} />
+            } />
+        )}
         <Row icon="pin" tint={P.red} label="مدينتي" value={cityTxt} onPress={() => setCityOpen(true)} a11yHint="يفتح اختيار المدينة" />
       </Section>
 

@@ -4,6 +4,7 @@ import type { WatchState } from '../utils/lockWatchCore';
 
 const KEY = (id: string) => `bandly.lockWatch.${id}`;
 const MODE = 'bandly.lockWatch.mode';
+const BG = 'bandly.lockWatch.bg';
 export type WatchMode = 'auto' | 'ask' | 'off';
 
 export async function getWatch(id: string): Promise<WatchState | null> {
@@ -20,6 +21,13 @@ export async function getWatchMode(): Promise<WatchMode> {
 }
 export async function setWatchMode(m: WatchMode): Promise<void> {
   try { await AsyncStorage.setItem(MODE, m); } catch {}
+}
+/** الحارس والتطبيق مسكّر بدون تنبيهات المراقبة — اختياري، طافي لين العضو يشغّله (حسن ١ يناير: «خله اختياري») */
+export async function getWatchBg(): Promise<boolean> {
+  try { return (await AsyncStorage.getItem(BG)) === 'on'; } catch { return false; }
+}
+export async function setWatchBg(on: boolean): Promise<void> {
+  try { await AsyncStorage.setItem(BG, on ? 'on' : 'off'); } catch {}
 }
 
 /**

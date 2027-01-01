@@ -11,6 +11,8 @@ import { listRouters } from '../store/routers';
 import { withSession, withSessionPatient, withRouterLock, isRouterBusyAnywhere } from '../store/sessions';
 import { getWatch, saveWatch, clearWatch, getWatchMode } from '../store/lockWatch';
 import { getGameLock } from '../store/gameLock';
+import { ipHeld } from '../store/ipGuard';
+import { getAutoState } from '../store/automation';
 import { getBestPending } from '../store/bestLocks';
 import { stepBestPending, forgetBestState } from './bestLocks';
 import { watchVerdict, watchStep, watchSig, speedDropped, canTest, noteTest, SETTLE_MS, type WatchState } from '../utils/lockWatchCore';
@@ -165,8 +167,8 @@ export async function runLockWatch(r: SavedRouter, background: boolean, pre?: { 
 }
 
 let running = false;
-/** عند فتح التطبيق — كل الرواترات اللي عليها حارس */
-export async function runLockWatchAll(): Promise<WatchOutcome[]> {
+/** كل الرواترات اللي عليها حارس — عند فتح التطبيق، أو بالخلفية لو العضو شغّل خيارها (tasks/monitor) */
+export async function runLockWatchAll(background = false): Promise<WatchOutcome[]> {
   if (running) return [];
   running = true;
   try {
@@ -174,7 +176,10 @@ export async function runLockWatchAll(): Promise<WatchOutcome[]> {
     for (const r of await listRouters()) {
       if (r.host === 'demo' || r.host === 'device') continue;
       if (!(await getWatch(r.id)) && !(await getBestPending(r.id))) continue;
-      const o = await runLockWatch(r, false).catch(() => null);
+      // نفس شروط مهمة المراقبة: «حماية الآي بي» والصيانة الليلية ما نقطع عليهم
+      if (background && ((await ipHeld(r.id).catch(() => false))
+        || (await getAutoState(r.id).then(a => !!a.pending && Date.now() - a.pending.at < 20 * 60_000).catch(() => false)))) continue;
+      const o = await runLockWatch(r, background).catch(() => null);
       if (o) out.push(o);
     }
     return out;

@@ -20,7 +20,8 @@ import { runAutomation } from './automation';
 import { getAutoState } from '../store/automation';
 import { runGuard } from './guard5g';
 import { runHealer } from './healer';
-import { runLockWatch } from '../services/lockWatch';
+import { runLockWatch, runLockWatchAll } from '../services/lockWatch';
+import { getWatchBg } from '../store/lockWatch';
 import { runCaGuard, runCaGuardAll } from '../services/caGuard';
 import { recoverPauses } from '../services/netPause';
 import { checkGameLock } from '../services/gameLockGuard';
@@ -43,7 +44,11 @@ export async function runMonitorCheck(): Promise<boolean> {
   if (back) notify('✓ رجع النت', back);
   const settings = await getMonitorSettings();
   // «حارس الدمج» يشتغل حتى لو تنبيهات المراقبة طافية (services/caGuard)
-  if (!settings.enabled) return runCaGuardAll().catch(() => false);
+  if (!settings.enabled) {
+    // «حارس التثبيت بالخلفية» — اختياري من الإعدادات
+    const fixed = (await getWatchBg()) ? (await runLockWatchAll(true).catch(() => [])).length > 0 : false;
+    return (await runCaGuardAll().catch(() => false)) || fixed;
+  }
 
   const routers = await listRouters();
   if (!routers.length) return false;
