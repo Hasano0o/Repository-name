@@ -42,7 +42,7 @@ test('واجهة ما نعرف أوامرها ← ما نعرض ولا نرسل'
   const f = fake({ pages: {} });
   assert.deepEqual(await readPorts(f.io), {});
   for (const go of [() => addPort(f.io, rule()), () => editPort(f.io, rule()), () => setFixedIp(f.io, { mac: A, ip: '192.168.8.9' }), () => setAutoUpdate(f.io, false)]) await assert.rejects(go(), isNoChange);
-  assert.equal(f.posts.length, 0); assert.deepEqual(f.pages, ['js/virtualserver.js']);
+  assert.equal(f.posts.length, 0); assert.deepEqual(f.pages, ['js/virtualserver.js', 'js/virtualserver-virtualserver-vue.js']);
 });
 test('فتح منفذ: نفس حقول الصفحة وترتيبها، والقديم يبقى', async () => {
   const old = srv('Cam', 8000, '192.168.8.110'), f = fake({ servers: old });
@@ -76,4 +76,39 @@ test('التحديث التلقائي: المفتاحين سوا', async () => {
 });
 test('آي بي داخلي أو عام', () => {
   assert.deepEqual(['10.1.1.1', '100.70.1.1', '172.20.1.1', '192.168.1.1', '51.1.1.1', '100.10.1.1', '', '0.0.0.0'].map(privateIp), [true, true, true, true, false, false, undefined, undefined]);
+});
+
+/** الواجهة الجديدة (H168-383): مقاطع من كود صفحاتها الحقيقي */
+const VUE: Record<string, string> = {
+  'js/virtualserver-virtualserver-vue.js': 'VirtualServerRemoteIP VirtualServerWanEndPort VirtualServerLanEndPort VirtualServerMacAddress var c={virtual_server_check_upnp:t.STRING_ONE} commonPost",{name:"virtualServer",data:c',
+  'js/dhcp-dhcp-vue.js': 'i.hostname i.HostHw i.HostIp commonPost",{name:"staticAddrInfo",data:i',
+  'config/lan/config.xml': '<config><dhcps><ipmacdisplay>1</ipmacdisplay></dhcps></config>',
+  'config/webuicfg/config.xml': PAGES['config/webuicfg/config.xml'],
+};
+const vueFake = (force = '1', o: Parameters<typeof fake>[0] = {}) => {
+  const f = fake({ pages: VUE, ...o }), get = f.io.get;
+  f.io.get = async p => p === 'global/module-switch' ? `<response><force_update_feature_enabled>${force}</force_update_feature_enabled></response>` : p === 'online-update/configuration' ? '<response><server_force_enable>1</server_force_enable></response>' : get(p);
+  return f;
+};
+test('الواجهة الجديدة: تقرأ القوائم وتفتح منفذ بحقول صفحتها', async () => {
+  const old = srv('Cam', 8000, '192.168.8.110'), f = vueFake('1', { servers: old }), r = await readPorts(f.io);
+  assert.deepEqual([r.ports?.length, r.portMax, r.fixedIps?.length, r.autoUpdate], [1, 32, 0, true]);
+  await addPort(f.io, rule());
+  assert.equal(f.posts[0][1], `<virtual_server_check_upnp>1</virtual_server_check_upnp><Servers>${old}${srv('PS5', 3074, '192.168.8.120').replace('<VirtualServerProtocol>', '<VirtualServerMacAddress></VirtualServerMacAddress><VirtualServerProtocol>')}</Servers>`);
+  await editPort(f.io, rule({ ip: '192.168.8.110', from: 8000, to: 8000 }));
+  assert.equal(f.posts[1][1], '<Servers></Servers>');
+});
+test('الواجهة الجديدة: UPnP فاتح المنفذ ← نوضح وما نتخطاه', async () => {
+  const f = vueFake(); let n = 0;
+  f.io.post = async () => { n++; throw Object.assign(new Error('x'), { code: '126001' }); };
+  await assert.rejects(addPort(f.io, rule()), isNoChange); assert.equal(n, 1);
+});
+test('الواجهة الجديدة: التحديث التلقائي بروابط صفحتها', async () => {
+  const f = vueFake(); await setAutoUpdate(f.io, false);
+  assert.deepEqual(f.posts, [['online-update/autoupdate-config', '<auto_update>0</auto_update><ui_download>0</ui_download>'], ['online-update/forceupdate-config', '<server_force_enable>0</server_force_enable>']]);
+  const g = vueFake('0'); await setAutoUpdate(g.io, false); assert.equal(g.posts.length, 1);
+});
+test('الواجهة الجديدة: الآي بي الثابت مخفي في صفحته ← ما نعرضه', async () => {
+  const r = await readPorts(vueFake('1', { pages: { ...VUE, 'config/lan/config.xml': '<ipmacdisplay>0</ipmacdisplay>' } }).io);
+  assert.equal(r.fixedIps, undefined); assert.ok(r.ports);
 });
