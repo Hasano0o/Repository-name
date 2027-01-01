@@ -577,3 +577,89 @@ test('SRT858M: تسريع الألعاب — القراءة game_true بعد إ�
   assert.equal(await d.runLab('game', '1'), 'تم التشغيل');
   assert.equal((await d.getLabs()).find((x: any) => x.id === 'game').value, '1');
 }));
+
+// ═══ ٢ يناير ٢٠٢٧: DNS · نوع NAT · نظام 5G · قراءات المودم الإضافية ═══
+test('SRT858M: ردود QCRSRP / DSAMBR / LENDC', () => {
+  const c = A.srtQcCells(['$QCRSRP: 172,1500,"-091.50",204,1500,"-98.2",999,1500,"-90"', 'OK'], ['$QCRSRQ: 172,1500,"-9.2"', 'OK']);
+  assert.deepEqual(c, [{ tech: 'LTE', channel: 1500, pci: 172, rsrp: -91.5, rsrq: -9.2 }, { tech: 'LTE', channel: 1500, pci: 204, rsrp: -98.2, rsrq: undefined }]);
+  assert.deepEqual(A.srtQcCells(null, null), []);
+  assert.deepEqual(A.srtAmbr(['^DSAMBR: 65280,65280,1000000,200000', 'OK']), { dl: 1000000, ul: 200000 });
+  assert.equal(A.srtAmbr(['^DSAMBR: 0,0', 'OK']), null); assert.equal(A.srtAmbr(null), null);
+  assert.deepEqual(A.srtEndc(['^LENDC: 0,0,1,0,0', 'OK']), { allowed: true, active: false }); assert.equal(A.srtEndc(['^LENDC: 1', 'OK']), null);
+  assert.equal(A.srtRate(1000000), '1 Gbps'); assert.equal(A.srtRate(150000), '150 Mbps');
+});
+test('SRT858M: جسم DNS مثل dnssetting.js — تلقائي = الأربع فاضية', () => {
+  assert.deepEqual(G.srtDnsBody({ manual: true, primary: '8.8.8.8', secondary: '8.8.4.4' }), { rt_wwan_v4_pri_dns: '8.8.8.8', rt_wwan_v4_sec_dns: '8.8.4.4', rt_wwan_v6_pri_dns: '2001:4860:4860::8888', rt_wwan_v6_sec_dns: '2001:4860:4860::8844' });
+  assert.deepEqual(Object.values(G.srtDnsBody({ manual: false, primary: '8.8.8.8' })), ['', '', '', '']);
+  for (const primary of ['', '8.8.8', '300.1.1.1']) assert.throws(() => G.srtDnsBody({ manual: true, primary }), (e: any) => e.noChange === true);
+});
+/** srtModem + قيم قابلة للكتابة */
+function srtNet(o: { blockDns?: boolean; dropNr?: boolean; no?: boolean; refuse?: boolean; at?: boolean } = {}) {
+  srtModem({ at: !!o.at });
+  const f = (globalThis as any).fetch;
+  const v: any = o.no ? {} : { rt_wwan_v4_pri_dns: '', rt_wwan_v4_sec_dns: '', rt_wwan_v6_pri_dns: '', rt_wwan_v6_sec_dns: '', rt_nattype_switch: 'on', rt_nattype_type: 'symmetric_nat', mnet_nr5g_config_mode_list: 'auto,sa,nsa', mnet_nr5g_config_mode: 'auto' };
+  const posts: [string, any][] = [];
+  (globalThis as any).fetch = async (u: string, i?: any) => {
+    const res = (x: any) => ({ ok: true, status: 200, url: u, headers: { get: () => null }, text: async () => JSON.stringify(x) });
+    const p = new URL(u).pathname, b = i?.body && String(i.body).startsWith('{') ? JSON.parse(i.body) : {};
+    if (/router_set_dns|router_set_nattype|mnet_set_nr5g_config_mode/.test(p)) { posts.push([p.split('/').pop()!, b]); if (o.refuse) return res({ retcode: 1 }); Object.assign(v, b); return res({ retcode: 0 }); }
+    if (p === '/action/exec_diag_ping') return res({ retcode: 0, result: o.blockDns && v.rt_wwan_v4_pri_dns && /google/.test(b.domain) ? "ping: bad address" : 'round-trip min/avg/max = 40/42.5/45 ms' });
+    if (p === '/action/atfwd_at_cmd_send_req' && o.at) {
+      const t = ({ 'at+cellinfo=2': '', 'AT$QCRSRP?': '$QCRSRP: 303,1650,"-90.1",77,1650,"-99.5"', 'AT^DSAMBR=1': '^DSAMBR: 1000000,200000', 'AT^LENDC?': '^LENDC: 0,0,1,0,1' } as any)[b.atcmd];
+      if (t !== undefined) return res({ retcode: 0, response: `\r\n${t}\r\n\r\nOK\r\n` });
+    }
+    if (p === '/action/get_mgdb_params') {
+      const r = JSON.parse(await (await f(u, i)).text());
+      for (const k of b.keys) { if (k in v) r.data[k] = v[k]; else if (/_dns$|nattype|nr5g_config/.test(k)) delete r.data[k]; }
+      r.data.dialup_dial_status = o.dropNr && v.mnet_nr5g_config_mode === 'sa' ? 'disconnected' : 'connected';
+      return res(r);
+    }
+    return f(u, i);
+  };
+  return { v, posts };
+}
+const srtIn = async () => { const d = new SrtDriver(); await d.login('192.168.8.1', 'admin', 'x'); return d; };
+
+test('SRT858M: DNS — تغيير ورجوع، والشركة اللي تمنعه يرجع السابق، والراوتر اللي ما يعرفه بدون خيار', () => fast(async () => {
+  let r = srtNet(); let d = await srtIn();
+  assert.deepEqual(await d.getDns(), { manual: false });
+  await d.setDns({ manual: true, primary: '8.8.8.8', secondary: '8.8.4.4' });
+  assert.deepEqual(await d.getDns(), { manual: true, primary: '8.8.8.8', secondary: '8.8.4.4' });
+  await d.setDns({ manual: false }); assert.deepEqual(await d.getDns(), { manual: false });
+  assert.equal(r.posts.length, 2);
+  r = srtNet({ blockDns: true }); d = await srtIn();
+  await assert.rejects(d.setDns({ manual: true, primary: '1.1.1.1' }), /ما تسمح بهالـ DNS.*رجّعنا إعدادك السابق/);
+  assert.equal(r.v.rt_wwan_v4_pri_dns, '');
+  srtNet({ no: true }); d = await srtIn();
+  assert.equal(d.getDns, undefined);
+  assert.ok(!(await d.getLabs()).some((x: any) => x.id === 'nat' || x.id === 'nrmode'));
+}));
+test('SRT858M: نوع NAT ونظام 5G — نتأكد، والنت اللي ما يرجع ← إعداده السابق', () => fast(async () => {
+  let r = srtNet(); let d = await srtIn();
+  // مقفولة لين نطابق صفحة عضو: عرض بس وما ينرسل أمر
+  assert.deepEqual((await d.getLabs()).find((x: any) => x.id === 'net').rows.map((x: any) => x.value), ['مقيّد', 'تلقائي']);
+  for (const [k, v] of [['nat', 'full_cone_nat'], ['nrmode', 'sa']]) await assert.rejects(d.runLab(k, v), (e: any) => e.noChange === true);
+  assert.equal(r.posts.length, 0);
+  SrtDriver.netWrite = true;
+  try {
+  await d.runLab('nat', 'full_cone_nat');
+  assert.deepEqual(r.posts[0], ['router_set_nattype', { rt_nattype_switch: 'on', rt_nattype_type: 'full_cone_nat' }]);
+  assert.equal((await d.getLabs()).find((x: any) => x.id === 'nat').value, 'full_cone_nat');
+  await assert.rejects(d.runLab('nat', 'x'), (e: any) => e.noChange === true);
+  await d.runLab('nrmode', 'nsa'); assert.equal(r.v.mnet_nr5g_config_mode, 'nsa');
+  r = srtNet({ dropNr: true }); d = await srtIn();
+  await assert.rejects(d.runLab('nrmode', 'sa'), /النت ما رجع.*رجّعنا إعدادك السابق/);
+  assert.equal(r.v.mnet_nr5g_config_mode, 'auto');
+  r = srtNet({ refuse: true }); d = await srtIn();
+  await assert.rejects(d.runLab('nrmode', 'sa'), /ما تغيّر شي/); assert.equal(r.posts.length, 1);
+  } finally { SrtDriver.netWrite = false; }
+}));
+test('SRT858M: مودم يقبل الأوامر ← حد الشركة والمجاورة من QCRSRP · غيره بدون', () => fast(async () => {
+  srtNet({ at: true }); let d = await srtIn();
+  const cap = (await d.getLabs()).find((x: any) => x.id === 'cap');
+  assert.deepEqual(cap.rows.map((x: any) => x.value), ['1 Gbps', '200 Mbps', 'نعم', 'نعم']);
+  const near = (await d.getCells()).filter((c: any) => c.kind === 'neighbor');
+  assert.deepEqual(near.map((c: any) => [c.pci, c.band, c.rsrp]), [['77', 3, -99.5]]);
+  srtNet(); d = await srtIn();
+  assert.ok(!(await d.getLabs()).some((x: any) => x.id === 'cap'));
+}));

@@ -13,6 +13,8 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'towers' | 'labs' | 'settings' | 'pro';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2027-01-02', drivers: ['srt'], go: 'labs', text: 'SRT858M: تغيير DNS من التطبيق، وعرض نوع NAT ونظام 5G' },
+  { at: '2027-01-02', drivers: ['srt'], go: 'labs', text: 'SRT858M: حد سرعة شركتك وأبراج أكثر لو المودم يسمح (تجريبي)' },
   { at: '2027-01-02', drivers: '*', icon: '🛡️', title: 'اختبار السرعة أثبت على أندرويد', text: 'خففنا ذاكرة قياس الرفع عشان ما يقفل التطبيق فجأة' },
   { at: '2027-01-01', drivers: ['tplink-mr'], text: 'TP-Link C50 و C20: الكلمة الغلط تطلع بوضوح وما تحرق محاولاتك' },
   { at: '2027-01-01', drivers: ['zte-ng'], text: 'ZTE الجديد (U60 Pro و G5): الأجهزة المتصلة تطلع حتى لو انتهت الجلسة' },

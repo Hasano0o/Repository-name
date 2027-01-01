@@ -113,6 +113,40 @@ export function srtNeighbors(l: string[] | null): SrtNeighbor[] {
   }
   return out;
 }
+/**
+ * ٢ يناير ٢٠٢٧ — قراءات إضافية (صيغتها من Fruwp/SRT858M-Advanced-Dashboard، MIT: cells2.js + qold.sh، بكودنا). كلها قراءة بس.
+ * AT$QCRSRP? / AT$QCRSRQ? ← «pci,earfcn,"-070.20",…» خلايا 4G اللي يسمعها المودم (فيها المتصلة).
+ */
+export function srtQcCells(rsrp: string[] | null, rsrq: string[] | null): SrtNeighbor[] {
+  const read = (l: string[] | null, tag: string) => {
+    const line = l?.find(x => x.toUpperCase().startsWith(tag));
+    const f = line ? fields(line.slice(tag.length)) : [];
+    const out: { pci: number; channel: number; v: number }[] = [];
+    for (let i = 0; i + 2 < f.length; i += 3) {
+      const [pci, channel, v] = [num(f[i]), num(f[i + 1]), num(f[i + 2])];
+      if (pci !== undefined && pci >= 0 && pci <= 503 && channel && channel > 0 && v !== undefined && v < 0) out.push({ pci, channel, v });
+    }
+    return out;
+  };
+  const q = read(rsrq, '$QCRSRQ:');
+  return read(rsrp, '$QCRSRP:').filter(c => c.v >= -140).map(c => ({ tech: 'LTE' as const, channel: c.channel, pci: c.pci, rsrp: c.v, rsrq: q.find(x => x.pci === c.pci && x.channel === c.channel)?.v }));
+}
+/** AT^DSAMBR=1 ← «dl,ul,…» كيلوبت (أزواج موسّعة؛ الأكبر هو الفعلي) = أقصى سرعة تسمح فيها الشركة للشريحة */
+export function srtAmbr(l: string[] | null): { dl: number; ul: number } | null {
+  const line = l?.find(x => x.startsWith('^DSAMBR:'));
+  if (!line) return null;
+  const n = fields(line.slice(8)).map(x => num(x) ?? 0);
+  let dl = 0, ul = 0;
+  for (let i = 0; i + 1 < n.length; i += 2) { dl = Math.max(dl, n[i]); ul = Math.max(ul, n[i + 1]); }
+  return dl > 0 && ul > 0 ? { dl, ul } : null;
+}
+/** AT^LENDC? ← الخانة ٣ = البرج يسمح بـ 5G فوق 4G (NSA) · الخانة ٥ = 5G شابك الحين */
+export function srtEndc(l: string[] | null): { allowed: boolean; active: boolean } | null {
+  const line = l?.find(x => x.startsWith('^LENDC:'));
+  const f = line ? fields(line.slice(7)) : [];
+  return /^[01]$/.test(f[2] ?? '') && /^[01]$/.test(f[4] ?? '') ? { allowed: f[2] === '1', active: f[4] === '1' } : null;
+}
+export const srtRate = (kbps: number): string => (kbps >= 1e6 ? `${Math.round(kbps / 1e5) / 10} Gbps` : kbps >= 1000 ? `${Math.round(kbps / 100) / 10} Mbps` : `${kbps} kbps`);
 /** AT+SGCELLINFOEX? ← عرض 5G الأساسي في NSA (parseExtended) */
 export function srtPscell(l: string[] | null): { channel: number; band: number; pci: number; bandwidth: number } | null {
   const v: Record<string, string> = {};

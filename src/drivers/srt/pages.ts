@@ -186,6 +186,21 @@ export function srtDmzBody(d: D, on: boolean, ip: string): Record<string, string
 }
 
 /** exec_diag_ping ← نص البنق العادي */
+/**
+ * DNS الراوتر — dnssetting.js (ملف عضو 0102-0127): router_set_dns بأربع خانات، بدون إعادة تشغيل. فاضي = حق الشركة.
+ * الصفحة تطلب IPv6 مع IPv4 ← للمعروفين نحط مقابلهم، ولغيرهم نفضّيه: لو خلينا IPv6 قديم الأجهزة تستخدمه بدل اللي اختاره العضو.
+ */
+export const SRT_DNS_KEYS = ['rt_wwan_v4_pri_dns', 'rt_wwan_v4_sec_dns', 'rt_wwan_v6_pri_dns', 'rt_wwan_v6_sec_dns'];
+const DNS6: Record<string, string> = {
+  '1.1.1.1': '2606:4700:4700::1111', '1.0.0.1': '2606:4700:4700::1001', '8.8.8.8': '2001:4860:4860::8888', '8.8.4.4': '2001:4860:4860::8844',
+  '9.9.9.9': '2620:fe::fe', '149.112.112.112': '2620:fe::9',
+};
+const ip4 = (v: string) => /^\d{1,3}(\.\d{1,3}){3}$/.test(v) && v.split('.').every(x => Number(x) <= 255) && !/^0\./.test(v);
+export function srtDnsBody(c: { manual: boolean; primary?: string; secondary?: string }): Record<string, string> {
+  const a = c.manual ? s(c.primary).trim() : '', b = c.manual ? s(c.secondary).trim() : '';
+  if (c.manual && (!ip4(a) || (b && !ip4(b)))) throw noChange('عنوان DNS مو صحيح — ما غيّرنا شي.');
+  return { rt_wwan_v4_pri_dns: a, rt_wwan_v4_sec_dns: b, rt_wwan_v6_pri_dns: DNS6[a] ?? '', rt_wwan_v6_sec_dns: DNS6[b] ?? '' };
+}
 export function srtPing(text: unknown): RouterPingResult {
   const t = s(text);
   const avg = t.match(/=\s*[\d.]+\/([\d.]+)\/[\d.]+/)?.[1];

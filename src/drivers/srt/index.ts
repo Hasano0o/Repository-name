@@ -6,7 +6,7 @@
  * (صفحاته فيها bandlock · celllock · rfparamters) بعد ما نشوف صفحاتها من FULL.
  * الدخول: admin + الكلمة اللي على الملصق (admin@5GCPE غالباً) — الراوتر يقفل بعد ٥ محاولات غلط.
  */
-import { RouterDriver, RouterExtras, Capability, ConnectedDevice, DeviceDetails, NetworkInfo, Signal, WifiRadio, BandConfig, Carrier, ActiveLock, LabItem, LockSnapshot, CellLockTarget, CellLockState, CellTower, AntennaSetInfo, AntennaInfo, ApnProfile, DeviceTemp, RouterPingResult, SmsMessage, Traffic, Usage } from '../types';
+import { DnsConfig, RouterDriver, RouterExtras, Capability, ConnectedDevice, DeviceDetails, NetworkInfo, Signal, WifiRadio, BandConfig, Carrier, ActiveLock, LabItem, LockSnapshot, CellLockTarget, CellLockState, CellTower, AntennaSetInfo, AntennaInfo, ApnProfile, DeviceTemp, RouterPingResult, SmsMessage, Traffic, Usage } from '../types';
 import { noChange } from '../noChange';
 import * as urlf from '../urlFilter';
 import { sha256 } from '@noble/hashes/sha2';
@@ -33,6 +33,10 @@ const LAST_SET_KEY = (host: string) => `bandly.srt.lastBand.${host}`;
 type LastSet = { lte: number[]; nr: number[]; at: number };
 const BAND_KEYS = ['mnet_band_lock_list', 'mnet_band_lock_type', 'mnet_band_lock_info', 'mnet_acqorder_list', 'mnet_acqorder'];
 const READ_KEYS = ['mnet_sig_level', 'mnet_sysmode', 'mnet_operator_name', 'mnet_sim_status', 'dialup_dial_status', 'mnet_roam_status', 'rt_internet_mode'];
+/** نوع NAT ووضع 5G — الأوامر من Fruwp/SRT858M-Advanced-Dashboard (MIT)؛ صفحتيها (nat · NR5GConfiguration) مفعّلة في config.xml عند الأعضاء بس كودها ما وصلنا */
+const NET_KEYS = ['rt_nattype_switch', 'rt_nattype_type', 'mnet_nr5g_config_mode_list', 'mnet_nr5g_config_mode'];
+const NATS = [{ value: 'full_cone_nat', label: 'مفتوح' }, { value: 'port_addr_cone_nat', label: 'متوسط' }, { value: 'symmetric_nat', label: 'مقيّد' }];
+const NR_MODES = [{ value: 'auto', label: 'تلقائي' }, { value: 'sa', label: '5G مستقل (SA)' }, { value: 'nsa', label: '5G مع 4G (NSA)' }];
 const now = () => Math.floor(Date.now() / 1000);
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 const srtScsOf = (band?: number) => at.srtScs(band ?? 0);
@@ -40,6 +44,8 @@ const srtScsOf = (band?: number) => at.srtScs(band ?? 0);
 const srtGame = (v: unknown) => String(v ?? '').replace(/^game_/, '');
 
 export class SrtDriver implements RouterDriver {
+  /** نوع NAT ونظام 5G: عرض بس لين نطابق الأمر مع js/nat.js و js/NR5GConfiguration.js من ملف عضو (قاعدة: لا كتابة إلا من صفحة حقيقية) */
+  static netWrite = false;
   readonly id = 'srt';
   name = 'زين SRT858M';
   readonly capabilities: Capability[] = ['signal', 'devices', 'bandLock', 'reboot'];
@@ -62,6 +68,9 @@ export class SrtDriver implements RouterDriver {
   getAntennas?: () => Promise<AntennaSetInfo[]>;
   /** بس في الواجهة المعدّلة (hololnet_health) */
   getTemps?: () => Promise<DeviceTemp[]>;
+  /** ينحطون بعد الدخول لو الراوتر يعرف خانات DNS (٢ يناير) */
+  getDns?: () => Promise<DnsConfig>;
+  setDns?: (c: DnsConfig) => Promise<void>;
   private atOk: boolean | null = null;
   cellLockNote?: string;
   private modded: boolean | null = null;
@@ -140,6 +149,7 @@ export class SrtDriver implements RouterDriver {
     await this.doLogin(host, username, password, opts);
     await this.probeHealth();
     await this.probeAt();
+    await this.probeDns();
   }
   private async doLogin(host: string, username: string, password: string, opts?: { lastTry?: boolean; fresh?: boolean }): Promise<void> {
     if (!isLanHost(host)) throw new Error('العنوان لازم يكون محلي (192.168 / 10 / 172)');
@@ -264,7 +274,7 @@ export class SrtDriver implements RouterDriver {
     // ردود المودم الخام (قراءة بس) — نشوف هل الفيرموير الأصلي يقبلها
     const a = path.match(/^\/_bandly\/srt\/at-(\w+)\.json$/);
     if (a) {
-      const cmd = ({ lock: 'AT^CELLLOCK?', near: 'at+cellinfo=2', active: 'at+cellinfo=3', serving: 'AT+CELLINFO=1', ports: 'AT^CELLINFO=4' } as Record<string, string>)[a[1]];
+      const cmd = ({ lock: 'AT^CELLLOCK?', near: 'at+cellinfo=2', active: 'at+cellinfo=3', serving: 'AT+CELLINFO=1', ports: 'AT^CELLINFO=4', rsrp: 'AT$QCRSRP?', ambr: 'AT^DSAMBR=1', endc: 'AT^LENDC?' } as Record<string, string>)[a[1]];
       if (!cmd) return { ok: false, status: 404, text: '', type: '' };
       await sleep(450);
       const o = await this.call('/action/atfwd_at_cmd_send_req', JSON.stringify({ atcmd: cmd }), true, 6500).catch(e => ({ error: String(e?.message ?? e).slice(0, 80) }));
@@ -276,6 +286,7 @@ export class SrtDriver implements RouterDriver {
       try {
         const data = v[1] === 'ca' ? await this.call('/action/mnet_get_ca_list', null, true)
           : v[1] === 'bandlock' ? await this.call('/action/get_mgdb_params', JSON.stringify({ keys: [...BAND_KEYS, 'mnet_celllock_switch', 'rt_game_accele_switch', 'dialup_dataswitch'] }), false)
+          : v[1] === 'net' ? await this.call('/action/get_mgdb_params', JSON.stringify({ keys: [...NET_KEYS, ...pg.SRT_DNS_KEYS] }), false)
           : null;
         return data ? { ok: true, status: 200, text: JSON.stringify(data, null, 1), type: 'application/json' } : { ok: false, status: 404, text: '', type: '' };
       } catch (e) { return { ok: false, status: 500, text: String((e as any)?.message ?? e).slice(0, 120), type: 'text/plain' }; }
@@ -336,12 +347,12 @@ export class SrtDriver implements RouterDriver {
       // ٦ ديسمبر (عضو: DNS + الحظر): صفحات DNS والفلاتر — نشوف أوامرها قبل ما نضيف أي كتابة
       'dnssetting', 'macfilter', 'wlanmacfilter', 'ipfilter', 'urlfilter', 'parentalcontrol', 'macreservation', 'guestwifi', 'portforwarding', 'dmzsettings', 'mtu',
       // ٢٦ ديسمبر: ملفات مساعدة (إرسال الرسائل، تثبيت الخلية في الواجهة المعدّلة)
-      'smssend', 'nr-cell-lock', 'rf-cells', 'natsettings', 'firewallswitch', 'smsettings',
+      'smssend', 'nr-cell-lock', 'rf-cells', 'nat', 'NR5GConfiguration', 'sipalgsettings', 'firewallswitch', 'smsettings',
       // صفحات الواجهة المعدّلة اللي ما انجمعت للحين
       'ttl', 'atsetting', 'qossettings', 'apntry', 'ddns', 'system-health-compact', 'wifi-summary'];
     const out = ['/config/global/config.xml', '/html/settings.html', '/html/leftmenu.html', '/html/home.html', '/html/quickguide.html'];
     for (const id of ids) out.push(`/html/${id}.html`, `/js/${id}.js`);
-    out.push('/_bandly/srt/bandlock.json', '/_bandly/srt/ca.json', ...['lock', 'near', 'active', 'serving', 'ports'].map(x => `/_bandly/srt/at-${x}.json`));
+    out.push('/_bandly/srt/bandlock.json', '/_bandly/srt/ca.json', '/_bandly/srt/net.json', ...['lock', 'near', 'active', 'serving', 'ports', 'rsrp', 'ambr', 'endc'].map(x => `/_bandly/srt/at-${x}.json`));
     return out.filter(p => !SRT_DANGER.test(p));
   }
 
@@ -771,6 +782,8 @@ export class SrtDriver implements RouterDriver {
     return at.srtAtOk(o);
   }
   private lastAt: any = null;
+  private qcOk = true;
+  private atBusy() { const o = this.lastAt; return !!o?.__timeout || o?.retcode === 103 || o?.__status === 408; }
   /** مرة لكل اتصال: قراءة بس. مشغول/ما رد ← نعيدها مع الدخول الجاي */
   private async probeAt(): Promise<void> {
     if (this.atOk !== null || this.variant !== 'srt') return;
@@ -804,6 +817,113 @@ export class SrtDriver implements RouterDriver {
     if (!h) return;
     diag(`[srt] واجهة معدّلة: ${h.temps.map(t => `${t.key} ${t.c}`).join(' · ')}`);
     this.getTemps = async () => at.srtHealth(await this.jsonFile('status'))?.temps ?? [];
+  }
+  // ═══ DNS (dnssetting.js) ═══
+  private async probeDns(): Promise<void> {
+    if (this.getDns || this.variant !== 'srt') return;
+    const d = await this.mg(pg.SRT_DNS_KEYS).catch(() => null);
+    if (!d || typeof d.rt_wwan_v4_pri_dns !== 'string') return;
+    this.getDns = () => this.readDns();
+    this.setDns = c => this.writeDns(c);
+  }
+  private async readDns(): Promise<DnsConfig> {
+    const d = await this.mg(pg.SRT_DNS_KEYS);
+    const p = String(d.rt_wwan_v4_pri_dns ?? '').trim(), q = String(d.rt_wwan_v4_sec_dns ?? '').trim();
+    return { manual: !!(p || q), ...(p ? { primary: p } : {}), ...(q ? { secondary: q } : {}) };
+  }
+  private async writeDns(c: DnsConfig): Promise<void> {
+    const body = pg.srtDnsBody(c);
+    const old = await this.mg(pg.SRT_DNS_KEYS);
+    const prev = Object.fromEntries(pg.SRT_DNS_KEYS.map(k => [k, String(old[k] ?? '').trim()]));
+    if (pg.SRT_DNS_KEYS.every(k => prev[k] === body[k])) return;
+    const same = async (w: Record<string, string>) => { const g = await this.readDns(); return (g.primary ?? '') === w.rt_wwan_v4_pri_dns && (g.secondary ?? '') === w.rt_wwan_v4_sec_dns; };
+    const back = async () => { try { await this.act('router_set_dns', prev, 'إرجاع DNS'); await sleep(1500); return await same(prev); } catch { return false; } };
+    const tail = (ok: boolean) => (ok ? ' — رجّعنا إعدادك السابق.' : ' — وما قدرنا نرجّع السابق، اضغط «رجوع للتلقائي».');
+    await this.act('router_set_dns', body, 'تغيير DNS');
+    await sleep(1500);
+    if (!await same(body)) throw new Error('الراوتر قبل أمر DNS بس القراءة بعده مختلفة' + tail(await back()));
+    if (!c.manual) return;
+    // بعض الشركات تمنع DNS خارجي (1.1.1.1 على موبايلي) ← لو النت شغال والأسماء ما تنفتح نرجّع
+    const ping = (h: string) => this.routerPing(h).then(r => r.ok, () => null);
+    if (await ping('www.google.com') === false && await ping('8.8.8.8') === true && await ping('www.google.com') === false)
+      throw new Error('شركتك ما تسمح بهالـ DNS (المواقع ما انفتحت)' + tail(await back()));
+  }
+  // ═══ نوع NAT + وضع 5G (NET_KEYS) ═══
+  private async netLabs(): Promise<LabItem[]> {
+    const d = await this.mg(NET_KEYS).catch(() => ({} as Record<string, any>));
+    const out: LabItem[] = [];
+    if (!SrtDriver.netWrite) {
+      const nat = NATS.find(x => x.value === d.rt_nattype_type)?.label, nr = NR_MODES.find(x => x.value === d.mnet_nr5g_config_mode)?.label;
+      const rows = [...(nat ? [{ label: 'نوع NAT', value: nat }] : []), ...(nr ? [{ label: 'نظام 5G', value: nr }] : [])];
+      return rows.length ? [{ id: 'net', group: 'الشبكة', kind: 'info', title: 'نوع NAT ونظام 5G', desc: 'عرض بس الحين. التغيير من صفحة الراوتر نفسها.', rows }] : [];
+    }
+    if (d.rt_nattype_switch && NATS.some(x => x.value === d.rt_nattype_type)) out.push({
+      id: 'nat', group: 'الألعاب', kind: 'choice', title: 'نوع NAT', cmd: 'router_set_nattype', value: d.rt_nattype_type, options: NATS,
+      desc: '«مفتوح» أفضل للألعاب والبلايستيشن. لو شركتك نفسها مقفلة (CGNAT) ما يتغيّر شي في اللعبة.',
+      confirm: 'نغيّر نوع NAT؟ الاتصالات المفتوحة (لعبة أو مكالمة) ممكن تنقطع لحظة.',
+    });
+    const list = String(d.mnet_nr5g_config_mode_list ?? '').split(',').map(x => x.trim()).filter(Boolean);
+    const opts = NR_MODES.filter(x => list.includes(x.value));
+    if (opts.length > 1 && opts.some(x => x.value === d.mnet_nr5g_config_mode)) out.push({
+      id: 'nrmode', group: 'الشبكة', kind: 'choice', title: 'نظام 5G', cmd: 'mnet_set_nr5g_config_mode', value: d.mnet_nr5g_config_mode, options: opts,
+      desc: 'خله «تلقائي» إلا لو تبي تجرّب. غير وضع الشبكة في صفحة الترددات، ولو كان هنا مقفول على نوع ممكن 5G ما يطلع.',
+      confirm: 'نغيّر نظام 5G؟ النت ينقطع شوي، ولو ما رجع نرجّع إعدادك لحاله.',
+    });
+    return out;
+  }
+  private async setNatType(v: string): Promise<string> {
+    const d = await this.mg(NET_KEYS);
+    if (!NATS.some(x => x.value === v) || !d.rt_nattype_switch) throw noChange('الخيار مو موجود في راوترك — ما غيّرنا شي.');
+    if (d.rt_nattype_type !== v) {
+      await this.act('router_set_nattype', { rt_nattype_switch: String(d.rt_nattype_switch), rt_nattype_type: v }, 'تغيير نوع NAT');
+      await sleep(1500);
+      const got = (await this.mg(NET_KEYS)).rt_nattype_type;
+      if (got !== v) throw new Error(`router_set_nattype: الراوتر قبل الأمر بس القراءة «${got}»`);
+    }
+    return 'تم — نوع NAT تغيّر';
+  }
+  private async online(): Promise<boolean> {
+    const d = await this.mg(['dialup_dial_status', 'mnet_sysmode']).catch(() => null);
+    return d?.dialup_dial_status === 'connected' && !!srtNetwork(d.mnet_sysmode);
+  }
+  private async waitOnline(): Promise<boolean> {
+    let ok = 0;
+    for (let i = 0; i < 30; i++) { await sleep(3000); ok = await this.online() ? ok + 1 : 0; if (ok >= 2) return true; }
+    return false;
+  }
+  private async setNrMode(v: string): Promise<string> {
+    const d = await this.mg(NET_KEYS);
+    const prev = String(d.mnet_nr5g_config_mode ?? '');
+    if (!NR_MODES.some(x => x.value === v) || !String(d.mnet_nr5g_config_mode_list ?? '').split(',').map(x => x.trim()).includes(v) || !prev) throw noChange('الخيار مو موجود في راوترك — ما غيّرنا شي.');
+    if (prev === v) return 'هذا وضعك الحين';
+    await this.noCall();
+    const was = await this.online();
+    const send = async (m: string) => {
+      await this.act('mnet_set_nr5g_config_mode', { mnet_nr5g_config_mode: m }, 'تغيير نظام 5G');
+      await sleep(2000);
+      return (await this.mg(NET_KEYS)).mnet_nr5g_config_mode === m;
+    };
+    let why = '';
+    try {
+      if (!await send(v)) why = 'الراوتر قبل الأمر بس نظام 5G ما تغيّر';
+      else if (was && !await this.waitOnline()) why = 'النت ما رجع على هالنظام';
+    } catch (e) { if ((e as any)?.noChange) throw e; why = String((e as any)?.message ?? e); }
+    if (!why) return 'تم — نظام 5G تغيّر';
+    // الراوتر رفض الأمر والوضع ما تغيّر ← ما فيه شي نرجّعه
+    let back = (await this.mg(NET_KEYS).catch(() => ({} as Record<string, any>))).mnet_nr5g_config_mode === prev;
+    if (back) throw new Error(why + ' — ما تغيّر شي.');
+    for (let i = 0; i < 3 && !back; i++) { back = await send(prev).catch(() => false); if (!back) await sleep(3000); }
+    throw new Error(why + (back ? ' — رجّعنا إعدادك السابق.' : ' — وما قدرنا نرجّع السابق، رجّعه من هنا أو أعد تشغيل الراوتر.'));
+  }
+  /** سقف الشركة + هل البرج يعطي 5G — للمودم اللي يقبل الأوامر بس */
+  private async capLab(): Promise<LabItem | null> {
+    if (!this.atOk) return null;
+    const a = at.srtAmbr(await this.at('AT^DSAMBR=1')), e = at.srtEndc(await this.at('AT^LENDC?'));
+    const rows = [
+      ...(a ? [{ label: 'أقصى تحميل من الشركة', value: at.srtRate(a.dl) }, { label: 'أقصى رفع من الشركة', value: at.srtRate(a.ul) }] : []),
+      ...(e ? [{ label: 'البرج يسمح بـ 5G مع 4G', value: e.allowed ? 'نعم' : 'لا' }, { label: '5G شابك الحين', value: e.active ? 'نعم' : 'لا' }] : []),
+    ];
+    return rows.length ? { id: 'cap', group: 'الشبكة', kind: 'info', title: 'حد السرعة و5G من الشركة', desc: 'لو سرعتك قريبة من الحد فالسبب الباقة مو البرج.', rows } : null;
   }
   async getMods(): Promise<ModInfo | null> { return this.modded ? srtMod(!!this.atOk) : null; }
   private async healthLab(): Promise<LabItem | null> {
@@ -858,6 +978,12 @@ export class SrtDriver implements RouterDriver {
     }
     const near = at.srtNeighbors(await this.at('at+cellinfo=2'));
     if (this.modded) near.push(...at.srtNasNeighbors(await this.jsonFile('rf-neighbors'), Date.now()));
+    // المودم ما أعطى مجاورات 4G ← نسأله بالأمر الثاني (ولو رفضه ما نعيده)
+    if (this.qcOk && !near.some(c => c.tech === 'LTE')) {
+      const r = await this.at('AT$QCRSRP?');
+      if (r) near.push(...at.srtQcCells(r, await this.at('AT$QCRSRQ?')));
+      else if (!this.atBusy()) this.qcOk = false;
+    }
     for (const c of near) {
       if (c.pci === undefined || c.channel === undefined || has(c.tech, c.channel, c.pci)) continue;
       out.push({ kind: 'neighbor', tech: c.tech, arfcn: String(c.channel), band: act.find(a => a.tech === c.tech && a.channel === c.channel)?.band ?? bandOfArfcn(c.tech, c.channel), pci: String(c.pci), rsrp: c.rsrp, rsrq: c.rsrq, rssi: c.rssi });
@@ -976,11 +1102,17 @@ export class SrtDriver implements RouterDriver {
       id: 'roam', group: 'الشريحة', kind: 'toggle', title: 'التجوال', cmd: 'dialup_set_roamswitch',
       desc: 'شغّله بس لو شريحتك من خارج البلد — التجوال ممكن يكلّف.', value: d.dialup_roamswitch === 'on' ? '1' : '0',
     });
+    items.push(...await this.netLabs());
+    const cap = await this.capLab().catch(() => null);
+    if (cap) items.push(cap);
     const h = await this.healthLab().catch(() => null);
     if (h) items.push(h);
     return items;
   }
   async runLab(id: string, value?: string): Promise<string> {
+    if ((id === 'nat' || id === 'nrmode') && !SrtDriver.netWrite) throw noChange('ميزة مو معروفة');
+    if (id === 'nat') return this.setNatType(String(value ?? ''));
+    if (id === 'nrmode') return this.setNrMode(String(value ?? ''));
     const on = value === '1';
     const job = id === 'celllock' ? { path: '/action/mnet_set_cell_lock_switch', key: 'mnet_celllock_switch', val: on ? 'on' : 'off' }
       : id === 'game' ? { path: '/action/game_accele_switch', key: 'rt_game_accele_switch', val: on ? 'true' : 'false' }
