@@ -35,6 +35,7 @@ function router(o: { password?: string; encode?: boolean | null } = {}) {
         st.logged = ok;
         return res(200, JSON.stringify({ result: ok ? '0' : '3' }));
       }
+      if (b.goformId === 'RESET_LEFTTimes') { st.resets = (st.resets ?? 0) + 1; st.fail = 5; return res(200, JSON.stringify({ result: 'success' })); }
       return res(200, JSON.stringify({ result: 'failure' }));
     }
     // أي مسار ثاني يرجّع صفحة البداية (مثل الراوتر الحقيقي)
@@ -97,4 +98,24 @@ test('Cool4G: FULL — ردود القراءة بدون أوامر خطرة', as
   assert.ok(r.text.includes('"lte_rsrp"'));
   assert.equal((await d.fetchAuthPage('/reqproc/reboot')).ok, false);
   assert.match(String((await d.getDeviceDetails()).software), /rp-pages-1$/);
+});
+
+test('MR46: القفل خلص والعدّاد واقف على ٠ ← نصفّره مثل الصفحة وندخل (بضغطة العضو بس)', async () => {
+  const st = router();
+  st.fail = 0; st.db.login_lock_time = '0';
+  const d = driver();
+  await d.detect('192.168.8.1');
+  await assert.rejects(d.login('192.168.8.1', 'admin', 'admin'), /بعد 1 دقايق/);
+  assert.equal(st.resets, undefined);
+  await d.login('192.168.8.1', 'admin', 'admin', { fresh: true });
+  assert.equal(st.resets, 1); assert.equal(st.logins.length, 1);
+});
+
+test('MR46: القفل لسا شغال ← ما نصفّر ولا نرسل دخول', async () => {
+  const st = router();
+  st.fail = 0; st.db.login_lock_time = '240';
+  const d = driver();
+  await d.detect('192.168.8.1');
+  await assert.rejects(d.login('192.168.8.1', 'admin', 'admin', { fresh: true }), /بعد 4 دقايق/);
+  assert.equal(st.resets, undefined); assert.equal(st.logins.length, 0);
 });

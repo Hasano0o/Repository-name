@@ -142,7 +142,7 @@ export class ZltTozedDriver implements RouterDriver {
     if (!opts?.fresh && !opts?.lastTry && (await this.get(LOGIN_INFO).catch(() => ({} as Record<string, any>))).loginfo === 'ok') return;
     const st = await this.get(LOGIN_DATA).catch(() => ({} as Record<string, any>));
     const left = parseInt(st.psw_fail_num_str ?? '', 10);
-    if (left === 0) throw new Error(`الراوتر قفل الدخول بعد محاولات غلط — جرّب بعد ${Math.ceil(Number(st.login_lock_time || 300) / 60)} دقايق`);
+    if (left === 0) throw new Error(`الراوتر قفل الدخول بعد محاولات غلط — جرّب بعد ${Math.max(1, Math.ceil(Number(st.login_lock_time || 300) / 60))} دقايق`);
     if (left === 1 && !opts?.lastTry) {
       const e = new Error('باقي محاولة وحدة قبل ما يقفل الراوتر الدخول — تأكد من كلمة المرور.');
       (e as any).code = 'LAST_TRY'; (e as any).left = 1;
