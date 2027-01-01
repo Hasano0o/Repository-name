@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'towers' | 'labs' | 'settings' | 'pro';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2027-01-01', drivers: ['greenpacket'], text: 'Green Packet D5H: إصلاح تعليق القراءة و«الراوتر ما رد» (تجريبي)' },
   { at: '2027-01-01', drivers: '*', title: 'حارس التثبيت يفحص السرعة', icon: '🛡️', go: 'settings', text: 'حارس التثبيت يفحص ضغط البرج والسرعة قبل ما يرجّع إعدادك' },
   { at: '2026-12-30', drivers: ['huawei-lte'], text: 'الخلايا المجاورة: زر «اختيار» يثبّتها حتى لو راوترك ما يعطي قناتها' },
   { at: '2026-12-30', drivers: '*', title: 'تثبيت الخلية يصبر أكثر', icon: '📌', go: 'towers', text: 'تثبيت الخلية اللي تختارها: نعطيها دقيقة تتصل بدل ٢٠ ثانية' },

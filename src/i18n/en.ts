@@ -1855,6 +1855,7 @@ export const EN: Record<string, string> = {
   'حارس التثبيت': 'Lock guard',
   'تلقائي — لو السرعة نزلت أو طاح النت نرجّع إعدادك': 'Automatic — if speed drops or the internet goes down, we restore your settings',
   'حارس التثبيت يفحص السرعة': 'Lock guard checks speed',
+  'Green Packet D5H: إصلاح تعليق القراءة و«الراوتر ما رد» (تجريبي)': 'Green Packet D5H: fixed frozen readings and "router did not respond" (experimental)',
   'حارس التثبيت يفحص ضغط البرج والسرعة قبل ما يرجّع إعدادك': 'Lock guard checks tower load and speed before restoring your settings',
   'النت طاح وهو مثبّت': 'the internet went down while locked',
   'الإشارة ضعفت': 'signal weakened',
