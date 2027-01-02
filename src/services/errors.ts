@@ -13,7 +13,7 @@ import { diag, diagDump } from './diag';
 const SENT_KEY = 'bandly.errSent';
 
 /** أخطاء عادية ما تحتاج تنبيه (المستخدم ألغى، النت طافي عنده، …) */
-const IGNORE = /(إلغاء|ألغي|cancel|Network request failed|انتهت المهلة|aborted|AbortError|مو متصل|ما قدرنا نوصل للراوتر من جوالك)/i;
+const IGNORE = /(إلغاء|ألغي|cancel|Network request failed|انتهت المهلة|aborted|AbortError|مو متصل|ما قدرنا نوصل للراوتر من جوالك|من مزايا Bandly Pro)/i;
 
 const QUEUE_KEY = 'bandly.errQueue';
 const DIAG_PENDING = 'bandly.diagPending';

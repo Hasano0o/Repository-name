@@ -6507,6 +6507,7 @@ export const EN_PATTERNS: Record<string, string> = {
   'شاركنا رأيك حول أداء الراوتر وجودة الاتصال.': 'Tell us how your router and connection are doing.',
   'قراءة وتحليل الترددات النشطة على الراوتر': 'The bands active on your router now',
   'الترددات الثانوية': 'Secondary bands',
+  'الراوتر ما يرد للحين — ننتظره يرجع ونرجّع إعدادك...': 'The router is still not responding — waiting for it to come back, then restoring your settings...',
   'هواوي: التثبيت وأنت على واي فاي 5GHz ما عاد يرجع لحاله': 'Huawei: locking while on 5GHz Wi-Fi no longer reverts by itself',
   '«–» = راوترك ما يعطي قراءة لهالتردد': '"–" = your router gives no reading for this band',
   'تفاصيل الترددات': 'Band details',

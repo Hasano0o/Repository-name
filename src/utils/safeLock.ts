@@ -568,9 +568,26 @@ export async function restoreOrFree(
       n => n && say('الراوتر مشغول — نحاول ندخل ونرجّع إعدادك...'));
     exact = true;
   } catch (e) {
-    const items = mismatchOf(e);
-    error = items ? `ما رجع: ${items.join('، ')}` : String((e as any)?.message ?? e).slice(0, 100);
-    reportError('restore-chain', error, r);
+    let last: unknown = e;
+    // ٢ يناير ٢٠٢٧ (0102-084246): الراوتر غاب دقيقة ونص بعد سلسلة تجارب، فخلصت الـ٩٠ث وإعداد العضو ما رجع.
+    // ننتظره يرد (لين دقيقتين) ونحاول مرة ثانية — بس لو السبب إنه ما يرد (مو «رجع ناقص» ولا قفل دخول)
+    if (!mismatchOf(e) && LAN_LOST.test(String((e as any)?.message ?? e)) && r.host !== 'device' && r.host !== 'demo') {
+      say('الراوتر ما يرد للحين — ننتظره يرجع ونرجّع إعدادك...');
+      const until = Date.now() + 120_000;
+      let back = false;
+      while (!back && Date.now() < until) { await sleep(2000); back = await reachable(r.host, 2500); }
+      if (back) {
+        try {
+          await withSessionPatient(r, d => d.restoreLockState!(snap), 60_000);
+          exact = true;
+        } catch (e2) { last = e2; }
+      }
+    }
+    if (!exact) {
+      const items = mismatchOf(last);
+      error = items ? `ما رجع: ${items.join('، ')}` : String((last as any)?.message ?? last).slice(0, 100);
+      reportError('restore-chain', error, r);
+    }
   }
   diag(`[restore-chain] ${exact ? 'exact' : 'failed: ' + error}`);
   let online = await waitOnline(r, exact ? settleMsFor(r.driverId) : 45_000, () => false);

@@ -653,7 +653,11 @@ export default function BandsScreen() {
             // التحويل + الانتظار + الإرجاع عملية وحدة على الراوتر
             await withRouterLock(info, async () => {
               setStatus('نغيّر وضع الشبكة...');
-              await withSession(info, d => d.setNetworkMode!(mode), false);
+              // واي فاي 5GHz يغيب مع التغيير: الأمر انرسل، فننتظر الراوتر ونتأكد بعدها بدل ما نطلّع «ما رد»
+              await withSession(info, async d => {
+                if (d.verifyLastWrite) d.deferVerify = true;
+                try { await d.setNetworkMode!(mode); } finally { if (d.verifyLastWrite) d.deferVerify = false; }
+              }, false);
               // ٢١ نوفمبر: كانت ٤٥ ثانية ثابتة ← نرجّع الوضع قبل ما يكمل الراوتر التسجيل (هواوي لين دقيقتين، ZTE لين ٤)
               const waitMs = modeWaitMs(info.driverId);
               const ok = await waitConnected(info, [], waitMs, left =>
@@ -663,6 +667,8 @@ export default function BandsScreen() {
                 await withSession(info, d => d.setNetworkMode!(prev), false);
                 reportError('netmode', `${prev} ← ${mode} · ما اتصل خلال ${Math.round(waitMs / 1000)} ثانية · رجّعنا السابق`, info).catch(() => {});
                 Alert.alert('ما نجح التحويل', `الراوتر ما اتصل على «${label}» خلال ${Math.round(waitMs / 60000)} دقيقة، فرجعنا الإعداد السابق.\n\nغالباً ما فيه تغطية لهالوضع عندك (مثلاً 5G فقط بدون برج 5G قريب).`);
+              } else if (ok) {
+                try { await withSession(info, async d => { await d.verifyLastWrite?.(); }); } catch (e) { if ((e as any)?.mismatch) throw e; }
               }
             }, { label: 'وضع الشبكة' });
             await load(info);

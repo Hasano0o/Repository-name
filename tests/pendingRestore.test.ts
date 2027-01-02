@@ -15,6 +15,7 @@ const Module = require('module');
 const origLoad = Module._load;
 const store = new Map<string, string>();
 let driver: any = null;
+let pings = 0;
 const T: any = new Proxy({}, { get: () => () => T });
 const stubs: Record<string, unknown> = {
   'react-native': { Alert: { alert() {} }, Platform: { OS: 'android' } },
@@ -25,7 +26,7 @@ const stubs: Record<string, unknown> = {
     withSession: async (_r: unknown, fn: (d: unknown) => unknown) => fn(driver),
     withSessionPatient: async (_r: unknown, fn: (d: unknown) => unknown) => fn(driver),
     withRouterLock: async (_r: unknown, fn: (op: unknown) => unknown) => fn({}),
-    dropSession() {}, isRouterBusyAnywhere: async () => false,
+    dropSession() {}, isRouterBusyAnywhere: async () => false, reachable: async () => { pings++; return pings > 2; },
   },
   '../services/errors': { reportError() {} },
   '../store/baseline': { getBaseline: async () => null },
@@ -85,6 +86,18 @@ test('restoreOrFree: الإرجاع فشل ← نفك التثبيتات (ما �
   assert.ok(log.includes('setBand(0,0)'), log.join(' '));
   assert.deepEqual(await getReleaseSnap('r1'), SNAP);     // يقدر يرجّعه من صفحة الراوتر
   assert.equal(await getPending('r1'), null);
+});
+
+test('restoreOrFree: الراوتر غاب وقت الإرجاع ورجع بعدها ← محاولة ثانية ترجّع الإعداد وما نفك شي', async () => {
+  store.clear();
+  const log = fake();
+  let n = 0; pings = 0;
+  const real = driver.restoreLockState;
+  driver.restoreLockState = async (s: unknown) => { if (++n === 1) throw new Error('الراوتر ما رد — تأكد إنك متصل بشبكته'); return real(s); };
+  const res = await restoreOrFree(R, SNAP, () => {});
+  assert.equal(res.exact, true); assert.equal(res.freed, false); assert.equal(res.error, undefined);
+  assert.equal(n, 2); assert.equal(pings, 3, 'انتظر لين رد');
+  assert.ok(!log.some(x => x.startsWith('setBand')));
 });
 
 test('recoverPending: تجربة انقطعت ← نرجّع إعدادها لما يرجع التطبيق على الشبكة', async () => {
