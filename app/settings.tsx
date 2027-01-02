@@ -16,7 +16,7 @@ import { P } from '../src/ui/Pro';
 import { setTextSize, TEXT_SIZE } from '../src/ui/textSize';
 import { TEXT_SIZES } from '../src/utils/textScaleCore';
 import { THEME_PREF, ThemePref, setThemePref, isDark, tBd } from '../src/ui/theme';
-import { sheet, LANG, Lang, setLang } from '../src/i18n';
+import { EN_MODE, sheet, LANG, Lang, setLang } from '../src/i18n';
 import { REGIONS, REGION_KEY, regionById } from '../src/utils/latency';
 import { isMonitorRegistered } from '../src/tasks/monitor';
 import { Consent, getConsent, setConsent } from '../src/services/community';
@@ -262,8 +262,8 @@ export default function Settings() {
             {WAYS.map(w => (
               <Pressable key={w.id} onPress={() => openWay(w.url)} accessibilityRole="button" accessibilityLabel={w.label}
                 style={({ pressed }) => [s.way, pressed && s.pressed]}>
-                <View style={[s.wayIcon, { backgroundColor: w.color }]}><Icon name={w.icon} size={17} color="#fff" stroke={2.2} /></View>
-                <Text style={s.wayTxt} numberOfLines={1}>{w.label}</Text>
+                <View style={[s.wayIcon, { backgroundColor: w.color }, !!w.line && { borderWidth: 1, borderColor: w.line }]}><Icon name={w.icon} size={17} color="#fff" stroke={2.2} /></View>
+                <Text style={s.wayTxt} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{w.label}</Text>
               </Pressable>
             ))}
           </View>
@@ -323,9 +323,9 @@ const s = sheet({
   radioOn: { borderColor: P.blue },
   radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: P.blue },
 
-  ways: { flexDirection: 'row-reverse', gap: 8 },
+  ways: { flexDirection: 'row-reverse', gap: 4 },
   way: { flex: 1, alignItems: 'center', gap: 6, minHeight: 64, paddingVertical: 6, borderRadius: 14, backgroundColor: P.soft },
   wayIcon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  wayTxt: { color: P.text, fontSize: 12, fontWeight: '800' },
+  wayTxt: { color: P.text, fontSize: EN_MODE ? 9.5 : 11, fontWeight: '800' },
   embed: { paddingVertical: 2 },
 });

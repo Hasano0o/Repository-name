@@ -9,7 +9,7 @@ export type IconName =
   | 'antenna' | 'layers' | 'pin' | 'clock' | 'bell' | 'share'
   | 'trash' | 'plus' | 'compass' | 'check' | 'vibrate' | 'sound' | 'wifi' | 'login' | 'mic' | 'call' | 'hangup' | 'mic-off' | 'speaker' | 'earpiece'
   | 'video' | 'video-off' | 'flip' | 'camera' | 'star' | 'target' | 'send' | 'mail' | 'sun' | 'moon' | 'globe' | 'search'
-  | 'grid' | 'sliders' | 'fire' | 'router' | 'trend' | 'back' | 'text' | 'users' | 'swap' | 'pulse' | 'thermo' | 'alert' | 'medal';
+  | 'grid' | 'sliders' | 'fire' | 'router' | 'trend' | 'back' | 'text' | 'users' | 'swap' | 'pulse' | 'thermo' | 'alert' | 'medal' | 'tiktok';
 
 export function Icon({
   name, size = 20, color = C.sub, stroke = 2.0,
@@ -84,6 +84,7 @@ export function Icon({
       {name === 'sun' && <><Circle cx={12} cy={12} r={5} {...p} /><Path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" {...p} /></>}
       {name === 'moon' && <Path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" {...p} />}
       {name === 'send' && <><Path d="M22 2L11 13" {...p} /><Path d="M22 2l-7 20-4-9-9-4 20-7z" {...p} /></>}
+      {name === 'tiktok' && <Path d="M13.500 2v14.500a5 5 0 1 1-5-5M13.500 2c.4 4 3.200 6.700 7.500 7" {...p} />}
       {name === 'mail' && <><Path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" {...p} /><Path d="M22 6l-10 7L2 6" {...p} /></>}
       {name === 'target' && <><Circle cx={12} cy={12} r={10} {...p} /><Circle cx={12} cy={12} r={6} {...p} /><Circle cx={12} cy={12} r={2} fill={color} /></>}
     </Svg>

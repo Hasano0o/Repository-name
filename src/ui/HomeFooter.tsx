@@ -2,7 +2,7 @@
  * أسفل الرئيسية — مرتّب في ثلاث كتل بدل سبع بطاقات:
  *  ١) أربع مربعات: وضع الفني · مو مدعوم؟ · ادعُ ربعك · حلول المشاكل
  *  ٢) الإعدادات: المظهر · اللغة · نسخة التطبيق (كلها في بطاقة وحدة)
- *  ٣) تواصل مع المطوّر: سطر واحد بأربع أيقونات (آخر شي)
+ *  ٣) تواصل مع المطوّر: العنوان وتحته صف الأيقونات (آخر شي)
  */
 import { ReactNode, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Alert, Platform, StyleSheet } from 'react-native';
@@ -53,11 +53,13 @@ function Tile({ title, sub, color, icon, onPress }: { title: string; sub: string
 const PHONE = '0562294460';
 const PHONE_INTL = '966562294460';
 const EMAIL = 'ko.1416@hotmail.com';
-export const WAYS: { id: string; label: string; icon: IconName; color: string; url: string }[] = [
+export const WAYS: { id: string; label: string; icon: IconName; color: string; line?: string; url: string }[] = [
   { id: 'wa', label: 'واتساب', icon: 'sms', color: '#25a35a', url: `https://wa.me/${PHONE_INTL}` },
   { id: 'tg', label: 'تليجرام', icon: 'send', color: '#2a9fd8', url: 'https://t.me/hasa_n20' },
   { id: 'call', label: 'اتصال', icon: 'call', color: '#2f6bff', url: `tel:${PHONE}` },
   { id: 'mail', label: 'إيميل', icon: 'mail', color: '#e07a3a', url: `mailto:${EMAIL}?subject=${encodeURIComponent('Bandly')}` },
+  // أسود تيك توك يضيع على كحلي الداكن ← حد خفيف حول الدائرة
+  { id: 'tiktok', label: 'تيك توك', icon: 'tiktok', color: '#0b0b0f', line: isDark ? '#ffffff55' : undefined, url: 'https://www.tiktok.com/@hasano0o' },
 ];
 export const openWay = (url: string) =>
   Linking.openURL(url).catch(() => Alert.alert('ما قدرنا نفتحه', `تواصل معنا على ${PHONE} أو ${EMAIL}`));
@@ -311,17 +313,19 @@ export function HomeFooter({ onExplore }: { onExplore: () => void }) {
 
       {/* تواصل مع المطوّر — تحت بطاقة المظهر واللغة (ملاحظة الأعضاء ٥ ديسمبر) */}
       <DeckCard style={s.contact}>
-        <View style={[s.rowIcon, { backgroundColor: isDark ? '#3a1f63' : '#f3e4fd' }]}>
-          <Svg width={20} height={20} viewBox="0 0 24 24"><Path d="M4 14v-2a8 8 0 0 1 16 0v2M4 13h3v6H5a1 1 0 0 1-1-1zM20 13h-3v6h2a1 1 0 0 0 1-1zM19 19c0 2-2 2.5-5 2.5" stroke={isDark ? '#c58bff' : '#9333ea'} strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round" fill="none" /></Svg>
-        </View>
-        <View style={s.rowTxt}>
-          <Text style={s.rowLabel} numberOfLines={1} adjustsFontSizeToFit>تواصل مع المطوّر</Text>
-          <Text style={s.rowValue}>اقتراح أو مشكلة؟</Text>
+        <View style={s.contactHead}>
+          <View style={[s.rowIcon, { backgroundColor: isDark ? '#3a1f63' : '#f3e4fd' }]}>
+            <Svg width={20} height={20} viewBox="0 0 24 24"><Path d="M4 14v-2a8 8 0 0 1 16 0v2M4 13h3v6H5a1 1 0 0 1-1-1zM20 13h-3v6h2a1 1 0 0 0 1-1zM19 19c0 2-2 2.5-5 2.5" stroke={isDark ? '#c58bff' : '#9333ea'} strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round" fill="none" /></Svg>
+          </View>
+          <View style={s.rowTxt}>
+            <Text style={s.rowLabel} numberOfLines={1} adjustsFontSizeToFit>تواصل مع المطوّر</Text>
+            <Text style={s.rowValue}>اقتراح أو مشكلة؟</Text>
+          </View>
         </View>
         <View style={s.ways}>
           {WAYS.map(w => (
-            <Pressable key={w.id} onPress={() => openWay(w.url)} accessibilityLabel={w.label} hitSlop={3}
-              style={({ pressed }) => [s.way, { backgroundColor: w.color }, pressed && s.pressed]}>
+            <Pressable key={w.id} onPress={() => openWay(w.url)} accessibilityRole="button" accessibilityLabel={w.label} hitSlop={5}
+              style={({ pressed }) => [s.way, { backgroundColor: w.color }, !!w.line && { borderWidth: 1, borderColor: w.line }, pressed && s.pressed]}>
               <Icon name={w.icon} size={17} color="#fff" stroke={2.2} />
             </Pressable>
           ))}
@@ -343,8 +347,10 @@ const s = sheet({
   rate: { flexDirection: 'row-reverse', alignItems: 'center', gap: 11, paddingHorizontal: 13, paddingVertical: 10 },
 
   card: { paddingHorizontal: 13, paddingVertical: 4, gap: 0 },
-  contact: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10, paddingHorizontal: 13, paddingVertical: 12 },
-  ways: { flexDirection: 'row-reverse', gap: 7 },
+  // خمس أيقونات ما توسع جنب العنوان على ٣٤٠ ← صف تحته
+  contact: { gap: 12, paddingHorizontal: 13, paddingVertical: 12 },
+  contactHead: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10 },
+  ways: { flexDirection: 'row-reverse', justifyContent: 'space-around' },
   way: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
 
   row: { flexDirection: 'row-reverse', alignItems: 'center', gap: 10, paddingVertical: 10 },
