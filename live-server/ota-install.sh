@@ -6,6 +6,7 @@
 #   ٢. قاعدة /ota/ داخل إعداد has-host.com (نسخة احتياطية + nginx -t، ولو فشل يرجّع كل شي)
 #   ٣. سطر في آخر /root/bandly-update.sh ينشر على سيرفرنا بعد Expo (نسخة احتياطية)
 #   ٤. أول نشر — عشان البناء الجديد يلقى تحديث من أول يوم
+#   bash ota-install.sh --nginx   ← قاعدة nginx بس (١ و٢) بدون نشر — ota-publish.sh يشغّلها لحاله لو القاعدة قديمة
 # التراجع الكامل:  bash /root/router-manager/mobile/live-server/ota-install.sh --uninstall
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -37,17 +38,24 @@ fi
 mkdir -p "$OUT"
 TS=$(date +%m%d-%H%M)
 BK=/root/bandly-backups/nginx-has-host-$TS.conf
+MAP_BK=/root/bandly-backups/bandly-ota-map-$TS.conf
+# رجوع لما كان قبل: إعداد الموقع + ملف الـ map (لازم الاثنين سوا)
+restore(){ cp "$BK" "$CONF"; if [ -f "$MAP_BK" ]; then cp "$MAP_BK" "$MAP"; else rm -f "$MAP"; fi; }
 mkdir -p /root/bandly-backups && cp "$CONF" "$BK" && ok "نسخة احتياطية: $BK"
 
+[ -f "$MAP" ] && cp "$MAP" "$MAP_BK" || rm -f "$MAP_BK"
 cat >"$MAP" <<'NG'
 # Bandly OTA — ترويسات expo-updates ← اسم ملف (قيم معروفة بس، أي شي ثاني = none)
 map $http_expo_platform $bandly_ota_plat { ios ios; android android; default none; }
 map $http_expo_runtime_version $bandly_ota_rt { "~^[0-9]+(\.[0-9]+){0,3}$" $http_expo_runtime_version; default none; }
+# إرسال الفرق بس: المعرّف اللي بالجوال + بصمة الملف المطلوب (صيغة محددة بس، أي شي ثاني = none)
+map "$http_a_im:$http_expo_current_update_id" $bandly_ota_base { "~^bsdiff:(?<bandly_bid>[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$" $bandly_bid; default none; }
+map $uri $bandly_ota_asset { "~^/ota/assets/(?<bandly_ah>[0-9a-f]{64})$" $bandly_ah; default none; }
 NG
 ok "$MAP"
 
-# النسخة القديمة من القاعدة (v2 بدون ضغط · قبلها بدون etag off) ← نشيلها ونركّب الجديدة
-if grep -q "bandly-ota-begin" "$CONF" && ! grep -q "bandly-ota-begin v3" "$CONF"; then
+# النسخة القديمة من القاعدة (v3 بدون فروق · v2 بدون ضغط · قبلها بدون etag off) ← نشيلها ونركّب الجديدة
+if grep -q "bandly-ota-begin" "$CONF" && ! grep -q "bandly-ota-begin v4" "$CONF"; then
   python3 - "$CONF" <<'PY'
 import re, sys
 p = sys.argv[1]; s = open(p).read()
@@ -61,7 +69,7 @@ import sys
 p, out = sys.argv[1], sys.argv[2]
 s = open(p).read()
 block = f"""
-    # bandly-ota-begin v3 — سيرفر التحديثات الخاص (ota-install.sh)
+    # bandly-ota-begin v4 — سيرفر التحديثات الخاص (ota-install.sh)
     location = /ota/manifest {{
         types {{ }}
         default_type application/expo+json;
@@ -80,7 +88,20 @@ block = f"""
         # ٢٥ ديسمبر: الحزمة ١٤ ميقا كانت تنرسل بدون ضغط — النسخة المضغوطة <بصمة>.gz من ota_publish.py (الجوال اللي ما يقبل gzip ياخذ الأصل)
         gzip_static on;
         gzip_vary on;
+        # ٢ يناير: الجوال عنده تحديث نعرفه وله فرق جاهز ← نرسل الفرق (١٫٥ ميقا) بدل الحزمة (٧)
+        if (-f {out}/patches/$bandly_ota_asset/$bandly_ota_base) {{ rewrite ^ /ota/patches/$bandly_ota_asset/$bandly_ota_base last; }}
         add_header Cache-Control "public, max-age=31536000, immutable" always;
+    }}
+    location /ota/patches/ {{
+        internal;
+        alias {out}/patches/;
+        types {{ }}
+        default_type application/octet-stream;
+        gzip off;
+        add_header im bsdiff;
+        add_header expo-base-update-id $bandly_ota_base;
+        add_header Cache-Control "no-store";
+        access_log /var/log/nginx/bandly-ota-patch.log;
     }}
     location /ota/ {{ return 404; }}
     # bandly-ota-end
@@ -100,15 +121,17 @@ if idx is None:
 s = s[:idx] + block.lstrip("\n") + "\n    " + s[idx:]
 open(p, "w").write(s)
 PY
-  [ $? -eq 0 ] || { cp "$BK" "$CONF"; grep -q "bandly-ota-begin" "$BK" || rm -f "$MAP"; die "ما لقيت server 443 حق has-host.com — ما تغيّر شي"; }
+  [ $? -eq 0 ] || { restore; die "ما لقيت server 443 حق has-host.com — ما تغيّر شي"; }
 fi
 if nginx -t >/dev/null 2>&1; then
   systemctl reload nginx && ok "nginx: /ota/ شغّال"
 else
   nginx -t 2>&1 | tail -3
-  cp "$BK" "$CONF"; grep -q "bandly-ota-begin" "$BK" || rm -f "$MAP"; nginx -t >/dev/null 2>&1 && systemctl reload nginx
+  restore; nginx -t >/dev/null 2>&1 && systemctl reload nginx
   die "nginx رفض الإعداد — رجّعت النسخة الاحتياطية، ما تغيّر شي"
 fi
+
+[ "${1:-}" = "--nginx" ] && exit 0
 
 # ١٢ ديسمبر: السطر كان ينضاف بآخر bandly-update.sh — والسكربت يطلع (exit) قبل آخره، فما كان ينشر أبداً.
 # الحين: trap EXIT بعد سطر #! — ينشر لما bandly-update يخلص مهما طلع (حتى لو Expo فشل). إعادة التركيب تصلّح القديم.

@@ -30,7 +30,7 @@ def run():
         cfg = {"expo": {"runtimeVersion": "1.0.0", "updates": {"url": OURS}}}
         (app / "app.json").write_text(json.dumps(cfg))
         git("add", "."); git("commit", "-qm", "x"); git("remote", "add", "origin", str(t / "o.git")); git("push", "-q", "origin", "main")
-        env = {**os.environ, "PATH": f"{b}:{os.environ['PATH']}", "BANDLY_APP": str(app), "BANDLY_BK": str(t / "bk"), "BANDLY_OTA_DIR": str(t / "ota")}
+        env = {**os.environ, "PATH": f"{b}:{os.environ['PATH']}", "BANDLY_OTA_NOSETUP": "1", "BANDLY_APP": str(app), "BANDLY_BK": str(t / "bk"), "BANDLY_OTA_DIR": str(t / "ota")}
         go = lambda **e: subprocess.run(["bash", str(SH), "t"], env={**env, **e}, capture_output=True, text=True)
         # أداة Expo غيّرت الرابط ← يرجع، والنسخة محفوظة، والتحديث واصل للمنصتين
         cfg["expo"]["updates"]["url"] = "https://u.expo.dev/x"; (app / "app.json").write_text(json.dumps(cfg))
