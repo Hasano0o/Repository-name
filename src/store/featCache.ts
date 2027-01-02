@@ -9,6 +9,8 @@ export interface RouterFeatures {
   control?: boolean;
   /** العائلة: إيقاف النت عن جهاز أو حجب التطبيقات */
   family?: boolean;
+  /** يقفل الخلية بأمان — نافذة «قفل الخلية» */
+  cellLock?: boolean;
 }
 
 const cache = new Map<string, RouterFeatures>();

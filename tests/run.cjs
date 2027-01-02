@@ -51,6 +51,7 @@ const files = [
   'src/services/lockWatch.ts',
   'src/utils/bestLocksCore.ts',
   'src/utils/bestFindCore.ts',
+  'src/utils/cellPick.ts',
   'src/utils/caGuardCore.ts',
   'src/utils/caView.ts',
   'src/services/caWake.ts',

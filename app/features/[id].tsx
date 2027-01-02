@@ -56,7 +56,7 @@ export default function Features() {
         const f = await withSession(r, async d => ({
           bands: !!d.getBandConfig, sms: !!d.listSms, ussd: !!d.ussd, reboot: !!d.reboot, devices: !!d.getDevices,
           usage: !!d.getUsage, network: !!d.getApnProfiles || !!d.getDns, antenna: !!d.getAntenna,
-          cellular: !!d.getSignal, optic: !!d.getOptic, control: CONTROL_IF_EXTRAS.includes(d.id) && !!d.getExtras, family: (!!d.blockDevice && !!d.getDevices) || !!d.setUrlBlocks,
+          cellular: !!d.getSignal, optic: !!d.getOptic, control: CONTROL_IF_EXTRAS.includes(d.id) && !!d.getExtras, family: (!!d.blockDevice && !!d.getDevices) || !!d.setUrlBlocks, cellLock: typeof d.lockCell === 'function' && typeof d.unlockCell === 'function' && !d.cellLockRisk,
         }));
         setFeatCache(id, f);
         if (alive) setFeat(f);

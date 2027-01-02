@@ -30,7 +30,7 @@ const route = (go: NewsGo | undefined, rid: string | null): string | null => {
   if (go === 'settings') return '/settings';
   if (go === 'pro') return '/pro';
   if (!rid || !go) return null;
-  return go === 'router' ? `/router/${rid}` : go === 'device' || go === 'towers' ? `/${go}/${rid}` : `/labs/${rid}`;
+  return go === 'router' ? `/router/${rid}` : go === 'device' || go === 'towers' || go === 'celllock' ? `/${go}/${rid}` : `/labs/${rid}`;
 };
 
 export function WhatsNew() {

@@ -25,7 +25,7 @@ const DONE = [
   'src/ui/WelcomeTour.tsx', 'src/ui/InviteCard.tsx', 'src/ui/ModeChips.tsx', 'src/ui/Congestion.tsx', 'src/ui/RegionGrid.tsx',
   'src/ui/TimeChart.tsx', 'src/ui/AimMeter.tsx', 'src/ui/ComboCard.tsx', 'src/ui/OpPill.tsx',
   // الدفعة ٢
-  'app/control/[id].tsx', 'app/newip/[id].tsx', 'app/bands/[id].tsx', 'app/towers/[id].tsx',
+  'app/control/[id].tsx', 'app/newip/[id].tsx', 'app/bands/[id].tsx', 'app/towers/[id].tsx', 'app/celllock/[id].tsx', 'src/utils/cellPick.ts', 'src/ui/ManualLock.tsx',
   'app/aim/[id].tsx', 'app/gameboost/[id].tsx', 'app/speed/[id].tsx',
   // الدفعة ٣
   'app/ping/[id].tsx', 'app/hunt/[id].tsx', 'app/combo/[id].tsx', 'app/tech.tsx', 'app/wifich/[id].tsx', 'app/esim/[id].tsx', 'app/settings.tsx',

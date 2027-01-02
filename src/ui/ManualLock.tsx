@@ -50,7 +50,7 @@ export function ManualLock({ seen, visible, busy, onLock, initial, onLockChannel
 
   return (
     <GlassCard title="القفل اليدوي" icon="🔐" tint={C.violetSoft} defaultOpen={!!initial}>
-      {!!initial && <Text style={s.copied}>📋 نسخنا أرقام برج {initial.pci} — راجعها واضغط «ثبّت»، أو عدّلها</Text>}
+      {!!initial && <Text style={s.copied}>📋 نسخنا أرقام خلية {initial.pci} — راجعها واضغط «ثبّت»، أو عدّلها</Text>}
       <Text style={s.hint}>
         تقفل على خلية تعرف أرقامها، حتى لو ما هي ظاهرة في القائمة الحين. اكتب رقم القناة والخلية، والتردد يطلع لحاله.
       </Text>

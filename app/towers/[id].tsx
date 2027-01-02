@@ -1,5 +1,5 @@
 import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, LayoutChangeEvent, RefreshControl, Modal, ScrollView, Switch, useWindowDimensions, View as RNView } from 'react-native';
+import { ActivityIndicator, Alert, LayoutChangeEvent, RefreshControl, Modal, ScrollView, useWindowDimensions, View as RNView } from 'react-native';
 import { View, Text, Pressable } from '../../src/i18n/rn';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -29,9 +29,8 @@ import { TowerMembersCard } from '../../src/ui/TowerMembers';
 import { trafficBurst, collectNr, mb } from '../../src/utils/nrprobe';
 import { safeApply, lastTrial, trialNote, trialMessage, loadTrials, Trial } from '../../src/utils/safeLock';
 import { driverById } from '../../src/drivers/registry';
-import { SeenCell, rememberSeen, seenKey, listSeen } from '../../src/store/seenCells';
+import { SeenCell, rememberSeen, listSeen } from '../../src/store/seenCells';
 import { cellTargets } from '../../src/utils/cellTargets';
-import { ManualLock, ManualTarget } from '../../src/ui/ManualLock';
 import { bandLabel } from '../../src/utils/bands';
 import { TowerPing, loadTowerPings, saveTowerPing, towerPingKey, pingAgo } from '../../src/store/towerPing';
 import { measureUrl, regionUrls, selectedRegion, gameScore } from '../../src/utils/latency';
@@ -313,7 +312,6 @@ export default function TowersScreen() {
   const reloadTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => () => { alive.current = false; reloadTimers.current.forEach(clearTimeout); }, []);
   const [canLock, setCanLock] = useState(false);
-  const [canChannel, setCanChannel] = useState(false);
   const [lockRisk, setLockRisk] = useState('');
   const [bandCfg, setBandCfg] = useState<BandConfig | null>(null);
   const [trials, setTrials] = useState<Trial[]>([]);
@@ -323,7 +321,6 @@ export default function TowersScreen() {
   const [scan, setScan] = useState<{ i: number; n: number; name: string; step: string; until?: number } | null>(null);
   const [scanDone, setScanDone] = useState<string[]>([]);
   const scanCancel = useRef(false);
-  const [prefill, setPrefill] = useState<{ tech: 'LTE' | 'NR'; arfcn: string; pci: string; n: number } | null>(null);
   const scrollRef = useRef<ScrollView>(null);
   /** أماكن البطاقات داخل الصفحة — للنزول لها من الأزرار */
   const ys = useRef<Record<string, number>>({});
@@ -354,7 +351,7 @@ export default function TowersScreen() {
     shownId.current = id;
     seenBefore.current = null;
     setInfo(null); setCells([]); setSeen([]); setConfirmed(new Set()); setLocks([]);
-    setScanRes(null); setScanDone([]); setNrFound(null); setOpenCell(null); setPrefill(null);
+    setScanRes(null); setScanDone([]); setNrFound(null); setOpenCell(null);
     setCarrier(null); setRoam(null); setRealDist(null); setSigNow(null); setPings({}); setTrials([]);
     setStatus(''); setError(''); setLoading(true);
   }, [id]);
@@ -365,7 +362,7 @@ export default function TowersScreen() {
     setError('');
     try {
       // بالتسلسل: بعض الراوترات (ZTE) ما تحب الطلبات المتوازية
-      const [raw, lock, supports, sig, cfg, chan, tr, risk] = await withSession(r, async d => [
+      const [raw, lock, supports, sig, cfg, tr, risk] = await withSession(r, async d => [
         d.getCells ? await d.getCells() : ([] as CellTower[]),
         d.getCellLocks
           ? await d.getCellLocks().catch(() => [] as CellLockState[])
@@ -373,7 +370,6 @@ export default function TowersScreen() {
         typeof d.lockCell === 'function' && typeof d.unlockCell === 'function' && !d.cellLockRisk,
         d.getSignal ? await d.getSignal().catch(() => null) : null,
         d.getBandConfig && d.setBand ? await d.getBandConfig().catch(() => null) : null,
-        typeof d.lockChannel === 'function' && !d.cellLockRisk,
         d.getTraffic ? await d.getTraffic().catch(() => null) : null,
         // من الجلسة نفسها (ZTE: يعتمد على الموديل — MU5001 انفتح له التثبيت الآمن)
         d.cellLockRisk ?? '',
@@ -391,8 +387,6 @@ export default function TowersScreen() {
       setDownNow(tr?.downBytesPerSec);
       setLocks(lock);
       setCanLock(supports);
-      // قفل القناة: بس لو الراوتر يدعم الأدوار (lock-freq شغال) — وإلا ما نعرضه
-      setCanChannel(chan && !!cfg?.bandRoles);
       setLockRisk(risk);
       setBandCfg(cfg);
       setTrials(await loadTrials(r.id));
@@ -554,54 +548,11 @@ export default function TowersScreen() {
     ]);
   };
 
-  /** ينسخ أرقام البرج لبطاقة القفل اليدوي وينزل لها */
+  /** ينسخ أرقام البرج لنافذة «قفل الخلية» (الكتابة اليدوية) */
   const onCopy = (g: TowerGroup) => {
     const c = g.cells.find(x => x === g.best && x.arfcn) ?? g.cells.find(x => x.arfcn);
-    if (!c?.arfcn || !g.pci) return;
-    setPrefill({ tech: c.tech, arfcn: c.arfcn, pci: g.pci, n: Date.now() });
-    setTimeout(() => scrollRef.current?.scrollTo({ y: Math.max(0, headH + (ys.current.manual ?? 0) - 12), animated: true }), 150);
-  };
-
-  /** القفل اليدوي — نفس الأمان: قياس قبل وبعد ورجوع تلقائي */
-  const onManualLock = (t: ManualTarget) => {
-    if (!info) return;
-    const prevSame = locks.find(l => (l.tech ?? 'LTE') === t.tech && l.pci);
-    const name = `${bandLabel(t.tech, t.band)} · خلية ${t.pci} · قناة ${t.arfcn}`;
-    Alert.alert('القفل اليدوي', `بنثبّت الراوتر على ${name}.\n\nإذا الخلية مو موجودة عندك أو صارت أسوأ، نرجّع إعدادك لحاله. ممكن الراوتر يعيد التشغيل (دقيقة إلى دقيقتين).`, [
-      { text: 'إلغاء', style: 'cancel' },
-      {
-        text: 'ثبّت', onPress: () => runSafe({
-          key: `cell:${t.tech}:${t.pci}:${t.arfcn}`,
-          label: `التثبيت اليدوي على ${name}`,
-          withNr: t.tech === 'NR',
-          apply: d => d.lockCell!({ tech: t.tech, band: t.band, arfcn: t.arfcn, pci: t.pci }),
-          revert: d => (prevSame
-            ? d.lockCell!({ tech: t.tech, band: prevSame.band, arfcn: prevSame.arfcn, pci: prevSame.pci! })
-            : d.unlockCell!(t.tech)),
-        }),
-      },
-    ]);
-  };
-
-  /** قفل القناة بس — نفس الأمان: قياس قبل وبعد ورجوع تلقائي */
-  const onManualChannel = (t: { tech: 'LTE' | 'NR'; band: number; arfcn: string }) => {
-    if (!info) return;
-    const prevSame = locks.find(l => (l.tech ?? 'LTE') === t.tech && l.pci);
-    const name = `${bandLabel(t.tech, t.band)} · قناة ${t.arfcn}`;
-    Alert.alert('قفل القناة', `بنثبّت الراوتر على ${name}، وهو يختار أفضل برج عليها.\n\nإذا ما اتصل أو صار أسوأ، نرجّع إعدادك لحاله.`, [
-      { text: 'إلغاء', style: 'cancel' },
-      {
-        text: 'ثبّت', onPress: () => runSafe({
-          key: `chan:${t.tech}:${t.arfcn}`,
-          label: `قفل القناة ${name}`,
-          withNr: t.tech === 'NR',
-          apply: d => d.lockChannel!({ tech: t.tech, band: t.band, arfcn: t.arfcn }),
-          revert: d => (prevSame
-            ? d.lockCell!({ tech: t.tech, band: prevSame.band, arfcn: prevSame.arfcn, pci: prevSame.pci! })
-            : d.unlockCell!(t.tech)),
-        }),
-      },
-    ]);
+    if (!info || !c?.arfcn || !g.pci) return;
+    router.push(`/celllock/${info.id}?tech=${c.tech}&arfcn=${encodeURIComponent(c.arfcn)}&pci=${encodeURIComponent(g.pci)}` as Href);
   };
 
   const onLock = async (g: TowerGroup) => {
@@ -724,7 +675,7 @@ export default function TowersScreen() {
         !tower.pci
           ? 'الراوتر ما أعطانا رقم هذا البرج، وما يدعم تثبيت التردد.'
           : canLock && !tower.arfcn
-          ? 'الراوتر عطانا رقم هالخلية بدون رقم قناتها، والتثبيت يحتاجه. لو تعرف القناة اكتبها في «القفل اليدوي» تحت.'
+          ? 'الراوتر عطانا رقم هالخلية بدون رقم قناتها، والتثبيت يحتاجه. لو تعرف القناة اكتبها في «قفل الخلية».'
           : 'راوترك ما يدعم التثبيت على برج أو تردد من التطبيق.',
       );
       return;
@@ -919,7 +870,6 @@ export default function TowersScreen() {
     else router.push(`/${a.kind}/${info.id}` as Href);
   };
 
-  const curLocked = !!primary && isPinned(primary);
   const failed = trials.filter(x => x.verdict === 'worse' || x.verdict === 'noconn').slice(0, 6);
   const usedBands = [...new Set(groups.filter(g => g.inUse).flatMap(g => g.cells.filter(c => c.kind !== 'neighbor').map(c => bandName(c))))].join(' + ');
   const nearBest = others.filter(g => g.best.rsrp !== undefined).sort((a, b) => b.best.rsrp! - a.best.rsrp!)[0];
@@ -1230,19 +1180,15 @@ export default function TowersScreen() {
           </Glow>
         )}
 
-        {!loading && !!primary && (
+        {!loading && !!info && (canLock || !!lockRisk) && (
           <Glow>
-            <Head line={false} icon={<Icon name="lock" size={18} color={W} />} tile={['#ffc53d', '#f08a10']} title="قفل الخلية والاتصال" />
-            {!!lockRisk && <Hint>{lockRisk}</Hint>}
-            {canPin ? (
-              <View style={s.lockRow}>
-                <Switch value={curLocked} disabled={busy} onValueChange={() => { onLock(primary); }} trackColor={{ true: isDark ? '#a04cff' : '#1565f0', false: isDark ? '#33406f' : '#c3cde4' }} thumbColor="#ffffff" accessibilityLabel="اقفل الاتصال على خليتك الحالية" />
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={s.lockT}>اقفل الاتصال على خليتك الحالية</Text>
-                  <Text style={s.lockS}>{`PCI ${primary.pci ?? '—'} · ${bandName(primary.best)}`}</Text>
-                </View>
-              </View>
-            ) : !lockRisk && <Hint>راوترك ما يدعم التثبيت على برج أو تردد من التطبيق.</Hint>}
+            <Head line={false} icon={<Icon name="lock" size={18} color={W} />} tile={['#ffc53d', '#f08a10']} title="قفل الخلية" />
+            {lockRisk ? <Hint>{lockRisk}</Hint> : (
+              <>
+                <Hint>اختر خليتك من القائمة أو اكتب أرقامها، ونثبّت الراوتر عليها.</Hint>
+                <MainBtn text="افتح قفل الخلية" icon={<Icon name="lock" size={19} color={W} />} onPress={() => router.push(`/celllock/${info.id}` as Href)} />
+              </>
+            )}
           </Glow>
         )}
 
@@ -1253,20 +1199,6 @@ export default function TowersScreen() {
             onLock={lockByPci}
             onHunt={pci => router.push(`/aim/${info.id}?tpci=${pci}` as Href)}
             onShareOn={() => contributeTowers(info.id, sigNow, cells, carrier, true).catch(() => {})}
-          />
-          </View>
-        )}
-
-        {!loading && canLock && (
-          <View onLayout={at('manual')}>
-          <ManualLock
-            key={prefill?.n ?? 0}
-            initial={prefill ?? undefined}
-            seen={seen}
-            visible={new Set(cells.filter(c => c.pci && c.arfcn).map(c => seenKey({ tech: c.tech, pci: c.pci!, arfcn: c.arfcn! })))}
-            busy={busy}
-            onLock={onManualLock}
-            onLockChannel={canChannel ? onManualChannel : undefined}
           />
           </View>
         )}
@@ -1399,9 +1331,6 @@ const s = sheet({
   statL: { color: K.sub, fontSize: 11, lineHeight: 17, fontWeight: '600' },
   note: { flexDirection: 'row-reverse', alignItems: 'center', gap: 9, borderRadius: 14, borderWidth: 1.2, borderColor: K.innerLine, backgroundColor: K.inner, paddingHorizontal: 11, paddingVertical: 8 },
   noteT: { flex: 1, minWidth: 0, color: K.text, fontSize: 12.5, lineHeight: 20, fontWeight: '600', textAlign: 'right' },
-  lockRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12, borderRadius: 16, borderWidth: 1.2, borderColor: K.innerLine, backgroundColor: K.inner, paddingHorizontal: 12, paddingVertical: 9 },
-  lockT: { color: K.text, fontSize: 14, lineHeight: 22, fontWeight: '800', textAlign: 'right' },
-  lockS: { color: K.sub, fontSize: 12, lineHeight: 18, fontFamily: FONT.numSemi, textAlign: 'right' },
   fail: { borderRadius: 13, borderWidth: 1.2, borderColor: isDark ? '#7a2a48' : '#f5b5c0', backgroundColor: isDark ? '#2a0f2c' : '#fff3f5', paddingHorizontal: 11, paddingVertical: 7 },
   failT: { color: K.text, fontSize: 13, lineHeight: 20, fontWeight: '800', textAlign: 'right' },
   failS: { color: K.sub, fontSize: 12, lineHeight: 19, textAlign: 'right' },
