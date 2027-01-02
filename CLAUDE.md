@@ -63,6 +63,7 @@ bash /root/router-manager/mobile/live-server/dumps-link.sh <كلمة> [كلمة�
 1. انسخ المستودع وعدّل فيه مباشرة، وتأكد قبل الرفع:
    - `npx tsc --noEmit -p .` (يحتاج مهلة طويلة ~5 دقائق)
    - `npx expo export --platform android --output-dir /tmp/exp` للتأكد إن الحزمة تتجمع
+   - **الاختبارات (قرار حسن ٢ يناير ٢٠٢٧):** وقت الشغل السريع بس: `node tests/run.cjs <كلمة من اسم الملف>` (مثل `srt routerNews`، ثواني). **الكامل `node tests/run.cjs` (~دقيقة ونص) إلزامي مرة قبل الرفع** ومعه `tsc` والحزمة؛ فشل ← أصلح وأعده. كود مشترك (safeLock / sessions / types) ← مرتين. ملاحظات بس ← بدون. اجمع التعديلات لفحص كامل واحد
    - `node tests/run.cjs` (كلها تنجح) · نص عربي جديد ← `node tests/i18nScan.cjs <الملف>` وأضف ترجمته في `src/i18n/en.ts`؛ شاشة جديدة مترجمة كامل ← أضفها لـ `DONE` في `tests/i18nCoverage.test.ts`
    - ملف util جديد عليه اختبار ← أضفه لقائمة `files` في `tests/run.cjs`
 2. اعمل commit وارفع على `main` مباشرة:

@@ -1,6 +1,7 @@
 // يشغّل اختبارات tests/*.test.ts بدون أي مكتبة جديدة:
 // يحوّل ملفات TypeScript لـ JavaScript بالـ typescript الموجود أصلاً، وبعدها node --test.
-// التشغيل: node tests/run.cjs
+// التشغيل: node tests/run.cjs            ← الكل (إلزامي مرة قبل الرفع)
+//           node tests/run.cjs srt news   ← السريع: ملفات الاختبار اللي في اسمها أي كلمة منها
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -291,9 +292,16 @@ for (const rel of files) {
   fs.writeFileSync(dest, js);
 }
 
-const tests = files.filter(f => f.endsWith('.test.ts')).map(f => path.join(out, f.replace(/\.ts$/, '.js')));
+const words = process.argv.slice(2).map(w => w.toLowerCase());
+const picked = files.filter(f => f.endsWith('.test.ts') && (!words.length || words.some(w => path.basename(f).toLowerCase().includes(w))));
+// كلمة ما طابقت شي = خطأ، مو «نجح» بدون اختبارات
+const miss = words.filter(w => !picked.some(f => path.basename(f).toLowerCase().includes(w)));
+if (miss.length) { console.error(`ما فيه ملف اختبار باسم: ${miss.join('، ')}`); fs.rmSync(out, { recursive: true, force: true }); process.exit(1); }
+if (words.length) console.log(`اختبار سريع: ${picked.map(f => path.basename(f)).join(' · ')}`);
+const tests = picked.map(f => path.join(out, f.replace(/\.ts$/, '.js')));
 // مكتبات JS صافية (@noble…) تنحل من node_modules المستودع — الاختبارات تنشغل من مجلد مؤقت (luci/cudy.ts — ٢٩ نوفمبر)
 const env = { ...process.env, NODE_PATH: [path.join(root, 'node_modules'), process.env.NODE_PATH].filter(Boolean).join(path.delimiter) };
-const r = spawnSync(process.execPath, ['--test', ...tests], { stdio: 'inherit', env });
+// أغلب الاختبارات انتظار (مؤقتات) مو معالج ← ٦ ملفات مع بعض. الافتراضي (عدد الأنوية − ١) كان ملف واحد بالمرة
+const r = spawnSync(process.execPath, ['--test', '--test-concurrency=6', ...tests], { stdio: 'inherit', env });
 fs.rmSync(out, { recursive: true, force: true });
 process.exit(r.status ?? 1);
