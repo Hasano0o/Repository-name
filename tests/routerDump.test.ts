@@ -192,6 +192,22 @@ test('TP-Link MR600 (٢٧ أكتوبر): الملفات تنطلب مع Referer�
   assert.ok(asked.some(a => a.p === '/cgi/getParm' && a.m === 'POST'));
 });
 
+import { TPWEB_SKIP } from '../src/services/routerDump';
+test('TP-Link الجديد: نجمع ملفات الأوامر فوق ١٥٠ ونتخطى الترجمات ومكتبات الواجهة', async () => {
+  const mods = Array.from({ length: 200 }, (_, i) => `svc${i}-Ab.js`);
+  (globalThis as any).fetch = async (url: string) => {
+    const p = new URL(url).pathname;
+    const t = p === '/' ? '<meta http-equiv="refresh" content="0; URL=/webpages/index.html" />'
+      : p === '/webpages/index.html' ? '<script type="module" src="./js/index-A.js"></script>'
+      : p === '/webpages/js/index-A.js' ? ['ar_AR-x.js', 'su-x.js', '../locale/ar_AR/index-x.js', ...mods].map(m => `import"./${m}";`).join('').replace('./../', '../')
+      : /svc\d+/.test(p) ? `const u="/admin/x?form=${p}"` : '';
+    return { ok: !!t, status: t ? 200 : 404, headers: { get: () => 'text/html' }, text: async () => t } as any;
+  };
+  const { files } = await collectRouterFiles('192.168.0.1');
+  assert.equal(files.filter((f: any) => /svc\d+/.test(f.p)).length, 200);
+  assert.ok(!files.some((f: any) => TPWEB_SKIP.test(f.p)));
+  assert.ok(!TPWEB_SKIP.test('/webpages/js/update-store-x.js') && !TPWEB_SKIP.test('/webpages/js/wirelessService-x.js'));
+});
 import { namedChunks } from '../src/services/routerDump';
 test('هواوي H155-383: قطع Webpack بالأسماء (lockband/networkmode) تنجمع، وصفحات الشبكة أول', () => {
   const main = 'c.src=function(e){return A.p+"js/"+({0:"common",4:"login",20:"bridgemode-bridgemode-vue",55:"lockband",70:"networkmode",142:"wifisecurity-wifisecurity-vue"}[e]||e)+".js?r=1"}';
