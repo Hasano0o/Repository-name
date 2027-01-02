@@ -1611,6 +1611,8 @@ export class HuaweiDriver implements RouterDriver {
       const imsi = (tag(await this.get('device/information'), 'Imsi') ?? '').replace(/\D/g, '');
       if (imsi.length >= 5) out.home = imsi.slice(0, 5);
     } catch {}
+    // رموز الشركات بس (٥ أرقام) — عشان يبين في السجل لو الشريحة على شبكة شركة ثانية
+    diag(`[huawei] الشبكة: شريحة ${out.home ?? '؟'} · متصل على ${out.serving ?? '؟'} · تجوال ${out.flag === undefined ? '؟' : out.flag ? 1 : 0}`);
     return out;
   }
   async getTraffic(): Promise<Traffic> {

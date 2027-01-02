@@ -47,7 +47,9 @@ export async function sendPageChunkOnce(r: SavedRouter, name: string, reason: st
  */
 export const HUAWEI_HARVEST = ['onekey', 'higame', 'statistic', 'appacceleration', 'childrenprotect', 'devicemanagement', 'wifiadvanced', 'pingpolling', 'celllock', 'cellinformation', 'urlfilter', 'firewallswitch',
   // ١ يناير ٢٠٢٧ (H168-383): فتح منفذ · آي بي ثابت · التحديث التلقائي — وصلتنا وانضافت في ports.ts؛ نبقيها لموديلات ثانية يختلف كودها
-  'virtualserver', 'dhcp', 'upgrade'];
+  'virtualserver', 'dhcp', 'upgrade',
+  // ٢ يناير ٢٠٢٧ (حسن: راوتر CPE 5 بشريحة زين ماسك أبراج stc): اختيار الشبكة يدوي/تلقائي ومفتاح التجوال — نحتاج أمرها الصحيح قبل ما نضيفها
+  'mobilesearch', 'mobileconnection'];
 /** هواوي واي فاي BE3: صفحة القناة (wlanadvance) + ردود قراءة الراديو — عشان نضيف تغيير القناة بأمر صفحته */
 export const HWWIFI_HARVEST = ['wlanadvance', 'common', 'api-wlanradio', 'api-aichanoptinfo'];
 /** STC Aurora: صفحات ما وصلتنا (وضع الشبكة · DNS · جدار الحماية…) — عشان نضيفها بأوامر صفحته بدون تخمين */
