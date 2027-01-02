@@ -39,6 +39,13 @@ if ! npx expo export --platform android --platform ios --output-dir "$TMP/dist" 
   tail -15 "$TMP/export.log"; echo "  ✗ OTA: التجميع فشل — Expo ما تأثر"; exit 1
 fi
 npx expo config --type public --json >"$TMP/config.json" 2>/dev/null || echo '{}' >"$TMP/config.json"
+# «إرسال الفرق بس» (٢ يناير): الأداة + قاعدة nginx v4 + نسخ المتجر — أي فشل هنا ما يوقف النشر (التحديث يوصل كامل مثل قبل)
+if [ -z "${BANDLY_OTA_NOSETUP:-}" ]; then
+  command -v bsdiff >/dev/null && command -v bspatch >/dev/null || DEBIAN_FRONTEND=noninteractive timeout 180 apt-get install -y -q bsdiff </dev/null >/dev/null 2>&1 || echo "  ⚠ bsdiff ما تركّب"
+  grep -Rqs "bandly-ota-begin v4" /etc/nginx/sites-enabled/ || bash "$HERE/ota-install.sh" --nginx || echo "  ⚠ قاعدة الفروق ما تركّبت — التحديثات شغّالة مثل قبل"
+  find /root /var/www/has-host.com/dl -maxdepth 3 -not -path '*/node_modules*' \( -name '*.aab' -o -name '*.apk' \) -size +5M -print0 2>/dev/null \
+    | xargs -0 -r python3 "$HERE/ota_publish.py" add-store || true
+fi
 python3 "$HERE/ota_publish.py" publish --dist "$TMP/dist" --config "$TMP/config.json" --runtime "$RT" --message "$MSG" || { echo "  ✗ OTA: النشر على سيرفرنا فشل"; exit 1; }
 # نسأل سيرفرنا مثل ما يسأل الجوال: لازم يرد بنفس التحديث اللي نشرناه الحين
 OTA="${BANDLY_OTA_DIR:-/var/www/has-host.com/ota}/$RT"; BAD=0
@@ -47,4 +54,24 @@ for P in ios android; do
   LIVE="$(curl -fsS -m 20 -H "expo-platform: $P" -H "expo-runtime-version: $RT" -H "expo-protocol-version: 1" "$WANT" 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])' 2>/dev/null)"
   if [ -n "$ID" ] && [ "$ID" = "$LIVE" ]; then echo "  ✅ $P: التحديث واصل من سيرفرنا (${ID:0:8})"; else echo "  ✗ $P: سيرفرنا رد «${LIVE:0:8}» بدل «${ID:0:8}»"; BAD=1; fi
 done
+# الفرق واصل فعلاً؟ نطلبه مثل جوال على آخر تحديث قبل هذا (تنبيه بس)
+python3 - "$OTA" <<'PY' || true
+import json, sys, urllib.request
+from pathlib import Path
+rt = Path(sys.argv[1])
+for p in ("android", "ios"):
+    try:
+        url = json.loads((rt / f"manifest-{p}.json").read_text())["launchAsset"]["url"]
+        f = next((rt.parent / "patches" / url.rsplit("/", 1)[1]).iterdir(), None)
+        if f is None:
+            continue
+        q = urllib.request.Request(url, headers={"A-IM": "bsdiff", "Expo-Current-Update-ID": f.name})
+        with urllib.request.urlopen(q, timeout=30) as r:
+            ok = r.headers.get("im") == "bsdiff" and r.headers.get("expo-base-update-id") == f.name and r.read() == f.read_bytes()
+        print(f"  {'✓' if ok else '⚠'} {p}: " + ("السيرفر يرسل الفرق بس" if ok else "السيرفر يرسل الحزمة كاملة، مو الفرق"))
+    except Exception as e:
+        print(f"  ⚠ {p}: فحص الفرق — {type(e).__name__}")
+PY
+L=/var/log/nginx/bandly-ota-patch.log
+[ -s "$L" ] && echo "  ✓ جوالات أخذت الفرق بس (من آخر تدوير للسجل): $(grep -c '" 200 ' "$L")"
 exit $BAD
