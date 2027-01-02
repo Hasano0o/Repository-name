@@ -1023,7 +1023,7 @@ export default function RouterDashboard() {
   const TOOLS: Partial<Record<CardId, Omit<DeckTool, 'key'>>> = {
     autopilot: { a: 'الضبط', b: 'الشامل', icon: 'spark', tone: 'blue', onPress: to('autopilot') },
     reboot: { a: 'إعادة تشغيل', b: 'الراوتر', icon: 'power', tone: 'violet', onPress: onReboot },
-    finder: { a: 'أفضل', b: 'إعداد', icon: 'trend', tone: 'teal', onPress: to('finder') },
+    finder: { a: 'ولّف', b: 'على كيفك', icon: 'trend', tone: 'teal', onPress: to('finder') },
     lock: { a: 'الأبراج', b: 'وقفل الخلية', icon: 'mast', tone: 'green', onPress: to('towers') },
     bandinfo: { a: 'تفاصيل الترددات', b: 'قراءة كل تردد', icon: 'bands', tone: 'orange', onPress: to('carriers') },
     family: { a: 'العائلة', b: 'والحجب', icon: 'clock', tone: 'pink', onPress: to('family') },

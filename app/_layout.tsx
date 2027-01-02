@@ -119,7 +119,7 @@ const SCREENS: [string, string][] = [
   ['places/[id]', 'مقارنة الأماكن'],
   ['antenna/[id]', 'حالة الأنتنا'],
   ['fiber/[id]', 'حالة الفايبر'],
-  ['finder/[id]', 'أفضل إعداد'],
+  ['finder/[id]', 'ولّف على كيفك'],
   ['advisor/[id]', 'تحليل الترددات والأبراج'],
   ['calab/[id]', 'مختبر الدمج'],
   ['anchor/[id]', 'مرساة 5G'],

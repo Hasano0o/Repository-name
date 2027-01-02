@@ -43,7 +43,7 @@ export const CARDS: CardInfo[] = [
   // أدوات الراوتر — ٣ بالصف (ترتيب حسن ٢٧ ديسمبر)
   { id: 'autopilot', title: 'الضبط الشامل', icon: 'spark', color: '#1656d8', group: 'tools', tile: true },
   { id: 'reboot', title: 'إعادة تشغيل الراوتر', icon: 'power', color: '#6a2fd0', group: 'tools', tile: true },
-  { id: 'finder', title: 'أفضل إعداد', icon: 'trend', color: '#0f8577', group: 'tools', tile: true },
+  { id: 'finder', title: 'ولّف على كيفك', icon: 'trend', color: '#0f8577', group: 'tools', tile: true },
   { id: 'lock', title: 'قفل البرج (التثبيت)', icon: 'tower', color: '#0f8038', group: 'tools', tile: true },
   { id: 'bandinfo', title: 'تفاصيل الترددات', icon: 'bands', color: '#b85a10', group: 'tools', tile: true },
   { id: 'family', title: 'العائلة', icon: 'clock', color: '#a81f6a', group: 'tools', tile: true },

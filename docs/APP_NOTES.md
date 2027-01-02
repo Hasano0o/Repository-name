@@ -303,7 +303,8 @@ Bandly: تطبيق Expo (SDK 57، expo-router، TypeScript strict) يدير را
 - **كل خيار بأيقونة وحدة:** اللي له زر في صفحة الراوتر لازم يكون في `featureGroups` بنفس المفتاح وفي `onPageKeys` ← ما يتكرر في «كل المزايا» لما تنفتح من الراوتر (`?page=1`)، والبحث يلقاه، ولو أخفاه العضو يرجع يطلع هناك.
 - **حجم الخط:** `src/ui/textSize.ts` + `utils/textScaleCore.ts`، يتطبق من `Text` في `i18n/rn.tsx`. نص مرسوم فوق صورة ← `maxFontSizeMultiplier={1}` عشان ما يكبر. لا تستخدم `adjustsFontSizeToFit` مع lineHeight أكبر من مكانه (أندرويد يصغّره).
 - `deck.tsx` ما يستورد شاشات (RouterDeck يستورد HomeFooter ← استيراد دائري).
-- **«أفضل إعداد» وصفحات الدمج (٢٨ ديسمبر):** `src/ui/MergeKit.tsx` (البطل، الصفوف `MergeRow`، مربعات الترددات `BandPick`، زر البدء). يستخدمها finder · nsacombo · nrdual (4G و5G) · nrprimary · calab · optimize · advisor · `ManualPickCard`.
+- **«ولّف على كيفك» (٢ يناير، كان «أفضل إعداد»):** `app/finder`. «مقاطع وبيت» = `optimize?use=home`، الحكم على الثبات في `src/utils/homeTune.ts` (ترددات بس)، ويطلع على جوال المطوّر بس لين `HOME_FOR_ALL = true` بعد تجربة MU5001 وهواوي.
+- **صفحات الدمج (٢٨ ديسمبر):** `src/ui/MergeKit.tsx` (البطل، الصفوف `MergeRow`، مربعات الترددات `BandPick`، زر البدء). يستخدمها finder · nsacombo · nrdual (4G و5G) · nrprimary · calab · optimize · advisor · `ManualPickCard`.
   - صف التركيبة ينضغط قبل الفحص ← `safeApply` نفسه (قياس قبل وبعد ورجوع). في nrdual اللي طلع «مو مدعوم» ما ينضغط.
   - وصف التركيبة (`comboNote`) من الترددات نفسها، بدون وعود مثل «مناسب للألعاب».
 - **«اختبار السرعة» و«العائلة» و«محسّن الألعاب» (٢٨ ديسمبر):** الإطار `src/ui/SceneKit.tsx` (`ScenePage` والأيقونات `SG`)، والترويسات `speed/family/game-top-*.webp`.

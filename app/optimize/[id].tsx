@@ -21,10 +21,12 @@ import { ScenePage, VIOLET } from '../../src/ui/SceneKit';
 import { Facts, hueAt, MergeHead, MergeHero, MergeRow, MT, RL, StartBtn, Tag } from '../../src/ui/MergeKit';
 import { ManualPickCard } from '../../src/ui/ManualPickCard';
 import {
-  testBand, scoreResult, testLabel, verdictText,
+  testBand, scoreResult, gradeLabel, verdictText,
   BandTestResult, TestMode,
 } from '../../src/utils/bandTest';
 
+import { HOME_MS, homeScore, worthSwitch } from '../../src/utils/homeTune';
+import { measureLatency } from '../../src/utils/latency';
 import { sheet } from '../../src/i18n';
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
@@ -42,6 +44,7 @@ function rowSummary(r: BandTestResult): string {
   if (r.sinrAvg !== undefined) parts.push(`SINR ${r.sinrAvg.toFixed(1)}`);
   if (r.speedMbps !== undefined) parts.push(`${r.speedMbps.toFixed(1)}Mbps`);
   if (r.nr5g) parts.push('⚡ يفتح 5G');
+  if (r.latency) parts.push(r.latency.samples ? `تذبذب ${r.latency.jitter}ms · فقد ${r.latency.lossPct}%` : 'ما فيه نت');
   if (r.disconnectCount > 0) parts.push(`${r.disconnectCount} قطعة`);
   if (r.pciChanges > 0) parts.push(`برج متغير`);
   return parts.join(' · ');
@@ -68,7 +71,13 @@ const applyTarget = (d: any, t: OptTarget) => (
 );
 
 export default function OptimizeScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, use } = useLocalSearchParams<{ id: string; use?: string }>();
+  /** «مقاطع وبيت»: نفس الفحص والقفل الآمن، بس الحكم على الثبات (utils/homeTune) */
+  const home = use === 'home';
+  const scoreOf = useCallback((r: BandTestResult) => (home ? homeScore(r) : scoreResult(r)), [home]);
+  const what = home ? 'مقاطع وبيت' : 'المُحسّن التلقائي';
+  /** درجة ثبات إعداد العضو قبل ما نغيّر شي */
+  const [nowScore, setNowScore] = useState<number | undefined>(undefined);
   const [info, setInfo] = useState<SavedRouter | null>(null);
   const [cfg, setCfg] = useState<BandConfig | null>(null);
   const [cands, setCands] = useState<OptTarget[]>([]);
@@ -83,7 +92,7 @@ export default function OptimizeScreen() {
   const [loading, setLoading] = useState(true);
   const cancel = useRef(false);
   // خروج وقت الفحص ← تأكيد (كان يكمل بالخلفية ويطلع «الراوتر مشغول» لو رجع)
-  useLeaveGuard(running, { what: 'المُحسّن التلقائي', onStop: () => { cancel.current = true; } });
+  useLeaveGuard(running, { what, onStop: () => { cancel.current = true; } });
   const mounted = useRef(true);
 
   useEffect(() => {
@@ -151,7 +160,7 @@ export default function OptimizeScreen() {
       if (mounted.current) { setRunning(false); setError(e?.message ?? String(e)); }
       return;
     }
-    if (snap) await savePending(info.id, snap, 'optimize', 'المُحسّن التلقائي');
+    if (snap) await savePending(info.id, snap, 'optimize', what);
     const restoreOrig = async () => {
       if (snap) {
         const rs = await restoreOrFree(info, snap, st => { if (mounted.current) setStatus(st); }, op);
@@ -174,7 +183,21 @@ export default function OptimizeScreen() {
 
     let nrRejects = 0;
     let combosAdded = false;
+    let base0: number | undefined;
+    if (mounted.current) setNowScore(undefined);
     try {
+      // «مقاطع وبيت»: نقيس إعداده الحالي أول — لو هو الأثبت ما نغيّر عليه شي
+      if (home) {
+        if (mounted.current) setStatus('نقيس ثبات إعدادك الحالي...');
+        const sig = await withSession(info, async d => (d.getSignal ? d.getSignal().catch(() => null) : null), false).catch(() => null);
+        const tech = sig && sig.rsrp === undefined && sig.nrRsrp !== undefined ? 'NR' as const : 'LTE' as const;
+        const m = await testBand(info, tech, 0, { mode: 'quick', ms: HOME_MS, isCancelled: () => cancel.current });
+        if (m.status === 'done' && !cancel.current) {
+          base0 = homeScore(m, await measureLatency(20, 2000));
+          if (mounted.current) setNowScore(base0);
+        }
+        if (mounted.current) setStatus('');
+      }
       for (let i = 0; i < list.length || !combosAdded; i++) {
         if (cancel.current) break;
         // خلصنا الترددات المفردة ← نجرب الدمج: أفضل 4G مع بعض + أفضل 5G (مثل B1+B3+n78)
@@ -182,8 +205,8 @@ export default function OptimizeScreen() {
         if (i >= list.length) {
           combosAdded = true;
           const singles = list.filter(r => r.status === 'done' && !r.lte && !r.nr);
-          const lteTop = singles.filter(r => r.tech === 'LTE').sort((a, b) => scoreResult(b) - scoreResult(a)).map(r => r.band).slice(0, 3);
-          const nrTop = singles.filter(r => r.tech === 'NR').sort((a, b) => scoreResult(b) - scoreResult(a)).map(r => r.band);
+          const lteTop = singles.filter(r => r.tech === 'LTE').sort((a, b) => scoreOf(b) - scoreOf(a)).map(r => r.band).slice(0, 3);
+          const nrTop = singles.filter(r => r.tech === 'NR').sort((a, b) => scoreOf(b) - scoreOf(a)).map(r => r.band);
           const nrBest = nrTop.length ? [nrTop[0]] : origNr; // [] = 5G على وضعه الأصلي
           const combos: { lte: number[]; nr?: number[] }[] = [];
           if (lteTop.length >= 2) combos.push({ lte: lteTop.slice(0, 2), nr: nrBest });
@@ -226,7 +249,8 @@ export default function OptimizeScreen() {
           upd(i, { note: 'نقيس بالتفصيل...' });
 
           const res = await testBand(info, tech, band, {
-            mode,
+            mode: home ? 'quick' : mode,
+            ms: home ? HOME_MS : undefined,
             isCancelled: () => cancel.current,
             onProgress: p => {
               const merged: Partial<BandTestResult> = { ...p };
@@ -236,6 +260,10 @@ export default function OptimizeScreen() {
           });
 
           if (res.status === 'done') {
+            if (home && !cancel.current) {
+              upd(i, { status: 'testing', note: 'نقيس التذبذب والفقد...' });
+              res.latency = await measureLatency(20, 2000);
+            }
             upd(i, { ...res, note: undefined });
           } else if (res.status === 'pending') {
             upd(i, { status: 'pending', note: undefined });
@@ -258,7 +286,7 @@ export default function OptimizeScreen() {
     } finally {
       // ترتيب النتائج
       const done = list.filter(r => r.status === 'done');
-      const ranked = [...done].sort((a, b) => scoreResult(b) - scoreResult(a));
+      const ranked = [...done].sort((a, b) => scoreOf(b) - scoreOf(a));
       const best = ranked[0];
 
       if (best && !cancel.current && mounted.current) {
@@ -266,6 +294,10 @@ export default function OptimizeScreen() {
         try {
           if (!(await restoreOrig())) throw new Error('ما قدرنا نرجّع إعدادك بالضبط، فما ثبّتنا شي. من صفحة الراوتر اضغط «رجّع الإشارة».');
           if (!snap) await waitOnline(info, 45000);
+          if (home && !worthSwitch(homeScore(best), base0)) {
+            if (mounted.current) Alert.alert('إعدادك الحالي ثابت', 'ما لقينا تردد أثبت منه بفرق واضح، فرجّعناه مثل ما كان وما ثبّتنا شي.');
+            throw new Error('__kept_original__');
+          }
 
           const label = `التثبيت على ${nameOf(best)}`;
           const res = await safeApply({
@@ -289,18 +321,18 @@ export default function OptimizeScreen() {
           try {
             await saveProfile({
               routerId: info.id,
-              name: 'أفضل تردد — ' + nameOf(best),
+              name: (home ? 'مقاطع وبيت — ' : 'أفضل تردد — ') + nameOf(best),
               bands: best.lte ?? (best.tech === 'NR' ? origLte : [best.band]),
               nrBands: best.nr ?? (best.tech === 'NR' ? [best.band] : origNr),
               mode: cfg.mode,
             });
           } catch {}
           if (mounted.current) {
-            const sc = scoreResult(best);
+            const sc = scoreOf(best);
             const why = verdictText(best, ranked[ranked.length - 1] ?? best);
             Alert.alert(
               'تم التحسين',
-              `ثبّتناك على ${nameOf(best)} — التقييم ${testLabel(best)} (${Math.round(sc * 100)}%).\n` +
+              `ثبّتناك على ${nameOf(best)} — التقييم ${gradeLabel(sc)} (${Math.round(sc * 100)}%).\n` +
               (why ? `السبب: ${why}\n` : '') +
               'وحفظناه كملف تعريف.',
             );
@@ -363,24 +395,25 @@ export default function OptimizeScreen() {
   ));
 
   const done = rows.filter(r => r.status === 'done');
-  const ranked = [...done].sort((a, b) => scoreResult(b) - scoreResult(a));
+  const ranked = [...done].sort((a, b) => scoreOf(b) - scoreOf(a));
   const best = ranked[0];
   const canRun = !!cfg && cands.length > 0 && !running;
-  const estMin = mode === 'full' ? Math.ceil((cands.length * 65) / 60) : Math.ceil((cands.length * 12) / 60);
+  const estMin = home ? Math.ceil(((cands.length + 1) * 40) / 60) : mode === 'full' ? Math.ceil((cands.length * 65) / 60) : Math.ceil((cands.length * 12) / 60);
   const myCands: OptTarget[] = [
     ...[...pickLte].sort((a, b) => a - b).map(b => ({ tech: 'LTE' as const, band: b })),
     ...[...pickNr].sort((a, b) => a - b).map(b => ({ tech: 'NR' as const, band: b })),
   ].slice(0, 10);
 
   return (
-    <ScenePage art="best" title="المُحسِّن التلقائي" sub="نجرب كل تردد ونثبّتك على الأفضل" icon={<Icon name="speed" size={24} color={VIOLET} stroke={2.2} />}>
+    <ScenePage art="best" title={home ? 'مقاطع وبيت' : 'المُحسِّن التلقائي'} sub={home ? 'نجرب كل تردد ونثبّتك على الأثبت' : 'نجرب كل تردد ونثبّتك على الأفضل'} icon={<Icon name={home ? 'homeplay' : 'speed'} size={24} color={VIOLET} stroke={2.2} />}>
       {!!error && <Panel><Text style={MT.err}>{error}</Text></Panel>}
 
-      <MergeHero art="r4" emoji="🚀" title="أسرع إنترنت" text="يجرب كل تردد متاح، يقيس القوة والنقاء والاستقرار والسرعة، ويثبّتك على الأفضل تلقائياً — ويحفظه كملف تعريف.">
+      <MergeHero art="r4" emoji={home ? '🎬' : '🚀'} title={home ? 'مشاهدة بدون تقطيع' : 'أسرع إنترنت'}
+        text={home ? 'يقيس ثبات إعدادك الحالي، وبعده كل تردد: القطعات والتذبذب والفقد، ويثبّت الأثبت. ترددات بس بدون قفل خلايا، ولو إعدادك هو الأثبت نخليه.' : 'يجرب كل تردد متاح، يقيس القوة والنقاء والاستقرار والسرعة، ويثبّتك على الأفضل تلقائياً — ويحفظه كملف تعريف.'}>
         {loading ? <ActivityIndicator color={VIOLET} /> : (
           <>
             <Text style={[MT.body, { color: L.text }]}>المرشّحون: {cands.map(c => bandLabel(c.tech, c.band)).join('، ') || 'ما فيه'} — وبعدها نجرب دمج الأفضل مع بعض</Text>
-            <View style={{ flexDirection: 'row-reverse', gap: 8 }}>
+            {!home && <View style={{ flexDirection: 'row-reverse', gap: 8 }}>
               {([['quick', 'فحص سريع', '6 ثواني / تردد'], ['full', 'فحص دقيق', '55 ثانية + سرعة']] as const).map(([k, t, d]) => {
                 const on = mode === k;
                 return (
@@ -391,14 +424,15 @@ export default function OptimizeScreen() {
                   </Pressable>
                 );
               })}
-            </View>
-            <Facts items={[{ icon: 'time', a: `~${estMin} دقيقة`, b: 'للفحص كامل' }, { icon: 'bars', a: 'ينقطع الاتصال', b: 'وقت الفحص' }, { icon: 'data', a: mode === 'full' ? '~30 ميقا' : 'بدون استهلاك', b: mode === 'full' ? 'لكل تردد' : 'من الباقة' }]} />
+            </View>}
+            <Facts items={[{ icon: 'time', a: `~${estMin} دقيقة`, b: 'للفحص كامل' }, { icon: 'bars', a: 'ينقطع الاتصال', b: 'وقت الفحص' }, { icon: 'data', a: home ? 'استهلاك بسيط' : mode === 'full' ? '~30 ميقا' : 'بدون استهلاك', b: !home && mode === 'full' ? 'لكل تردد' : 'من الباقة' }]} />
             {!!cfg?.lteLockKills5g && (
               <Text style={MT.warn}>راوترك يطفي 5G وقت تجربة ترددات 4G، ويرجع بعد الفحص. ونثبّت التردد بس لو كان أفضل من إعدادك مع 5G.</Text>
             )}
             {running
               ? <StartBtn stop text="إيقاف" onPress={() => { cancel.current = true; }} />
-              : <StartBtn off={!canRun} text="ابدأ التحسين" onPress={() => run()} />}
+              : <StartBtn off={!canRun} text={home ? 'ابدأ التوليف' : 'ابدأ التحسين'} onPress={() => run()} />}
+            {home && nowScore !== undefined && <Text style={MT.body}>ثبات إعدادك الحالي: {Math.round(nowScore * 100)}% — {gradeLabel(nowScore)}</Text>}
             {running && !!status && <Text style={MT.status}>{status}</Text>}
             {!running && (
               <Pressable style={MT.ghost} onPress={() => router.push(`/anchor/${id}` as Href)} accessibilityRole="button">
@@ -433,19 +467,19 @@ export default function OptimizeScreen() {
           <MergeHead icon={<Icon name="chart" size={26} color={VIOLET} stroke={2.1} />} title="النتائج" sub={running ? undefined : 'اضغط أي نتيجة عشان تثبّتها'} />
           {ranked.length > 0 && (
             <Text style={MT.strong}>
-              🏆 الأفضل: {nameOf(best)} — {testLabel(best)} ({Math.round(scoreResult(best) * 100)}%)
+              🏆 الأفضل: {nameOf(best)} — {gradeLabel(scoreOf(best))} ({Math.round(scoreOf(best) * 100)}%)
             </Text>
           )}
           {rows.map((r, i) => {
             const isBest = !!best && targetKey(best) === targetKey(r);
-            const sc = r.status === 'done' ? scoreResult(r) : 0;
+            const sc = r.status === 'done' ? scoreOf(r) : 0;
             return (
               <MergeRow key={i} hue={hueAt(i)} hot={isBest} combo title={nameOf(r)} sub={r.status === 'done' ? (r.lte || r.nr ? 'دمج' : freqLabel(r.tech, r.band)) : r.note}
                 disabled={running} onPress={r.status === 'done' ? () => applyOne(r) : undefined}
                 tag={r.status === 'done' ? (
                   <View style={{ alignItems: 'center' }}>
                     <Text style={[MT.strong, { color: scoreColor(sc) }]}>{Math.round(sc * 100)}%</Text>
-                    <Text style={MT.nums}>{testLabel(r)}</Text>
+                    <Text style={MT.nums}>{gradeLabel(scoreOf(r))}</Text>
                   </View>
                 ) : r.status === 'testing' ? <ActivityIndicator color={VIOLET} /> : <Tag text={r.status === 'failed' ? 'فشل' : 'بالانتظار'} tone={r.status === 'failed' ? 'red' : 'grey'} />}>
                 {r.status === 'done' && (

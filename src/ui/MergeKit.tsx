@@ -1,9 +1,9 @@
 /**
- * قطع «أفضل إعداد» وصفحات الدمج (4G+4G · 4G+5G · 5G المزدوج · 5G الأساسي · 4G المزدوج) — تصميم حسن ٢٨ ديسمبر ٢٠٢٦ (٥ صور).
+ * قطع «ولّف على كيفك» وصفحات الدمج (4G+4G · 4G+5G · 5G المزدوج · 5G الأساسي · 4G المزدوج) — تصميم حسن ٢٨ ديسمبر ٢٠٢٦ (٥ صور).
  * عرض بس، المنطق في الشاشات. الرسمات merge-* و best-* مقصوصة من صوره.
  */
 import { Children, type ReactNode } from 'react';
-import { ActivityIndicator, Image, useWindowDimensions, View as RNView } from 'react-native';
+import { ActivityIndicator, Image, useWindowDimensions, View as RNView, type TextStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { View, Text, Pressable } from '../i18n/rn';
 import { EN_MODE, sheet, tr } from '../i18n';
@@ -160,8 +160,8 @@ export function PickGrid({ children }: { children: ReactNode }) {
 }
 
 /** يلوّن التركيبات (B1+B3) داخل السطر بلون الصف */
-function Hi({ text, color }: { text: string; color: string }) {
-  return <Text style={s.rowS}>{tr(text).split(/([Bn]\d+(?:\+[Bn]\d+)+)/).map((p, i) => (i % 2 ? <Text key={i} style={{ color, fontWeight: '800' }}>{ltr(p)}</Text> : p))}</Text>;
+export function Hi({ text, color, style }: { text: string; color: string; style?: TextStyle }) {
+  return <Text style={[s.rowS, style]}>{RL}{tr(text).split(/([Bn]\d+(?:\+[Bn]\d+)+)/).map((p, i) => (i % 2 ? <Text key={i} style={{ color, fontWeight: '800' }}>{ltr(p)}</Text> : p))}</Text>;
 }
 export function Tag({ text, tone = 'green', star }: { text: string; tone?: 'green' | 'violet' | 'grey' | 'red' | 'amber'; star?: boolean }) {
   const bg = { green: '#0a9a34', violet: '#7a35f0', grey: isDark ? '#33407a' : '#8390b8', red: '#d92d4a', amber: '#c27400' }[tone];
@@ -174,7 +174,7 @@ export function Tag({ text, tone = 'green', star }: { text: string; tone?: 'gree
 }
 /**
  * صف: أيقونة ملوّنة · عنوان · سطر · سهم.
- * tint = خلفيته بلونه (صفحة «أفضل إعداد») · hot = الموصى به / الأفضل
+ * tint = خلفيته بلونه · hot = الموصى به / الأفضل
  */
 export function MergeRow({ hue, icon = 'layers', title, combo, sub, tag, badge, hot, tint, onPress, disabled, right, children }: {
   hue: Hue; icon?: IconName; title: string; /** العنوان تركيبة ترددات ← يسار لليمين */ combo?: boolean; sub?: string; /** جنب السهم */ tag?: ReactNode; /** جنب العنوان */ badge?: string;

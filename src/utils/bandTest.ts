@@ -3,6 +3,7 @@ import { SavedRouter } from '../store/routers';
 import { withSession } from '../store/sessions';
 import { RouterDriver, Signal } from '../drivers/types';
 import { trafficBurst } from './nrprobe';
+import type { LatencyResult } from './latency';
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : undefined);
@@ -40,6 +41,8 @@ export interface BandTestResult {
   primaryPci?: string;
   /** 4G فتح معه 5G (NSA) وقت القياس — حسن ٢٩ نوفمبر: B3 أنقى بس B20 يفتح 5G وأسرع */
   nr5g?: boolean;
+  /** «مقاطع وبيت»: التذبذب والفقد على هذا التردد */
+  latency?: LatencyResult;
 
   durationMs: number;
   samples: BandSample[];
@@ -47,6 +50,8 @@ export interface BandTestResult {
 
 export interface TestOptions {
   mode: TestMode;
+  /** مدة القياس لو تختلف عن مدة الفحص (homeTune) */
+  ms?: number;
   onProgress?: (partial: Partial<BandTestResult> & { elapsedMs: number }) => void;
   isCancelled?: () => boolean;
 }
@@ -91,7 +96,7 @@ export async function testBand(
   opts: TestOptions = { mode: 'quick' },
 ): Promise<BandTestResult> {
   const { mode, onProgress, isCancelled = () => false } = opts;
-  const durationMs = mode === 'full' ? FULL_MS : QUICK_MS;
+  const durationMs = opts.ms ?? (mode === 'full' ? FULL_MS : QUICK_MS);
 
   const result: BandTestResult = {
     tech,
@@ -221,8 +226,8 @@ export function scoreResult(res: BandTestResult): number {
   return Math.max(0, Math.min(1, raw));
 }
 
-export function testLabel(res: BandTestResult): string {
-  const sc = scoreResult(res);
+export const testLabel = (res: BandTestResult): string => gradeLabel(scoreResult(res));
+export function gradeLabel(sc: number): string {
   if (sc >= 0.8) return 'ممتاز';
   if (sc >= 0.6) return 'جيد جداً';
   if (sc >= 0.4) return 'جيد';

@@ -85,6 +85,7 @@ const files = [
   'src/utils/netMode.ts',
   'src/services/crashText.ts',
   'src/utils/optimize.ts',
+  'src/utils/homeTune.ts',
   'src/drivers/huawei/netStandard.ts',
   'src/drivers/lockSnapshot.ts',
   'src/drivers/huawei/lockState.ts',

@@ -3,7 +3,7 @@ import { C } from './theme';
 
 export type IconName =
   | 'home' | 'tower' | 'bands' | 'aim' | 'game' | 'folder' | 'report'
-  | 'settings' | 'chevron' | 'down' | 'up' | 'phone' | 'tv' | 'refresh'
+  | 'homeplay' | 'settings' | 'chevron' | 'down' | 'up' | 'phone' | 'tv' | 'refresh'
   | 'spark' | 'bulb' | 'lock' | 'sms' | 'speed' | 'chart' | 'user' | 'power'
   | 'eye' | 'eye-off'
   | 'antenna' | 'layers' | 'pin' | 'clock' | 'bell' | 'share'
@@ -33,6 +33,7 @@ export function Icon({
       {name === 'thermo' && <><Path d="M12 2.500a3 3 0 0 0-3 3v8.300a5 5 0 1 0 6 0V5.500a3 3 0 0 0-3-3z" {...p} /><Path d="M12 9v7" {...p} /><Circle cx={12} cy={17.500} r={1.800} fill={color} /></>}
       {name === 'alert' && <><Path d="M12 3.500L22 20.500H2z" {...p} /><Path d="M12 10v5M12 17.800v.1" {...p} /></>}
       {name === 'medal' && <><Circle cx={12} cy={9} r={6.500} {...p} /><Path d="M8.300 14.500L7 22l5-2.800L17 22l-1.300-7.500" {...p} /><Path d="M12 5.800l1 2.100 2.300.3-1.700 1.600.4 2.300-2-1.100-2 1.100.4-2.300-1.700-1.600 2.300-.3z" fill={color} /></>}
+      {name === 'homeplay' && <Path d="M3 11.5L12 4l9 7.500M5.500 9.700V20h13V9.700M10.300 11.800v5l4-2.500z" {...p} />}
       {name === 'chevron' && <Path d="M9 18l6-6-6-6" {...p} />}
       {name === 'down' && <><Path d="M12 5v14" {...p} /><Path d="M19 12l-7 7-7-7" {...p} /></>}
       {name === 'up' && <><Path d="M12 19V5" {...p} /><Path d="M5 12l7-7 7 7" {...p} /></>}

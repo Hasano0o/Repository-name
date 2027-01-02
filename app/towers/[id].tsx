@@ -839,7 +839,7 @@ export default function TowersScreen() {
   const fast = !!info && quickDecide(info.driverId);
   const askScan = () => {
     if (!canLock) {
-      Alert.alert('أفضل برج', lockRisk || 'راوترك ما يسمح بالتثبيت على برج من التطبيق. تقدر تشوف الأبراج وقوتها هنا، أو جرّب «أفضل إعداد».');
+      Alert.alert('أفضل برج', lockRisk || 'راوترك ما يسمح بالتثبيت على برج من التطبيق. تقدر تشوف الأبراج وقوتها هنا، أو جرّب «ولّف على كيفك».');
       return;
     }
     if (!scanCands.length) {
