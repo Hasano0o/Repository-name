@@ -60,7 +60,7 @@ import { ManageBar } from '../../src/ui/ManageBar';
 import { StoreAd } from '../../src/ui/StoreAd';
 import { TechStrip } from '../../src/ui/TechStrip';
 import { ComboCard } from '../../src/ui/ComboCard';
-import { D, DeckAd, DeckCa, DeckCell, DeckGames, DeckGuide, DeckHead, DeckNet, DeckRate, DeckSignal, DeckTool, DeckTools, shortDur, useDeckPing } from '../../src/ui/RouterDeck';
+import { D, DeckAd, DeckCa, DeckCell, DeckGames, DeckGuide, DeckHead, DeckNet, DeckRate, DeckSignal, SignalGlow, DeckTool, DeckTools, shortDur, useDeckPing } from '../../src/ui/RouterDeck';
 import { BestLocksEntry } from '../../src/ui/BestLocksCard';
 import { CodePairCard } from '../../src/ui/CodePairCard';
 import { SimCard } from '../../src/ui/SimCard';
@@ -1058,6 +1058,7 @@ export default function RouterDashboard() {
       style={{ flex: 1 }}
     >
       <Stack.Screen options={{ title: tr(info?.name ?? 'الراوتر') }} />
+      {deck && !error && <SignalGlow level={noService ? 'poor' : level} />}
 
       <ScrollView
         ref={pageScroll as any}

@@ -38,6 +38,17 @@ const lvBg = (l: Level): G2 => (l === 'excellent' || l === 'good' ? D.goodBg
   : l === 'fair' ? (isDark ? ['#6b3d08', '#432605'] : ['#e58a12', '#c46f04']) : l === 'poor' ? (isDark ? ['#6d1a26', '#451019'] : ['#e5484d', '#c92f38']) : (isDark ? ['#2b3558', '#1c2440'] : ['#7d88ab', '#66719b']));
 const nf = (v?: number, d = 0) => (v === undefined ? '—' : String(Math.round(v * 10 ** d) / 10 ** d));
 
+/** الخلفية تضيء حسب الإشارة (كانت PAGE_BG وانطفت مع تصميم ٢٧ ديسمبر — رجعت بطلب حسن ٢ يناير). الداكن: كحلي والتوهج فوقه */
+const GLOW: Record<Exclude<Level, 'unknown'>, string[]> = isDark
+  ? { excellent: ['#0c7a4f', '#07313a', '#060d26', '#08472f'], good: ['#0b6a70', '#08304a', '#060d26', '#083f4a'], // المتوسط: ذهبي يذوب في بنفسجي — الأصفر الغامق لحاله يطلع بني
+      fair: ['#d79a0c', '#43265c', '#0b0d2c', '#4a2a62'], poor: ['#b3152f', '#3d0e2e', '#0c0b26', '#5c102c'] }
+  : { excellent: ['#9fe9c4', '#d3f3e6', '#e8f5fa', '#bdeed5'], good: ['#a9e6e3', '#d3eff3', '#e6f2fd', '#c0eaee'],
+      fair: ['#ffd873', '#ffedbd', '#fff7e4', '#ffe49b'], poor: ['#ffaab3', '#ffd6db', '#fff0f2', '#ffc3ca'] };
+export function SignalGlow({ level }: { level: Level }) {
+  if (level === 'unknown') return null;
+  return <LinearGradient pointerEvents="none" colors={GLOW[level] as [string, string, ...string[]]} locations={[0, 0.25, 0.6, 1]} style={s.fill} />;
+}
+
 // ═══ ١) الترويسة ═══
 const MIFI = require('../../assets/images/router-mifi.png');
 export function DeckHead({ name, ok, status, art, extra, onSettings, onBack }: {
