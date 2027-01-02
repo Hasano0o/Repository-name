@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'towers' | 'celllock' | 'labs' | 'settings' | 'pro';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2027-01-02', drivers: '*', title: 'الخلفية تضيء مع إشارتك', icon: '🌈', go: 'router', text: 'صفحة الراوتر تتلوّن مع قوة إشارتك، والخلية والدمج والترددات في بطاقة' },
   { at: '2027-01-02', drivers: ['huawei-lte'], go: 'router', text: 'هواوي: الثانوي اللي راوترك ما يعطي قراءته، نعرض آخر قراءة له ووقتها' },
   { at: '2027-01-02', drivers: ['zlt-tozed'], go: 'labs', text: 'ZLT V3T: إظهار الشبكة المخفية، الرسائل، الحظر والمنافذ (تجريبي)' },
   { at: '2027-01-02', drivers: ['huawei-lte'], go: 'towers', text: 'هواوي: التثبيت وأنت على واي فاي 5GHz ما عاد يرجع لحاله' },
