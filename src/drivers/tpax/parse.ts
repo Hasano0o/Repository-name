@@ -13,7 +13,7 @@ import { hmac } from '@noble/hashes/hmac';
 import { sha1 } from '@noble/hashes/legacy';
 import { sha256 } from '@noble/hashes/sha2';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
-import type { ConnectedDevice, Uplink } from '../types';
+import type { ConnectedDevice, RouterExtras, Uplink, WifiRadio } from '../types';
 import { TpKeys, tpAesDecrypt, tpAesEncrypt, tpHash, tpRsaPad } from '../tplink/crypto';
 
 export type AxMode = 'plain' | 'classic' | 'gdpr' | 'sg';
@@ -120,4 +120,72 @@ export function axUplink(o: any): Uplink | null {
   if (!o || typeof o !== 'object' || o.wan_ipv4_ipaddr === undefined) return null;
   const wanIp = ip(o.wan_ipv4_ipaddr), gw = ip(o.wan_ipv4_gateway);
   return { access: 'Ethernet', connected: !!wanIp, wanIp, upstream: gw && isPrivate(gw) ? gw : undefined };
+}
+
+/* ═══ الإعدادات (٣ يناير ٢٠٢٧ — AX12) ═══
+ * الأوامر من كود صفحة AX1500 نفسها (archive/router-tp-link-1500-1210-1342.zip): index-Bykc6wyv.js (UPnP) · index-COuR3DHn.js (الأنوار)،
+ * ونفسها في BE3600. الباقي (الواي فاي · الضيوف · الحظر · المنافذ · إعادة التشغيل) ملفات أوامره ما وصلتنا ← قراءة بس. */
+export const AX = { upnp: 'admin/upnp?form=enable', upnpMaps: 'admin/upnp?form=service', led: 'admin/ledgeneral?form=setting', ledNight: 'admin/ledpm?form=setting' } as const;
+const onOff = (v: unknown): boolean | undefined => (v === 'on' ? true : v === 'off' ? false : undefined);
+const HM = /^([01]?\d|2[0-3]):[0-5]\d$/;
+/** نفس ترميز الصفحة: operation=write&خانة=قيمة */
+export const axWrite = (f: Record<string, string>) => ['operation=write', ...Object.entries(f).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)].join('&');
+
+/** خطأ الجلسة (طلّعنا Tether) ≠ صفحة مو موجودة في هالموديل («no such callback») */
+export const axAlive = (d: any): boolean => !!d && typeof d === 'object' && (!!d.success || (!!s(d.errorcode) && !/timeout|time out|permission|conflict|not logged|stok|session/i.test(s(d.errorcode))));
+
+/** «disabled_all» = مفتاح الواي فاي الرئيسي للنطاق طافي */
+export function axBands(o: any): { band: '2.4' | '5'; on: boolean }[] {
+  return ([['2.4', '2g'], ['5', '5g']] as const).flatMap(([band, k]) => {
+    const on = onOff(o?.[`wireless_${k}_enable`]);
+    return on === undefined ? [] : [{ band, on: on && o[`wireless_${k}_disabled_all`] !== 'on' }];
+  });
+}
+/** '0' = تلقائي */
+export function axRadios(o: any): WifiRadio[] {
+  return axBands(o).filter(b => b.on).flatMap(({ band }) => {
+    const c = s(o[`wireless_${band === '5' ? '5g' : '2g'}_channel`]);
+    return c === 'auto' || /^\d{1,3}$/.test(c) ? [{ band, channel: c === 'auto' ? '0' : c, writable: false }] : [];
+  });
+}
+export function axExtras(all: any, r: { upnp?: any; maps?: any; led?: any; night?: any }): RouterExtras {
+  const x: RouterExtras = {}, bands = axBands(all);
+  if (bands.length) { x.bands = bands; x.bandsReadOnly = true; }
+  const upnp = onOff(r.upnp?.enable), led = onOff(r.led?.enable), night = onOff(r.night?.enable);
+  if (upnp !== undefined) x.upnp = upnp;
+  const maps = (Array.isArray(r.maps) ? r.maps : []).map((m: any) => ({ app: s(m?.name), ip: s(m?.ipaddr), port: s(m?.external_port), proto: s(m?.protocol) })).filter((m: any) => m.port);
+  if (upnp && maps.length) x.upnpMaps = maps;
+  if (led !== undefined) x.led = led;
+  if (night !== undefined && r.night.ledpm_support === 'yes' && HM.test(s(r.night.time_start)) && HM.test(s(r.night.time_end))) {
+    x.ledNight = { on: night, start: s(r.night.time_start), end: s(r.night.time_end) };
+  }
+  return x;
+}
+
+/* ═══ السرعة الحية ═══
+ * الصفحة نفسها (QoS ← قائمة الأجهزة، BE3600 index-CI65-7Dp.js) تقرأ smart_network?form=game_accelerator بـ operation=loadDevice:
+ * لكل جهاز downloadSpeed · uploadSpeed · trafficUsage. الاستهلاك بالبايت (الصفحة تقسمه ١٠٢٤ وتكتب KB)، ووحدة السرعة ما نعرفها
+ * (ملف التحويل ما وصلنا) ← نحسب السرعة من فرق الاستهلاك بين قراءتين، ونقسمها تحميل/رفع بنسبة السرعتين — ما تعتمد على الوحدة. */
+export interface AxLoad { at: number; down: number; up: number; used: Map<string, number> }
+const numOr = (...v: unknown[]) => { for (const x of v) { const n = Number(x); if (x !== undefined && x !== null && x !== '' && Number.isFinite(n) && n >= 0) return n; } return 0; };
+/** null = الراوتر ما يعطيها (أو كلها أصفار من أول ما اشتغل) */
+export function axLoad(list: any, at: number): AxLoad | null {
+  if (!Array.isArray(list) || !list.length) return null;
+  const r: AxLoad = { at, down: 0, up: 0, used: new Map() };
+  for (const d of list) {
+    const m = mac(d?.mac);
+    if (!m) continue;
+    r.down += numOr(d.downloadSpeed, d.downSpeed); r.up += numOr(d.uploadSpeed, d.upSpeed);
+    r.used.set(m, numOr(d.trafficUsage, d.trafficUsed));
+  }
+  return r.down + r.up > 0 || [...r.used.values()].some(v => v > 0) ? r : null;
+}
+/** بايت/ثانية بين قراءتين — null = العدّاد ما تحرّك (يمكن الراوتر يحدّثه كل كم ثانية) */
+export function axRate(a: AxLoad, b: AxLoad): { down: number; up: number } | null {
+  const secs = (b.at - a.at) / 1000;
+  let d = 0;
+  b.used.forEach((v, m) => { const p = a.used.get(m); if (p !== undefined && v > p) d += v - p; });
+  if (secs <= 0 || d <= 0) return null;
+  const sp = b.down + b.up > 0 ? b : a, share = sp.down + sp.up > 0 ? sp.down / (sp.down + sp.up) : 1;
+  return { down: (d / secs) * share, up: (d / secs) * (1 - share) };
 }

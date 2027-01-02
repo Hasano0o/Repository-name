@@ -47,10 +47,10 @@ type Mode = 'plain' | 'classic' | 'gdpr' | 'sg';
 const CERT: Record<Mode, string[] | null> = { plain: ['FCC'], classic: null, gdpr: ['EU CE RED'], sg: ['SG CLS L1 STAGE2'] };
 const sha = (a: string, t: string) => nc.createHash(a).update(t).digest('hex');
 
-function router(o: { mode?: Mode; cert?: string[] | null; page?: string; https?: boolean; loginErr?: any } = {}) {
+function router(o: { mode?: Mode; cert?: string[] | null; page?: string; https?: boolean; loginErr?: any; all?: any; set?: Record<string, any> } = {}) {
   const mode: Mode = o.mode ?? 'classic', pw = 'Secret#1', seq = 700;
   const cert = o.cert === undefined ? CERT[mode] : o.cert;
-  const st = { logins: 0, wrong: 0, stok: '', key: '', iv: '', ops: [] as string[] };
+  const st = { logins: 0, wrong: 0, stok: '', key: '', iv: '', ops: [] as string[], wrote: [] as string[] };
   const aes = (enc: boolean, t: string) => {
     const c = enc ? nc.createCipheriv('aes-128-cbc', st.key, st.iv) : nc.createDecipheriv('aes-128-cbc', st.key, st.iv);
     return enc ? c.update(t, 'utf8', 'base64') + c.final('base64') : c.update(t, 'base64', 'utf8') + c.final('utf8');
@@ -101,7 +101,10 @@ function router(o: { mode?: Mode; cert?: string[] | null; page?: string; https?:
       return say({ success: true, data: { stok: st.stok } });
     }
     if (stok !== st.stok) return res(403, '');
-    if (path === 'admin/status?form=all') return say({ success: true, data: ALL });
+    if (path === 'admin/status?form=all') return say({ success: true, data: { ...ALL, ...o.all } });
+    const cur = o.set?.[path];
+    if (cur && b.get('operation') === 'write') { b.forEach((v, k) => { if (k !== 'operation') cur[k] = v; }); st.wrote.push(body); return say({ success: true, data: cur }); }
+    if (cur) return say({ success: true, data: cur });
     if (path === 'admin/firmware?form=upgrade') return say({ success: true, data: { model: 'Archer AX23', hardware_version: 'Archer AX23 v2', firmware_version: '1.13.0' } });
     return say({ success: false, errorcode: 'x' });
   };
@@ -173,4 +176,83 @@ test('التعرّف: صفحة قصيرة مجهولة بالمفتاح، وما
 test('نقطة وصول بدون WAN ما تنعرض مفصولة', () => {
   assert.equal(P.axUplink({ lan_ipv4_ipaddr: '192.168.0.2' }), null);
   assert.equal(P.axUplink({ wan_ipv4_ipaddr: '0.0.0.0' }).connected, false);
+});
+
+/* ═══ ٣ يناير — AX12: مركز التحكم وجمع الصفحات ═══ */
+const AX12 = { wireless_2g_enable: 'on', wireless_2g_disabled_all: 'off', wireless_2g_channel: 'auto', wireless_5g_enable: 'off', wireless_5g_disabled_all: 'on', wireless_5g_channel: 'auto' };
+const SET = () => ({
+  'admin/upnp?form=enable': { enable: 'on' } as any,
+  'admin/upnp?form=service': [{ name: 'PS5', ipaddr: '192.168.0.9', external_port: 9308, internal_port: 9308, protocol: 'UDP' }] as any,
+  'admin/ledgeneral?form=setting': { enable: 'on' } as any,
+  'admin/ledpm?form=setting': { enable: 'off', time_start: '22:00', time_end: '06:00', ledpm_support: 'yes' } as any,
+});
+
+test('AX12: مركز التحكم يقرأ ويكتب بصيغة صفحة الراوتر بالضبط', async () => {
+  const st = router({ mode: 'sg', all: AX12, set: SET() }), d = new TplinkAxDriver();
+  await d.login(`192.168.0.${ipN++}`, 'admin', 'Secret#1');
+  const x = await d.getExtras();
+  assert.deepEqual(x, {
+    bands: [{ band: '2.4', on: true }, { band: '5', on: false }], bandsReadOnly: true, upnp: true,
+    upnpMaps: [{ app: 'PS5', ip: '192.168.0.9', port: '9308', proto: 'UDP' }], led: true, ledNight: { on: false, start: '22:00', end: '06:00' },
+  });
+  assert.deepEqual(await d.getWifiRadios(), [{ band: '2.4', channel: '0', writable: false }]);
+  await d.setUpnp(false); await d.setLed(false); await d.setLedNight(true, '23:00', '07:00');
+  assert.deepEqual(st.wrote, ['operation=write&enable=off', 'operation=write&enable=off', 'operation=write&enable=on&time_start=23%3A00&time_end=07%3A00&ledpm_support=yes']);
+  const y = await d.getExtras();
+  assert.equal(y.upnp, false); assert.equal(y.led, false); assert.equal(y.ledNight.on, true);
+  assert.equal(st.logins, 1);
+});
+
+test('صفحة مو موجودة في الموديل ← بدون دخول جديد وبدون كتابة؛ الجلسة راحت ← دخول جديد ثم الكتابة مرة', async () => {
+  const st = router({ mode: 'gdpr', all: AX12 }), d = new TplinkAxDriver();
+  await d.login(`192.168.0.${ipN++}`, 'admin', 'Secret#1');
+  assert.equal((await d.getExtras()).upnp, undefined);
+  await assert.rejects(d.setUpnp(true), /ما رد على القراءة/);
+  assert.equal(st.logins, 1); assert.equal(st.wrote.length, 0);
+  const st2 = router({ mode: 'gdpr', set: SET() }), d2 = new TplinkAxDriver();
+  await d2.login(`192.168.0.${ipN++}`, 'admin', 'Secret#1');
+  st2.stok = 'other';
+  await d2.setLed(false);
+  assert.equal(st2.logins, 2); assert.equal(st2.wrote.length, 1);
+});
+
+test('صفحات بعد الدخول: تنحسب حقيقية، والشهادة بدون جلسة، وملفات الواجهة تنسحب والأوامر لا', async () => {
+  const st = router({ mode: 'sg', all: { ...AX12, wireless_2g_ssid: 'HOME' }, set: SET() }), d = new TplinkAxDriver();
+  await d.login(`192.168.0.${ipN++}`, 'admin', 'Secret#1');
+  const files = [];
+  for (const p of d.afterLoginPages()) files.push({ p, t: (await d.fetchAuthPage(p)).text });
+  assert.equal(st.logins, 1, 'الفورمات الناقصة ما تعيد الدخول');
+  assert.ok(require('../src/utils/dumpQuality').judgeDump(files).ok);
+  assert.match(files.find(f => /device_config/.test(f.p))!.t, /STAGE2/);
+  assert.ok(!files.some(f => f.t.includes('HOME')), 'اسم الشبكة مخفي');
+  assert.ok(st.ops.every(x => ['login', 'read', 'load', 'loadDevice'].includes(x)), 'قراءة بس');
+  assert.equal((await d.fetchAuthPage('/webpages/index.html')).ok, true);
+  for (const p of ['/cgi-bin/luci/;stok=/admin/system?form=reboot', '/webpages/../cgi-bin/x', '/logout']) assert.equal((await d.fetchAuthPage(p)).status, 404, p);
+});
+
+test('السرعة الحية: من فرق الاستهلاك، ما تعتمد على وحدة السرعة', () => {
+  const row = (down: number, up: number, used: number, mac = 'AA-BB-CC-00-00-03') => ({ mac, downloadSpeed: down, uploadSpeed: up, trafficUsage: used });
+  const a = P.axLoad([row(0, 0, 1000), row(0, 0, 500, 'AA-BB-CC-00-00-04')], 0);
+  const b = P.axLoad([row(300, 100, 401000), row(0, 0, 500, 'AA-BB-CC-00-00-04'), row(0, 0, 9e9, 'AA-BB-CC-00-00-05')], 4000);
+  assert.deepEqual(P.axRate(a, b), { down: 75000, up: 25000 });
+  assert.equal(P.axRate(b, { ...b, at: 8000 }), null);
+  assert.equal(P.axLoad([row(0, 0, 0)], 0), null, 'كلها أصفار = الراوتر ما يعطيها');
+  assert.equal(P.axLoad({}, 0), null);
+});
+
+test('getTraffic: أول قراءة أساس، والثانية تطلع السرعة ومدة الاتصال', async () => {
+  const set: any = { 'admin/smart_network?form=game_accelerator': [{ mac: 'AA-BB-CC-00-00-03', downloadSpeed: 9, uploadSpeed: 1, trafficUsage: 1000 }] };
+  const st = router({ mode: 'sg', all: { wan_ipv4_uptime: 569787 }, set }), d = new TplinkAxDriver();
+  await d.login(`192.168.0.${ipN++}`, 'admin', 'Secret#1');
+  const real = Date.now; let t = real();
+  Date.now = () => t;
+  try {
+    await assert.rejects(d.getTraffic(), /القراءة الجاية/);
+    t += 4000; set['admin/smart_network?form=game_accelerator'][0].trafficUsage += 4_000_000;
+    const x = await d.getTraffic();
+    assert.equal(Math.round(x.downBytesPerSec), 900000); assert.equal(Math.round(x.upBytesPerSec), 100000); assert.equal(x.connectedSecs, 569787);
+    t += 3000; assert.equal(Math.round((await d.getTraffic()).downBytesPerSec), 900000, 'العدّاد ما تحرّك ← آخر قيمة');
+    t += 30000; assert.equal((await d.getTraffic()).downBytesPerSec, 0);
+  } finally { Date.now = real; }
+  assert.equal(st.logins, 1);
 });

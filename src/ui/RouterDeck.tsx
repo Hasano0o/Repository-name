@@ -356,10 +356,10 @@ export function DeckNet({ ping, tried, ok, lte, nr, level, up, down, used, since
         </View>
       </View>
       <View style={{ flexDirection: 'row-reverse', gap: 6 }}>
-        <Mini icon={<Glyph size={13} d="M12 20V4M6 10l6-6 6 6" color={isDark ? '#4fd6a0' : D.blue} />} label="رفع الحين" value={up ? ltr(up) : '—'} onPress={onSpeed} />
-        <Mini icon={<Glyph size={13} d="M12 4v16M6 14l6 6 6-6" color={isDark ? '#a78bff' : D.blue} />} label="تحميل الحين" value={down ? ltr(down) : '—'} onPress={onSpeed} />
-        <Mini icon={<Glyph size={13} d="M8 20V5M4 9l4-4 4 4M16 4v15M12 15l4 4 4-4" color={isDark ? '#4fd6a0' : D.blue} />} label="الاستهلاك" value={used ? ltr(used) : '—'} onPress={onPlan} />
-        <Mini icon={<Icon name="clock" size={13} color={isDark ? '#4fd6a0' : D.blue} stroke={2.3} />} label="مدة الاتصال" value={since ?? '—'} ar />
+        <Mini icon={<Glyph size={13} d="M12 20V4M6 10l6-6 6 6" color={isDark ? '#4fd6a0' : D.blue} />} label="رفع الحين" value={up ? ltr(up) : tried ? 'اضغط وقِس' : '…'} ar={!up && tried} onPress={onSpeed} />
+        <Mini icon={<Glyph size={13} d="M12 4v16M6 14l6 6 6-6" color={isDark ? '#a78bff' : D.blue} />} label="تحميل الحين" value={down ? ltr(down) : tried ? 'اضغط وقِس' : '…'} ar={!down && tried} onPress={onSpeed} />
+        {(!!used || !!onPlan || !tried) && <Mini icon={<Glyph size={13} d="M8 20V5M4 9l4-4 4 4M16 4v15M12 15l4 4 4-4" color={isDark ? '#4fd6a0' : D.blue} />} label="الاستهلاك" value={used ? ltr(used) : '—'} onPress={onPlan} />}
+        {(!!since || !tried) && <Mini icon={<Icon name="clock" size={13} color={isDark ? '#4fd6a0' : D.blue} stroke={2.3} />} label="مدة الاتصال" value={since ?? '—'} ar />}
       </View>
     </DeckCard>
   );

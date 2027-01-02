@@ -22,7 +22,7 @@ export const FAMILY_DRIVERS = ['huawei-lte', 'zte', 'srt', 'oppo', 'greenpacket'
 export const CONTROL_DRIVERS = ['huawei-lte', 'zte', 'fiberhome', 'oppo', 'greenpacket', 'zyxel', 'tplink-su', 'demo'];
 
 /** «مركز التحكم» يطلع بس لو الراوتر نفسه أعطانا الإعدادات (getExtras) */
-export const CONTROL_IF_EXTRAS = ['zte-ng', 'hgont', 'zyxel', 'aurora', 'luci', 'mikrotik', 'miwifi'];
+export const CONTROL_IF_EXTRAS = ['zte-ng', 'hgont', 'zyxel', 'aurora', 'luci', 'mikrotik', 'miwifi', 'tplink-ax'];
 
 const ORANGE = '#f97316', BLUE = '#2563eb', GREEN = '#16a34a', PURPLE = '#9333ea', PINK = '#e11d48', TEAL = '#0d9488', VIOLET = '#7c3aed', AMBER = '#d97706';
 

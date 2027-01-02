@@ -110,6 +110,8 @@ export interface RouterExtras {
   guest?: { on: boolean; name: string; open: boolean; offHours: number; remainSecs?: number; noTimer?: boolean };
   /** تشغيل/إطفاء كل شبكة واي فاي */
   bands?: { band: '2.4' | '5'; on: boolean }[];
+  /** نعرض حالة الشبكات بس — ما نعرف أمر تشغيلها على هالراوتر (TP-Link Archer AX) */
+  bandsReadOnly?: boolean;
   /** مدة تشغيل الراوتر كما يرجعها (مثل 3:12:05 أو 2 يوم) */
   uptime?: string;
   /** أوقات النت للأجهزة — الجهاز يشتغل عليه النت بس داخل الوقت. days: ٧ خانات تبدأ بالاثنين */

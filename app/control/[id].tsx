@@ -497,7 +497,7 @@ export default function ControlCenter() {
                 {ex?.bands?.map(b => (
                   <Row key={b.band} title={b.band === '5' ? 'شبكة ٥ جيجا' : 'شبكة ٢.٤ جيجا'}
                     sub={b.band === '5' ? 'أسرع وأقرب — للجوالات والتلفزيون' : 'أبعد مدى — للأجهزة الذكية والغرف البعيدة'}
-                    right={<Toggle value={b.on} busy={busy === `b${b.band}`}
+                    right={ex.bandsReadOnly ? <Badge text={b.on ? 'شغّالة' : 'طافية'} tone={b.on ? 'good' : 'warn'} /> : <Toggle value={b.on} busy={busy === `b${b.band}`}
                       onChange={v => (v ? apply(`b${b.band}` as Key, d => d.setBandOn(b.band, true), x => !!x.bands?.find(y => y.band === b.band && y.on)) : bandOff(b.band))} />} />
                 ))}
                     {canRename && !!ex?.wifiNets?.length && (
@@ -651,7 +651,7 @@ export default function ControlCenter() {
               </>
             )}
 
-            {ex?.led !== undefined && !ex.ledNight && (
+            {ex?.led !== undefined && (
               <SetRow icon={<Icon name="bulb" size={23} color={w} />} hue="night" title="أنوار الراوتر" sub={ex.led ? 'شغّالة' : 'طافية — النت شغّال عادي'}
                 right={<Toggle value={ex.led} busy={busy === 'led'} onChange={v => apply('led', d => d.setLed(v), x => x.led === v)} />} />
             )}
