@@ -1,5 +1,5 @@
 import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, LayoutChangeEvent, RefreshControl, Modal, ScrollView, useWindowDimensions, View as RNView } from 'react-native';
+import { ActivityIndicator, Alert, LayoutChangeEvent, RefreshControl, Modal, ScrollView, Switch, useWindowDimensions, View as RNView } from 'react-native';
 import { View, Text, Pressable } from '../../src/i18n/rn';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -921,6 +921,23 @@ export default function TowersScreen() {
           />
         )}
 
+        {!loading && !!info && (canLock || !!lockRisk || (canPin && !!primary)) && (
+          <Glow>
+            <Head line={false} icon={<Icon name="lock" size={18} color={W} />} tile={['#ffc53d', '#f08a10']} title="قفل الخلية" />
+            {lockRisk ? <Hint>{lockRisk}</Hint> : canLock ? (
+              <MainBtn text="افتح قفل الخلية" icon={<Icon name="lock" size={19} color={W} />} onPress={() => router.push(`/celllock/${info.id}` as Href)} />
+            ) : primary && (
+              <View style={s.lockRow}>
+                <Switch value={isPinned(primary)} disabled={busy} onValueChange={() => { onLock(primary); }} trackColor={{ true: isDark ? '#a04cff' : '#1565f0', false: isDark ? '#33406f' : '#c3cde4' }} thumbColor="#ffffff" accessibilityLabel="اقفل الاتصال على خليتك الحالية" />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={s.lockT}>اقفل الاتصال على خليتك الحالية</Text>
+                  <Text style={s.lockS}>{`PCI ${primary.pci ?? '—'} · ${bandName(primary.best)}`}</Text>
+                </View>
+              </View>
+            )}
+          </Glow>
+        )}
+
         {!loading && !!roamLine && (
           <WarnBar icon={<Icon name="refresh" size={21} color={K.gold} stroke={2.3} />}>{`${roamLine.title}\n${roamLine.sub}`}</WarnBar>
         )}
@@ -1180,18 +1197,6 @@ export default function TowersScreen() {
           </Glow>
         )}
 
-        {!loading && !!info && (canLock || !!lockRisk) && (
-          <Glow>
-            <Head line={false} icon={<Icon name="lock" size={18} color={W} />} tile={['#ffc53d', '#f08a10']} title="قفل الخلية" />
-            {lockRisk ? <Hint>{lockRisk}</Hint> : (
-              <>
-                <Hint>اختر خليتك من القائمة أو اكتب أرقامها، ونثبّت الراوتر عليها.</Hint>
-                <MainBtn text="افتح قفل الخلية" icon={<Icon name="lock" size={19} color={W} />} onPress={() => router.push(`/celllock/${info.id}` as Href)} />
-              </>
-            )}
-          </Glow>
-        )}
-
         {!loading && !!info && cells.length > 0 && (
           <View onLayout={at('real')}>
           <RealTowers
@@ -1331,6 +1336,9 @@ const s = sheet({
   statL: { color: K.sub, fontSize: 11, lineHeight: 17, fontWeight: '600' },
   note: { flexDirection: 'row-reverse', alignItems: 'center', gap: 9, borderRadius: 14, borderWidth: 1.2, borderColor: K.innerLine, backgroundColor: K.inner, paddingHorizontal: 11, paddingVertical: 8 },
   noteT: { flex: 1, minWidth: 0, color: K.text, fontSize: 12.5, lineHeight: 20, fontWeight: '600', textAlign: 'right' },
+  lockRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12, borderRadius: 16, borderWidth: 1.2, borderColor: K.innerLine, backgroundColor: K.inner, paddingHorizontal: 12, paddingVertical: 9 },
+  lockT: { color: K.text, fontSize: 14, lineHeight: 22, fontWeight: '800', textAlign: 'right' },
+  lockS: { color: K.sub, fontSize: 12, lineHeight: 18, fontFamily: FONT.numSemi, textAlign: 'right' },
   fail: { borderRadius: 13, borderWidth: 1.2, borderColor: isDark ? '#7a2a48' : '#f5b5c0', backgroundColor: isDark ? '#2a0f2c' : '#fff3f5', paddingHorizontal: 11, paddingVertical: 7 },
   failT: { color: K.text, fontSize: 13, lineHeight: 20, fontWeight: '800', textAlign: 'right' },
   failS: { color: K.sub, fontSize: 12, lineHeight: 19, textAlign: 'right' },

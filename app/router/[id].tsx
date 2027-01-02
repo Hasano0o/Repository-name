@@ -1024,7 +1024,7 @@ export default function RouterDashboard() {
     autopilot: { a: 'الضبط', b: 'الشامل', icon: 'spark', tone: 'blue', onPress: to('autopilot') },
     reboot: { a: 'إعادة تشغيل', b: 'الراوتر', icon: 'power', tone: 'violet', onPress: onReboot },
     finder: { a: 'أفضل', b: 'إعداد', icon: 'trend', tone: 'teal', onPress: to('finder') },
-    lock: { a: 'قفل الخلية', b: '(التثبيت)', icon: 'mast', tone: 'green', onPress: to(feat.cellLock ? 'celllock' : 'towers') },
+    lock: { a: 'الأبراج', b: 'وقفل الخلية', icon: 'mast', tone: 'green', onPress: to('towers') },
     bandinfo: { a: 'تفاصيل الترددات', b: 'قراءة كل تردد', icon: 'bands', tone: 'orange', onPress: to('carriers') },
     family: { a: 'العائلة', b: 'والحجب', icon: 'clock', tone: 'pink', onPress: to('family') },
     reset: { a: 'إعادة ضبط', b: 'الإعدادات', icon: 'refresh', tone: 'sky', onPress: onRescue },
@@ -1225,7 +1225,7 @@ export default function RouterDashboard() {
             <DeckCell
               pci={signal?.pci ? String(signal.pci) : undefined} nrPci={signal?.nrPci ? String(signal.nrPci) : undefined} rsrp={signal?.rsrp} nrRsrp={signal?.nrRsrp}
               site={signal?.pci && enbOf(signal) ? String(enbOf(signal)) : undefined}
-              locked={!!lock?.pci} canLock={feat.cellLock} onPress={to(feat.cellLock ? 'celllock' : 'towers')}
+              locked={!!lock?.pci} canLock={feat.cellLock} onPress={to('towers')}
             />
             {/* 5G مثبّت (أو الراوتر يقول متاح) بس ما فيه قراءات 5G ← نبيّنه بدل ما يختفي ونخلي البانر فوق يناقضه */}
             {!hasNr && ((lock?.nrBands?.length ?? 0) > 0 || nrIdle) && (
