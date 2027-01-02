@@ -152,7 +152,8 @@ export function FreqSection({ tone, title, icon, sub, children }: {
                   d={icon === 'star' ? 'M12 2.6l2.9 6 6.5.9-4.7 4.6 1.1 6.5L12 17.5l-5.8 3.1 1.1-6.5L2.6 9.5l6.5-.9z' : 'M13.5 2L4.5 13.5h6L9.5 22l10-12.5h-6.5z'} />
               </Svg>
             )}
-          <Text style={s.title} numberOfLines={1} adjustsFontSizeToFit>{title}</Text>
+          {/* بدون adjustsFontSizeToFit: الآيفون صغّر «2. الثانوي (4G)» لين ما ينقرا (صورة حسن ٢ يناير) */}
+          <Text style={s.title} numberOfLines={2}>{title}</Text>
         </View>
         <Text style={s.sub}>{sub}</Text>
         {children}
@@ -259,7 +260,7 @@ const s = sheet({
   panel: { position: 'absolute', left: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   body: { paddingTop: 11, paddingBottom: 12, paddingRight: 11, gap: 6 },
   head: { flexDirection: 'row-reverse', alignItems: 'center', gap: 7 },
-  title: { color: F.text, fontSize: 15.5, lineHeight: 24, fontWeight: '800', textAlign: 'right', writingDirection: 'rtl', flexShrink: 1 },
+  title: { color: F.text, fontSize: 15.5, lineHeight: 24, fontWeight: '800', textAlign: 'right', writingDirection: 'rtl', flex: 1 },
   sub: { color: F.sub, fontSize: 11.5, lineHeight: 18, textAlign: 'right', writingDirection: 'rtl', paddingLeft: 6, marginBottom: 2 },
 
   grid: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 6 },
