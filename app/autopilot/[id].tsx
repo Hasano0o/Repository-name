@@ -17,6 +17,9 @@ import { setTowerTry } from '../../src/store/towerTry';
 import { setConsent } from '../../src/services/community';
 import { Icon, IconName } from '../../src/ui/Icon';
 import { BigSwitch, CtaButton, FootShield, GainTile, Gauge, GearBox, GlassCard, GlowCard, Goals, Heading, InfoDot, PilotPage, PilotTop, Pill, PK, Sparkles } from '../../src/ui/PilotKit';
+import { PilotLive } from '../../src/ui/PilotLive';
+import { Spin } from '../../src/ui/Progress';
+import { LiveStep, LiveTry, SECS_FINAL } from '../../src/assistant/pilotProgress';
 import { isDark } from '../../src/ui/theme';
 import { FONT } from '../../src/ui/fonts';
 import { SigBars } from '../../src/ui/LockDeck';
@@ -103,6 +106,17 @@ export default function AutopilotScreen() {
     }
   };
   const cancel = useRef(false);
+  // ═══ بطاقة التقدّم وقت التجارب ═══
+  const [live, setLive] = useState<{ steps: LiveStep[]; startedAt: number; curAt: number; cur?: string } | null>(null);
+  const [tryNow, setTryNow] = useState<LiveTry | null>(null);
+  const [stopping, setStopping] = useState(false);
+  const scroll = useRef<ScrollView>(null), bodyY = useRef(0), shown = useRef(false);
+  const onSteps = (st: PilotStep[]) => {
+    if (!alive.current) return;
+    setSteps(st);
+    const cur = st.find(x => x.status === 'run')?.key;
+    if (cur) setLive(l => (l && l.cur !== cur ? { ...l, cur, curAt: Date.now() } : l));
+  };
   const alive = useRef(true);
 
   useEffect(() => {
@@ -191,12 +205,16 @@ export default function AutopilotScreen() {
     const fresh = Date.now() - plan.at < 10 * 60_000;
     const choice = choiceFromPlan(plan, picks);
     cancel.current = false;
+    const t0 = Date.now();
+    setLive({ steps: [...chosen.filter(i => i.on).map(i => ({ key: i.key, secs: i.secs })), { key: 'final', secs: SECS_FINAL }], startedAt: t0, curAt: t0 });
+    setTryNow(null); setStopping(false); shown.current = false;
     setRunning(true); setDone(false); setAfter(undefined); setChanged([]); setSteps(freshSteps());
     if (!fresh) setBefore(undefined);
     activateKeepAwakeAsync('pilot').catch(() => {});
     try {
       const rep = await runAutopilot(info, {
-        onSteps: st => alive.current && setSteps(st),
+        onSteps,
+        onTry: (k, i, n) => alive.current && setTryNow(v => (v && v.key === k && v.i === i && v.n === n ? v : { key: k, i, n, at: Date.now() })),
         onStatus: t => alive.current && setStatus(t),
         onMeasure: (w, m) => { if (!alive.current) return; if (w === 'before') setBefore(m); else setAfter(m); },
         isCancelled: () => cancel.current || !alive.current,
@@ -208,7 +226,7 @@ export default function AutopilotScreen() {
       if (alive.current) Alert.alert('ما كمّلت', String(e?.message ?? e));
     } finally {
       deactivateKeepAwake('pilot');
-      if (alive.current) { setRunning(false); setStatus(''); }
+      if (alive.current) { setRunning(false); setStatus(''); setLive(null); }
     }
   };
 
@@ -242,8 +260,10 @@ export default function AutopilotScreen() {
     const st = stepOf(k);
     if (showSteps && st && st.status !== 'wait') {
       const l = ST[st.status];
-      return { word: l.word, tone: l.tone, check: l.check, desc: ROW_DESC[k], note: st.status === 'run' && status ? status : st.note, expandable: false };
+      return { word: l.word, tone: l.tone, check: l.check, desc: ROW_DESC[k], note: st.status === 'run' ? (live ? undefined : status) : st.note, expandable: false };
     }
+    // وقت التجارب: اللي ما جا دورها «بالدور»، مو «ننصح» (كانت تحيّر العضو)
+    if (running) return isOn(k) ? { ...ST.wait, desc: ROW_DESC[k], expandable: false } : { word: 'ما اخترتها', tone: 'grey', desc: ROW_DESC[k], expandable: false };
     const it = plan?.items.find(i => i.key === k);
     const sk = plan?.skipped.find(i => i.key === k);
     if (it) return { word: isOn(k) ? 'ننصح' : 'ما ننصح', tone: isOn(k) ? 'green' : 'grey', check: isOn(k), desc: ROW_DESC[k], expandable: true };
@@ -264,9 +284,9 @@ export default function AutopilotScreen() {
 
   return (
     <PilotPage>
-      <ScrollView contentContainerStyle={[s.page, { paddingBottom: insets.bottom + 46 }]} showsVerticalScrollIndicator={false}>
+      <ScrollView ref={scroll} contentContainerStyle={[s.page, { paddingBottom: insets.bottom + 46 }]} showsVerticalScrollIndicator={false}>
         <PilotTop title="اضبط لي كل شي" sub="ضبط تلقائي لأفضل إعدادات الراوتر" onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
-        <View style={s.body}>
+        <View style={s.body} onLayout={e => { bodyY.current = e.nativeEvent.layout.y; }}>
         <Goals />
 
         {/* ضبط ذكي وتلقائي = الحارس (مراقبة وإصلاح بالخلفية) */}
@@ -349,6 +369,18 @@ export default function AutopilotScreen() {
           </GlassCard>
         )}
 
+        {/* شغّالين الحين — وننزل لها أول ما تبدأ التجارب */}
+        {running && live && (
+          <View onLayout={e => {
+            if (shown.current) return;
+            shown.current = true;
+            scroll.current?.scrollTo({ y: Math.max(0, bodyY.current + e.nativeEvent.layout.y - insets.top - 12), animated: true });
+          }}>
+            <PilotLive {...live} tryNow={tryNow} status={status} stopping={stopping}
+              title={live.cur === 'final' ? 'المقارنة قبل وبعد' : ROW_TITLE[live.cur as PlanKey] ?? 'قياس اتصالك'} />
+          </View>
+        )}
+
         {/* الصفوف الثلاثة */}
           {(['band', 'tower', 'wifi'] as PlanKey[]).map(k => {
             const rs = rowState(k);
@@ -356,9 +388,10 @@ export default function AutopilotScreen() {
             const it = plan?.items.find(i => i.key === k);
             const isOpen = open === k && rs.expandable && !!it;
             // قبل الفحص الصف يفتح صفحته، وبعد التقرير يفتح تفاصيل الاقتراح
+            const now = running && stepOf(k)?.status === 'run';
             const go = phase === 'idle' && !scanning && !rs.word;
             return (
-              <View key={k} style={s.rowBox}>
+              <View key={k} style={[s.rowBox, now && { borderColor: PK.link, borderWidth: 1.6 }]}>
                 <Pressable
                   disabled={!rs.expandable && !go}
                   onPress={() => (go ? router.push(`/${ic.to}/${id}` as Href) : setOpen(isOpen ? null : k))}
@@ -370,6 +403,7 @@ export default function AutopilotScreen() {
                     <Text style={s.rowDesc}>{rs.desc}</Text>
                     {!!rs.note && <Text style={s.rowNote}>{rs.note}</Text>}
                   </View>
+                  {now && <Spin size={20} color={PK.link} track={PK.line} />}
                   {rs.word ? <Pill text={rs.word} tone={rs.tone} check={rs.check} /> : go && <View style={[s.chev, s.chevBg]}><Icon name="chevron" size={17} color={PK.chev} stroke={3} /></View>}
                   {rs.expandable && !!rs.word && <View style={[s.chev, isOpen && { transform: [{ rotate: '90deg' }] }]}><Icon name="chevron" size={18} color={PK.sub} stroke={2.6} /></View>}
                 </Pressable>
@@ -394,7 +428,7 @@ export default function AutopilotScreen() {
               </View>
             );
           })}
-          {running && !!status && !steps.some(x => x.status === 'run') && <Text style={s.note}>{status}</Text>}
+          {running && !live && !!status && !steps.some(x => x.status === 'run') && <Text style={s.note}>{status}</Text>}
 
         {plan && !running && chosen.some(i => i.on) && plan.tips.length > 0 && (
           <GlassCard glow={PK.warnEdge}>
@@ -475,7 +509,7 @@ export default function AutopilotScreen() {
 
         {/* الزر الرئيسي */}
         {running ? (
-          <CtaButton text="وقّف ورجّع إعدادي" icon="power" danger onPress={() => { cancel.current = true; setStatus('جاري الإيقاف وإرجاع إعدادك…'); }} />
+          <CtaButton text="وقّف ورجّع إعدادي" icon="power" danger busy={stopping} onPress={() => { cancel.current = true; setStopping(true); setStatus('جاري الإيقاف وإرجاع إعدادك…'); }} />
         ) : plan ? (
           <>
             {chosen.some(i => i.on)

@@ -80,6 +80,7 @@ const files = [
   'src/utils/bands.ts',
   'src/utils/advisor.ts',
   'src/assistant/pilotPlan.ts',
+  'src/assistant/pilotProgress.ts',
   'src/utils/bandVerify.ts',
   'src/utils/netMode.ts',
   'src/services/crashText.ts',

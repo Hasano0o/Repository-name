@@ -298,6 +298,8 @@ export interface PilotOpts {
   onSteps: (s: PilotStep[]) => void;
   onStatus: (s: string) => void;
   onMeasure?: (which: 'before' | 'after', m: Measure) => void;
+  /** بدأت التجربة i من n في المرحلة — لبطاقة التقدّم (ui/PilotLive) */
+  onTry?: (k: StepKey, i: number, n: number) => void;
   isCancelled: () => boolean;
   /** من التقرير: نجرّب اللي وافق عليه بس (بدونها = الكل مثل قبل) */
   choice?: PilotChoice;
@@ -374,8 +376,13 @@ export async function runAutopilot(r: SavedRouter, o: PilotOpts): Promise<PilotR
           const base = await judge();
           const label = (bs: number[]) => bs.map(b => bandLabel('LTE', b)).join(' + ');
           const tried: { bands: number[]; score: number; carriers: number }[] = [];
+          // العدد المتوقع: كل تردد لحاله + الدمج (ترددين · ثلاثة · تجميعة أعضاء برجك)
+          const pre = o.choice?.prefer?.filter(b => cfg?.supported.includes(b)) ?? [];
+          const total = anchor ? anchoredSets(anchor, cands).length : cands.length + 1 + (cands.length >= 3 ? 1 : 0) + (pre.length >= 2 ? 1 : 0);
+          let nth = 0;
           const tryBands = async (bands: number[], what: string) => {
             if (cancelled()) return;
+            o.onTry?.('band', ++nth, Math.max(nth, total));
             o.onStatus(`${what} — النت بينقطع شوي`);
             try {
               await withSession(r, d => d.setBand!(bands, undefined), false);
@@ -471,7 +478,7 @@ export async function runAutopilot(r: SavedRouter, o: PilotOpts): Promise<PilotR
           const curScore = cur?.samples ? gameScore(cur) : 0;
           const run = await runTowerTrials(r, targets, prev, {
             op, isCancelled: cancelled, samples: gated ? 2 : 1, openBands,
-            onStep: st => o.onStatus(`${st.n ? `${st.i}/${st.n} — ` : ''}${st.name}: ${st.step}`),
+            onStep: st => { if (st.n && st.i) o.onTry?.('tower', st.i, st.n); o.onStatus(`${st.n ? `${st.i}/${st.n} — ` : ''}${st.name}: ${st.step}`); },
           });
           if (cancelled()) { set('tower', 'skip', 'توقف — ورجع إعدادك'); return; }
           const ok = run.rows.filter(x => x.ping && x.ping.score > 0).sort((a, b) => b.ping!.score - a.ping!.score);
@@ -524,6 +531,7 @@ export async function runAutopilot(r: SavedRouter, o: PilotOpts): Promise<PilotR
             let onThis = true;
             for (const [i, ch] of list.entries()) {
               if (cancelled()) break;
+              o.onTry?.('wifi', i + 1, list.length);
               o.onStatus(`تجربة قناة ${ch} (${rad.band}) — الواي فاي بينقطع ثواني`);
               await withSession(r, d => d.setWifiChannel!(rad.band, ch), false).catch(e => {
                 if (!/network|abort|timeout|مهلة|ما رد/i.test(errText(e))) throw e;
