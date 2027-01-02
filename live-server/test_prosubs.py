@@ -34,19 +34,19 @@ assert P.facts() is None
 # آبل + قوقل
 t = ev("INITIAL_PURCHASE", period_type="TRIAL", price=0, price_in_purchased_currency=0, expiration_at_ms=T0 + 7 * D)
 assert post(t) == 200 and "تجربة مجانية" in sent[-1] and "أندرويد" in sent[-1] and "السعودية" in sent[-1]
-assert "secretuser" not in sent[-1] and "💵" not in sent[-1]
+assert "✅" not in sent[-1] and "secretuser" not in sent[-1] and "💵" not in sent[-1]
 k = len(sent); assert post(t) == 200 and len(sent) == k           # إعادة الإرسال ما تتكرر
 assert post(ev("INITIAL_PURCHASE", "B", store="APP_STORE", product_id="bandly_pro_yearly", price=21.33,
                price_in_purchased_currency=79.99)) == 200
-assert "آيفون" in sent[-1] and "سنوي" in sent[-1] and "79.99 ريال" in sent[-1] and "مشترك جديد" in sent[-1]
+assert "آيفون" in sent[-1] and "سنوي" in sent[-1] and "79.99 ريال" in sent[-1] and sent[-1].startswith("✅ 🎉 مشترك جديد")
 day = P._day(T0)
 s = P.facts(day, T0 + D); assert (s["paid"], s["yearly"], s["trial"], round(s["today"]), s["ios"], s["android"]) == (1, 1, 1, 80, 1, 1), s
 
 # تليجرام طايح ← 503 ويعيد، وبعدها يوصل مرة وحدة
 up[0] = False; r = ev("RENEWAL", at=T0 + 7 * D, is_trial_conversion=True, price=2.66, price_in_purchased_currency=9.99)
 assert post(r) == 503; up[0] = True; k = len(sent)
-assert post(r) == 200 and post(r) == 200 and len(sent) == k + 1 and "مدفوع" in sent[-1]
-assert P.facts(day, T0 + 8 * D)["paid"] == 2
+assert post(r) == 200 and post(r) == 200 and len(sent) == k + 1 and sent[-1].startswith("✅ 💰 التجربة صارت اشتراك مدفوع")
+x = P.facts(day, T0 + 8 * D); assert (x["paid"], x["paid_ios"], x["paid_going"], x["all"]["paid"], x["all"]["trial"], round(x["total"])) == (2, 1, 2, 2, 1, 90), x
 
 # إلغاء ← يبقى شغال · حدث أقدم متأخر ما يخرّب · انتهاء/استرجاع ← ينشال
 assert post(ev("CANCELLATION", at=T0 + 9 * D, cancel_reason="UNSUBSCRIBE", expiration_at_ms=T0 + 37 * D)) == 200 and "ألغاه بنفسه" in sent[-1]
@@ -60,7 +60,7 @@ assert "استرجاع" in sent[-1] and P.facts(day, T0 + 38 * D)["paid"] == 0
 # فشل الدفع مرة وحدة · تجربة المطوّر ما تنحسب · نوع غير معروف ينقبل بصمت
 k = len(sent); post(ev("CANCELLATION", "C", cancel_reason="BILLING_ERROR")); post(ev("BILLING_ISSUE", "C")); assert len(sent) == k + 1
 b = P.facts(day, T0 + D); assert post(ev("INITIAL_PURCHASE", "Z", environment="SANDBOX", price=2.66)) == 200
-assert "🧪" in sent[-1] and P.facts(day, T0 + D) == b
+assert "🧪" in sent[-1] and "✅" not in sent[-1] and P.facts(day, T0 + D) == b
 sb = len(sent)  # تجديد عملية تجربة ما يزعج المالك (قوقل يجدّد الساندبوكس كل ٥ دقايق)
 assert post(ev("RENEWAL", "Z", environment="SANDBOX", at=T0 + 300000, expiration_at_ms=T0 + 300000, price=2.66, price_in_purchased_currency=9.99)) == 200 and len(sent) == sb
 k = len(sent); assert post(ev("TRANSFER")) == 200 and post(ev("NEW_THING")) == 200 and len(sent) == k

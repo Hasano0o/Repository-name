@@ -88,6 +88,8 @@ TITLE = {"trial": "🎁 بدأ تجربة مجانية", "new": "🎉 مشترك
          "back": "💚 رجع عن الإلغاء", "billing": "⚠️ فشل الدفع", "expired": "⌛ انتهى اشتراك",
          "change": "🔁 غيّر باقته", "paused": "⏸️ بيوقف اشتراكه مؤقتاً"}
 
+PAID = ("new", "converted", "renewal")
+
 
 def plan_of(pid) -> str:
     p = str(pid or "").lower()
@@ -101,7 +103,7 @@ def _day(ms) -> str:
 def message(e: dict) -> str:
     k = kind_of(e)
     if k == "test":
-        return "✅ <b>Bandly Pro</b>: ربط التنبيهات شغال — أي اشتراك بيوصلك هنا."
+        return "🔗 <b>Bandly Pro</b>: ربط التنبيهات شغال — أي اشتراك بيوصلك هنا."
     esc = lambda s: html.escape(str(s))
     plan = plan_of(e.get("product_id"))
     if k == "change" and e.get("new_product_id"):
@@ -110,7 +112,9 @@ def message(e: dict) -> str:
     out = []
     if e.get("environment") == "SANDBOX":
         out.append("🧪 <b>عملية تجربة (مو حقيقية)</b>")
-    out.append(f"{TITLE[k]} — <b>Bandly Pro</b>")
+    # ✅ = فلوس حقيقية اندفعت (مشترك جديد/تجربة تحولت/تجديد) — التجربة المجانية وعمليات الاختبار بدونها
+    real = k in PAID and e.get("environment") != "SANDBOX"
+    out.append(f"{'✅ ' if real else ''}{TITLE[k]} — <b>Bandly Pro</b>")
     out.append(" · ".join(x for x in [esc(plan), STORES.get(e.get("store"), esc(e.get("store") or "")), esc(COUNTRIES.get(cc, cc))] if x))
     price = _num(e.get("price_in_purchased_currency"))
     if k in ("new", "converted", "renewal", "refund") and price:
@@ -232,8 +236,9 @@ def facts(day: str | None = None, now_ms: int | None = None) -> dict | None:
             return None
         act = c.execute("select store,plan,trial,renew,exp from sub where sandbox=0 and exp>?", (now,)).fetchall()
         n = dict(c.execute("select kind,count(*) from ev where sandbox=0 and day=? group by kind", (day,)).fetchall())
+        al = dict(c.execute("select kind,count(*) from ev where sandbox=0 group by kind").fetchall())
         usd = lambda w, a: c.execute(f"select coalesce(sum(usd),0) from ev where sandbox=0 and {w}", a).fetchone()[0] * USD_SAR
-        today, month = usd("day=?", (day,)), usd("day like ?", (day[:7] + "-%",))
+        today, month, total = usd("day=?", (day,)), usd("day like ?", (day[:7] + "-%",)), usd("1=1", ())
     finally:
         c.close()
     paid = [a for a in act if not a[2]]
@@ -241,10 +246,12 @@ def facts(day: str | None = None, now_ms: int | None = None) -> dict | None:
     going = [a for a in trial if a[3]]                       # ما ألغوا التجديد ← ينخصم منهم آخر التجربة
     soon = sum(1 for a in going if a[4] <= now + 86_400_000)
     ios = sum(1 for a in act if a[0] != "PLAY_STORE")
+    ops = lambda n: {"trial": n.get("trial", 0), "paid": n.get("new", 0) + n.get("converted", 0),
+                     **{k: n.get(k, 0) for k in ("renewal", "cancel", "billing", "refund")}}
     return {"paid": len(paid), "monthly": sum(a[1] == "شهري" for a in paid), "yearly": sum(a[1] == "سنوي" for a in paid),
-            "trial": len(trial), "going": len(going), "soon": soon, "ios": ios, "android": len(act) - ios, "today": today, "month": month,
-            "ev": {"trial": n.get("trial", 0), "paid": n.get("new", 0) + n.get("converted", 0),
-                   **{k: n.get(k, 0) for k in ("renewal", "cancel", "billing", "refund")}}}
+            "paid_ios": sum(a[0] != "PLAY_STORE" for a in paid), "paid_going": sum(bool(a[3]) for a in paid),
+            "trial": len(trial), "going": len(going), "soon": soon, "ios": ios, "android": len(act) - ios,
+            "today": today, "month": month, "total": total, "ev": ops(n), "all": ops(al)}   # all/total = من الإطلاق
 
 
 def listing(now_ms: int | None = None) -> str:
