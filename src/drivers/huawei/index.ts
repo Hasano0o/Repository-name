@@ -548,6 +548,11 @@ export class HuaweiDriver implements RouterDriver {
     if (this.devLockband === true) return 'راوترك يدعم التثبيت، بس رفض الأمر الحين. أعد تشغيل الراوتر وجرّب مرة ثانية.';
     return base;
   }
+  /** ما قرينا القفل: الموديل ما فيه ({}), ولا فيه وما وصلنا له (السبب)؟ */
+  private lockUnread(): { unread?: string } {
+    if (this.devLockband === true || devDeadHosts.has(this.host)) return { unread: this.lockWhy('') };
+    return this.devUnknown > 0 ? { unread: 'صفحة المطوّر في راوترك ما ردت. انتظر دقيقة وجرّب مرة ثانية.' } : {};
+  }
   private async lockFreqUnsupported(e: unknown): Promise<boolean> {
     if (!(e instanceof HuaweiError) || e.code !== '100003') return false;
     try { await this.get('net/net-mode'); } catch { return false; }
@@ -2220,6 +2225,8 @@ export class HuaweiDriver implements RouterDriver {
       }
     }
     let lockFreq: LockRaw | null = null;
+    // مفاتيح المطوّر ما ردت (devLockband لسا null) ← false هنا تخمين، نسأل مرة ثانية بدل ما نقول «تلقائي» والراوتر مثبّت
+    if (!this.lockFreq && !this.lockFreqDead && this.devLockband === null && this.devUnknown > 0) this.lockFreq = await this.devLockbandOn();
     if (this.lockFreq && !this.lockFreqDead) {
       try {
         lockFreq = parseLockRaw(await this.get('net/lock-freq'));
@@ -2228,7 +2235,7 @@ export class HuaweiDriver implements RouterDriver {
       }
     }
     const data: HuaweiLockData = { netMode, lockFreq };
-    return { driver: this.id, at: Date.now(), summary: huaweiSummary(data), data };
+    return { driver: this.id, at: Date.now(), summary: huaweiSummary(data), data, ...(lockFreq ? {} : this.lockUnread()) };
   }
   /**
    * يرجّع اللقطة كما هي: وضع الشبكة أول، بعدها أقسام القفل — ونكتب بس اللي تغيّر.

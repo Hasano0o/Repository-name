@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'towers' | 'labs' | 'settings' | 'pro';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2027-01-02', drivers: '*', icon: '⭐', title: 'إعداداتي الممتازة', text: '«احفظ إعدادي الحين»: لو راوترك على التلقائي نثبّت اللي أنت عليه ونحفظه' },
   { at: '2027-01-02', drivers: ['srt'], go: 'labs', text: 'SRT858M: دمج الشبكتين، وحد الاستهلاك وتصفيره (تجريبي)' },
   { at: '2027-01-02', drivers: ['srt'], go: 'labs', text: 'SRT858M: تغيير DNS من التطبيق، وعرض نوع NAT ونظام 5G' },
   { at: '2027-01-02', drivers: ['srt'], go: 'labs', text: 'SRT858M: حد سرعة شركتك وأبراج أكثر لو المودم يسمح (تجريبي)' },

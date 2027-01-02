@@ -1,7 +1,7 @@
 /** «لقينا لك تردد ممتاز» (١٩ ديسمبر) — نقترح اللي شفناه ثابت وقوي بس. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addSeen, pickBest, lockArgs, isUnlocked, comboKey, SEEN_MAX_MS, type Seen } from '../src/utils/bestFindCore';
+import { addSeen, pickBest, lockArgs, isUnlocked, lockOffer, comboKey, SEEN_MAX_MS, type Seen } from '../src/utils/bestFindCore';
 import { addBest, type BestPending } from '../src/utils/bestLocksCore';
 
 const MIN = 60_000;
@@ -47,4 +47,12 @@ test('المكان: يبقى لو انحفظ نفس الإعداد مرة ثان
   for (let i = 0; i < 7; i++) l = addBest(l, p(`x${i}`), { rsrp: -75, sinr: 22, bw: 100 }, 3 + i);
   assert.equal(l.length, 6);
   assert.ok(l.some(b => b.place === 'الدوام'));
+});
+
+test('«احفظ» والراوتر تلقائي: نعرض اللي هو عليه، والاسم = اللي ينكتب فعلاً', () => {
+  assert.deepEqual(lockOffer({ lte: [3, 1], nr: [78] }, cfg()), { key: 'B1 + B3 + n78', lte: [1, 3], nr: [78] });
+  assert.deepEqual(lockOffer(A, cfg({ nrLockable: false })), { key: 'B3', lte: [3], nr: [] });
+  assert.deepEqual(lockOffer({ lte: [], nr: [78] }, cfg()), { key: 'n78', lte: [], nr: [78] });
+  assert.equal(lockOffer(A, cfg({ lteLockKills5g: true })), null);
+  assert.equal(lockOffer({ lte: [], nr: [] }, cfg()), null);
 });

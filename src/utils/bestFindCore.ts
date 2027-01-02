@@ -57,6 +57,14 @@ export function lockArgs(s: { lte: number[]; nr: number[] }, c: BandConfig): { l
   return { lte: s.lte, nr };
 }
 
+/** الراوتر تلقائي والعضو ضغط «احفظ»: وش نعرض نثبّته؟ اللي هو عليه الحين، وبس اللي نقدر نكتبه فعلاً (الاسم = المكتوب) */
+export function lockOffer(s: Serving, c: BandConfig): { key: string; lte: number[]; nr: number[] } | null {
+  const a = lockArgs({ lte: sorted(s.lte), nr: sorted(s.nr) }, c);
+  if (!a) return null;
+  const o = { lte: a.lte === 'keep' ? [] : a.lte, nr: a.nr ?? [] };
+  return { key: comboKey(o), ...o };
+}
+
 export const isUnlocked = (c: BandConfig): boolean =>
   !c.locked.length && !c.nrLocked.length && !c.lteScell?.length && !c.nrScell?.length
   && (!c.lockKinds || (c.lockKinds.lte === 'none' && c.lockKinds.nr === 'none'));

@@ -77,7 +77,7 @@ function router(opts: { devFail?: boolean; devCode?: string; cut?: number; empty
         if (opts.emptySwitch) { opts.emptySwitch--; return res(''); }
         return res(xml(`<lockband_enable>${opts.noSwitch ? 0 : 1}</lockband_enable>`));
       }
-      if (p === 'net/lock-freq') return s.logged === 'dev' ? res(xml('<NetworkMode>03</NetworkMode>')) : res(err('100003'));
+      if (p === 'net/lock-freq') return s.logged === 'dev' ? res(xml('<lte_info><lock_mode>3</lock_mode><freq_infos><freq_info><band>3</band></freq_info></freq_infos></lte_info><nr_info><lock_mode>0</lock_mode></nr_info>')) : res(err('100003'));
       if (p === 'device/signal') return res(xml('<pci>134</pci><rsrp>-95dBm</rsrp><rsrq>-10dB</rsrq><sinr>12dB</sinr><band>3</band>'));
       if (p === 'monitoring/status') return res(xml('<CurrentNetworkTypeEx>101</CurrentNetworkTypeEx>'));
       if (p === 'net/net-mode') return res(xml('<NetworkMode>00</NetworkMode>'));
@@ -318,4 +318,29 @@ test('هواوي: التثبيت مطفي في الراوتر فعلاً ← «�
   const d = await driver();
   await d.login('192.168.8.1', 'admin', PW);
   assert.match((await lockErr(d)).message, /ما يدعم تثبيت البرج/);
+});
+
+// ═══ «إعداداتي الممتازة» ٢ يناير ٢٠٢٧: «راوترك على التلقائي» والراوتر مثبّت — القفل ما انقرأ
+test('هواوي: اللقطة — مفاتيح المطوّر ما ردت مرة ← نسأل من جديد ونقرأ القفل', async () => {
+  OS = 'ios';
+  const o: any = { };
+  router(o);
+  const d = await driver();
+  await d.login('192.168.8.1', 'admin', PW);
+  (d as any).devLockband = null; (d as any).devUnknown = 1; (d as any).lockFreq = false; // مثل بعد getBandConfig والصفحة ما ردت
+  const s = await d.readLockState();
+  assert.match(s.summary, /4G: B3/);
+  assert.equal(s.unread, undefined);
+});
+
+test('هواوي: اللقطة — فيه قفل وما وصلنا له ← unread بالسبب، والموديل اللي ما فيه ← بدون', async () => {
+  OS = 'ios';
+  router({ devFail: true });
+  const d = await driver();
+  await d.login('192.168.8.1', 'admin', PW);
+  assert.match((await d.readLockState()).unread, /خيارات المطوّر/);
+  router({ noSwitch: true });
+  const d2 = await driver();
+  await d2.login('192.168.8.1', 'admin', PW);
+  assert.equal((await d2.readLockState()).unread, undefined);
 });

@@ -6,15 +6,16 @@
 import type { SavedRouter } from '../store/routers';
 import type { Signal } from '../drivers/types';
 import type { LockSnapshot } from '../drivers/lockSnapshot';
-import { getBestLocks, setBestLocks, getBestPending, setBestPending, clearBestPending, getBestSkip, addBestSkip, getFind, saveFind } from '../store/bestLocks';
+import { getBestLocks, setBestLocks, getBestPending, setBestPending, clearBestPending, getBestSkip, addBestSkip, getFind, saveFind, type BestFound } from '../store/bestLocks';
 import { withSession, isRouterBusyAnywhere } from '../store/sessions';
 import { getGameLock } from '../store/gameLock';
 import { driverById } from '../drivers/registry';
 import { isNoService } from '../utils/signal';
 import { hasProAsync } from '../ui/proGate';
-import { pendingStep, addBest, dropSummary, cellMoved, excellentWhy, isAutoSummary, netAuto, labelOf, type BestLock, type BestPending, type BestSig } from '../utils/bestLocksCore';
+import { pendingStep, addBest, dropSummary, cellMoved, excellentWhy, gradeOf, isAutoSummary, netAuto, labelOf, type BestLock, type BestPending, type BestSig } from '../utils/bestLocksCore';
 import { diag } from './diag';
-import { isUnlocked } from '../utils/bestFindCore';
+import { isUnlocked, lockOffer } from '../utils/bestFindCore';
+import { servingBands } from '../utils/bandVerify';
 
 /** قراءة الإشارة — راوتر على 5G بس (SA) ما يعطي أرقام 4G، فناخذ أرقام 5G (نفس snapshot في safeLock) */
 export const sigOf = (s: Signal): BestSig => (s.rsrp === undefined && s.nrRsrp !== undefined
@@ -114,18 +115,34 @@ export async function deleteBest(r: SavedRouter, id: string): Promise<void> {
  * «احفظ إعدادي الحين» (٢١ ديسمبر — حسن: «اضغطها ما يظهر شي… كيف نرجّعها بعدين؟»): العضو يحفظ اللي مثبّت عليه الحين بضغطة،
  * بدون ما ينتظر الحفظ التلقائي (١٠ دقايق وإشارة جيدة وصفحة مفتوحة). قراءة بس — ما نكتب على الراوتر شي.
  */
-export async function saveCurrentBest(r: SavedRouter): Promise<BestRestore> {
+export async function saveCurrentBest(r: SavedRouter): Promise<BestSave> {
   if (r.host === 'demo' || r.host === 'device' || !canSaveBest(r)) return { ok: false, msg: 'راوترك ما يدعم حفظ الإعداد وإرجاعه.' };
   if (await isRouterBusyAnywhere(r)) return { ok: false, msg: 'الراوتر مشغول بتجربة الحين — جرّب بعد شوي.' };
   const got = await withSession(r, async d => ({
     sig: d.getSignal ? await d.getSignal().catch(() => null) : null,
     state: d.readLockState ? await d.readLockState().catch(() => null) : null,
     cfg: d.getBandConfig ? await d.getBandConfig().catch(() => null) : null,
+    carriers: d.setBand && d.getCarriers ? await d.getCarriers().catch(() => []) : [],
+    canLock: !!d.setBand,
   }), false).catch(() => null);
   const st = got?.state;
   if (!st) return { ok: false, msg: 'ما قدرنا نقرأ إعداد الراوتر — تأكد إنك على شبكته وجرّب مرة ثانية.' };
   // ٢١ ديسمبر: ZTE يعدّد ٨ ترددات بدل «تلقائي» وانحفظ كأنه تثبيت — الترددات مو مقفولة والشبكة تلقائي = تلقائي
-  if (isAutoSummary(st.summary) || (got.cfg && isUnlocked(got.cfg) && netAuto(st.summary))) return { ok: false, msg: 'راوترك الحين على التلقائي — ما فيه تردد ولا برج مثبّت تحفظه.\nثبّت تردد أو برج أول (من «الترددات» أو «الأبراج»)، وبعدها ارجع هنا واضغط «احفظ إعدادي الحين».' };
+  if (isAutoSummary(st.summary) || (got.cfg && isUnlocked(got.cfg) && netAuto(st.summary))) {
+    // هواوي: القفل موجود وما قدرنا نقرأه ← ما نقول «تلقائي» والعضو مثبّت
+    if (st.unread) {
+      diag(`[best] احفظ الحين: القفل ما انقرأ · ${st.unread}`);
+      return { ok: false, msg: `ما قدرنا نقرأ التثبيت من راوترك، فما نعرف هو مثبّت أو تلقائي.\n${st.unread}` };
+    }
+    // على التلقائي ← بدل ما نوقفه، نعرض نثبّت له اللي هو عليه الحين ونحفظه
+    const offer = got.canLock && got.cfg && isUnlocked(got.cfg) && got.sig && !isNoService(got.sig) ? lockOffer(servingBands(got.sig, got.carriers), got.cfg) : null;
+    diag(`[best] احفظ الحين: تلقائي · ${st.summary} · نعرض ${offer?.key ?? 'لا شي'}`);
+    if (offer && got.sig) {
+      const cur = sigOf(got.sig);
+      return { ok: false, msg: '', offer: { ...offer, at: Date.now(), grade: gradeOf(cur) ?? 'good', rsrp: cur.rsrp, sinr: cur.sinr, of: 1, locked: false } };
+    }
+    return { ok: false, msg: 'راوترك الحين على التلقائي — ما فيه تردد ولا برج مثبّت تحفظه.\nثبّت تردد أو برج أول (من «الترددات» أو «الأبراج»)، وبعدها ارجع هنا واضغط «احفظ إعدادي الحين».' };
+  }
   const cur = got.sig && !isNoService(got.sig) ? sigOf(got.sig) : {};
   const now = Date.now();
   const p: BestPending = { at: now, label: labelOf(st.summary), state: st, before: {}, after: cur };
@@ -140,6 +157,8 @@ export async function saveCurrentBest(r: SavedRouter): Promise<BestRestore> {
 }
 
 export interface BestRestore { ok: boolean; msg: string }
+/** offer = الراوتر تلقائي، وهذا اللي هو عليه الحين ونقدر نثبّته ونحفظه */
+export interface BestSave extends BestRestore { offer?: BestFound }
 
 /** «رجّعه» — يكتب الإعداد المحفوظ ويتأكد إنه رجع فعلاً */
 export async function restoreBest(r: SavedRouter, b: BestLock, onStatus?: (s: string) => void): Promise<BestRestore> {

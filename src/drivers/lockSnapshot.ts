@@ -16,6 +16,8 @@ export interface LockSnapshot {
   summary: string;
   /** البيانات الخام — يفهمها الدرايفر نفسه بس */
   data: unknown;
+  /** فيه قفل ممكن يكون شغّال وما قدرنا نقرأه (السبب جاهز للعرض) ← ما نقول «تلقائي» */
+  unread?: string;
 }
 
 export interface RestoreMismatchError extends Error {

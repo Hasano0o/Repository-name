@@ -11,7 +11,7 @@ import type { SavedRouter } from '../store/routers';
 import { getBestLocks, getBestPending, getFind, type BestFound } from '../store/bestLocks';
 import { restoreBest, deleteBest, checkBest, canSaveBest, setBestPlace, saveCurrentBest } from '../services/bestLocks';
 import { requirePro } from './proGate';
-import { findBest, lockFound, dismissFound, setAutoBest } from '../services/bestFind';
+import { findBest, lockFound, lockAndSave, dismissFound, setAutoBest } from '../services/bestFind';
 import { PLACES, TAG_TEXT, HOLD_MS, type BestLock, type BestPending } from '../utils/bestLocksCore';
 import { C, isDark, tBg, tBd, tFg } from './theme';
 import { CornerWave, NeonCard, StarStage } from './HomeArt';
@@ -139,12 +139,30 @@ export function BestLocksCard({ r, onApplied }: { r: SavedRouter; onApplied?: ()
       Alert.alert('ما ثبت', String(e?.message ?? e));
     } finally { setBusy(null); load().catch(() => {}); }
   };
+  const lockSave = async (b: BestFound) => {
+    setBusy('save');
+    try {
+      const res = await lockAndSave(r, b);
+      Alert.alert(res.ok ? 'تم ✓' : 'ما انحفظ', res.msg);
+      onApplied?.();
+    } catch (e: any) {
+      Alert.alert('ما انحفظ', String(e?.message ?? e));
+    } finally { setBusy(null); load().catch(() => {}); }
+  };
   // زر «احفظ إعدادي الحين»: يحفظ المثبّت الحين بضغطة (قبل كان ينتظر ١٠ دقايق لحاله والبطاقة فاضية)
   const saveNow = async () => {
     if (!requirePro('best')) return;
     setBusy('save');
     try {
       const res = await saveCurrentBest(r);
+      const o = res.offer;
+      if (o) {
+        Alert.alert('راوترك على التلقائي', `أنت الحين على «${o.key}». نثبّته لك ونحفظه؟\nالنت يقطع ثواني، ولو طلع أضعف نرجّعك للتلقائي.`, [
+          { text: 'إلغاء', style: 'cancel' },
+          { text: 'ثبّته واحفظه', onPress: () => { lockSave(o); } },
+        ]);
+        return;
+      }
       Alert.alert(res.ok ? 'تم ✓' : 'ما انحفظ', res.msg);
     } catch (e: any) {
       Alert.alert('ما انحفظ', String(e?.message ?? e));

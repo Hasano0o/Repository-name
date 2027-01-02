@@ -7,7 +7,7 @@ import { isNoService } from '../utils/signal';
 import { servingBands } from '../utils/bandVerify';
 import { addSeen, comboKey, pickBest, lockArgs, isUnlocked, COOL_MS } from '../utils/bestFindCore';
 import { hasProAsync } from '../ui/proGate';
-import { canSaveBest, sigOf } from './bestLocks';
+import { canSaveBest, sigOf, saveCurrentBest, type BestRestore } from './bestLocks';
 import { ipHeld } from '../store/ipGuard';
 import { diag } from './diag';
 
@@ -76,6 +76,15 @@ export async function lockFound(r: SavedRouter, b: BestFound, auto = false): Pro
     diag(`[best] ${ok ? 'ثبّتنا الأفضل' : 'ما ثبت الأفضل'}: ${b.key}`);
   }
   return ok ? { ok, msg: `ثبّتنا «${b.key}» ✓` } : { ok, msg: `ما نفع التثبيت على «${b.key}».${note ? `\n${note}` : ''}` };
+}
+
+/** «ثبّته واحفظه»: العضو ضغط احفظ وهو على التلقائي ← نثبّت اللي هو عليه (بنفس حماية lockFound) وبعدها نحفظه */
+export async function lockAndSave(r: SavedRouter, b: BestFound): Promise<BestRestore> {
+  const res = await lockFound(r, b);
+  await dismissFound(r); // العضو اختاره بنفسه — ما نعرض «لقينا لك تردد»
+  if (!res.ok) return res;
+  const s = await saveCurrentBest(r);
+  return s.ok ? s : { ok: false, msg: `ثبّتنا «${b.key}» ✓ بس ما قدرنا نحفظه. اضغط «احفظ إعدادي الحين» مرة ثانية.` };
 }
 
 /** العضو قفل التنبيه */
