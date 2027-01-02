@@ -24,6 +24,8 @@ import { openWay, REVIEW_URL, WAYS } from './HomeFooter';
 import { techRows, rsrpPos } from './TechCards';
 import { LinkIcon, TowerIcon } from './ReadingsHero';
 import { BoxArt, CpeArt, RouterArtKind } from './RouterArt';
+import { BandChips } from './BandChips';
+import type { BandChip } from '../utils/bandChips';
 import { useCaActivate } from './useCaActivate';
 import { Icon, IconName } from './Icon';
 import { isDark } from './theme';
@@ -207,68 +209,63 @@ export function DeckSignal({ signal, lteMhz, onDetails }: { signal: Signal | nul
 }
 
 /**
- * خليتك الحين + زر تغييرها — كانت في مربع «الخلية · الدمج · الترددات» وانشالت مع تصميم ٢٧ ديسمبر (رجعت ٣٠ ديسمبر).
+ * «اتصالك جيد»: الخلية · الدمج · الترددات + زر تغيير الخلية — رجع الشكل القديم أصغر (طلب حسن ٢ يناير) بدل كبسولة ٣٠ ديسمبر.
  * canLock = الدرايفر يثبّت الخلية بأمان؛ غيره نفتح له الأبراج بدون ما نوعده بالتغيير.
  */
-export function DeckCell({ pci, nrPci, rsrp, nrRsrp, site, locked, canLock, onPress }: {
-  pci?: string; nrPci?: string; rsrp?: number; nrRsrp?: number; site?: string; locked?: boolean; canLock?: boolean; onPress: () => void;
+export function DeckCell({ level, pci, nrPci, site, locked, ca, chips, note, main, canLock, onPress }: {
+  level: Level; pci?: string; nrPci?: string; site?: string; locked?: boolean;
+  ca: { text: string; on?: boolean; sub?: string }; chips: BandChip[]; /** «آخر دمج…» */ note?: string; /** التردد الأساسي */ main?: string; canLock?: boolean; onPress: () => void;
 }) {
-  const w = useWindowDimensions().width, tight = w < (EN_MODE ? 425 : 385), one1 = !(pci && nrPci);
-  /** الأعمدة = قوة الخلية الفعلية؛ على الجوال الضيّق (وخليتين) نشيلها عشان الرقم يبان */
-  const one = (tech: 'LTE' | 'NR', v: string, p?: number) => {
-    const nr = tech === 'NR', lv = rsrpLevel(p), on = lv === 'excellent' ? 4 : lv === 'good' ? 3 : lv === 'fair' ? 2 : lv === 'poor' ? 1 : 0;
-    return (
-      <View style={[s.clOne, { backgroundColor: isDark ? (nr ? '#2a1c5c' : '#14295c') : nr ? '#e2daf9' : '#d3e2fa' }]}>
-        <View style={s.clTech}>
-          <LinearGradient colors={TECH_G[tech]} style={s.fill} />
-          {(!tight || one1) && <View style={s.clBars}><Bars4 color="#fff" size={11} on={on} /></View>}
-          <Text style={s.clTechT} maxFontSizeMultiplier={1.05}>{nr ? '5G' : '4G'}</Text>
-        </View>
-        <Text style={[s.clNum, tight && { fontSize: 17 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} maxFontSizeMultiplier={1.05}>{v}</Text>
-      </View>
-    );
-  };
-  const btn = canLock ? 'غيّر الخلية' : 'شوف الأبراج';
+  // جوال ضيّق وأربع ترددات: سطرين ٢×٢، و«الأساسي» يكفيه اللون الأزرق — نفس الارتفاع
+  const tight = useWindowDimensions().width < 385, two = tight && chips.length > 3, sub = note || (main && !two ? `الأساسي ${main}` : '');
+  const btn = canLock ? 'غيّر الخلية' : 'شوف الأبراج', col = lvCol(level), known = level !== 'unknown';
+  const on = level === 'excellent' ? 4 : level === 'good' ? 3 : level === 'fair' ? 2 : level === 'poor' ? 1 : 0;
+  const num = (nr: boolean, v: string) => (
+    <View style={s.clOne}>
+      {!!pci && !!nrPci && <Text style={[s.clTech, { color: nr ? D.violet : D.blue }]} maxFontSizeMultiplier={1.05}>{nr ? '5G' : '4G'}</Text>}
+      <Text style={s.clNum} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={1.05}>{v}</Text>
+    </View>
+  );
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={btn} style={({ pressed }) => [s.clShadow, pressed && s.press]}>
-      <LinearGradient colors={isDark ? ['#2fb4ff', '#8a4bff', '#4a86ff', '#8f5bff'] : ['#5cc8ff', '#b07bff', '#6ba4ff', '#9a78ff']} start={{ x: 0, y: 1 }} end={{ x: 1, y: 0.6 }} style={s.clEdge}>
-        <LinearGradient colors={isDark ? ['#12305e', '#101840', '#0c1333'] : ['#d6f1ff', '#f3f1ff', '#ffffff']} start={{ x: 0, y: 0 }} end={{ x: 0.75, y: 0.5 }} style={[s.clRow, tight && { gap: 5, paddingHorizontal: 8 }]}>
-          <LinearGradient colors={isDark ? ['#2f7bff', '#9a3bff'] : ['#1f78f0', '#a435f5']} start={{ x: 0, y: 1 }} end={{ x: 1, y: 0 }} style={[s.clTile, tight && { width: 38, height: 44 }]}>
-            <Mast size={tight ? 25 : 28} />
+    <DeckCard style={s.clCard}>
+      <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={btn} style={({ pressed }) => [s.clAll, pressed && s.press]}>
+        <View style={s.clHead}>
+          <Text style={s.clTitle} numberOfLines={1} maxFontSizeMultiplier={1.1}>{known ? `اتصالك ${LEVEL_LABEL[level]}` : 'اتصالك'}</Text>
+          {known && <View><Bars4 color={col} size={16} on={on} /></View>}
+          <View style={[s.clRule, { backgroundColor: col }]} />
+          <LinearGradient colors={TECH_G.LTE} style={s.clBtn}>
+            <Text style={s.clBtnT} numberOfLines={1} maxFontSizeMultiplier={1.1}>{btn}</Text>
           </LinearGradient>
-          <View style={s.clMid}>
-            <View style={s.clTop}>
-              <Text style={s.clLbl} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={1.1}>{`${locked ? 'الخلية المثبّتة' : 'الخلية'}${site ? ' · البرج' : ''}`}</Text>
-              {!!site && <View style={s.clSite}><Text style={s.clSiteT} numberOfLines={1} maxFontSizeMultiplier={1.05}>{site}</Text></View>}
-            </View>
-            <View style={s.clNums}>
-              {!!pci && one('LTE', pci, rsrp)}
-              {!!pci && !!nrPci && !tight && <View style={s.clBar} />}
-              {!!nrPci && one('NR', nrPci, nrRsrp)}
+        </View>
+        <View style={s.clBox}>
+          <View style={[s.clCol, { flex: 1.35, paddingHorizontal: 1 }]}>
+            <Text style={s.clLbl} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.1}>{locked ? 'الخلية المثبّتة' : 'الخلية'}</Text>
+            <View style={s.clVal}>
+              {!(pci && nrPci) && <View><TowerIcon color={D.blue} size={17} /></View>}
+              {!!pci && num(false, pci)}
+              {!!nrPci && num(true, nrPci)}
               {!pci && !nrPci && <Text style={s.clNum}>—</Text>}
             </View>
+            {!!site && <Text style={s.clSub} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.1}>{`البرج ${site}`}</Text>}
           </View>
-          <View style={s.clRing}>
-            <LinearGradient colors={isDark ? ['#1f9bff', '#1d3fc4'] : ['#0a94ff', '#17279f']} start={{ x: 0, y: 0 }} end={{ x: 0.8, y: 1 }} style={[s.clBtn, tight && { paddingHorizontal: 8, gap: 3 }]}>
-              <Text style={[s.clBtnT, tight && { fontSize: 12 }]} numberOfLines={1} maxFontSizeMultiplier={1.05}>{btn}</Text>
-              {!(tight && EN_MODE) && <Mast size={tight ? 15 : 17} off={canLock} />}
-            </LinearGradient>
+          <View style={s.clDiv} />
+          <View style={s.clCol}>
+            <Text style={s.clLbl} numberOfLines={1} maxFontSizeMultiplier={1.1}>الدمج</Text>
+            <View style={s.clVal}>
+              {!!ca.on && <View><LinkIcon color={D.good} size={15} /></View>}
+              <Text style={[s.clCa, { color: ca.on ? D.good : D.sub }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1.05}>{ca.text}</Text>
+            </View>
+            {!!ca.sub && <Text style={s.clSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1.1}>{ca.sub}</Text>}
           </View>
-        </LinearGradient>
-      </LinearGradient>
-    </Pressable>
-  );
-}
-/** البرج بموجاته — off: خط مايل عليه مثل زر التصميم */
-function Mast({ size, off }: { size: number; off?: boolean }) {
-  const p = { stroke: '#fff', strokeWidth: 2.3, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, fill: 'none' };
-  return (
-    <Svg width={size} height={size} viewBox="0 0 28 28">
-      <Path d="M14 9.5L8.5 25M14 9.5L19.5 25M10.8 18.5h6.4" {...p} />
-      <Path d="M14 6a2.4 2.4 0 1 0 0 4.8 2.4 2.4 0 0 0 0-4.8z" fill="#fff" />
-      <Path d="M9.6 12.2a6 6 0 0 1 0-7.6M6 14.6a10.4 10.4 0 0 1 0-12.4" {...p} />
-      {off ? <Path d="M4 25L24 4" {...p} /> : <Path d="M18.4 12.2a6 6 0 0 0 0-7.6M22 14.6a10.4 10.4 0 0 0 0-12.4" {...p} />}
-    </Svg>
+          <View style={s.clDiv} />
+          <View style={[s.clCol, { flex: tight ? 1.35 : 1.75, paddingHorizontal: 0 }]}>
+            <Text style={s.clLbl} numberOfLines={1} maxFontSizeMultiplier={1.1}>الترددات</Text>
+            <View style={[s.clChips, two && { width: 72 }]}>{chips.length ? <BandChips chips={chips} max={5} center /> : <Text style={[s.clNum, { textAlign: 'center' }]}>—</Text>}</View>
+            {!!sub && <Text style={s.clSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1.1}>{sub}</Text>}
+          </View>
+        </View>
+      </Pressable>
+    </DeckCard>
   );
 }
 
@@ -491,25 +488,24 @@ export function DeckRate() {
 }
 
 const s = sheet({
-  clShadow: { borderRadius: 36, shadowColor: isDark ? '#6a5cff' : '#5b6bff', shadowOpacity: isDark ? 0.45 : 0.32, shadowRadius: 12, shadowOffset: { width: 0, height: isDark ? 0 : 6 }, elevation: isDark ? 0 : 5, backgroundColor: isDark ? '#0c1333' : '#f3f1ff' },
-  clEdge: { borderRadius: 36, padding: 2 },
-  clRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 6, borderRadius: 34, paddingVertical: 10, paddingHorizontal: 9 },
-  clTile: { width: 41, height: 48, borderRadius: 15, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: isDark ? '#ffffff33' : '#ffffff' },
-  clMid: { flex: 1, minWidth: 0, gap: 6 },
-  clTop: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 5 },
-  clLbl: { color: D.sub, fontSize: 12.5, fontWeight: '800', flexShrink: 1 },
-  clSite: { borderRadius: 10, paddingHorizontal: 7, paddingVertical: 1, backgroundColor: isDark ? '#26356e' : '#dfe4f8' },
-  clSiteT: { color: D.text, fontSize: 12.5, fontWeight: '900' },
-  clNums: { flexDirection: 'row-reverse', gap: 3, alignItems: 'center', justifyContent: 'center' },
-  clOne: { flexDirection: 'row-reverse', gap: 3, alignItems: 'center', justifyContent: 'center', flexShrink: 1, borderRadius: 12, paddingHorizontal: 4, paddingVertical: 5 },
-  clTech: { flexDirection: 'row-reverse', alignItems: 'center', borderRadius: 8, overflow: 'hidden' },
-  clBars: { backgroundColor: '#00000038', paddingHorizontal: 3, alignSelf: 'stretch', justifyContent: 'center' },
-  clTechT: { color: '#fff', fontSize: 11, fontWeight: '900', paddingHorizontal: 4, paddingVertical: 3 },
-  clNum: { color: D.text, fontSize: 17, fontWeight: '900', flexShrink: 1 },
-  clBar: { width: 1.5, height: 20, borderRadius: 1, backgroundColor: isDark ? '#3a4a86' : '#cdd2ee' },
-  clRing: { borderRadius: 26, padding: 2, backgroundColor: isDark ? '#ffffff22' : '#ffffffcc' },
-  clBtn: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 4, borderRadius: 24, paddingHorizontal: 9, minHeight: 50 },
+  clCard: { padding: 8 },
+  clAll: { gap: 7 },
+  clHead: { flexDirection: 'row-reverse', alignItems: 'center', gap: 7, paddingHorizontal: 4 },
+  clTitle: { color: D.text, fontSize: 15, fontWeight: '900', flexShrink: 1 },
+  clRule: { flex: 1, height: 2, borderRadius: 1, opacity: 0.45 },
+  clBtn: { borderRadius: 11, paddingHorizontal: 13, minHeight: 32, justifyContent: 'center' },
   clBtnT: { color: '#fff', fontSize: 12.5, fontWeight: '900' },
+  clBox: { flexDirection: 'row-reverse', paddingBottom: 2 },
+  clCol: { flex: 1, minWidth: 0, alignItems: 'center', gap: 2, paddingHorizontal: 3 },
+  clDiv: { width: 1, backgroundColor: D.div, marginVertical: 3 },
+  clLbl: { color: D.sub, fontSize: 11, fontWeight: '700' },
+  clVal: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 22, maxWidth: '100%' },
+  clChips: { alignSelf: 'center', width: '100%', minHeight: 22, justifyContent: 'center' },
+  clOne: { flexDirection: 'row-reverse', alignItems: 'center', gap: 3, flexShrink: 1 },
+  clTech: { fontSize: 10, fontWeight: '900' },
+  clNum: { color: D.text, fontSize: 16, fontWeight: '900', flexShrink: 1 },
+  clCa: { fontSize: 14.5, fontWeight: '900', flexShrink: 1 },
+  clSub: { color: D.sub, fontSize: 10.5, fontWeight: '700', textAlign: 'center' },
   press: { opacity: 0.8 },
   fill: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 },
 

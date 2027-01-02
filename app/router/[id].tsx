@@ -86,7 +86,7 @@ import { useAssistantUnlocked } from '../../src/assistant/store';
 import { WelcomeTour } from '../../src/ui/WelcomeTour';
 import { AssistantFab } from '../../src/ui/AssistantOrb';
 
-import { sheet, tr } from '../../src/i18n';import { LabelCard } from '../../src/ui/LabelCard';
+import { L, sheet, tr } from '../../src/i18n';import { LabelCard } from '../../src/ui/LabelCard';
 import { rememberBands } from '../../src/store/bandsAvail';
 import { probeEsimOnce } from '../../src/services/esimProbe';
 import { probeCaSigOnce } from '../../src/services/caSigProbe';
@@ -1223,7 +1223,12 @@ export default function RouterDashboard() {
           <>
             <DeckSignal signal={signal} lteMhz={lteMhz} onDetails={() => router.push(`/details/${info.id}` as Href)} />
             <DeckCell
-              pci={signal?.pci ? String(signal.pci) : undefined} nrPci={signal?.nrPci ? String(signal.nrPci) : undefined} rsrp={signal?.rsrp} nrRsrp={signal?.nrRsrp}
+              pci={signal?.pci ? String(signal.pci) : undefined} nrPci={signal?.nrPci ? String(signal.nrPci) : undefined}
+              level={level} chips={heroChips}
+              ca={nrCc >= 2 ? { text: '5G ×2', on: true, sub: 'دمج 5G مزدوج' }
+                : caCount > 1 ? { text: L('مدموج', 'On'), on: true, sub: caShrunk && lastCa ? `${caCount} الحين · وقت التحميل ${lastCa.n}` : `${caCount} نواقل` }
+                  : caIdle ? { text: 'جاهز', sub: 'وقت التحميل' } : { text: 'تردد واحد' }}
+              note={chipsNote} main={bands[0]}
               site={signal?.pci && enbOf(signal) ? String(enbOf(signal)) : undefined}
               locked={!!lock?.pci} canLock={feat.cellLock} onPress={to('towers')}
             />
