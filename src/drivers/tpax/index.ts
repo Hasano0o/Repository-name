@@ -1,8 +1,8 @@
 /**
- * TP-Link Archer AX / BE / C6 الجديد (واي فاي بدون شريحة) — ٣٠ ديسمبر ٢٠٢٦. دخول + قراءة بس، بدون أي أمر كتابة. التفاصيل في parse.ts.
- * الكلمة = كلمة صفحة الراوتر (نفس تطبيق Tether)، بدون اسم مستخدم. لسا ما انجرّب على راوتر حقيقي.
+ * TP-Link Archer AX / BE / C6 الجديد (واي فاي بدون شريحة) — ٣٠ ديسمبر ٢٠٢٦. دخول + قراءة، والكتابة UPnP والأنوار بس (٣ يناير). التفاصيل في parse.ts.
+ * الكلمة = كلمة صفحة الراوتر (نفس تطبيق Tether)، بدون اسم مستخدم. الدخول والقراءة مجرّبة على AX12 و AX10 و AX53 و AX55؛ أوامر الكتابة لسا ما انجرّبت.
  */
-import { RouterDriver, Capability, DeviceDetails, ConnectedDevice, Uplink } from '../types';
+import { RouterDriver, Capability, DeviceDetails, ConnectedDevice, RouterExtras, Traffic, Uplink, WifiRadio } from '../types';
 import { sha256 } from '@noble/hashes/sha2';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
 import { http } from '../http';
@@ -12,15 +12,24 @@ import { isBadPassword, markBadPassword } from '../zte/formulaStore';
 import type { ModelProfile } from '../models';
 import { tpGenKeys, tpRsaPad } from '../tplink/crypto';
 import { decoKey, decoScrub } from '../deco/parse';
-import { AxCrypt, AxMode, axBody, axDevices, axFallback, axHash, axIsPage, axLogin, axMode, axName, axOpen, axPageModel, axUplink } from './parse';
+import { AX, AxCrypt, AxMode, axAlive, axExtras, axLoad, AxLoad, axRadios, axRate, axWrite, axBody, axDevices, axFallback, axHash, axIsPage, axLogin, axMode, axName, axOpen, axPageModel, axUplink } from './parse';
 
 interface AxSession extends AxCrypt { stok: string; proto: 'http' | 'https'; fp: string; at: number; model?: string }
 /** نفس الراوتر ونفس الكلمة من نسخة ثانية ← نكمّل على الجلسة (الراوتر يقبل جلسة وحدة) */
 const SHARED = new Map<string, AxSession>();
 const SHARED_AGE = 4 * 60 * 1000;
-const READ = 'operation=read';
+const READ = 'operation=read', LOAD = 'operation=load';
 const ALL = 'admin/status?form=all', FW = 'admin/firmware?form=upgrade';
-const DUMP = [ALL, FW, 'admin/status?form=internet', 'admin/network?form=wan_ipv4_status', 'admin/system?form=sysmode', 'device_config?form=config'];
+const CONFIG = 'device_config?form=config';
+/** قراءة بس. اللي مو موجود في الموديل يرد «no such callback» وما يضر */
+const DUMP = [ALL, FW, 'admin/status?form=internet', 'admin/system?form=sysmode', CONFIG, 'admin/status?form=perf', 'admin/status?form=router',
+  'admin/network?form=status_ipv4', 'admin/network?form=wan_ipv4_dynamic', AX.upnp, AX.led, AX.ledNight, 'admin/firmware?form=auto_upgrade', 'admin/reboot?form=set',
+  'admin/wireless?form=wireless_2g', 'admin/wireless?form=wireless_5g', 'admin/wireless?form=guest', 'admin/wireless?form=guest_2g', 'admin/wireless?form=guest_5g',
+  'admin/nat?form=dmz', 'admin/dhcps?form=setting', 'admin/access_control?form=enable', 'admin/access_control?form=mode', 'admin/smart_network?form=qos'];
+const DUMP_LOAD = [AX.upnpMaps, 'admin/nat?form=vs', 'admin/dhcps?form=reservation', 'admin/dhcps?form=client', 'admin/access_control?form=black_list'];
+const CLIENTS = 'admin/smart_network?form=game_accelerator', LOAD_DEVICE = 'operation=loadDevice';
+/** ملفات واجهة الراوتر الثابتة — تنفتح بدون دخول وبدون تشفير */
+const STATIC = /^\/($|index\.html$|webpages\/[\w./-]+\.(html|js)$)/;
 const dumpPath = (p: string) => `/_bandly/tpax/${p.replace(/^admin\//, '').replace('?form=', '_')}.txt`;
 
 export class TplinkAxDriver implements RouterDriver {
@@ -33,6 +42,8 @@ export class TplinkAxDriver implements RouterDriver {
   private creds: { user: string; password: string } | null = null;
   private reloginAt = 0;
   private model = '';
+  /** آخر رد من جلسة شغّالة (حتى لو رفض الطلب نفسه) */
+  private alive = false;
 
   private base() { return `${this.proto}://` + this.host.replace(/^https?:\/\//, '').replace(/\/+$/, ''); }
   private async post(path: string, body: string, stok = '', timeout = 12000): Promise<{ status: number; j: any }> {
@@ -80,7 +91,7 @@ export class TplinkAxDriver implements RouterDriver {
     const key = this.model.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     return {
       id: 'tplink-ax' + (key ? '-' + key : ''), label: this.name, brand: 'tplink', tech: '4G', writeUnverified: true,
-      note: 'راوتر واي فاي بدون شريحة — ما فيه إشارة ولا ترددات نقرأها. المتاح للحين: الأجهزة المتصلة ونوع شبكة كل جهاز.',
+      note: 'راوتر واي فاي بدون شريحة — ما فيه إشارة ولا ترددات نقرأها. المتاح للحين: الأجهزة المتصلة، حالة الواي فاي، UPnP والأنوار.',
     };
   }
 
@@ -145,22 +156,24 @@ export class TplinkAxDriver implements RouterDriver {
   }
 
   /** null = الجلسة راحت أو الراوتر رفض القراءة */
-  private async once(path: string): Promise<any | null> {
+  private async once(path: string, body = READ): Promise<any | null> {
     const x = this.s;
+    this.alive = false;
     if (!x) return null;
-    const r = await this.post(path, axBody(x, READ), x.stok);
+    const r = await this.post(path, axBody(x, body), x.stok);
     const d = r.status === 200 ? axOpen(x, r.j) : null;
+    this.alive = axAlive(d);
     if (!d?.success) { diag(`[tpax] ${path} → ${r.status} · ${String(d?.errorcode ?? r.j?.errorcode ?? '؟').slice(0, 40)}`); return null; }
     x.at = Date.now();
     return d.data ?? {};
   }
   /** الجلسة راحت (دخول من Tether يطلّعنا) ← دخول جديد مرة كل دقيقتين بالكثير */
-  private async read(path: string): Promise<any> {
-    let r = await this.once(path);
-    if (!r && this.creds && Date.now() - this.reloginAt >= 120_000) {
+  private async read(path: string, body = READ): Promise<any> {
+    let r = await this.once(path, body);
+    if (!r && !this.alive && this.creds && Date.now() - this.reloginAt >= 120_000) {
       this.reloginAt = Date.now();
       await this.login(this.host, this.creds.user, this.creds.password, { fresh: true });
-      r = await this.once(path);
+      r = await this.once(path, body);
     }
     if (!r) throw new Error('الراوتر ما رد على القراءة — جرّب بعد شوي');
     return r;
@@ -176,13 +189,60 @@ export class TplinkAxDriver implements RouterDriver {
     return { model: this.name, software: fw?.firmware_version ? String(fw.firmware_version) : undefined, hardware: fw?.hardware_version ? String(fw.hardware_version) : undefined, wanIp: w?.wanIp };
   }
   async getDevices(): Promise<ConnectedDevice[]> { return axDevices(await this.read(ALL)); }
+  private load: AxLoad | null = null;
+  private rate: { down: number; up: number; at: number } | null = null;
+  private wan: { secs: number; at: number } | null = null;
+  async getTraffic(): Promise<Traffic> {
+    const now = axLoad(await this.read(CLIENTS, LOAD_DEVICE), Date.now());
+    if (!now) throw new Error('راوترك ما يعطي السرعة الحية');
+    const was = this.load;
+    if (!was || now.at - was.at > 60_000) { this.load = now; this.rate = null; }
+    else if (now.at - was.at >= 1500) {
+      const r = axRate(was, now);
+      if (r) {
+        // أول قياس ينكتب في التشخيص — نعرف منه وحدة السرعة اللي يعطيها الراوتر
+        if (!this.rate) diag(`[tpax] السرعة: من الاستهلاك ${Math.round(r.down + r.up)} بايت/ث · الراوتر يقول ${now.down}/${now.up}`);
+        this.rate = { ...r, at: now.at }; this.load = now;
+      } else if (now.down + now.up === 0 || now.at - was.at > 20_000) { this.rate = { down: 0, up: 0, at: now.at }; this.load = now; }
+    }
+    if (!this.rate) throw new Error('نقيس السرعة — القراءة الجاية تطلع');
+    if (!this.wan || Date.now() - this.wan.at > 120_000) {
+      const up = Number((await this.once(ALL).catch(() => null))?.wan_ipv4_uptime);
+      this.wan = { secs: Number.isFinite(up) && up > 0 ? up : 0, at: Date.now() };
+    }
+    return { downBytesPerSec: this.rate.down, upBytesPerSec: this.rate.up, connectedSecs: this.wan.secs ? Math.round(this.wan.secs + (Date.now() - this.wan.at) / 1000) : 0 };
+  }
+  async getWifiRadios(): Promise<WifiRadio[]> { return axRadios(await this.read(ALL)); }
+
+  /* ═══ مركز التحكم ═══ */
+  async getExtras(): Promise<RouterExtras> {
+    const all = await this.read(ALL), opt = (p: string, b = READ) => this.once(p, b).catch(() => null);
+    const upnp = await opt(AX.upnp);
+    return axExtras(all, { upnp, maps: upnp?.enable === 'on' ? await opt(AX.upnpMaps, LOAD) : null, led: await opt(AX.led), night: await opt(AX.ledNight) });
+  }
+  /** نقرأ أول (الجلسة حيّة والإعداد موجود في هالموديل) وبعدها نكتب مرة وحدة */
+  private async write(path: string, make: (now: any) => Record<string, string>): Promise<void> {
+    const now = await this.read(path);
+    if (now.enable !== 'on' && now.enable !== 'off') throw new Error('راوترك ما أعطانا هالإعداد — ما غيّرنا شي');
+    if (!(await this.once(path, axWrite(make(now))))) throw new Error('الراوتر ما قبل التغيير — جرّبه من صفحة الراوتر');
+  }
+  async setUpnp(on: boolean): Promise<void> { await this.write(AX.upnp, () => ({ enable: on ? 'on' : 'off' })); }
+  async setLed(on: boolean): Promise<void> { await this.write(AX.led, () => ({ enable: on ? 'on' : 'off' })); }
+  async setLedNight(on: boolean, start: string, end: string): Promise<void> {
+    await this.write(AX.ledNight, now => ({ enable: on ? 'on' : 'off', time_start: start, time_end: end, ledpm_support: String(now.ledpm_support ?? 'yes') }));
+  }
   async getUplink(): Promise<Uplink | null> { return axUplink(await this.read(ALL)); }
 
-  afterLoginPages(): string[] { return DUMP.map(dumpPath); }
+  afterLoginPages(): string[] { return [...DUMP, ...DUMP_LOAD, CLIENTS].map(dumpPath); }
   async fetchAuthPage(path: string): Promise<{ ok: boolean; status: number; text: string; type: string }> {
-    const p = DUMP.find(x => dumpPath(x) === path);
-    if (!p) return { ok: false, status: 0, text: '', type: '' };
-    const r = await this.read(p).catch(() => null);
+    if (STATIC.test(path)) {
+      const r = await http(this.base() + path, { method: 'GET', headers: { Referer: `${this.base()}/webpages/index.html` } }, 20000);
+      return { ok: r.ok, status: r.status, text: await r.text(), type: r.headers.get('content-type') || '' };
+    }
+    const p = [...DUMP, ...DUMP_LOAD, CLIENTS].find(x => dumpPath(x) === path);
+    if (!p) return { ok: false, status: 404, text: '', type: '' };
+    // device_config بدون جلسة وبدون تشفير مثل الصفحة — مع stok يرد «no such callback» (AX12)
+    const r = p === CONFIG ? (await this.post(p, READ).catch(() => null))?.j?.data : await this.read(p, p === CLIENTS ? LOAD_DEVICE : DUMP_LOAD.includes(p) ? LOAD : READ).catch(() => null);
     return { ok: true, status: 200, text: r ? JSON.stringify(decoScrub(r), null, 1) : '(فاضي)', type: 'text/plain' };
   }
 }

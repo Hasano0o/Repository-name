@@ -12,8 +12,8 @@ const NOTFOUND = /<title>\s*40[134]\b|404 Not Found|403 Forbidden|Page Not Found
 const LOGIN_FORM = /type=["']?password/i;
 
 export function isRealFile(f: DumpFileLite): boolean {
-  // tpsu: ردود الراوتر نفسه بعد الدخول محفوظة بهالمسار (MR505 ٢٩ ديسمبر: وصلت كلها وانحسبت صفر)
-  if ((/^\/_bandly\//.test(f.p) && !/^\/_bandly\/tpsu\//.test(f.p)) || f.p === '/' || f.p === '/index.html') return false;
+  // tpsu/tpax/deco: ردود الراوتر نفسه بعد الدخول محفوظة بهالمسار (MR505 ٢٩ ديسمبر و AX12 ٢ يناير: وصلت كلها وانحسبت صفر)
+  if ((/^\/_bandly\//.test(f.p) && !/^\/_bandly\/(tpsu|tpax|deco)\//.test(f.p)) || f.p === '/' || f.p === '/index.html') return false;
   const t = f.t ?? '';
   if (t.trim().length < 40) return false;
   if (NOTFOUND.test(t)) return false;

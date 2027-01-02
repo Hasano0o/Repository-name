@@ -34,6 +34,13 @@ const MAX_TOTAL = 14_000_000;
 /** Angular يبني نسختين من نفس الكود (es2015 + es5 للمتصفحات القديمة) — نسحب وحدة بس */
 const ES5_TWIN = /-es5\.[0-9a-f]{16,}\.js$/i;
 const MAX_FILES = 150; // صفحات RequireJS (ZTE) فيها موديول لكل شاشة
+/**
+ * TP-Link الجديد (/webpages/js/ — Vite): كل شاشة ملف + ملف صغير فيه أوامرها. AX1500 و BE3600 وصلوا ١٥٠ ملف بالضبط:
+ * ٣٠ ترجمة + مكتبات الواجهة أكلت الحد وضاعت ملفات الأوامر (wirelessService · guestNetwork · reboot) ← حد أكبر ونتخطى الترجمات.
+ */
+const MAX_FILES_TPWEB = 600;
+const TPWEB = /^\/webpages\/js\//;
+export const TPWEB_SKIP = /^\/webpages\/(locale\/(?!en_US)|js\/([a-z]{2}_[A-Z]{2}-|su-|vendor-))/;
 // الحد بالبايت (UTF-8) مو بالحرف — العربي ٢–٣ بايت للحرف. ٣٠٠ ك ← بعيد عن حد nginx (١ ميقا)
 const PART = 300_000;
 /** طول النص بالبايت (UTF-8) — بدون TextEncoder (ناقص في بعض نسخ RN) */
@@ -427,6 +434,7 @@ export async function collectRouterFiles(host: string, onStep?: (n: number) => v
   const queue: string[] = opts?.start?.length ? [...opts.start] : ['/'];
   const misses: string[] = [];
   let total = 0;
+  let maxFiles = MAX_FILES;
   let homeSample = '';
   let homeLen = 0;
   /** بصمة كل محتوى جمعناه ← أول مسار جاب هالمحتوى */
@@ -446,10 +454,12 @@ export async function collectRouterFiles(host: string, onStep?: (n: number) => v
     if (opts?.afterLogin || authFetch || hasLoginForm(files)) break;
     for (const g of LOGIN_GUESS) if (!seen.has(g) && !queue.includes(g)) queue.push(g);
   }
-  while (queue.length && files.length < MAX_FILES && total < MAX_TOTAL) {
+  while (queue.length && files.length < maxFiles && total < MAX_TOTAL) {
     const p = queue.shift()!;
     if (seen.has(p)) continue;
     seen.add(p);
+    if (TPWEB_SKIP.test(p)) continue;
+    if (TPWEB.test(p)) maxFiles = MAX_FILES_TPWEB;
     if (SKIP.test(p)) { skipped.push(p); continue; }
     if (LOOP_PATH.test(p)) { skipped.push(`${p} (مسار مكرر)`); continue; }
     // LuCI بعد الدخول: روابط القائمة فيها خروج/إعادة تشغيل/ضبط مصنع… — ما نفتحها (الخروج يقتل الجلسة ونخسر الباقي)
@@ -572,7 +582,7 @@ export async function collectRouterFiles(host: string, onStep?: (n: number) => v
     if (live) { files.push({ p: '/_bandly/live.txt', t: live }); onStep?.(files.length); }
   } catch {}
   // ملخص للمبرمج: وش العائلة المحتملة، وين صفحة الدخول، وش ناقص — عشان ما نرجع نطلب من العضو
-  try { files.push({ p: '/_bandly/summary.txt', t: dumpSummary(base, files, [...new Set(misses)], { afterLogin: !!opts?.afterLogin, full: files.length >= MAX_FILES || total >= MAX_TOTAL }) }); } catch {}
+  try { files.push({ p: '/_bandly/summary.txt', t: dumpSummary(base, files, [...new Set(misses)], { afterLogin: !!opts?.afterLogin, full: files.length >= maxFiles || total >= MAX_TOTAL }) }); } catch {}
   return { files, skipped: [...new Set(skipped), ...topMisses([...new Set(misses)])] };
 }
 

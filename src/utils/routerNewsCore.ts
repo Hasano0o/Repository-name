@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'towers' | 'celllock' | 'labs' | 'settings' | 'pro';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2027-01-03', drivers: ['tplink-ax'], go: 'router', text: 'TP-Link Archer: السرعة الحية، UPnP والأنوار وحالة الواي فاي (تجريبي)' },
   { at: '2027-01-03', drivers: '*', icon: '📱', title: 'فحص شريحتي', text: 'من الرئيسية: شبكة جوالك واللعب والمقاطع، بدون راوتر' },
   { at: '2027-01-02', drivers: '*', go: 'router', icon: '🎛️', title: 'ولّف على كيفك', text: 'أفضل إعداد صار اسمه ولّف على كيفك' },
   { at: '2027-01-02', drivers: '*', title: 'الضبط الشامل أوضح', icon: '⏱️', text: 'وقت التجربة تشوف النسبة ورقم التجربة وكم باقي' },
