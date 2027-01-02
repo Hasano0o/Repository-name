@@ -256,6 +256,19 @@ export function HomeFooter({ onExplore }: { onExplore: () => void }) {
         <Svg width={20} height={20} viewBox="0 0 24 24"><Path d="M13.5 2L4.5 13.5h6L9.5 22l10-12.5h-6.5z" fill="#fdb528" stroke="#fdb528" strokeWidth={1.5} strokeLinejoin="round" /></Svg>
         <Text style={s.headTxt}>أدوات سريعة</Text>
       </View>
+      {/* الجوال نفسه بدون راوتر (حسن ٢ يناير ٢٠٢٧) — الويندوز ما فيه شريحة */}
+      {!desktop && (
+        <Pressable onPress={() => router.push('/simcheck' as Href)} accessibilityRole="button" style={({ pressed }) => pressed && s.pressed}>
+          <DeckCard line={D.lineV} style={s.rate}>
+            <View style={[s.rowIcon, { backgroundColor: isDark ? '#0a5444' : '#c6f2dd' }]}><Icon name="phone" size={22} color={isDark ? '#4af0a8' : '#0a9058'} stroke={2.2} /></View>
+            <View style={s.rowTxt}>
+              <Text style={s.rowLabel}>فحص شريحتي</Text>
+              <Text style={s.rowValue} numberOfLines={1}>شبكتك واللعب والمقاطع، بدون راوتر</Text>
+            </View>
+            {back}
+          </DeckCard>
+        </Pressable>
+      )}
       <View style={s.tiles}>
         <Tile title="وضع الفني" sub="تحليل وتفاصيل" color={isDark ? '#22c8ff' : '#0b95e0'} icon={c => <Icon name="aim" size={24} color={c} stroke={2.4} />}
           onPress={() => (desktop?.openTech ? desktop.openTech() : router.push('/tech' as Href))} />
