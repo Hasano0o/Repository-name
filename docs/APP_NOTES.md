@@ -347,7 +347,8 @@ Bandly: تطبيق Expo (SDK 57، expo-router، TypeScript strict) يدير را
 - `src/drivers/zteufi/tozed.ts` · `tests/zltTozed.test.ts`. من فيديو عضو (السودان، جواله nubia NX729J، فيرموير P11H_1.02.5، 192.168.0.1) + كود صفحة `archive/router-Model-AWT-M30T-1212-1506.zip` (نفس العائلة: يذكر p11g/p11me/p21k، وTozed بالاسم). ملفات P11H نفسه **ما وصلت**.
 - الراوتر كان يقطع طلب درايفر Cool4G (`cr_version` بدون `isTest`) في P11H وM30T الاثنين ← نرسل طلبات الصفحة بالحرف. هالسبب مرجّح، ما تأكد على راوتر.
 - قراءة بس. صيغة كلمة الدخول تنقرا من `js/service.js` حقه، وتنكتب في التشخيص `[zlt-tozed] صيغة الدخول`.
-- المرحلة ٢ بعد ملفاته: `LOCK_FREQUENCY` (صفحة Cell Locking موجودة عنده؛ بعدها إعادة تشغيل) · `TZ_SET_LOCK_BAND` (صفحة الترددات ما ظهرت في قائمته).
+- **المرحلة ٢ (٢ يناير ٢٠٢٧، من `archive/router-ZLT-V3T-4G-FULL-1231-2105.zip`):** كل الأوامر من service.js + الصفحات، و`js/util.js` من ملف M30T (الرسائل UCS2 hex · السرعة بايت/ث). التحليل `tozedParse.ts`، الاختبار `zltTozedWrite.test.ts`. الملصق «P10+» = نفس واجهة V3T. V3T فيه B40 بس ← ما فيه تثبيت ترددات. تثبيت الخلية يحتاج إعادة تشغيل (`quickDecide` يستثنيه). «ليش الشبكة ما تطلع» = `tzWhyHidden` (HideSSID · قناة 12–14 · ACL=1 · الحد). ناقص: تحديد السرعة (`ADD_RATE_LIMIT` وحدته مو معروفة — نجمع rate_limit.html) · البحث عن أبراج. **ما انجرّب ميداني.**
+- قديم: `LOCK_FREQUENCY` (صفحة Cell Locking موجودة عنده؛ بعدها إعادة تشغيل) · `TZ_SET_LOCK_BAND` (صفحة الترددات ما ظهرت في قائمته).
 
 ## ترددات الشركات حسب الدولة (٣٠ ديسمبر)
 - `src/utils/operatorCore.ts` (القوائم والتعرّف) · `src/store/operator.ts` (الحفظ). السعودية: زين/موبايلي/stc · الكويت: `zain-kw`/`ooredoo-kw`/`stc-kw` (القائمة من عضو كويتي + B7 احتياط من مواقع عامة).

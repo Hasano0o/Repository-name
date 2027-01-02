@@ -55,5 +55,5 @@ export const DECIDE_MS = 20_000;
  * وهواوي ثاني نفس اليوم أخذ ٢٥–٢٨ث لين رجعت الخدمة بعد تثبيت B1 وبعد التلقائي. الفحص التلقائي للأبراج باقي على ٢٠ث.
  */
 export const CHOSEN_MS = 60_000;
-export const quickDecide = (driverId: string) => driverId !== 'zte' && driverId !== 'zte-ng';
+export const quickDecide = (driverId: string) => driverId !== 'zte' && driverId !== 'zte-ng' && driverId !== 'zlt-tozed';
 export const settleMsFor = (driverId: string) => SETTLE_MS[driverId] ?? 2 * 60_000;

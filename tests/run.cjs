@@ -124,7 +124,7 @@ const files = [
   'src/drivers/nokia/index.ts',
   'src/drivers/nokia/fwa.ts',
   'src/drivers/zteufi/index.ts',
-  'src/drivers/zteufi/reqproc.ts', 'src/drivers/zteufi/tozed.ts',
+  'src/drivers/zteufi/reqproc.ts', 'src/drivers/zteufi/tozed.ts', 'src/drivers/zteufi/tozedParse.ts',
   'src/drivers/zteufi/ghost.ts', 'src/drivers/pageSig.ts', 'src/utils/gapWatch.ts',
   'src/drivers/jrd/crypto.ts',
   'src/drivers/jrd/index.ts',
