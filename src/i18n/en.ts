@@ -549,6 +549,8 @@ export const EN: Record<string, string> = {
   "الراوتر عطانا رقم هالخلية بدون رقم قناتها، والتثبيت يحتاجه. لو تعرف القناة اكتبها في «قفل الخلية».": "The router gave this cell's number without its channel, which locking needs. If you know the channel, type it in “Cell lock”.",
   "اختر خليتك من القائمة أو اكتب أرقامها، ونثبّت الراوتر عليها.": "Choose your cell from the list or type its numbers, and we lock the router to it.",
   "افتح قفل الخلية": "Open cell lock",
+  "وقفل الخلية": "& cell lock",
+  "هواوي: إصلاح رجوع القفل بعد ما الراوتر يقبله، وفك قفل خلية 5G": "Huawei: fixed locks being undone after the router accepted them, and unlocking 5G cells",
   "التثبيت": "Lock",
   "قفل البرج تثبيت": "tower lock cell lock",
   "تقفل على خلية تعرف أرقامها، حتى لو ما هي ظاهرة في القائمة الحين. اكتب رقم القناة والخلية، والتردد يطلع لحاله.": "Lock to a cell whose numbers you know, even if it isn't listed now. Type the channel and cell number; the band appears by itself.",

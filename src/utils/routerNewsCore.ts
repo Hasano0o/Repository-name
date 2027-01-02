@@ -13,6 +13,7 @@ export interface RouterNews {
 export type NewsGo = 'router' | 'device' | 'towers' | 'celllock' | 'labs' | 'settings' | 'pro';
 
 export const ROUTER_NEWS: RouterNews[] = [
+  { at: '2027-01-02', drivers: ['huawei-lte'], go: 'towers', text: 'هواوي: إصلاح رجوع القفل بعد ما الراوتر يقبله، وفك قفل خلية 5G' },
   { at: '2027-01-02', drivers: '*', go: 'celllock', icon: '🔒', title: 'قفل الخلية', text: 'نافذة جديدة: اختر خليتك من القائمة ونقول لك أي وحدة أنسب' },
   { at: '2027-01-02', drivers: '*', icon: '⭐', title: 'إعداداتي الممتازة', text: '«احفظ إعدادي الحين»: لو راوترك على التلقائي نثبّت اللي أنت عليه ونحفظه' },
   { at: '2027-01-02', drivers: ['srt'], go: 'labs', text: 'SRT858M: دمج الشبكتين، وحد الاستهلاك وتصفيره (تجريبي)' },

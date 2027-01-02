@@ -37,7 +37,7 @@ import { NetStandard, standardOf, standardBody, standardFullBody } from './netSt
 import { LockSnapshot, restoreMismatch } from '../lockSnapshot';
 import { HuaweiLockData, parseNetModeFields, netModeBody, netModeDiff, lockDiffForMode, lockRestoreBody, huaweiSummary } from './lockState';
 import { parseOpCellLock, OP_CELL_LOCK_MSG } from './opCellLock';
-import { buildCellLockBody, buildUnlockBody, lockMatches, parseCellLocks, parseLockRaw, LockRaw, Tech as CellTech, bandLockSection, buildChannelLockBody, channelMatches, lockKindOf } from './cellLock';
+import { buildCellLockBody, buildTechUnlockBody, buildUnlockBody, lockMatches, parseCellLocks, parseLockRaw, LockRaw, Tech as CellTech, bandLockSection, buildChannelLockBody, channelMatches, lockKindOf } from './cellLock';
 
 /**
  * شكل رد challenge_login للتشخيص — أسماء الخانات وأطوالها، والأرقام الصغيرة (iterations…) بقيمها.
@@ -2193,6 +2193,22 @@ export class HuaweiDriver implements RouterDriver {
   private async readCellLockStrict(): Promise<LockRaw> {
     return parseLockRaw(await this.get('net/lock-freq'));
   }
+  /**
+   * قراءة التأكيد بعد ما الراوتر قبل أمر القفل: المودم ينشغل وهو ينتقل للخلية وما يرد ثواني.
+   * ٢ يناير ٢٠٢٧ (050620، خلية 308): POST OK بعد ٥ث، والقراءة بعدها علّقت ٨ث ← حسبناها رفض ورجّعنا تثبيت انقبل.
+   * ما نعيد الأمر — نعيد القراءة بس (لين ٤٠ث). خطأ صريح من الراوتر غير «مشغول» 100006 ← يرمي على طول.
+   */
+  private async readLockAfterWrite(): Promise<LockRaw> {
+    const until = Date.now() + 40_000;
+    for (let i = 0; ; i++) {
+      try { return await this.readCellLockStrict(); } catch (e) {
+        if (e instanceof HuaweiError && e.code !== '100006') throw e;
+        if (i >= 9 || Date.now() >= until) throw e;
+        diag('[huawei] القفل انقبل والراوتر مشغول — نعيد قراءة التأكيد');
+        await new Promise(r => setTimeout(r, 2000));
+      }
+    }
+  }
   async getCellLocks(): Promise<CellLockState[]> {
     return parseCellLocks(await this.readCellLockRaw());
   }
@@ -2402,7 +2418,7 @@ export class HuaweiDriver implements RouterDriver {
       await new Promise(r => setTimeout(r, 2500));
       let locks: CellLockState[];
       try {
-        locks = parseCellLocks(await this.readCellLockStrict());
+        locks = parseCellLocks(await this.readLockAfterWrite());
       } catch {
         // الراوتر قبل الأمر وما نقدر نتأكد وش صار — ما نعيد أوامر بعمى.
         // (بدون noChange: safeApply يرجّع الإعداد السابق)
@@ -2466,7 +2482,7 @@ export class HuaweiDriver implements RouterDriver {
     await new Promise(r => setTimeout(r, 2500));
     let after: LockRaw;
     try {
-      after = await this.readCellLockStrict();
+      after = await this.readLockAfterWrite();
     } catch {
       throw new Error('الراوتر قبل أمر قفل القناة لكن ما قدرنا نتأكد من النتيجة.');
     }
@@ -2474,7 +2490,17 @@ export class HuaweiDriver implements RouterDriver {
   }
   async unlockCell(tech?: 'LTE' | 'NR') {
     if (this.lockFreqDead) return; // الموديل ما يدعم قفل الخلية
-    const body = buildUnlockBody(tech);
+    let body = buildUnlockBody(tech);
+    if (tech) {
+      // ما قدرنا نقرأ ← ما نرسل: طلب القسمين بدون ما نعرف الثاني يمسح قفله
+      try {
+        const mode = tag(await this.get('net/net-mode'), 'NetworkMode') ?? '';
+        body = buildTechUnlockBody(tech, await this.readCellLockStrict(), mode);
+      } catch (e) {
+        if (await this.lockFreqUnsupported(e)) return;
+        throw noChange('ما قدرنا نقرأ القفل الحالي من الراوتر، فما غيّرنا شي. جرّب مرة ثانية.');
+      }
+    }
     this.log('cell-lock clearing', tech ?? 'all');
     try {
       await this.post('net/lock-freq', body);

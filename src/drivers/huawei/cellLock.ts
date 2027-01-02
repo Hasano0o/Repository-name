@@ -76,6 +76,19 @@ export function buildUnlockBody(tech?: Tech): string {
   return sectionXml('lte_info', '0', [], '') + sectionXml('nr_info', '0', [], '');
 }
 
+/**
+ * فك تقنية وحدة، والثانية تنرسل كما قرأناها — نفس شكل طلب التثبيت (القسمين مع بعض حسب وضع الشبكة).
+ * ٢ يناير ٢٠٢٧ (H155-383، 050110): فك 5G بقسم nr_info لحاله انرفض -1 ثلاث مرات والقفل بقى، وطلب القسمين على نفس الراوتر انقبل.
+ */
+export function buildTechUnlockBody(tech: Tech, current: LockRaw, netMode: string): string {
+  const keep = (t: Tech, raw: string) => t !== tech && isSectionLocked(raw)
+    ? '<' + sectionName(t) + '>' + raw + '</' + sectionName(t) + '>'
+    : sectionXml(sectionName(t), '0', [], '');
+  if (netMode === '03' && tech === 'LTE') return keep('LTE', current.lte);
+  if (netMode === '08' && tech === 'NR') return keep('NR', current.nr);
+  return keep('LTE', current.lte) + keep('NR', current.nr);
+}
+
 /** هل القراءة بعد الأمر تثبت إن الخلية المطلوبة مقفولة فعلاً؟ */
 export function lockMatches(locks: CellLockState[], tech: Tech, pci: string, arfcn: string): boolean {
   const l = locks.find(x => x.tech === tech);
