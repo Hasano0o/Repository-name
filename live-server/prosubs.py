@@ -58,7 +58,13 @@ def _db() -> sqlite3.Connection:
     c = sqlite3.connect(DATA / "prosubs.sqlite", timeout=10)
     c.execute("create table if not exists ev(id text primary key, at integer, day text, kind text, sandbox integer, usd real, sent integer)")
     c.execute("create table if not exists sub(k text primary key, at integer, store text, plan text, trial integer, "
-              "exp integer, renew integer, sandbox integer)")
+              "exp integer, renew integer, sandbox integer, code text)")
+    if "code" not in {x[1] for x in c.execute("pragma table_info(sub)")}:   # قاعدة قبل ٢ يناير ٢٠٢٧
+        try:
+            c.execute("alter table sub add column code text")
+        except sqlite3.OperationalError as x:                               # عملية ثانية سبقتنا بنفس اللحظة
+            if "duplicate column" not in str(x):
+                raise
     return c
 
 
@@ -140,16 +146,20 @@ def apply(c: sqlite3.Connection, e: dict, k: str) -> None:
         return
     key = hashlib.sha256(f"{e.get('store')}:{otx}".encode()).hexdigest()[:24]
     at = int(_num(e.get("event_timestamp_ms")))
-    old = c.execute("select at from sub where k=?", (key,)).fetchone()
+    code = str(e.get("offer_code") or "")[:40]
+    old = c.execute("select at,code from sub where k=?", (key,)).fetchone()
     if old and old[0] > at:
+        if code and not old[1]:                       # حدث الكود وصل متأخر ← نحفظ الكود بس
+            c.execute("update sub set code=? where k=?", (code, key))
         return
+    code = (old[1] if old else "") or code            # أول كود يبقى: التحويل لمدفوع ممكن يوصل بدون كود
     exp = int(_num(e.get("expiration_at_ms")))
     if k in ("refund", "expired"):
         exp = min(exp or at, at)
     renew = 0 if k in ("cancel", "refund", "expired", "paused") else 1
-    c.execute("insert or replace into sub values(?,?,?,?,?,?,?,?)",
+    c.execute("insert or replace into sub (k,at,store,plan,trial,exp,renew,sandbox,code) values(?,?,?,?,?,?,?,?,?)",
               (key, at, str(e.get("store") or ""), plan_of(e.get("product_id")), int(e.get("period_type") == "TRIAL"),
-               exp, renew, int(e.get("environment") == "SANDBOX")))
+               exp, renew, int(e.get("environment") == "SANDBOX"), code))
 
 
 def send_owner(text: str) -> bool:
@@ -254,6 +264,12 @@ def facts(day: str | None = None, now_ms: int | None = None) -> dict | None:
             "today": today, "month": month, "total": total, "ev": ops(n), "all": ops(al)}   # all/total = من الإطلاق
 
 
+def by_code(c: sqlite3.Connection) -> list[tuple[str, int, int, int]]:
+    """قياس الحملات: لكل كود عرض (كل اللي دخلوا به، وصلوا الدفع، منهم ألغوا/انتهوا). trial=0 يعني انسحب منه مبلغ"""
+    return c.execute("select code,count(*),sum(trial=0),sum(trial=0 and renew=0) from sub "
+                     "where sandbox=0 and code!='' group by code order by 3 desc,2 desc").fetchall()
+
+
 def listing(now_ms: int | None = None) -> str:
     """المشتركين الحين حسب المتجر + آخر حدث وصل من RevenueCat. ما فيه أسماء: آبل وقوقل ما يعطونها."""
     if not (DATA / "prosubs.sqlite").exists():
@@ -265,6 +281,7 @@ def listing(now_ms: int | None = None) -> str:
         rows = c.execute("select store,plan,trial,renew,exp,at from sub where sandbox=0 and exp>? order by at desc", (now,)).fetchall()
         last = c.execute("select max(at) from ev where sandbox=0 and kind!='test'").fetchone()[0]
         lost = c.execute("select kind,at from ev where sandbox=0 and sent=0 order by at desc").fetchall()
+        codes = by_code(c)
     finally:
         c.close()
     out = []
@@ -273,6 +290,9 @@ def listing(now_ms: int | None = None) -> str:
         out.append(f"{name}: {len(rs)} (مدفوع {sum(not r[2] for r in rs)} · تجربة {sum(bool(r[2]) for r in rs)})")
         out += [f"  {'تجربة' if t else 'مدفوع'} · {p} · لين {_day(x)} · {'يتجدد' if rn else 'ألغى التجديد'} · آخر حركة {when(a)}"
                 for _, p, t, rn, x, a in rs]
+    if codes:
+        out.append("🏷️ حسب كود الحملة:")
+        out += [f"  {k}: بدأ {n} · دفع {p} · وقف بعد الدفع {x}" for k, n, p, x in codes]
     out.append(f"آخر حدث وصل من المتاجر: {when(last) if last else 'ما فيه'}")
     out.append(f"تنبيهات ما وصلت البوت: {len(lost)}")
     out += [f"  {TITLE.get(k, k)} · {when(a)}" for k, a in lost[:20]]
