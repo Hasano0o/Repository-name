@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07182f">
+<meta name="robots" content="noindex">
+<title>Bandly Pro — أسبوع مجاناً</title>
+<meta name="description" content="ثبّت البرج والتردد الأفضل لراوتر 4G و5G من جوالك. أول أسبوع مجاناً.">
+<meta property="og:title" content="Bandly Pro — أسبوع مجاناً">
+<meta property="og:description" content="ثبّت البرج والتردد الأفضل لراوتر 4G و5G من جوالك.">
+<meta property="og:image" content="https://bandly.store/go/shot.jpg">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@500;700&display=swap');
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;color:#fff;font:500 17px/1.7 'IBM Plex Sans Arabic',Tahoma,sans-serif;background:radial-gradient(700px 560px at 15% 0,#2f6bff,#1c3fae 48%,#07182f) no-repeat #07182f}
+main{width:min(460px,90%);margin:auto;padding:26px 0 44px}
+.top{display:flex;align-items:center;gap:11px;font-weight:700;font-size:21px}.top img{width:44px;border-radius:12px}
+h1{font-size:33px;line-height:1.4;margin:22px 0 8px}
+p{margin:0;color:#dbe6ff}
+.b{display:block;text-align:center;text-decoration:none;border-radius:17px;padding:14px;font-weight:700;font-size:19px;margin-top:12px}
+.g{background:#20d98a;color:#04231a;margin-top:22px}.w{background:#ffffff1f;color:#fff;font-size:16px}
+.n{font-size:14px;margin-top:10px}
+ul{list-style:none;padding:18px 20px;margin:26px 0;background:#ffffff14;border-radius:20px}li{margin:7px 0}li:before{content:'✓';color:#20d98a;font-weight:700;margin-left:9px}
+.s{display:block;width:72%;height:auto;margin:28px auto 0;border-radius:26px;box-shadow:0 24px 60px #0007}
+.c{text-align:center}a{color:#fff}[hidden]{display:none}
+</style>
+</head>
+<body><main>
+<div class="top"><img src="icon.png" alt="">Bandly Pro</div>
+<h1>نتك يطيح بالليل؟<br>ممكن تكون من البرج، مو من راوترك</h1>
+<p>Bandly يوريك إشارة راوترك، وتثبّت البرج والتردد الأنسب لمكانك من جوالك.</p>
+
+<section id="ios" hidden>
+  <a class="b g" id="iosMain" href="https://apps.apple.com/app/id6819877993">ابدأ أسبوعك المجاني</a>
+  <p class="n c" id="iosNote" hidden>التطبيق ينزل لحاله مع العرض. لو فتحته وما انفتح Pro اضغط «استعادة المشتريات» في صفحة Bandly Pro.</p>
+  <a class="b w" id="iosApp" href="https://apps.apple.com/app/id6819877993" hidden>أبي التطبيق المجاني بس</a>
+</section>
+<section id="and" hidden>
+  <a class="b g" id="andMain" href="https://play.google.com/store/apps/details?id=com.hasan.bandly">ابدأ أسبوعك المجاني</a>
+</section>
+<p class="n c">أول 7 أيام مجاناً، وبعدها 9.99 ريال بالشهر أو 79.99 بالسنة حسب باقتك. يتجدد تلقائياً، وتلغيه متى ما بغيت من إعدادات المتجر.</p>
+
+<ul><li>تثبيت البرج والخلية والترددات</li><li>حارس التثبيت: لو صار أسوأ يرجّعك لإعدادك القديم</li><li>مُحسّن الألعاب و«جهّزني للعب»</li><li>ويدجت الإشارة على شاشتك</li></ul>
+<p class="n c">قبل تشترك: <a href="/devices/">تأكد إن راوترك مدعوم</a>. والقراءات وتوجيه الأنتنا مجانية دايماً.</p>
+<img class="s" src="shot.jpg" alt="شاشة Bandly: قوة الإشارة والتردد والبرج (راوتر تجريبي)" width="540" height="960">
+</main>
+<script>
+/* روابط الحملات: bandly.store/go/?c=<اسم الإعلان> (حروف إنجليزية وأرقام و - بس).
+   CODE = كود العرض (Custom Code) من App Store Connect · PT = رقم pt من رابط أي حملة في App Analytics.
+   فاضي = الزر يفتح المتجر عادي، فالصفحة شغالة قبل ما تعبّيهم. */
+const CODE = '', PT = '';
+const APP = '6819877993', PKG = 'com.hasan.bandly';
+const c = (new URLSearchParams(location.search).get('c') || 'site').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 30) || 'site';
+const $ = i => document.getElementById(i), ua = navigator.userAgent;
+const store = `https://apps.apple.com/app/apple-store/id${APP}` + (PT ? `?pt=${PT}&ct=${c}&mt=8` : '');
+$('iosMain').href = $('iosApp').href = store;
+if (CODE) {
+  $('iosMain').href = `https://apps.apple.com/redeem?ctx=offercodes&id=${APP}&code=${encodeURIComponent(CODE)}`;
+  $('iosApp').hidden = $('iosNote').hidden = false;
+}
+$('andMain').href = `https://play.google.com/store/apps/details?id=${PKG}&referrer=` + encodeURIComponent(`utm_source=x&utm_medium=paid&utm_campaign=pro-jan27&utm_content=${c}`);
+const and = /android/i.test(ua), ios = /iphone|ipad|ipod/i.test(ua) || (/macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+$('ios').hidden = and; $('and').hidden = ios;
+if (!and && !ios) { $('iosMain').textContent = 'للآيفون'; $('andMain').textContent = 'للأندرويد'; }
+</script>
+</body></html>
