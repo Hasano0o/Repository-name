@@ -186,6 +186,24 @@ export function srtDmzBody(d: D, on: boolean, ip: string): Record<string, string
 }
 
 /** exec_diag_ping ← نص البنق العادي */
+/** حد الاستهلاك — saveData في statistics.js (ملف عضو 0102-0127): نفس الخانات والحدود. الصفحة ترسل mgmt_switch on دايماً */
+export const SRT_LIMIT_KEYS = ['statistics_mgmt_switch', 'statistics_limit_source', 'statistics_limit_unit_source', 'statistics_threshold_percent', 'statistics_overtake_action', 'statistics_notify_switch',
+  'statistics_auto_clean_switch', 'statistics_auto_clean_mode', 'statistics_auto_clean_day'];
+export function srtLimitBody(f: Record<string, string>): Record<string, string | number> {
+  const lim = s(f.limit).trim(), pct = s(f.pct).trim(), day = s(f.day).trim();
+  const bad = (m: string) => noChange(`${m} — ما غيّرنا شي.`);
+  if (!/^[1-9]\d{0,5}$/.test(lim) || !['MB', 'GB', 'TB'].includes(f.unit) || (f.unit === 'TB' && Number(lim) > 999)) throw bad('حجم الباقة مو صحيح');
+  if (!/^([1-9]\d?|100)$/.test(pct)) throw bad('نسبة التنبيه من 1 إلى 100');
+  if (!['0', '2'].includes(f.over) || !['off', '1', '3'].includes(f.reset)) throw bad('الخيار مو موجود في راوترك');
+  if (f.reset === '3' && !(/^\d{1,2}$/.test(day) && Number(day) >= 1 && Number(day) <= 28)) throw bad('يوم التصفير من 1 إلى 28');
+  const mode = f.reset === 'off' ? s(f.mode) || '3' : f.reset;
+  return {
+    statistics_mgmt_switch: 'on', statistics_data_limit: lim, statistics_threshold_percent: pct, statistics_data_limit_unit: f.unit,
+    statistics_overtake_action: f.over, statistics_notify_switch: f.notify === '1' ? 'on' : 'off',
+    statistics_auto_clean_switch: f.reset === 'off' ? 'off' : 'on', statistics_auto_clean_mode: mode, statistics_billing_day: 1,
+    ...(mode === '3' ? { statistics_auto_clean_day: day || '1' } : {}),
+  };
+}
 /**
  * DNS الراوتر — dnssetting.js (ملف عضو 0102-0127): router_set_dns بأربع خانات، بدون إعادة تشغيل. فاضي = حق الشركة.
  * الصفحة تطلب IPv6 مع IPv4 ← للمعروفين نحط مقابلهم، ولغيرهم نفضّيه: لو خلينا IPv6 قديم الأجهزة تستخدمه بدل اللي اختاره العضو.

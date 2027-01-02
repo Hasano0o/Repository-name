@@ -915,6 +915,57 @@ export class SrtDriver implements RouterDriver {
     for (let i = 0; i < 3 && !back; i++) { back = await send(prev).catch(() => false); if (!back) await sleep(3000); }
     throw new Error(why + (back ? ' — رجّعنا إعدادك السابق.' : ' — وما قدرنا نرجّع السابق، رجّعه من هنا أو أعد تشغيل الراوتر.'));
   }
+  // ═══ دمج الشبكتين (wlansettings.js) + حد الاستهلاك وتصفيره (statistics.js) ═══
+  private async pageLabs(): Promise<LabItem[]> {
+    const d = await this.mg(['wifi_bandsteer_enable_state', ...pg.SRT_LIMIT_KEYS]).catch(() => ({} as Record<string, any>));
+    const out: LabItem[] = [], v = (k: string) => String(d[k] ?? '');
+    if (/^bandsteer_(en|dis)able$/.test(v('wifi_bandsteer_enable_state'))) out.push({
+      id: 'steer', group: 'الواي فاي', kind: 'toggle', title: 'دمج 2.4G و 5G باسم واحد', cmd: 'wifi_set_bandsteer_enable_state', value: pg.srtSteer(d) ? '1' : '0',
+      desc: 'شبكة وحدة وجوالك يختار الأسرع. لو شغّلته الشبكتين تاخذ اسم وكلمة 2.4G.', confirm: 'الواي فاي يفصل شوي، وممكن تحتاج تشبك من جديد. كمّل؟',
+    });
+    if (/^(on|off)$/.test(v('statistics_mgmt_switch')) && /^(MB|GB|TB)$/.test(v('statistics_limit_unit_source'))) out.push({
+      id: 'limit', group: 'الباقة', kind: 'form', title: 'حد الاستهلاك في الراوتر', cmd: 'statistics_set_dsflow', btn: 'احفظ',
+      desc: v('statistics_mgmt_switch') === 'on' ? 'شغّال الحين في الراوتر.' : 'طافي الحين — الحفظ يشغّله.',
+      confirm: 'لو اخترت «يوقف أو يبطّئ النت» ووصلت الحد، النت يتأثر على البيت كله. كمّل؟',
+      fields: [
+        { key: 'limit', label: 'حجم الباقة', type: 'text', value: v('statistics_limit_source') },
+        { key: 'unit', label: 'الوحدة', type: 'choice', value: v('statistics_limit_unit_source'), options: ['MB', 'GB', 'TB'].map(x => ({ value: x, label: x })) },
+        { key: 'pct', label: 'نبّهني عند %', type: 'text', value: v('statistics_threshold_percent') || '80', hint: 'من 1 إلى 100' },
+        { key: 'notify', label: 'التنبيه', type: 'switch', value: v('statistics_notify_switch') === 'on' ? '1' : '0' },
+        { key: 'over', label: 'لو وصلت الحد', type: 'choice', value: v('statistics_overtake_action') === '2' ? '2' : '0', options: [{ value: '0', label: 'كمّل عادي' }, { value: '2', label: 'يوقف أو يبطّئ النت' }] },
+        { key: 'reset', label: 'تصفير العداد', type: 'choice', value: v('statistics_auto_clean_switch') !== 'on' ? 'off' : v('statistics_auto_clean_mode') === '1' ? '1' : '3', options: [{ value: 'off', label: 'يدوي' }, { value: '1', label: 'كل يوم' }, { value: '3', label: 'كل شهر' }] },
+        { key: 'day', label: 'يوم التصفير', type: 'text', value: v('statistics_auto_clean_day') || '1', hint: 'من 1 إلى 28' },
+      ],
+    });
+    if (/^(on|off)$/.test(v('statistics_mgmt_switch'))) out.push({
+      id: 'usage-reset', group: 'الباقة', kind: 'action', title: 'صفّر عدّاد الاستهلاك', cmd: 'statistics_clear_dsflow', confirm: 'نمسح كل استهلاك الراوتر المسجّل؟ ما يرجع بعدها.',
+    });
+    return out;
+  }
+  private async setSteer(on: boolean): Promise<string> {
+    const want = on ? 'bandsteer_enable' : 'bandsteer_disable';
+    // الواي فاي يفصل وقت الأمر فالرد ممكن ما يوصل ← الحكم للقراءة بعده
+    const r = await this.write('/action/wifi_set_bandsteer_enable_state', JSON.stringify({ wifi_bandsteer_enable_state: want })).catch(() => null);
+    if (r?.retcode !== undefined && r.retcode !== 0) throw new Error(`الراوتر رفض دمج الشبكتين (${r.retcode})`);
+    for (let i = 0; i < 8; i++) {
+      await sleep(3000);
+      const got = (await this.mg(['wifi_bandsteer_enable_state']).catch(() => null))?.wifi_bandsteer_enable_state;
+      if (got === want) return on ? 'تم التشغيل' : 'تم الإطفاء';
+    }
+    throw new Error('ما تأكدنا من الراوتر — ارجع اشبك الواي فاي وافتح الصفحة من جديد.');
+  }
+  private async setLimit(value?: string): Promise<string> {
+    let f: Record<string, string>;
+    try { f = JSON.parse(String(value)); } catch { throw noChange('البيانات ناقصة — ما غيّرنا شي.'); }
+    const d = await this.mg(pg.SRT_LIMIT_KEYS);
+    const b = pg.srtLimitBody({ ...f, mode: String(d.statistics_auto_clean_mode ?? '') });
+    await this.act('statistics_set_dsflow', b, 'حد الاستهلاك');
+    await sleep(1500);
+    const g = await this.mg(pg.SRT_LIMIT_KEYS);
+    if (String(g.statistics_limit_source) !== String(b.statistics_data_limit) || g.statistics_limit_unit_source !== b.statistics_data_limit_unit || String(g.statistics_overtake_action) !== b.statistics_overtake_action)
+      throw new Error('statistics_set_dsflow: الراوتر قبل الأمر بس القراءة بعده مختلفة');
+    return 'تم — انحفظ حد الاستهلاك';
+  }
   /** سقف الشركة + هل البرج يعطي 5G — للمودم اللي يقبل الأوامر بس */
   private async capLab(): Promise<LabItem | null> {
     if (!this.atOk) return null;
@@ -1103,6 +1154,7 @@ export class SrtDriver implements RouterDriver {
       desc: 'شغّله بس لو شريحتك من خارج البلد — التجوال ممكن يكلّف.', value: d.dialup_roamswitch === 'on' ? '1' : '0',
     });
     items.push(...await this.netLabs());
+    items.push(...await this.pageLabs());
     const cap = await this.capLab().catch(() => null);
     if (cap) items.push(cap);
     const h = await this.healthLab().catch(() => null);
@@ -1111,6 +1163,9 @@ export class SrtDriver implements RouterDriver {
   }
   async runLab(id: string, value?: string): Promise<string> {
     if ((id === 'nat' || id === 'nrmode') && !SrtDriver.netWrite) throw noChange('ميزة مو معروفة');
+    if (id === 'steer') return this.setSteer(value === '1');
+    if (id === 'limit') return this.setLimit(value);
+    if (id === 'usage-reset') { await this.act('statistics_clear_dsflow', {}, 'تصفير العداد'); return 'تم — تصفّر عداد الراوتر'; }
     if (id === 'nat') return this.setNatType(String(value ?? ''));
     if (id === 'nrmode') return this.setNrMode(String(value ?? ''));
     const on = value === '1';

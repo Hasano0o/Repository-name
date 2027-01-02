@@ -663,3 +663,33 @@ test('SRT858M: مودم يقبل الأوامر ← حد الشركة والمج
   srtNet(); d = await srtIn();
   assert.ok(!(await d.getLabs()).some((x: any) => x.id === 'cap'));
 }));
+
+test('SRT858M: حد الاستهلاك — نفس خانات statistics.js وحدودها', () => {
+  const f = { limit: '100', unit: 'GB', pct: '80', notify: '1', over: '0', reset: '3', day: '5' };
+  assert.deepEqual(G.srtLimitBody(f), { statistics_mgmt_switch: 'on', statistics_data_limit: '100', statistics_threshold_percent: '80', statistics_data_limit_unit: 'GB', statistics_overtake_action: '0',
+    statistics_notify_switch: 'on', statistics_auto_clean_switch: 'on', statistics_auto_clean_mode: '3', statistics_billing_day: 1, statistics_auto_clean_day: '5' });
+  assert.equal('statistics_auto_clean_day' in G.srtLimitBody({ ...f, reset: '1' }), false);
+  for (const x of [{ limit: '0' }, { limit: '1.5' }, { limit: '1000', unit: 'TB' }, { pct: '101' }, { over: '1' }, { day: '31' }, { unit: 'KB' }]) assert.throws(() => G.srtLimitBody({ ...f, ...x }), (e: any) => e.noChange === true);
+});
+test('SRT858M: دمج الشبكتين وحد الاستهلاك والتصفير — نتأكد بالقراءة، واللي ما يعرفها ما تطلع', () => fast(async () => {
+  for (const known of [true, false]) {
+    srtModem({ at: false });
+    const f = (globalThis as any).fetch, posts: [string, any][] = [];
+    const v: any = { wifi_bandsteer_enable_state: 'bandsteer_disable', statistics_mgmt_switch: 'off', statistics_limit_source: '0', statistics_limit_unit_source: 'GB', statistics_overtake_action: '0' };
+    (globalThis as any).fetch = async (u: string, i?: any) => {
+      const res = (x: any) => ({ ok: true, status: 200, url: u, headers: { get: () => null }, text: async () => JSON.stringify(x) });
+      if (/bandsteer_enable_state$|dsflow$/.test(u)) { const b = JSON.parse(i.body); posts.push([u.split('/').pop()!, b]); Object.assign(v, b, b.statistics_data_limit ? { statistics_limit_source: b.statistics_data_limit, statistics_limit_unit_source: b.statistics_data_limit_unit } : {}); return res({ retcode: 0 }); }
+      if (u.endsWith('/get_mgdb_params') && known) { const r = JSON.parse(await (await f(u, i)).text()); for (const k of JSON.parse(i.body).keys) if (k in v) r.data[k] = v[k]; return res(r); }
+      return f(u, i);
+    };
+    const d = await srtIn(), ids = (await d.getLabs()).map((x: any) => x.id);
+    for (const k of ['steer', 'limit', 'usage-reset']) assert.equal(ids.includes(k), known, k);
+    if (!known) continue;
+    assert.equal(await d.runLab('steer', '1'), 'تم التشغيل');
+    await d.runLab('limit', JSON.stringify({ limit: '200', unit: 'GB', pct: '90', notify: '0', over: '0', reset: 'off', day: '1' }));
+    assert.equal(v.statistics_limit_source, '200');
+    await d.runLab('usage-reset');
+    assert.deepEqual(posts.map(x => x[0]), ['wifi_set_bandsteer_enable_state', 'statistics_set_dsflow', 'statistics_clear_dsflow']);
+    await assert.rejects(d.runLab('limit', '{}'), (e: any) => e.noChange === true); assert.equal(posts.length, 3);
+  }
+}));
