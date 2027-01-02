@@ -5,6 +5,7 @@ import {
 } from '../types';
 import { buildSnapshot } from '../../utils/snapshot';
 import { bandOfArfcn } from '../../utils/arfcn';
+import { nrStatus, servingNr } from './nr';
 import { cellModuleAvailable, cellNative, RawCell } from '../../../modules/bandly-cell/src';
 
 /**
@@ -118,16 +119,17 @@ export class DeviceDriver implements RouterDriver {
   private split(r: Reading) {
     const reg = r.cells.filter(c => c.registered);
     const lte = reg.filter(c => c.tech === 'LTE');
-    const nr = reg.find(c => c.tech === 'NR');
+    const nr = servingNr(r.cells, nrStatus(r.raw));
     const pcc = lte[0];
-    return { pcc, scc: lte.slice(1), nr, neighbors: r.cells.filter(c => !c.registered) };
+    return { pcc, scc: lte.slice(1), nr, neighbors: r.cells.filter(c => !c.registered && c !== nr) };
   }
 
   async getSignal(): Promise<Signal> {
     const r = await this.read();
     const { pcc, nr } = this.split(r);
-    const nrConnected = /nrState\s*=\s*CONNECTED|mIs5GConnected\s*=\s*true/i.test(r.raw);
-    const nrAvail = /nrState\s*=\s*NOT_RESTRICTED/i.test(r.raw);
+    const st = nrStatus(r.raw);
+    const nrConnected = st === 'on';
+    const nrAvail = st === 'near';
     // الدمج: المودم يكشفه بعرض النطاقات + علم mIsUsingCarrierAggregation،
     // مو بعدد الخلايا (كثير أجهزة ترجّع خلية وحدة بس)
     const caFlag = /mIsUsingCarrierAggregation\s*=\s*true/i.test(r.raw);
