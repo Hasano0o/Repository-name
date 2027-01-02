@@ -19,6 +19,7 @@ import { K, PG } from './PageKit';
 import { preferWoke, sleepingBands } from '../utils/caView';
 import { carrierLevel, carrierRows, weakNote } from '../utils/carrierQuality';
 import { LEVEL_COLOR } from '../utils/signal';
+import { agoText, bandLastFor, BandLastMap, mergeBandLast } from '../utils/bandLastCore';
 
 import { EN_MODE, sheet } from '../i18n';
 import { FONT } from './fonts';
@@ -74,6 +75,20 @@ export function ComboCard({ r }: { r: SavedRouter }) {
   const [idle, setIdle] = useState<Carrier[]>([]);
   const alive = useRef(true);
 
+  /** آخر قراءة لكل تردد (bandLastCore) — تنعرض باهتة للثانوي اللي الراوتر ما يعطي قراءته */
+  const [last, setLast] = useState<BandLastMap>({});
+  const lastRef = useRef<BandLastMap | null>(null);
+  useEffect(() => { lastRef.current = null; setLast({}); }, [r.id]);
+  const keepLast = useCallback(async (l: Carrier[]) => {
+    const k = `bandly.bandLast.${r.id}`;
+    try {
+      if (!lastRef.current) { const v = await AsyncStorage.getItem(k); lastRef.current = v ? JSON.parse(v) as BandLastMap : {}; }
+      const next = mergeBandLast(lastRef.current, l, Date.now());
+      if (next !== lastRef.current) { lastRef.current = next; await AsyncStorage.setItem(k, JSON.stringify(next)); }
+    } catch {}
+    if (alive.current && lastRef.current) setLast(lastRef.current);
+  }, [r.id]);
+
   const polling = useRef(false);
   const hasSec = useRef(false);
   /** quiet = تحديث دوري: لو فشلت القراءة نخلي المعروض */
@@ -89,9 +104,10 @@ export function ComboCard({ r }: { r: SavedRouter }) {
         if (!x || (quiet && !x.l.length)) return;
         hasSec.current = noteCarriers(r.id, x.l);
         if (alive.current) { setList(x.l); setIdle(x.idle); }
+        void keepLast(x.l);
       })
       .finally(() => { polling.current = false; });
-  }, [r]);
+  }, [r, keepLast]);
   useFocusEffect(useCallback(() => {
     alive.current = true;
     reload();
@@ -155,6 +171,9 @@ export function ComboCard({ r }: { r: SavedRouter }) {
   const parts = [pcc, nrMain, ...secs].filter((c): c is Carrier => !!c && !!mhzOf(c));
   const rows = carrierRows(shown);
   const note = weakNote(rows);
+  const now = Date.now();
+  const old = rows.map(c => bandLastFor(last, c, now));
+  const blank = rows.filter((c, i) => c.rsrp === undefined && c.sinr === undefined && !old[i]);
   /** ٢٨ ديسمبر (حسن): هنا «تغيير الترددات»، و«تفاصيل الترددات» صارت زر في «أدوات الراوتر» */
   const change = (
     <Pressable onPress={() => router.push(`/combo/${r.id}` as Href)} accessibilityRole="button" accessibilityLabel="تغيير الترددات" style={({ pressed }) => pressed && { opacity: 0.8 }}>
@@ -277,16 +296,19 @@ export function ComboCard({ r }: { r: SavedRouter }) {
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={s.perRole} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1.1}>{c.role === 'PCC' || (nrMain && c.tech === 'NR' && c.band === nrMain.band && c.pci === nrMain.pci) ? 'الأساسي' : c.weak ? 'ثانوي ضعيف' : 'ثانوي'}</Text>
                     {!!c.pci && <Text style={s.perPci} numberOfLines={1} maxFontSizeMultiplier={1.1}>{ltr(`PCI ${c.pci}`)}</Text>}
+                    {!!old[i] && <Text style={[s.perPci, { fontFamily: undefined }]} numberOfLines={1} maxFontSizeMultiplier={1.1}>{agoText(old[i]!.at, now)}</Text>}
                   </View>
                   {!narrow && !EN_MODE && <><View style={s.perLine} /><View style={[s.perTech, { backgroundColor: c.tech === 'NR' ? '#7c3aed' : BLUE }]}><Text style={s.perTechTxt} maxFontSizeMultiplier={1.1}>{c.tech === 'NR' ? '5G' : '4G'}</Text></View></>}
-                  <Text style={[s.perNum, { width: 44 }]} numberOfLines={1} maxFontSizeMultiplier={1}>{c.rsrp !== undefined ? ltr(String(c.rsrp)) : '–'}</Text>
-                  <Text style={[s.perNum, { width: 36 }]} numberOfLines={1} maxFontSizeMultiplier={1}>{c.sinr !== undefined ? ltr(String(Math.round(c.sinr))) : '–'}</Text>
+                  <Text style={[s.perNum, { width: 44 }, !!old[i] && s.perOld]} numberOfLines={1} maxFontSizeMultiplier={1}>{(c.rsrp ?? old[i]?.rsrp) !== undefined ? ltr(String(c.rsrp ?? old[i]?.rsrp)) : '–'}</Text>
+                  <Text style={[s.perNum, { width: 36 }, !!old[i] && s.perOld]} numberOfLines={1} maxFontSizeMultiplier={1}>{(c.sinr ?? old[i]?.sinr) !== undefined ? ltr(String(Math.round((c.sinr ?? old[i]?.sinr)!))) : '–'}</Text>
                   <View style={[s.dot, { width: 13, height: 13, borderRadius: 7, backgroundColor: LEVEL_COLOR[carrierLevel({ [by]: c[by] })] }]} />
                 </View>
               ))}
               {!!note && <View style={s.warn}><PG n="info" size={21} color={WARN_FG} w={2.2} /><Text style={s.warnT}>{EN_MODE ? note : '\u200f' + note}</Text></View>}
               {/* ٦ ديسمبر (عضو SRT858M): «–» للثانوي = الراوتر نفسه ما يعطيها، مو خلل */}
-              {rows.some(c => c.rsrp === undefined && c.sinr === undefined) && <Text style={[s.perNote, { color: D.sub, fontWeight: '500' }]}>«–» = راوترك ما يعطي قراءة لهالتردد</Text>}
+              {blank.length > 0 && <Text style={[s.perNote, { color: D.sub, fontWeight: '500' }]}>«–» = راوترك ما يعطي قراءة لهالتردد</Text>}
+              {blank.some(c => c.tech === 'LTE' && c.role === 'SCC') && <Text style={[s.perNote, { color: D.sub, fontWeight: '500' }]}>خلّه أساسي مرة وارجع هنا: نحفظ قراءته ونعرضها لك</Text>}
+              {old.some(Boolean) && <Text style={[s.perNote, { color: D.sub, fontWeight: '500' }]}>الرقم الباهت = آخر قراءة للتردد، مو مباشرة</Text>}
               {change}
             </View>
           </>
@@ -374,6 +396,7 @@ const s = sheet({
   perTech: { borderRadius: 99, paddingHorizontal: 8, paddingVertical: 1.5 },
   perTechTxt: { color: '#ffffff', fontSize: 11.5, lineHeight: 17, fontFamily: FONT.num },
   perNum: { color: K.text, fontSize: 16, lineHeight: 22, fontFamily: FONT.num, textAlign: 'center' },
+  perOld: { opacity: 0.5 },
   perNote: { color: WARN_FG, fontSize: 11.5, lineHeight: 18, fontWeight: '700', textAlign: 'right', paddingHorizontal: 4 },
   warn: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8, borderRadius: 16, borderWidth: 1.2, borderColor: isDark ? '#7a5a1c' : '#ffcf9c', backgroundColor: isDark ? '#1f1a18' : '#fff1e0', paddingHorizontal: 12, paddingVertical: 7 },
   warnT: { flex: 1, minWidth: 0, color: WARN_FG, fontSize: 12.5, lineHeight: 20, fontWeight: '800', textAlign: 'center' },

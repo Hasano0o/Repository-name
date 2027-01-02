@@ -6508,6 +6508,9 @@ export const EN_PATTERNS: Record<string, string> = {
   'قراءة وتحليل الترددات النشطة على الراوتر': 'The bands active on your router now',
   'الترددات الثانوية': 'Secondary bands',
   'الراوتر ما يرد للحين — ننتظره يرجع ونرجّع إعدادك...': 'The router is still not responding — waiting for it to come back, then restoring your settings...',
+  'هواوي: الثانوي اللي راوترك ما يعطي قراءته، نعرض آخر قراءة له ووقتها': 'Huawei: for secondary bands your router gives no reading for, we show their last reading and its time',
+  'خلّه أساسي مرة وارجع هنا: نحفظ قراءته ونعرضها لك': 'Make it primary once, then come back here: we save its reading and show it',
+  'الرقم الباهت = آخر قراءة للتردد، مو مباشرة': 'Faded number = the band\'s last reading, not live',
   'هواوي: التثبيت وأنت على واي فاي 5GHz ما عاد يرجع لحاله': 'Huawei: locking while on 5GHz Wi-Fi no longer reverts by itself',
   // ZLT Tozed — كل الأوامر (٢ يناير ٢٠٢٧)
   'ZLT V3T: إظهار الشبكة المخفية، الرسائل، الحظر والمنافذ (تجريبي)': 'ZLT V3T: show a hidden network, messages, blocking and ports (experimental)',
