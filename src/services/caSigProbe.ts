@@ -17,10 +17,11 @@ let running = false;
 export async function probeCaSigOnce(r: SavedRouter): Promise<void> {
   if (running) return;
   try {
-    if (await AsyncStorage.getItem(k(r.id))) return;
+    const hw = r.driverId === 'huawei-lte', key = hw ? `${k(r.id)}.v2` : k(r.id); // v2: بقية أسماء الخانات
+    if (await AsyncStorage.getItem(key)) return;
     running = true;
     // ٢ يناير ٢٠٢٧ (عضو E6888-982: B20 الثانوي «–»): ما عندنا رد seccellinfo لهالموديل ← سطر إحصائية واحد بدل التخمين
-    if (r.driverId === 'huawei-lte') {
+    if (hw) {
       const line = await withSession(r, async d => {
         if (!d.getCaRaw || !d.getCarriers) return null;
         if (!(await d.getCarriers()).some(c => c.role === 'SCC' && c.rsrp === undefined)) return null;
@@ -28,7 +29,7 @@ export async function probeCaSigOnce(r: SavedRouter): Promise<void> {
         if (!/E6888/i.test(model)) return null;
         return `${model} · ${Object.entries(await d.getCaRaw()).map(([a, b]) => `${a}: ${b}`).join(' · ')}`;
       }, false).catch(() => null);
-      if (line) { await reportStat('hw-ca', line, r.driverName); await AsyncStorage.setItem(k(r.id), '1'); }
+      if (line) { await reportStat('hw-ca', line, r.driverName); await AsyncStorage.setItem(key, '1'); }
       return;
     }
     const res = await withSession(r, async d => {

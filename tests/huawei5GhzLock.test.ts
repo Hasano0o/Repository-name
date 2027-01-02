@@ -77,7 +77,7 @@ test('بدون safeApply ← يرمي مثل قبل', async () => {
 });
 test('getCaRaw: بدون رقم خلية ولا هوية', async () => {
   const d = new HuaweiDriver();
-  d.get = async (p: string) => { if (p === 'device/seccellinfo') throw new HuaweiError('100002'); return '<response><pci>84</pci><cell_id>99887766</cell_id><band>20MHz@1650(B3) + 10MHz@6300(B20)</band></response>'; };
+  d.get = async (p: string) => { if (p === 'device/seccellinfo') throw new HuaweiError('100002'); return '<response><pci>84</pci><cell_id>99887766</cell_id><scc_x>1</scc_x><band>20MHz@1650(B3) + 10MHz@6300(B20)</band></response>'; };
   const r = await d.getCaRaw();
-  assert.equal(r.sec, 'err 100002'); assert.equal(r.fields, 'pci,cell_id,band'); assert.ok(!JSON.stringify(r).includes('99887766'));
+  assert.equal(r.sec, 'err 100002'); assert.equal(r.fields, 'scc_x'); assert.ok(!JSON.stringify(r).includes('99887766'));
 });

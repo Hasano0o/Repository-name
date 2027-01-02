@@ -1517,7 +1517,9 @@ export class HuaweiDriver implements RouterDriver {
     };
     for (const k of ['band', 'earfcn', 'pci', 'scc_pci', 'dlbandwidth']) out[k] = tag(sig, k) ?? '';
     // آخر شي: السطر ينقص عند ٣٠٠ حرف
-    out.fields = [...sig.matchAll(/<(\w+)>[^<]+<\/\1>/g)].map(m => m[1]).join(',');
+    // بدون الخانات المعروفة — أول سطر (٢ يناير) انقطع عند «nei_cellid,plmn,im» قبل ما نشوف الباقي
+    const known = /^(pci|cell_id|rsrq|rsrp|rssi|sinr|mode|[ud]lbandwidth|txpower|[ud]l_mcs|earfcn|rrc_status|tac|band|nei_cellid|plmn|ims|scc_pci)$/;
+    out.fields = [...sig.matchAll(/<(\w+)>[^<]+<\/\1>/g)].map(m => m[1]).filter(n => !known.test(n)).join(',');
     return out;
   }
   async getSnapshot(): Promise<SignalSnapshot> {
