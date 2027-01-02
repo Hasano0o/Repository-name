@@ -303,12 +303,24 @@ def _tg_len(t: str) -> int:
     return len(html.unescape(re.sub(r"<[^>]+>", "", t)).encode("utf-16-le")) // 2
 
 
+def _nth(since: str, day: str) -> int:
+    """اليوم رقم كم من تاريخ البداية (يوم البداية نفسه = ١)"""
+    d = lambda x: datetime.strptime(x, "%Y-%m-%d")
+    return (d(day) - d(since)).days + 1
+
+
 def _pro_text(p: dict) -> str:
     """تفصيل الاشتراكات: ✅ = دفع فعلاً، والتجربة لحالها، ثم المجموع الكامل (طلب حسن ٢ يناير ٢٠٢٧)"""
     ev, al = p["ev"], p["all"]
     ops = lambda e: (f"{e['trial']} تجربة · ✅ {e['paid']} مدفوع جديد · {e['renewal']} تجديد · {e['cancel']} إلغاء · "
                      f"{e['billing']} فشل دفع · {e['refund']} استرجاع")
-    return (f"⭐ <b>Bandly Pro</b>\n"
+    start = f"  🚀 بداية الاشتراكات (التجربة): {p['since']} · اليوم {_nth(p['since'], p['day'])}\n" if p["since"] else ""
+    avg = ""
+    if p["paid_since"]:
+        n = _nth(p["paid_since"], p["day"])
+        start += f"  💳 أول دفعة حقيقية: {p['paid_since']} · اليوم {n}\n"
+        avg = f" خلال {n} يوم من أول دفعة\n     – المتوسط {p['total'] / n:,.0f} ريال باليوم"
+    return (f"⭐ <b>Bandly Pro</b>\n{start}"
             f"  ✅ <b>اشتراكات مدفوعة: {p['paid']}</b>\n"
             f"     – شهري {p['monthly']} · سنوي {p['yearly']}\n"
             f"     – 🍎 {p['paid_ios']} · 🤖 {p['paid'] - p['paid_ios']}\n"
@@ -322,7 +334,7 @@ def _pro_text(p: dict) -> str:
             f"  🧾 من الإطلاق: {ops(al)}\n"
             f"  💰 المبيعات تقريباً (قبل الضريبة وعمولة المتجر):\n"
             f"     – اليوم {p['today']:,.0f} ريال · الشهر {p['month']:,.0f} ريال\n"
-            f"     – <b>المجموع الكامل {p['total']:,.0f} ريال</b>")
+            f"     – <b>المجموع الكامل {p['total']:,.0f} ريال</b>{avg}")
 
 
 def _fmt(s: dict, pro: dict | None = None) -> str:

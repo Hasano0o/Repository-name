@@ -42,6 +42,8 @@ assert "آيفون" in sent[-1] and "سنوي" in sent[-1] and "79.99 ريال" 
 day = P._day(T0)
 s = P.facts(day, T0 + D); assert (s["paid"], s["yearly"], s["trial"], round(s["today"]), s["ios"], s["android"]) == (1, 1, 1, 80, 1, 1), s
 
+assert (s["since"], s["paid_since"], s["day"]) == (day, day, day), s
+
 # تليجرام طايح ← 503 ويعيد، وبعدها يوصل مرة وحدة
 up[0] = False; r = ev("RENEWAL", at=T0 + 7 * D, is_trial_conversion=True, price=2.66, price_in_purchased_currency=9.99)
 assert post(r) == 503; up[0] = True; k = len(sent)

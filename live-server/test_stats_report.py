@@ -37,7 +37,7 @@ s = {"day": "2026-12-26", "active_today": 1027, "new_today": 154, "active_7d": 3
      "blockers": [("howto", 36), ("none", 36), ("browsing", 26), ("unsupported", 12)], "blockers_solved": [("howto", 83), ("browsing", 43), ("none", 41), ("unsupported", 24)],
      "blocker_notes": [("WF2409E", 1), ("A&B", 1), ("stc", 1)], "screens": T,
      "history": [{"day": d, "wd": w, "active": a, "new": n} for d, w, a, n in H]}
-PRO = {"paid": 6, "monthly": 4, "yearly": 2, "trial": 280, "going": 198, "soon": 15, "ios": 223, "android": 63, "today": 99.6, "month": 1195.2, "total": 2400.4, "paid_ios": 5, "paid_going": 4,
+PRO = {"paid": 6, "monthly": 4, "yearly": 2, "trial": 280, "going": 198, "soon": 15, "ios": 223, "android": 63, "today": 99.6, "month": 1195.2, "total": 2400.4, "since": "2026-12-20", "paid_since": "2026-12-23", "day": "2026-12-26", "paid_ios": 5, "paid_going": 4,
        "all": {"trial": 400, "paid": 9, "renewal": 2, "cancel": 130, "billing": 11, "refund": 1},
        "ev": {"trial": 40, "paid": 3, "renewal": 1, "cancel": 15, "billing": 5, "refund": 0}}
 sys.modules["prosubs"] = types.SimpleNamespace(facts=lambda day=None: PRO)
@@ -58,8 +58,10 @@ for w in ["📊 إحصائيات Bandly — 2026-12-26\n\n👥 نشطين الي
           "🔐 الدخول الحقيقي للراوتر (من 1027 جهاز على النسخة الجديدة):\n  • دخلوا راوترهم اليوم: 481\n     – Huawei LTE/5G: 333", "     – حاول وفشل الدخول: 28",
           "راوترات طلبوها: WF2409E (1)، A&B (1)", "  1. الراوتر: 52844 · 2475 جهاز", "  • 🍎 آيفون: 782", "(متوسط 1017 نشط باليوم):\n  الجمعة 12-25: ▇▇▇▇▇▇▇ 986 نشط · 126 جديد",
           "✅ اشتراكات مدفوعة: 6\n     – شهري 4 · سنوي 2\n     – 🍎 5 · 🤖 1\n     – بيتجدد 4 · ألغى التجديد 2", "🎁 بالتجربة: 280\n     – 🍎 218 · 🤖 62\n     – مكمّل 198 · ألغى 82",
-          "👥 المجموع الحين: 286 (🍎 223 · 🤖 63)", "🧾 من الإطلاق: 400 تجربة · ✅ 9 مدفوع جديد", "المجموع الكامل 2,400 ريال"]:
+          "👥 المجموع الحين: 286 (🍎 223 · 🤖 63)", "🧾 من الإطلاق: 400 تجربة · ✅ 9 مدفوع جديد", "المجموع الكامل 2,400 ريال خلال 4 يوم من أول دفعة\n     – المتوسط 600 ريال باليوم",
+          "🚀 بداية الاشتراكات (التجربة): 2026-12-20 · اليوم 7\n  💳 أول دفعة حقيقية: 2026-12-23 · اليوم 4\n"]:
     assert w in plain, (w, plain)
+x = strip(S._pro_text({**PRO, "paid_since": None})); assert "أول دفعة" not in x and "المتوسط" not in x   # قبل أي دفع
 # بدون اشتراكات (ملفها خربان) ← التقرير يطلع بدونها
 x = strip(S._fmt(s)); assert "⭐" not in x and "نشطين اليوم: 1027" in x
 assert S._SCREEN_FIX["الأساسي والثانوي"] == "غيّر التردد"

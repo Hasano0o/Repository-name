@@ -239,6 +239,8 @@ def facts(day: str | None = None, now_ms: int | None = None) -> dict | None:
         al = dict(c.execute("select kind,count(*) from ev where sandbox=0 group by kind").fetchall())
         usd = lambda w, a: c.execute(f"select coalesce(sum(usd),0) from ev where sandbox=0 and {w}", a).fetchone()[0] * USD_SAR
         today, month, total = usd("day=?", (day,)), usd("day like ?", (day[:7] + "-%",)), usd("1=1", ())
+        first = lambda ks: c.execute(f"select min(day) from ev where sandbox=0 and day<=? and kind in ({','.join('?' * len(ks))})", (day, *ks)).fetchone()[0]
+        since, paid_since = first(("trial", *PAID)), first(PAID)   # بداية الاشتراكات · أول دفعة حقيقية
     finally:
         c.close()
     paid = [a for a in act if not a[2]]
@@ -251,7 +253,7 @@ def facts(day: str | None = None, now_ms: int | None = None) -> dict | None:
     return {"paid": len(paid), "monthly": sum(a[1] == "شهري" for a in paid), "yearly": sum(a[1] == "سنوي" for a in paid),
             "paid_ios": sum(a[0] != "PLAY_STORE" for a in paid), "paid_going": sum(bool(a[3]) for a in paid),
             "trial": len(trial), "going": len(going), "soon": soon, "ios": ios, "android": len(act) - ios,
-            "today": today, "month": month, "total": total, "ev": ops(n), "all": ops(al)}   # all/total = من الإطلاق
+            "today": today, "month": month, "total": total, "since": since, "paid_since": paid_since, "day": day, "ev": ops(n), "all": ops(al)}   # all/total = من الإطلاق
 
 
 def listing(now_ms: int | None = None) -> str:
