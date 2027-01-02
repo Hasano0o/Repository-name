@@ -270,7 +270,8 @@ const holdFlag = async (base: string, code: string): Promise<string | null> => {
 const SLOW_POST = /^net\/(lock-freq|net-mode)$/;
 
 /** أمر lock-freq انرسل والراوتر غاب قبل ما نتأكد — بالعنوان مو بالدرايفر: الجلسة تتجدد بعد الانقطاع */
-const unverifiedLock = new Map<string, { bands: number[] | 'keep'; nrBands: number[] | 'keep'; roles?: BandRoles }>();
+const unverifiedLock = new Map<string, (d: HuaweiDriver) => Promise<void>>();
+const notSaved = (m: string) => Object.assign(new Error(m), { mismatch: true });
 
 export class HuaweiDriver implements RouterDriver {
   /** زر «كمّل الإعداد» (إضافة الراوتر): الدخول الجاي لو لقى الراوتر على معالج الإعداد يكمّله بدل ما يوقف — مرة وحدة */
@@ -1506,6 +1507,19 @@ export class HuaweiDriver implements RouterDriver {
     if (raw !== ' | ' && shape !== this.secShape) { this.secShape = shape; diag(`[huawei] seccell خام: ${raw.slice(0, 300)}`); }
     return carriersFrom(xml, sig, sec);
   }
+  /** الخام لقراءة الثانوي (caSigProbe، E6888-982): أسماء الخانات والقيم الراديوية بس — بدون رقم خلية ولا هوية */
+  async getCaRaw(): Promise<Record<string, string>> {
+    const ask = (p: string) => this.get(p).catch(e => `err ${e instanceof HuaweiError ? e.code : 'net'}`);
+    const sig = await ask('device/signal');
+    const sec = await ask('device/seccellinfo');
+    const out: Record<string, string> = {
+      sec: sec.startsWith('err') ? sec : [...sec.matchAll(/<(\w+)>([^<]*)<\/\1>/g)].map(m => `${m[1]}=${m[2].trim()}`).join(' ') || 'فاضي',
+    };
+    for (const k of ['band', 'earfcn', 'pci', 'scc_pci', 'dlbandwidth']) out[k] = tag(sig, k) ?? '';
+    // آخر شي: السطر ينقص عند ٣٠٠ حرف
+    out.fields = [...sig.matchAll(/<(\w+)>[^<]+<\/\1>/g)].map(m => m[1]).join(',');
+    return out;
+  }
   async getSnapshot(): Promise<SignalSnapshot> {
     let signal = await this.getSignal().catch(() => null);
 
@@ -1934,6 +1948,7 @@ export class HuaweiDriver implements RouterDriver {
     return [...inner.matchAll(/<(\w+)>([\s\S]*?)<\/\1>/g)].map(m => [m[1], m[2]] as [string, string]);
   }
   private async writeNetMode(patch: { mode?: string; bands?: number[] }) {
+    await this.beforeWrite();
     const fields = await this.readNetModeFields();
     const bandBefore = fields.find(f => f[0] === 'LTEBand')?.[1];
     const has = (k: string) => fields.some(f => f[0] === k);
@@ -1959,9 +1974,6 @@ export class HuaweiDriver implements RouterDriver {
     }
     const body = fields.map(([k, v]) => `<${k}>${v}</${k}>`).join('');
     this.log('net-mode sending', body);
-    await this.post('net/net-mode', body);
-    await new Promise(r => setTimeout(r, 1500));
-    let after = await this.readNetModeFields();
     // بعض الموديلات تطبّق القفل بعد ثواني — نعيد القراءة قبل ما نحكم إنه «ما تغيّر» (تقرير ٢٧ أكتوبر: مرساة 5G
     // B1/B3/B20 كلها «قبل الطلب لكن ما غيّر» على آيفون). والمقارنة على الترددات اللي الراوتر يدعمها بس
     const supMask = big(this.allLte);
@@ -1970,11 +1982,32 @@ export class HuaweiDriver implements RouterDriver {
       const w = bandsFromMask(big(maskFromBands(want)) & supMask).sort((a, b) => a - b).join(',');
       return got === w;
     };
+    const check = async (d: HuaweiDriver) => {
+      const f = await d.readNetModeFields();
+      const v = (k: string) => f.find(x => x[0] === k)?.[1];
+      if (!v('NetworkMode')) throw new Error('ما قدرنا نقرأ وضع الشبكة');
+      if (patch.mode !== undefined && v('NetworkMode') !== patch.mode) throw notSaved(`الراوتر قبل الطلب لكن ما غيّر نوع الشبكة (طلبنا ${patch.mode} · الراوتر ${v('NetworkMode')})`);
+      if (patch.bands?.length && !sameBands(v('LTEBand') ?? '', patch.bands)) throw notSaved('الراوتر قبل الطلب لكن ما غيّر التردد');
+    };
+    let after: [string, string][];
+    try {
+      await this.post('net/net-mode', body);
+      await new Promise(r => setTimeout(r, 1500));
+      after = await this.readNetModeFields();
+    } catch (e) {
+      // رد صريح بالرفض ← مثل قبل. انقطع ← انرسل وما ندري
+      if (e instanceof HuaweiError || !this.later(check)) throw e;
+      this.queue = [];
+      return;
+    }
     if (patch.bands && patch.bands.length) {
       for (const wait of [2500, 4000]) {
         if (sameBands(after.find(f => f[0] === 'LTEBand')?.[1] ?? '', patch.bands)) break;
         await new Promise(r => setTimeout(r, wait));
-        after = await this.readNetModeFields();
+        try { after = await this.readNetModeFields(); } catch (e) {
+          if (e instanceof HuaweiError || !this.later(check)) throw e;
+          return;
+        }
       }
     }
     // نفس الشي للوضع: بعض الموديلات (H155/H158/5G CPE) تحدّث NetworkMode بعد ثواني — كنا نحكم بعد ١٫٥ ثانية
@@ -1982,7 +2015,7 @@ export class HuaweiDriver implements RouterDriver {
       for (const wait of [2500, 4000]) {
         if (after.find(f => f[0] === 'NetworkMode')?.[1] === patch.mode) break;
         await new Promise(r => setTimeout(r, wait));
-        try { after = await this.readNetModeFields(); } catch {}
+        try { after = await this.readNetModeFields(); } catch (e) { if (!(e instanceof HuaweiError) && this.later(check)) return; }
       }
     }
     const getA = (k: string) => after.find(f => f[0] === k)?.[1];
@@ -2030,7 +2063,8 @@ export class HuaweiDriver implements RouterDriver {
    * all_bands = كل الترددات المسموحة، freq_infos = اللي تقدر تكون أساسي (Pcell+Scell).
    * اللي في all_bands وما هو في freq_infos = ثانوي بس (Scell).
    */
-  private async readLockFreq(): Promise<{ lte: number[]; nr: number[]; lteScell: number[]; nrScell: number[] }> {
+  /** strict: القراءة فشلت ← نرمي (قبل: قائمة فاضية = «ما طبّق القفل» وهو انحفظ، بس واي فاي 5GHz غاب لحظتها) */
+  private async readLockFreq(strict = false): Promise<{ lte: number[]; nr: number[]; lteScell: number[]; nrScell: number[] }> {
     const parse = (section: string) => {
       if (!section || (tag(section, 'lock_mode') ?? '0') !== '3') return { all: [] as number[], scell: [] as number[] };
       const num_ = (xs: string[]) => [...new Set(xs.map(x => parseInt(x, 10)).filter(n => Number.isFinite(n) && n > 0))];
@@ -2047,6 +2081,7 @@ export class HuaweiDriver implements RouterDriver {
       return { lte: l.all, nr: n.all, lteScell: l.scell, nrScell: n.scell };
     } catch (e) {
       this.log('lock-freq read failed:', (e as any)?.message ?? String(e));
+      if (strict) throw e;
       return { lte: [], nr: [], lteScell: [], nrScell: [] };
     }
   }
@@ -2064,8 +2099,25 @@ export class HuaweiDriver implements RouterDriver {
   async verifyLastWrite(): Promise<void> {
     const w = unverifiedLock.get(this.host);
     if (!w) return;
-    await this.checkLockFreq(w.bands, w.nrBands, w.roles);
+    try { await w(this); } catch (e) {
+      if ((e as any)?.mismatch) unverifiedLock.delete(this.host);
+      throw e;
+    }
     unverifiedLock.delete(this.host);
+  }
+  /**
+   * الأمر انرسل وما قدرنا نقرأ النتيجة (واي فاي 5GHz يغيب دقيقة+ مع تغيير التردد — تقرير 0102-104225: القفل انحفظ
+   * ورجّعناه). مع safeApply: نسلّمها له — ينتظر الجوال يرجع وبعدها verifyLastWrite. غيره ← false (يرمي مثل قبل).
+   */
+  private later(check: (d: HuaweiDriver) => Promise<void>): boolean {
+    if (!this.deferVerify) return false;
+    diag('[huawei] الأمر انرسل والراوتر غايب — نتأكد من الحفظ لما يرجع');
+    unverifiedLock.set(this.host, check);
+    return true;
+  }
+  /** خطوة ثانية والأولى لسا ما رجع الراوتر بعدها ← ننتظره قبل ما نرسل */
+  private async beforeWrite() {
+    if (unverifiedLock.delete(this.host) && this.deferVerify) await this.waitRouterBack(120_000);
   }
   private async readLockedBands(): Promise<number[]> {
     return (await this.readLockFreq()).lte;
@@ -2073,6 +2125,8 @@ export class HuaweiDriver implements RouterDriver {
   /** nrBands = 'keep': نرسل قسم 5G كما قرأناه (قفل خلية أو ترددات بأدوارها) — ما نلمسه */
   private async lockFreqBands(bands: number[] | 'keep', nrBands: number[] | 'keep', roles?: BandRoles) {
     if (bands === 'keep' && nrBands === 'keep') return;
+    await this.beforeWrite();
+    const check = (d: HuaweiDriver) => d.checkLockFreq(bands, nrBands, roles);
     // نقرأ الأقسام الحالية مرة وحدة لو بنرجّع واحد منها كما هو
     const raw = bands === 'keep' || nrBands === 'keep' ? parseLockRaw(await this.get('net/lock-freq')) : null;
     let lteSection: string;
@@ -2091,7 +2145,6 @@ export class HuaweiDriver implements RouterDriver {
     const body = await this.trimByMode(lteSection, nrSection);
     this.log('lock-freq sending', body);
     let noReply = false;
-    unverifiedLock.delete(this.host);
     try {
       await this.post('net/lock-freq', body);
     } catch (e) {
@@ -2102,27 +2155,27 @@ export class HuaweiDriver implements RouterDriver {
       this.log('lock-freq: no reply — waiting for router, verifying by read (no resend)');
       // combo-1226-224218 (أندرويد): الواي فاي غاب ٧٦ث+ بعد الأمر، فكنا نقول «رفض» ونرجّع إعداد انحفظ أصلاً.
       // الحين مع safeApply: ننتظر شوي، ولو لسا غايب نسلّمها له (ينتظر الجوال يرجع، وزر «خلّص») ونتأكد بعدها
-      if (!(await this.waitRouterBack(this.deferVerify ? 6_000 : 60_000)) && this.deferVerify) {
-        diag('[huawei] lock-freq انرسل والراوتر غايب — نتأكد من الحفظ لما يرجع');
-        unverifiedLock.set(this.host, { bands, nrBands, roles });
-        return;
-      }
+      if (!(await this.waitRouterBack(this.deferVerify ? 6_000 : 60_000)) && this.later(check)) return;
     }
     await new Promise(r => setTimeout(r, 2500));
     if (noReply) {
       try { await this.get('net/lock-freq'); } catch (e) {
+        if (this.later(check)) return;
         const err = new Error('الراوتر استلم أمر الترددات وأعاد تشغيل اتصاله — ما نعيد الأمر بعمى، نرجّع إعدادك ونتأكد منه.');
         (err as any).afterWrite = true;
         throw err;
       }
     }
-    await this.checkLockFreq(bands, nrBands, roles);
+    try { await check(this); } catch (e) {
+      // «ما حفظ» = قريناه فعلاً. غيره (الواي فاي انقطع بعد OK) مو دليل
+      if ((e as any)?.mismatch || !this.later(check)) throw e;
+    }
   }
   /** نقرأ القفل ونتأكد إنه نفس اللي طلبناه */
   private async checkLockFreq(bands: number[] | 'keep', nrBands: number[] | 'keep', roles?: BandRoles) {
-    const after = await this.readLockFreq();
+    const after = await this.readLockFreq(true);
     // قرينا الراوتر فعلاً: أي خطأ تحت = ما حفظ اللي طلبناه
-    const mismatch = (m: string) => { unverifiedLock.delete(this.host); return Object.assign(new Error(m), { mismatch: true }); };
+    const mismatch = notSaved;
     this.log('lock-freq readback lte', after.lte.join(',') || 'auto', 'nr', after.nr.join(',') || 'auto');
     const ok = (want: number[], got: number[]) => !want.length || want.every(b => got.includes(b));
     if ((bands !== 'keep' && !ok(bands, after.lte)) || (nrBands !== 'keep' && !ok(nrBands, after.nr))) {
@@ -2199,7 +2252,8 @@ export class HuaweiDriver implements RouterDriver {
    * ما نعيد الأمر — نعيد القراءة بس (لين ٤٠ث). خطأ صريح من الراوتر غير «مشغول» 100006 ← يرمي على طول.
    */
   private async readLockAfterWrite(): Promise<LockRaw> {
-    const until = Date.now() + 40_000;
+    // مع safeApply ما نطوّل: هو ينتظر بعداد واضح ويتأكد بعدها
+    const until = Date.now() + (this.deferVerify ? 12_000 : 40_000);
     for (let i = 0; ; i++) {
       try { return await this.readCellLockStrict(); } catch (e) {
         if (e instanceof HuaweiError && e.code !== '100006') throw e;
@@ -2276,6 +2330,7 @@ export class HuaweiDriver implements RouterDriver {
   }
   async restoreLockState(snap: LockSnapshot): Promise<void> {
     if (snap.driver !== this.id) throw new Error('اللقطة من نوع راوتر ثاني — ما نرجّعها');
+    unverifiedLock.delete(this.host);   // بنرجّع القديم — ما عاد يهم التأكد من الجديد
     const d = snap.data as HuaweiLockData;
     const mode = d.netMode.find(f => f[0] === 'NetworkMode')?.[1] ?? '';
     const curNet = parseNetModeFields(await this.get('net/net-mode'));
@@ -2349,6 +2404,7 @@ export class HuaweiDriver implements RouterDriver {
     this.devUnlock();
     if (this.lockFreqDead) throw noChange(this.lockWhy(UNSUPPORTED));
 
+    await this.beforeWrite();
     // لا تحاول قفل خلية NR عندما يكون الراوتر مضبوطًا على 4G فقط.
     let currentMode = '';
     try {
@@ -2385,6 +2441,9 @@ export class HuaweiDriver implements RouterDriver {
       throw noChange('ما قدرنا نقرأ تثبيت البرج الحالي من الراوتر، فما غيّرنا شي. جرّب مرة ثانية.');
     }
     const otherBefore = parseCellLocks(current).find(l => l.tech !== tech);
+    const check = async (d: HuaweiDriver) => {
+      if (!lockMatches(parseCellLocks(await d.readLockAfterWrite()), tech, pci, arfcn)) throw notSaved('الراوتر ما حفظ قفل الخلية على هذا البرج');
+    };
 
     const candidates = this.cellLockMode ? [this.cellLockMode] : ['2', '4', '1', '5'];
     let lastErr: unknown;
@@ -2400,6 +2459,15 @@ export class HuaweiDriver implements RouterDriver {
         // وآخرها رسالة «تطبيق HUAWEI AI Life يطلّعك» وهو مو السبب. الحين: ننتظره يرجع ونوقف، والإرجاع يتأكد.
         if (!(e instanceof HuaweiError)) {
           this.log('cell-lock: no reply (router restarting?) — waiting, no resend');
+          this.queue = [];
+          if (this.deferVerify) {
+            if (await this.waitRouterBack(6_000)) {
+              await new Promise(r => setTimeout(r, 2500));
+              try { await check(this); return; } catch (x) { if ((x as any)?.mismatch) throw x; }
+            }
+            this.later(check);
+            return;
+          }
           const until = Date.now() + 60_000;
           while (Date.now() < until) {
             await new Promise(r => setTimeout(r, 3000));
@@ -2420,6 +2488,7 @@ export class HuaweiDriver implements RouterDriver {
       try {
         locks = parseCellLocks(await this.readLockAfterWrite());
       } catch {
+        if (this.later(check)) return;
         // الراوتر قبل الأمر وما نقدر نتأكد وش صار — ما نعيد أوامر بعمى.
         // (بدون noChange: safeApply يرجّع الإعداد السابق)
         throw new Error('الراوتر قبل أمر التثبيت لكن ما قدرنا نتأكد من النتيجة — وقّفنا بدل ما نعيد الأمر.');
@@ -2455,6 +2524,7 @@ export class HuaweiDriver implements RouterDriver {
     const tech: CellTech = target.tech === 'NR' ? 'NR' : 'LTE';
     this.devUnlock();
     if (this.lockFreqDead) throw noChange(this.lockWhy(UNSUPPORTED));
+    await this.beforeWrite();
     let netMode = '';
     try {
       netMode = tag(await this.get('net/net-mode'), 'NetworkMode') ?? '';
@@ -2473,9 +2543,13 @@ export class HuaweiDriver implements RouterDriver {
     }
     const body = buildChannelLockBody({ tech, band: target.band, arfcn, current, netMode });
     this.log('channel-lock', body);
+    const check = async (d: HuaweiDriver) => {
+      if (!channelMatches(await d.readLockAfterWrite(), tech, arfcn)) throw notSaved('الراوتر ما ثبّت القناة المطلوبة');
+    };
     try {
       await this.post('net/lock-freq', body);
     } catch (e) {
+      if (!(e instanceof HuaweiError) && this.later(check)) { this.queue = []; return; }
       if (await this.lockFreqUnsupported(e)) throw noChange(this.lockWhy(UNSUPPORTED));
       throw e;
     }
@@ -2484,6 +2558,7 @@ export class HuaweiDriver implements RouterDriver {
     try {
       after = await this.readLockAfterWrite();
     } catch {
+      if (this.later(check)) return;
       throw new Error('الراوتر قبل أمر قفل القناة لكن ما قدرنا نتأكد من النتيجة.');
     }
     if (!channelMatches(after, tech, arfcn)) throw new Error('الراوتر ما ثبّت القناة المطلوبة');
@@ -2515,6 +2590,11 @@ export class HuaweiDriver implements RouterDriver {
   }
   /** نفس طلب صفحة المطورين بالضبط (حقلين)، وبعدها نتأكد من القراءة */
   async setNetStandard(s: NetStandard) {
+    await this.beforeWrite();
+    const check = async (d: HuaweiDriver) => {
+      const now = standardOf(await d.get('net/net-mode'));
+      if (now !== null && now !== s) throw notSaved('الراوتر قبل الطلب لكن ما غيّر وضع الشبكة');
+    };
     let cur: NetStandard | null;
     try {
       cur = standardOf(await this.get('net/net-mode'));
@@ -2528,6 +2608,7 @@ export class HuaweiDriver implements RouterDriver {
     } catch (e) {
       // H155 (موبايلي) يرفض طلب الحقلين بـ -1 — نعيده مرة بكل حقول net/net-mode مثل writeNetMode
       // (الترددات وباقي الحقول مثل ما رجّعها الراوتر). H158 اللي يقبل الحقلين ما يوصل هنا أبداً.
+      if (!(e instanceof HuaweiError) && this.later(check)) { this.queue = []; return; }
       if (!(e instanceof HuaweiError) || e.code !== '-1') throw e;
       const fields = await this.readNetModeFields();
       const body = standardFullBody(s, fields);
@@ -2536,7 +2617,7 @@ export class HuaweiDriver implements RouterDriver {
     }
     await new Promise(r => setTimeout(r, 2000));
     let after: NetStandard | null = null;
-    try { after = standardOf(await this.get('net/net-mode')); } catch {}
+    try { after = standardOf(await this.get('net/net-mode')); } catch (e) { if (!(e instanceof HuaweiError) && this.later(check)) return; }
     if (after !== s) throw new Error('الراوتر قبل الطلب لكن ما غيّر وضع الشبكة');
   }
   async setNetworkMode(mode: string) {

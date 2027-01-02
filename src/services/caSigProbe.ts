@@ -9,7 +9,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { SavedRouter } from '../store/routers';
 import { withSession } from '../store/sessions';
-import { sendSupportReport } from './errors';
+import { reportStat, sendSupportReport } from './errors';
 
 const k = (id: string) => `bandly.caSigProbe.${id}`;
 let running = false;
@@ -19,6 +19,18 @@ export async function probeCaSigOnce(r: SavedRouter): Promise<void> {
   try {
     if (await AsyncStorage.getItem(k(r.id))) return;
     running = true;
+    // ٢ يناير ٢٠٢٧ (عضو E6888-982: B20 الثانوي «–»): ما عندنا رد seccellinfo لهالموديل ← سطر إحصائية واحد بدل التخمين
+    if (r.driverId === 'huawei-lte') {
+      const line = await withSession(r, async d => {
+        if (!d.getCaRaw || !d.getCarriers) return null;
+        if (!(await d.getCarriers()).some(c => c.role === 'SCC' && c.rsrp === undefined)) return null;
+        const model = (await d.getDeviceDetails?.())?.model ?? '';
+        if (!/E6888/i.test(model)) return null;
+        return `${model} · ${Object.entries(await d.getCaRaw()).map(([a, b]) => `${a}: ${b}`).join(' · ')}`;
+      }, false).catch(() => null);
+      if (line) { await reportStat('hw-ca', line, r.driverName); await AsyncStorage.setItem(k(r.id), '1'); }
+      return;
+    }
     const res = await withSession(r, async d => {
       if (!d.getCaRaw) return null;
       const raw = await d.getCaRaw();
