@@ -128,7 +128,7 @@ function useProgress() {
   return s;
 }
 
-function useNow(on: boolean) {
+export function useNow(on: boolean) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     if (!on) return;
@@ -162,7 +162,7 @@ const T = isDark
     };
 
 /** حلقة تلفّ */
-function Spin({ size, color, track, fill = 'none' }: { size: number; color: string; track: string; fill?: string }) {
+export function Spin({ size, color, track, fill = 'none' }: { size: number; color: string; track: string; fill?: string }) {
   const a = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     const l = Animated.loop(Animated.timing(a, { toValue: 1, duration: 1100, easing: Easing.linear, useNativeDriver: Platform.OS !== 'web' }));
