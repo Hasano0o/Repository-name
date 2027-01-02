@@ -10,7 +10,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { View, Text, Pressable } from '../i18n/rn';
-import { sheet } from '../i18n';
+import { EN_MODE, sheet } from '../i18n';
 import { Icon } from './Icon';
 import { DeckCtx } from './GlassCard';
 import { fitW, FONT } from './fonts';
@@ -25,6 +25,7 @@ const TOP = isDark
       game: { img: require('../../assets/images/game-top-dark.webp'), w: 852, h: 143, s0: 12, c0: '#031549', c1: '#0c227c', navy: true },
       merge: { img: require('../../assets/images/merge-top-dark.webp'), w: 852, h: 146, s0: 12, c0: '#020f3a', c1: '#031754', navy: true },
       best: { img: require('../../assets/images/best-top-dark.webp'), w: 852, h: 142, s0: 8, c0: '#020d37', c1: '#061855', navy: true },
+      tune: { img: require('../../assets/images/tune-top-dark.webp'), w: 813, h: 288, s0: 58, c0: '#00081e', c1: '#010e32', navy: true },
     }
   : {
       speed: { img: require('../../assets/images/speed-top-light.webp'), w: 887, h: 158, s0: 18, c0: '#021b60', c1: '#3463c8', navy: true },
@@ -32,7 +33,9 @@ const TOP = isDark
       game: { img: require('../../assets/images/game-top-light.webp'), w: 852, h: 154, s0: 14, c0: '#dfebfd', c1: '#b9d6fb', navy: false },
       merge: { img: require('../../assets/images/merge-top-light.webp'), w: 852, h: 147, s0: 10, c0: '#e5f1fd', c1: '#a8d4fc', navy: false },
       best: { img: require('../../assets/images/best-top-light.webp'), w: 852, h: 146, s0: 10, c0: '#e0edfc', c1: '#a3d0fb', navy: false },
+      tune: { img: require('../../assets/images/tune-top-light.webp'), w: 813, h: 288, s0: 58, c0: '#0747a6', c1: '#0750cd', navy: true },
     };
+const TUNE_PAGE: [string, string, string] = isDark ? ['#000717', '#020a20', '#000719'] : ['#e6ecfd', '#e8edfd', '#d8e4fd'];
 export type SceneArt = keyof typeof TOP;
 
 export function ScenePage({ art, title, sub, icon, children, refreshControl, onBack }: {
@@ -48,24 +51,27 @@ export function ScenePage({ art, title, sub, icon, children, refreshControl, onB
   const h = Math.min(t.h * k, 150);
   const y = insets.top - t.s0 * k;
   const head = Math.max(y + h, insets.top + (small ? 46 : 52));
+  /** «ولّف على كيفك»: ترويسة أطول وعنوان أكبر، والصفحة أغمق بالليل (صور حسن ٢ يناير) */
+  const tall = art === 'tune';
+  const navyBack = t.navy && !(tall && !isDark);
   const fg = t.navy ? '#ffffff' : L.text;
   return (
-    <LinearGradient colors={L.page} style={{ flex: 1 }}>
+    <LinearGradient colors={tall ? TUNE_PAGE : L.page} style={{ flex: 1 }}>
       {focused && <StatusBar style={isDark || (t.navy && !past) ? 'light' : 'dark'} />}
       <RNScroll contentContainerStyle={{ paddingBottom: insets.bottom + 36 }} showsVerticalScrollIndicator={false} refreshControl={refreshControl} keyboardShouldPersistTaps="handled"
         scrollEventThrottle={64} onScroll={e => { const p = e.nativeEvent.contentOffset.y > 45; if (p !== past) setPast(p); }}>
         <LinearGradient colors={[t.c1, t.c1 + '00']} style={{ position: 'absolute', left: 0, right: 0, top: y + h - 1, height: isDark ? 60 : 130 }} />
         <RNView style={{ position: 'absolute', left: 0, right: 0, top: 0, height: Math.max(0, y + 1), backgroundColor: t.c0 }} />
         <Image source={t.img} resizeMode="cover" style={{ position: 'absolute', left: 0, top: y, width, height: h }} />
-        <RNView style={{ height: head, paddingTop: insets.top, alignItems: 'center' }}>
+        <RNView style={{ height: head, paddingTop: insets.top + (tall ? 42 * k : 0), alignItems: 'center' }}>
           <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 7 }}>
-            <Text style={[s.title, { color: fg }, small && { fontSize: 18, lineHeight: 27 }]} maxFontSizeMultiplier={1} accessibilityRole="header">{title}</Text>
+            <Text style={[s.title, { color: fg }, small && { fontSize: 18, lineHeight: 27 }, tall && { fontSize: EN_MODE ? (small ? 18 : 22) : small ? 22 : 26, lineHeight: small ? 32 : 37 }]} maxFontSizeMultiplier={1} accessibilityRole="header">{title}</Text>
             {icon}
           </View>
-          <Text style={[s.sub, { color: t.navy ? '#d6e0ff' : L.sub }, small && { fontSize: 10.5, lineHeight: 16 }]} maxFontSizeMultiplier={1} numberOfLines={1}>{sub}</Text>
-          <RNView style={{ position: 'absolute', left: 12, top: insets.top + 6 }}>
+          <Text style={[s.sub, { color: t.navy ? '#d6e0ff' : L.sub }, small && { fontSize: 10.5, lineHeight: 16 }, tall && { fontSize: EN_MODE ? (small ? 10.5 : 12) : small ? 11.8 : 13.5, lineHeight: small ? 18 : 21 }]} maxFontSizeMultiplier={1} numberOfLines={1}>{sub}</Text>
+          <RNView style={{ position: 'absolute', left: 12, top: insets.top + (tall ? 10 : 6) }}>
             <Pressable onPress={onBack ?? (() => (router.canGoBack() ? router.back() : router.replace('/' as Href)))} hitSlop={10} accessibilityRole="button" accessibilityLabel="رجوع">
-              <RNView style={[s.back, t.navy ? s.backNavy : s.backLight]}><Icon name="back" size={18} color={t.navy ? '#fff' : '#23209a'} stroke={3} /></RNView>
+              <RNView style={[s.back, navyBack ? s.backNavy : s.backLight]}><Icon name="back" size={18} color={navyBack ? '#fff' : '#23209a'} stroke={3} /></RNView>
             </Pressable>
           </RNView>
         </RNView>
