@@ -420,9 +420,10 @@ const TOOL: Record<ToolTone, { g: G2; fg: string; ic: G2; line: string }> = isDa
     };
 export interface DeckTool { key: string; a: string; b: string; icon: IconName | 'mast' | 'pulse'; tone: ToolTone; /** لون العضو من «رتّب صفحتي» */ tint?: string; onPress: () => void }
 function ToolBtn({ t, small }: { t: DeckTool; small?: boolean }) {
+  const tight = useWindowDimensions().width < 370;
   const c = t.tint ? { g: [t.tint, t.tint] as G2, fg: '#ffffff', ic: ['#ffffff3d', '#ffffff1f'] as G2, line: '#ffffff40' } : TOOL[t.tone], z = small ? 30 : 27;
   return (
-    <Pressable onPress={t.onPress} accessibilityRole="button" accessibilityLabel={`${t.a} ${t.b}`} style={({ pressed }) => [s.tool, small && s.toolS, { borderColor: c.line }, pressed && s.press]}>
+    <Pressable onPress={t.onPress} accessibilityRole="button" accessibilityLabel={`${t.a} ${t.b}`.trim()} style={({ pressed }) => [s.tool, small && s.toolS, { borderColor: c.line }, pressed && s.press]}>
       <LinearGradient colors={c.g} style={s.fill} />
       <View style={[s.toolIc, { width: z, height: z }]}>
         <LinearGradient colors={c.ic} style={[s.fill, { borderRadius: 99 }]} />
@@ -431,16 +432,16 @@ function ToolBtn({ t, small }: { t: DeckTool; small?: boolean }) {
         </View>
       </View>
       <View style={small ? { alignSelf: 'stretch' } : { flex: 1, minWidth: 0 }}>
-        <Text style={[s.toolA, { color: c.fg }, small && { fontSize: 10.5, lineHeight: 16, textAlign: 'center' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{t.a}</Text>
-        <Text style={[s.toolA, { color: c.fg }, small && s.toolB]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{t.b}</Text>
+        <Text style={[s.toolA, { color: c.fg }, small ? { fontSize: 10.5, lineHeight: 16, textAlign: 'center' } : { fontSize: tight ? 11 : 12.5, lineHeight: 21 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{t.a}</Text>
+        {small && !!t.b && <Text style={[s.toolA, { color: c.fg }, s.toolB]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{t.b}</Text>}
       </View>
     </Pressable>
   );
 }
 export function DeckTools({ title, icon, items, small }: { title: string; icon: 'tools' | 'crown'; items: DeckTool[]; small?: boolean }) {
-  const { width } = useWindowDimensions();
-  // الصغيرة: الأيقونة فوق النص عشان الاسم ينقرى كامل على الجوال
-  const cols = small ? 4 : width < 350 ? 2 : 3;
+  // الصغيرة: الأيقونة فوق النص عشان الاسم ينقرى كامل على الجوال.
+  // الباقي اثنين بالصف والاسم على سطر واحد (حسن ٢ يناير: كل كلمة بسطر كانت تخلي نص المربع فاضي)
+  const cols = small ? 4 : 2;
   if (!items.length) return null;
   const rows = toolRows(items, cols);
   return (
@@ -576,7 +577,7 @@ const s = sheet({
   guideTxt: { color: '#fff', fontSize: 16, lineHeight: 24, fontWeight: '800' },
 
   toolRow: { flexDirection: 'row-reverse', gap: 7 },
-  tool: { flex: 1, minWidth: 0, minHeight: 54, borderRadius: 14, borderWidth: 1, overflow: 'hidden', flexDirection: 'row-reverse', alignItems: 'center', gap: 4, paddingHorizontal: 5 },
+  tool: { flex: 1, minWidth: 0, minHeight: 46, borderRadius: 14, borderWidth: 1, overflow: 'hidden', flexDirection: 'row-reverse', alignItems: 'center', gap: 7, paddingHorizontal: 8 },
   toolS: { minHeight: 76, flexDirection: 'column', justifyContent: 'center', gap: 3, paddingHorizontal: 3, paddingVertical: 6 },
   toolIc: { borderRadius: 99, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#ffffff66' },
   toolA: { fontSize: 11, lineHeight: 17, fontWeight: '800', textAlign: 'right', writingDirection: 'rtl' },

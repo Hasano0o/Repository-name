@@ -1021,13 +1021,13 @@ export default function RouterDashboard() {
   const to = (path: string) => () => { if (info) router.push(`/${path}/${info.id}` as Href); };
   /** أزرار بطاقات الأدوات — ترتيبها وألوانها من «رتّب صفحتي»، واللي ما يدعمه الراوتر ما يطلع */
   const TOOLS: Partial<Record<CardId, Omit<DeckTool, 'key'>>> = {
-    autopilot: { a: 'الضبط', b: 'الشامل', icon: 'spark', tone: 'blue', onPress: to('autopilot') },
-    reboot: { a: 'إعادة تشغيل', b: 'الراوتر', icon: 'power', tone: 'violet', onPress: onReboot },
-    finder: { a: 'ولّف', b: 'على كيفك', icon: 'trend', tone: 'teal', onPress: to('finder') },
-    lock: { a: 'الأبراج', b: 'وقفل الخلية', icon: 'mast', tone: 'green', onPress: to('towers') },
+    autopilot: { a: 'الضبط الشامل', b: '', icon: 'spark', tone: 'blue', onPress: to('autopilot') },
+    reboot: { a: 'إعادة تشغيل الراوتر', b: '', icon: 'power', tone: 'violet', onPress: onReboot },
+    finder: { a: 'ولّف على كيفك', b: '', icon: 'trend', tone: 'teal', onPress: to('finder') },
+    lock: { a: 'الأبراج وقفل الخلية', b: '', icon: 'mast', tone: 'green', onPress: to('towers') },
     bandinfo: { a: 'تفاصيل الترددات', b: 'قراءة كل تردد', icon: 'bands', tone: 'orange', onPress: to('carriers') },
-    family: { a: 'العائلة', b: 'والحجب', icon: 'clock', tone: 'pink', onPress: to('family') },
-    reset: { a: 'إعادة ضبط', b: 'الإعدادات', icon: 'refresh', tone: 'sky', onPress: onRescue },
+    family: { a: 'العائلة والحجب', b: '', icon: 'clock', tone: 'pink', onPress: to('family') },
+    reset: { a: 'إعادة ضبط الإعدادات', b: '', icon: 'refresh', tone: 'sky', onPress: onRescue },
     details: { a: 'تحليل الشبكة', b: 'تفاصيل متقدمة', icon: 'pulse', tone: 'pink', onPress: to('details') },
     speed: { a: 'اختبار السرعة', b: 'قياس الشبكة', icon: 'speed', tone: 'teal', onPress: to('speed') },
     games: { a: 'تحسين الألعاب', b: 'تقليل البنق', icon: 'game', tone: 'violet', onPress: to('ping') },

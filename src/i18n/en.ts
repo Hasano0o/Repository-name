@@ -5381,6 +5381,8 @@ export const EN: Record<string, string> = {
   "Green Packet D5H: إشارة أدق، فتح أسرع، وتثبيت ترددات أفضل (تجريبي)": "Green Packet D5H: more accurate signal readings, faster opening, better band lock (experimental)",
   "Green Packet D5H-EA20: كل إعدادات الراوتر من التطبيق (تجريبي)": "Green Packet D5H-EA20: all router settings in the app (experimental)",
   // ═══ «ولّف على كيفك» (٢ يناير ٢٠٢٧) ═══
+  "الأبراج وقفل الخلية": "Towers & cell lock",
+  "العائلة والحجب": "Family & blocking",
   "مقاطع وبيت —": "Videos & Home —",
   "أفضل تردد —": "Best band —",
   "لعب": "Gaming",
@@ -6710,8 +6712,6 @@ export const EN_PATTERNS: Record<string, string> = {
   "الفنيين وصيد الإشارة": "Technicians & Signal Hunt",
   "الضبط": "Full",
   "الشامل": "tune-up",
-  "ولّف": "Tune It",
-  "على كيفك": "Your Way",
   "والحجب": "& blocking",
   "⭐ قيّم خدمة {0}": "⭐ Rate {0}'s service",
   "اطلب · قيّم · سجّل": "Request · rate · join",
