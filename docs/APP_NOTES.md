@@ -352,6 +352,7 @@ Bandly: تطبيق Expo (SDK 57، expo-router، TypeScript strict) يدير را
 
 ## ترددات الشركات حسب الدولة (٣٠ ديسمبر)
 - `src/utils/operatorCore.ts` (القوائم والتعرّف) · `src/store/operator.ts` (الحفظ). السعودية: زين/موبايلي/stc · الكويت: `zain-kw`/`ooredoo-kw`/`stc-kw` (القائمة من عضو كويتي + B7 احتياط من مواقع عامة).
+- السودان (٢ يناير ٢٠٢٧): `zain-sd` · `mtn-sd` · `sudani-sd` · `canar-sd` (رموز 63401/02/07/05 أو توقيت Africa/Khartoum). 63404 مجهول ← كل الترددات.
 - زين/stc الكويت كانوا ينحسبون السعودية. الدولة من `NetworkInfo.plmn` (هواوي Numeric · ZTE rmcc/rmnc · D-Link rf.plmn)، وإلا اسم الشبكة، وإلا منطقة الجوال Asia/Kuwait.
 - رمز دولة ثالثة ← ما نعرض قائمة (كل الترددات). المُحسّن يستخدم المشاهد فعلاً بس (`seenOperatorBands`).
 - **Green Packet D5H / D5H-EA20** (زين، ١ يناير ٢٠٢٧): فيه نسختين صفحة — القديمة (ملف 1128-0416: deviceradioinfo/wanstatus) و EA20 (1212-2105: نفس أوامر E5 مع LookBand و Cell Selection). التقارير الحية: `cainfo` ما يرد أبداً ويعلّق الراوتر، وبعدها كل الأوامر ترد 501 «Not Implemented» وهي شغالة عادي (= مشغول). الدرايفر: ٣ قراءات مع بعض، نفس القراءة ما تتكرر، cainfo ٥ث ويرتاح ١٠ دقايق لو ما قد رد، و501 على أمر اشتغل قبل ← إعادة. العضو جرّبه واشتغل (١ يناير). الاختبار `tests/greenpacketD5h.test.ts`.

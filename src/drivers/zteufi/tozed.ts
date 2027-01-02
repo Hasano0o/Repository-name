@@ -201,7 +201,7 @@ export class ZltTozedDriver implements RouterDriver {
   }
   async getNetworkInfo(): Promise<NetworkInfo> {
     const r = await this.status();
-    return { operator: str(r.plmn), connected: await this.isConnected(), mode: tzSignal(r).network, supports5g: false };
+    return { operator: str(r.plmn), plmn: /^\d{5,6}$/.test(String(r.plmn_id ?? '')) ? String(r.plmn_id) : undefined, connected: await this.isConnected(), mode: tzSignal(r).network, supports5g: false };
   }
   async isConnected(): Promise<boolean> {
     try { const r = await this.status(); return r.service_status === 'ok' && !!str(r.wan_ip) && r.wan_ip !== '0.0.0.0'; } catch { return false; }
